@@ -99,12 +99,14 @@ func TestReportingContentThroughTheStack(t *testing.T) {
 		if c.Bundle.Ref() != ref(a) || len(c.Bundle.Policies) != 1 || c.Bundle.Policies[0].Name != "image-posture-current" {
 			t.Fatalf("content %+v", c.Bundle)
 		}
-		// The definition is served as verified data. Until selection
-		// connects reporting-only kinds (6.3), targeting reports it as an
-		// unsupported policy, and nothing renders it as an engine policy.
+		// The definition is served as verified data with its provider,
+		// kind, scope and expected resources (the inventory input), and
+		// nothing renders it as an engine policy.
 		src := c.Policies["image-posture-current"]
-		if c.Bundle.Policies[0].Scope != targeting.ScopeUnsupported || src.Manifest["kind"] != "ImagePosture" {
-			t.Fatalf("policy %+v %+v", c.Bundle.Policies[0], src.Manifest)
+		bp := c.Bundle.Policies[0]
+		if c.Bundle.Provider != reporttest.Contract || bp.Scope != targeting.ScopeNamespaced || bp.Kind != reporttest.CheckKind ||
+			len(src.Resources) != 1 || src.Resources[0].Resource != "deployments" || src.Resources[0].Group != "apps" {
+			t.Fatalf("policy %+v %+v %+v", c.Bundle, bp, src.Resources)
 		}
 		if _, err := targeting.Render(targeting.Contribution{Policy: "image-posture-current"}, src); err == nil {
 			t.Fatal("a check definition rendered as an engine policy")

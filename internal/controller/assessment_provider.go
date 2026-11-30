@@ -114,6 +114,13 @@ type ProviderCatalog struct {
 	Now          func() time.Time
 }
 
+func (p *ProviderCatalog) maxStatusAge() time.Duration {
+	if p.MaxStatusAge > 0 {
+		return p.MaxStatusAge
+	}
+	return external.DefaultMaxStatusAge
+}
+
 // Catalog lists the registrations, when enabled, and builds the catalog.
 func (p *ProviderCatalog) Catalog(ctx context.Context) (*external.Catalog, error) {
 	o := external.CatalogOptions{BuiltIn: p.BuiltIn, External: p.External, MaxStatusAge: p.MaxStatusAge, Now: time.Now()}

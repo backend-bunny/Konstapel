@@ -29,6 +29,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/cache"
@@ -226,7 +228,7 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 	}
 
 	c := &targeting.Content{
-		Bundle:   targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Policies: []targeting.BundlePolicy{}},
+		Bundle:   targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Policies: []targeting.BundlePolicy{}, Provider: d.Compatibility.Provider},
 		Policies: make(map[string]targeting.PolicySource, len(d.Policies)),
 	}
 	for _, p := range d.Policies {
@@ -239,12 +241,33 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 			return nil, contentError(targeting.ContentErrorMalformed, nil,
 				fmt.Sprintf("%s@%s: policy %s at %s is not a YAML document", ref.Name, ref.Digest, p.Name, p.Path))
 		}
-		scope, err := targeting.PolicyScopeOf(m, o.cfg.Scope)
-		if err != nil {
-			// Reported per policy: profiles that do not use it still resolve.
-			scope = targeting.ScopeUnsupported
+		apiVersion, _ := m["apiVersion"].(string)
+		kindName, _ := m["kind"].(string)
+		kind := ""
+		if apiVersion != "" && kindName != "" {
+			kind = apiVersion + "/" + kindName
 		}
 		src := targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + f.SHA256, ParametersValidated: true}
+		var scope targeting.PolicyScope
+		if d.Compatibility.Provider == bundle.EngineContract {
+			if scope, err = targeting.PolicyScopeOf(m, o.cfg.Scope); err != nil {
+				// Reported per policy: profiles that do not use it still resolve.
+				scope = targeting.ScopeUnsupported
+			}
+		} else {
+			// A reporting-only check definition: its scope is the resources
+			// it expects evidence for, which are also the host's inventory
+			// input. It is never an engine policy (Render refuses it).
+			def, err := bundle.ParseCheckDefinition(raw)
+			if err != nil || def.Metadata.Name != p.Name {
+				return nil, contentError(targeting.ContentErrorMalformed, nil,
+					fmt.Sprintf("%s@%s: policy %s at %s is not a check definition", ref.Name, ref.Digest, p.Name, p.Path))
+			}
+			for _, r := range def.Spec.Resources {
+				src.Resources = append(src.Resources, schema.GroupVersionResource{Group: r.Group, Version: r.Version, Resource: r.Resource})
+			}
+			scope = targeting.CheckScopeOf(src.Resources, o.cfg.Scope)
+		}
 		if p.ParameterSchema != "" {
 			schema, _, err := readFile(p.ParameterSchema, bundle.RoleSchema)
 			if err != nil {
@@ -255,7 +278,7 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 		// Parameters stays false: the renderer does not render parameters
 		// yet, and parameters it would drop must be rejected (see
 		// ValidateParameters).
-		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope})
+		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope, Kind: kind})
 		c.Policies[p.Name] = src
 	}
 	return c, nil

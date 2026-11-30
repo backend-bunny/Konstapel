@@ -81,7 +81,18 @@ type BindingReconciler struct {
 	ValidateParameters ParameterValidator
 	// Now is the clock for readiness rechecks; nil is time.Now.
 	Now func() time.Time
+	// Providers, when set, is the provider selection every resolution uses
+	// (add-assessment-provider-contract 6.3): the built-in registry and,
+	// when enabled, the current registrations, read on every reconcile so
+	// no earlier selection is reused. Without it the resolver's own rules
+	// apply and reporting-only checks are unsupported.
+	Providers *ProviderCatalog
 }
+
+// ReasonReportingOnly is EngineReady for a binding whose checks are
+// reporting-only: nothing is delivered to the engine, and enforcement
+// readiness is never claimed.
+const ReasonReportingOnly = "ReportingOnly"
 
 func (r *BindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
@@ -168,6 +179,9 @@ func (r *BindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 		status.ConfigurationRevision = revisionSummary(br.Contributions)
 		engine.Status, engine.Reason, engine.Message, requeue = engineCondition(sync, b.UID, len(desired), len(br.Errors)+len(renderErrs) > 0 || contentErr != nil, br.TargetCount)
+		if br.ReportingOnly && engine.Reason == ReasonNoContributions {
+			engine.Reason, engine.Message = ReasonReportingOnly, "reporting-only checks deliver no engine policies; enforcement readiness does not apply"
+		}
 		switch {
 		case contentErr != nil:
 			// The content resolved for the snapshot but not when it was
@@ -200,6 +214,13 @@ func (r *BindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 	if contentRetry > 0 && (requeue == 0 || contentRetry < requeue) {
 		requeue = contentRetry
+	}
+	// A selection through a registration depends on its status, which
+	// goes stale without an event: resolve again within its maximum age.
+	if br.Registered && r.Providers != nil {
+		if age := r.Providers.maxStatusAge(); requeue == 0 || age < requeue {
+			requeue = age
+		}
 	}
 	return ctrl.Result{RequeueAfter: requeue}, nil
 }
@@ -243,7 +264,7 @@ func (r *BindingReconciler) explain(br *targeting.BindingResult, profile *v1alph
 		switch {
 		case e.Reason == targeting.ReasonContentUnavailable && e.Policy == "" && targeting.ContentErrorClassOf(snap.contentErr) != "":
 			e.Message = contentMessage(snap.contentErr)
-		case e.Reason == targeting.ReasonInvalidConfiguration && e.Policy != "" && profile != nil && snap.content != nil:
+		case e.Reason == targeting.ReasonInvalidConfiguration && e.Policy != "" && profile != nil && snap.content != nil && !br.ReportingOnly:
 			for _, pol := range profile.Spec.Policies {
 				if pol.Name != e.Policy {
 					continue
@@ -341,6 +362,13 @@ func (r *BindingReconciler) resolveInput(ctx context.Context, b *v1alpha1.Compli
 
 func (r *BindingReconciler) buildInput(ctx context.Context, b *v1alpha1.ComplianceBinding) (targeting.Input, *v1alpha1.ComplianceProfile, *targeting.Content, error, error) {
 	in := targeting.Input{Cluster: r.Cluster, Bindings: []v1alpha1.ComplianceBinding{*b}}
+	if r.Providers != nil {
+		cat, err := r.Providers.Catalog(ctx)
+		if err != nil {
+			return in, nil, nil, nil, err
+		}
+		in.Selector = cat.TargetingSelector()
+	}
 	var nss corev1.NamespaceList
 	if err := r.Client.List(ctx, &nss); err != nil {
 		return in, nil, nil, nil, err
@@ -391,6 +419,10 @@ func (r *BindingReconciler) desired(ctx context.Context, b *v1alpha1.ComplianceB
 	if bindingLevel {
 		owned, err := r.ownedPolicies(ctx, b.UID)
 		return nil, owned, nil, nil, err
+	}
+	if br.ReportingOnly {
+		// Reporting-only checks are never rendered as engine policies.
+		return nil, hold, nil, nil, nil
 	}
 	var content *targeting.Content
 	if len(br.Contributions) > 0 {

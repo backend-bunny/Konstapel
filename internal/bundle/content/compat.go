@@ -46,9 +46,15 @@ var (
 //
 // Rules (all must hold; every failure is a reason):
 //
-//   - compatibility.provider is in Providers, the installed allowlist
-//     (DefaultProvider). A bundle cannot choose its own provider or
-//     executable; the provider identity is only looked up here.
+//   - compatibility.provider is in Providers, the selectable built-in
+//     contracts (installed.Registry().Contracts()). With Registered, a
+//     contract whose provider name is not built in also passes here: it is
+//     an administrator-registered contract, judged during provider
+//     selection (external.Catalog) on every binding resolution, not in the
+//     acceptance key (add-assessment-provider-contract Decision 8, owner
+//     decision 2026-11-28). Another version of a built-in provider never
+//     passes. A bundle cannot choose its own provider or executable; the
+//     provider identity is only looked up.
 //   - compatibility.konstapel, a minimum release, is at most Controller under
 //     SemVer 2.0.0 precedence. Build metadata is ignored. A pre-release
 //     controller (0.2.0-rc.1) satisfies minimums up to and including its own
@@ -65,9 +71,14 @@ var (
 type Compatibility struct {
 	// Controller is the running controller's release version (SemVer).
 	Controller string
-	// Providers is the installed provider allowlist; nil means
+	// Providers are the selectable built-in contracts; nil means
 	// []string{DefaultProvider}.
 	Providers []string
+	// Registered is true when administrator-registered providers are
+	// enabled. It is static for a controller process. Registration
+	// changes never change the revision: whether a registered contract is
+	// selectable is decided during selection.
+	Registered bool
 }
 
 func (c Compatibility) providers() []string {
@@ -93,9 +104,12 @@ func (c Compatibility) Validate() error {
 }
 
 // Revision identifies the contract Check implements: the rules version,
-// the controller version, the sorted provider allowlist and the supported
-// OSCAL versions and OS. It changes when any of them changes and not
-// otherwise (in particular not with the allowlist's order or duplicates).
+// the controller version, the sorted built-in contracts, whether registered
+// providers are enabled, and the supported OSCAL versions and OS. It
+// changes when any of them changes and not otherwise (in particular not
+// with the contracts' order or duplicates, and never with registrations).
+// With Registered false it is exactly the revision of the rules before
+// registered providers existed: Check judges every bundle the same way.
 func (c Compatibility) Revision() (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
@@ -106,12 +120,24 @@ func (c Compatibility) Revision() (string, error) {
 		Providers  []string `json:"providers"`
 		OSCAL      []string `json:"oscal"`
 		OS         string   `json:"os"`
-	}{compatRules, c.Controller, c.providers(), SupportedOSCAL, supportedOS})
+		Registered bool     `json:"registered,omitempty"`
+	}{compatRules, c.Controller, c.providers(), SupportedOSCAL, supportedOS, c.Registered})
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(b)
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+// registered reports whether contract is left to provider selection: a
+// registered contract when registered providers are enabled, never a
+// version of a built-in provider.
+func (c Compatibility) registered(contract string) bool {
+	if !c.Registered {
+		return false
+	}
+	name, _, ok := strings.Cut(contract, "/")
+	return ok && !slices.ContainsFunc(c.providers(), func(p string) bool { return strings.HasPrefix(p, name+"/") })
 }
 
 // Check judges a verified descriptor. It has the resolve.Compatible
@@ -128,7 +154,7 @@ func (c Compatibility) Check(d *bundle.Descriptor) bundle.ContentCompatibility {
 	if err := c.Validate(); err != nil {
 		out.Reasons = append(out.Reasons, "controller compatibility configuration: "+err.Error())
 	}
-	if !slices.Contains(c.providers(), d.Compatibility.Provider) {
+	if !slices.Contains(c.providers(), d.Compatibility.Provider) && !c.registered(d.Compatibility.Provider) {
 		out.Reasons = append(out.Reasons, fmt.Sprintf("provider contract %q is not installed (installed: %s)", d.Compatibility.Provider, strings.Join(c.providers(), ", ")))
 	}
 	switch {

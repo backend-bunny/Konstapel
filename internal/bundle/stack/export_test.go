@@ -21,8 +21,8 @@ func WithTestClock(d Deps, now func() time.Time) Deps {
 	return d
 }
 
-// WithTestProviders replaces the installed provider allowlist.
-func WithTestProviders(d Deps, providers ...string) Deps { d.providers = providers; return d }
+// WithTestProviders replaces the selectable built-in contracts.
+func WithTestProviders(d Deps, providers ...string) Deps { d.Providers = providers; return d }
 
 // NewTestRouter is the router over any OCI content source and adoption
 // guard, for content the signed fixtures cannot carry.
