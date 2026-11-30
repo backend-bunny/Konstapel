@@ -1,6 +1,6 @@
-# v0.3.0 readiness
+# v0.4.0 readiness
 
-This page covers release 0.3.0: what it ships, the test behind each claim, and
+This page covers release 0.4.0: what it ships, the test behind each claim, and
 what it leaves out. It is meant to be read on its own; you don't need the
 OpenSpec task history to interpret it.
 
@@ -9,6 +9,7 @@ the release workflow itself, against the frozen release artifacts
 ([Releases](releases.md)). Every other test is part of the required `checks`
 and `acceptance` gates on every pull request and main push. Live tests run in
 the acceptance group named in brackets ([`scripts/acceptance-groups.json`](../scripts/acceptance-groups.json)).
+A test named without a group runs cluster-free in `checks`.
 
 Each feature falls into one of three states:
 
@@ -16,43 +17,63 @@ Each feature falls into one of three states:
   tests.
 - **Partial** features ship with the explicit limits listed beside them.
 - **Disabled** features have code or API present, but it is off and can't be
-  turned on through the chart.
+  turned on through the chart, or turning it on does nothing a user can use yet.
 
-For the earlier checklist, written for 0.1.0 and still current at 0.2.0, see
+For the previous checklist, see the
+[v0.3.0 tag's copy](https://github.com/backend-bunny/Konstapel/blob/v0.3.0/docs/release-readiness.md);
+the checklist before it, written for 0.1.0 and still current at 0.2.0, is
 the [v0.2.0 tag's copy](https://github.com/backend-bunny/Konstapel/blob/v0.2.0/docs/release-readiness.md).
-Every claim from it that still applies is carried forward below.
+Every claim from them that still applies is carried forward below.
 
 ## What ships
 
 | Artifact | Reference | Contents |
 | --- | --- | --- |
 | Controller image | `ghcr.io/backend-bunny/konstapel@sha256:…` (digest in the release notes) | `konstapel controller`, `konstapel download-server`, `konstapel evidence` and `konstapel preview`, the C2P provider and vendored content; signed, with SPDX SBOMs, source/notice attestations and build provenance ([Images](images.md)) |
-| CRD chart | `oci://ghcr.io/backend-bunny/charts/konstapel-crds@sha256:…` | the seven `compliance.erenius.io/v1alpha1` CRDs (0.2.0's six plus `EvidenceAttachment`), kept on uninstall |
-| Runtime chart | `oci://ghcr.io/backend-bunny/charts/konstapel@sha256:…` | controller and download server (two replicas each), RBAC, admission policies, TLS (cert-manager or operator Secret), optional metrics, ServiceMonitor and PrometheusRule; defaults to the released image digest |
+| CRD chart | `oci://ghcr.io/backend-bunny/charts/konstapel-crds@sha256:…` | the nine `compliance.erenius.io/v1alpha1` CRDs (0.3.0's seven plus `AssessmentProvider` and `EvidenceSigningRequest`), kept on uninstall |
+| Runtime chart | `oci://ghcr.io/backend-bunny/charts/konstapel@sha256:…` | controller and download server (two replicas each), RBAC, admission policies, TLS (cert-manager or operator Secret), optional metrics, ServiceMonitor and PrometheusRule, and opt-in exception webhooks and external provider client; defaults to the released image digest |
 
-Both charts carry version `0.3.0`, the same as `VERSION` and the image. Each
+Both charts carry version `0.4.0`, the same as `VERSION` and the image. Each
 chart subject is signed, with a chart-inputs attestation and GitHub
 provenance. The digests exist only after publication; until then this page
 describes a candidate.
+
+Not in these artifacts: the reference provider chart and image
+(`examples/external-provider/reporting`, a test/demo artifact that no
+Konstapel chart refers to), and policy bundles. Bundles are released
+separately from a dispatch-only workflow
+([Release a bundle](policy-bundles.md#release-a-bundle)). The vendored
+bundle ships in the image; `konstapel-linux-hardening` 0.2.0 exists as a
+definition in the repository but is not published.
 
 ## Feature status
 
 | Feature | State | Default | Limits and guide |
 | --- | --- | --- | --- |
 | Profiles, bindings, namespace targeting, Kyverno Audit/Deny delivery | Supported | on | [Targeting API](integration/targeting-api.md) |
+| Kyverno readiness diagnostics and bounded readiness recheck | Supported | on | Kyverno 1.19.2 (chart 3.9.2) is the only supported engine. The recheck writes one annotation on policies Konstapel owns ([readiness](integration/targeting-api.md#readiness-diagnostics)) |
+| Operator-applied Kyverno RBAC example | Supported | applied by the Kyverno administrator | Konstapel never installs or checks Kyverno RBAC ([Kyverno permissions](integration/kyverno-rbac.md)) |
 | Continuous and on-demand assessments, OSCAL through C2P | Supported | on | Evidence is requested configuration, not runtime state ([limitations](#known-limitations)) |
+| Namespace packages: per-result attribution, sanitized diagnostics | Supported | on | Namespace runs closed before the upgrade and exported after fail closed ([upgrading](#upgrading-from-030)) |
 | S3 publication, authorized downloads, retention | Supported | on (download service) | RustFS 1.0.3 is the only tested backend ([S3 evidence](integration/s3-evidence.md)) |
-| Evidence signing (Cosign key, `EvidenceDestination.spec.signing`) | Supported | off per destination | Key Secrets only; `kms` and `keyless` are rejected. A run that ends `SigningFailed` can't be re-signed yet: administrator signing recovery is deferred ([evidence signing](integration/evidence-signing.md)) |
+| Evidence signing (Cosign key, `EvidenceDestination.spec.signing`) | Supported | off per destination | Key Secrets only; `kms` and `keyless` are rejected ([evidence signing](integration/evidence-signing.md)) |
+| Administrator signing recovery (`EvidenceSigningRequest`) | Supported | on; roles bound by you | Platform administrators only; bounded by the run's recorded expiry; emits no Kubernetes Events ([signing recovery](integration/evidence-signing.md#signing-recovery)) |
 | Supporting-evidence attachments (`EvidenceAttachment`, `konstapel evidence`) | Supported, with limits | API on; uploads need the download service | Platform-registered only; no application-team attachments. Packages carry documents only while every download replica runs this release ([supporting evidence](supporting-evidence.md)) |
 | Prometheus metrics, ServiceMonitor, PrometheusRule | Supported | off (`metrics.enabled`) | Authenticated TLS endpoint ([metrics](integration/metrics.md), [alert runbooks](integration/alert-runbooks.md)) |
 | Control coverage (`coverage.json`/`coverage.txt`, status summaries) | Partial | on | Accepted risk is never reported, because no exception projection exists yet. Coverage describes partial, configuration-level evidence ([control coverage](control-coverage.md)) |
 | Controller high availability (two replicas, Lease, per-replica serving) | Supported | on | Tested with two replicas and short failure windows, not sustained load ([availability](integration/availability.md)) |
 | Verified OCI policy bundles | Supported | off (`bundles.sourcesConfigMap`) | [Policy bundles](policy-bundles.md) |
 | Policy-change preview (`konstapel preview`) | Partial | client command | Read-only, using the caller's kubeconfig. It does not analyze exception consequences: a change that could affect an observed exception makes the report incomplete (exit 1) ([policy preview](policy-preview.md)) |
-| Self-service exceptions: admission webhooks, native Kyverno grants | Disabled | off; the chart can't enable them | Waiting for an upstream Kyverno release ([policy exceptions](integration/policy-exceptions.md)) |
-| Exception revocation processing (revocation records, finalizer release) | Disabled | off; `exceptions.revocationProcessing.enabled=true` fails the render | Needs the exception webhooks above ([charts](charts.md#exception-revocation-processing)) |
-| Linux hardening bundle | Supported for admission and background assessment | profile-selected | Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
-| Trivy vulnerability assessment | Not in 0.3.0 | | [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md) |
+| Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | Selection validates provider contracts: the targeting resolver judges registered contracts on every binding resolution (reporting-only bindings report `EngineReady=ReportingOnly`). Installed providers are in-tree only; external ones are not usable by runs ([assessment providers](assessment-providers.md), [requirements](../openspec/specs/assessment-providers/spec.md)) |
+| Frozen evaluation inputs (Kyverno capture payload 3) | Partial: readers only | readers on; writer off | 0.4.0 reads payload 3 and has the writer, but the installed descriptor still writes payload 2. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback)) |
+| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Registrations are probed and report conditions. **No assessment run can use an external provider yet**: run wiring is `add-external-assessment-providers` group 3 and later; reporting-only check content can be selected, but no run consumes it from an external provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
+| Reference external provider chart and image, signing fixtures | Supported as a test/demo artifact only | not installed by any Konstapel chart | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
+| Self-service exceptions: `ComplianceException` admission webhooks | Partial | off (`exceptions.webhooks.enabled`) | Opt-in. While on, every exception create and update fails closed unless a ready replica admits it ([charts](charts.md#exception-admission-webhooks)) |
+| Exception revocation processing (revocation records, finalizer release) | Partial | off (`exceptions.revocationProcessing.enabled`) | Needs the webhooks; the render refuses it alone ([charts](charts.md#exception-revocation-processing)) |
+| Native Kyverno exception grants (`PolicyException`) | Disabled | off; the chart can't enable them | Waiting for an upstream Kyverno release ([policy exceptions](integration/policy-exceptions.md)) |
+| Linux hardening bundle (vendored, 0.1.0 content) | Supported for admission and background assessment | profile-selected | Unchanged in 0.4.0. Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
+| Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition and fixtures exist; its live Kyverno matrix is pending and bundles publish separately ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
+| Trivy vulnerability assessment | Not in 0.4.0 | | [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md) |
 
 ## Checklist
 
@@ -62,7 +83,7 @@ describes a candidate.
 | --- | --- |
 | The CRD chart installs every shipped CRD, and the runtime chart installs on Kubernetes ≥ 1.36 into `konstapel-system` | `TestLiveHelmInstall`, `TestLiveCRDChartLifecycle` (`charts`); release: `charts:acceptance` on the frozen archives |
 | Every shipped CRD's defaults, validation (including the documented examples), status subresource, immutable fields and status RBAC hold through the installed release's roles and admission policies | `TestLiveHelmLateKyverno` (`charts`) |
-| The runtime chart refuses another namespace, a missing digest, unsafe timing or PDB values, and enabling exception revocation processing, at render time | `internal/charttest` (including `TestRuntimeChartExceptionRevocationGated`), `scripts/charts/check.sh` fixtures |
+| The runtime chart refuses another namespace, a missing digest, unsafe timing or PDB values, and enabling exception revocation processing without the exception webhooks, at render time | `internal/charttest` (including `TestRuntimeChartExceptionRevocationGated`), `scripts/charts/check.sh` fixtures |
 | Two hardened replicas (non-root, read-only root, no capabilities) become ready, and one holds the Lease | `TestLiveHelmInstall`, `TestLiveHelmAvailability` (`availability`) |
 | Both TLS modes work: cert-manager (chart CA or platform issuer) and an operator Secret | `TestLiveHelmInstall` steps 4–8 |
 | Leaf and CA rotation reach every replica without a restart. Invalid or expired TLS makes a replica not ready, but never opens an unauthenticated download or bypasses fail-closed admission | `TestLiveHelmInstall` (download), `TestLiveReplicaAdmission` (webhook against the API server), `TestCertificatesReloadRotation`, `TestWebhookCARotation` |
@@ -79,7 +100,7 @@ describes a candidate.
 | Packages are published write-once to S3 with receipts, retention and expiry | `TestLiveDestinationPins`, `TestLiveRetentionLifecycle` (`storage`), `TestPublisherRoundTrip` |
 | Downloads are authorized per request (TokenReview and SubjectAccessReview) and served by any replica, with no leader needed | `TestLiveEvidenceDownload`, `TestLiveHelmInstall` (follower downloads, revocation, credential rotation, namespace-UID isolation) |
 
-### New in 0.3.0
+### Carried forward from 0.3.0
 
 | Claim | Evidence |
 | --- | --- |
@@ -95,7 +116,61 @@ describes a candidate.
 | **Bundles.** Content is resolved by bundle name and digest, so an unavailable reference affects only its own consumers | bundle resolution unit tests; `TestLiveBundlesOfficial`, `TestLiveBundlesOrganization` (`bundles`), `TestLiveHelmBundles` (`charts`) |
 | **Preview.** `konstapel preview` sends only GET requests under the caller's kubeconfig, with no watch, dry-run, impersonation or access-review probe, and reads only the Secrets that bundle sources reference | `TestReadOnlyTransportRefusesBeforeSending`, `TestReadOnlyTransportAllowsOnlyReferencedSecretGets`, `TestRESTConfigUsesOnlyKubeconfig`; `TestLivePolicyPreviewObservation` (`admission`, wire-recorded as the documented get/list-only reader), `TestLivePolicyPreviewPrivateBundle`, `TestLivePolicyPreviewCLI` (`bundles`: the built binary under a reader ServiceAccount token, every request recorded through a proxy, and resourceVersions of profiles, bindings, exceptions, engine policies and controller-namespace ConfigMaps/Secrets unchanged after each of 18 invocations) |
 | **Preview.** Inaccessible inputs, persistent drift during observation, untrusted or unavailable content, and a change that could affect an observed exception make the report incomplete (exit 1). Evidence gaps are informational and never change the exit status | `TestObserveIncompleteWhenDriftPersists`, `TestObserveRequiredInputsFailClosed`, `TestObserveRecapturesOnRevocationChange`, `TestBundleContentRejectsUntrustedAndUnavailableContent`, `TestEvidenceGapsAreInformational`, `TestPreviewExitMatrix`, `TestPreviewProcessBoundary`; live through the binary in `TestLivePolicyPreviewCLI` (selector, mode, shared-profile pin and removal impacts exit 0, or 2 with `--fail-on-impact`; a denied snapshot read, denied bundle Secrets, persistent drift, a rotated publisher key and an exception in a changed namespace exit 1; stale applied policies and missing or unattributable evidence stay informational) |
-| **Exceptions stay disabled.** No chart configuration grants the controller exception writes or serves exception webhooks. The controller refuses revocation processing without the webhooks and stops when it can't verify them; with processing off, nobody can release the revocation finalizer | `TestRuntimeChartExceptionRevocationGated`, `TestRuntimeChartCannotActivateNativeExceptions`, `TestRevocationProcessingDisabled`, `TestRevocationProcessingNeedsTheWebhooks`, `TestRevocationProcessingWaitsForAdmissionProtection`, `TestVerifyProtection`; `TestLiveRevocationHistory` (`assessments`, exception harness) |
+| **Exceptions.** The controller refuses revocation processing without the webhooks and stops when it can't verify them; with processing off, nobody can release the revocation finalizer. No chart configuration grants any subject native `PolicyException` access | `TestRevocationProcessingDisabled`, `TestRevocationProcessingNeedsTheWebhooks`, `TestRevocationProcessingWaitsForAdmissionProtection`, `TestVerifyProtection`, `TestRuntimeChartCannotActivateNativeExceptions`; `TestLiveRevocationHistory` (`assessments`, exception harness) |
+
+### New in 0.4.0: signing recovery
+
+| Claim | Evidence |
+| --- | --- |
+| **Recovery API.** `EvidenceSigningRequest` (cluster-scoped, `esreq`) has an immutable spec, validated phases and reasons, and write-once run recovery state. Requests are created only through the two shipped roles (`konstapel-evidence-signing-recoverer`, `-recovery-reader`), which you bind and which grant nothing else | `TestEvidenceSigningRequestCreateValidation`, `TestEvidenceSigningRequestSpecIsImmutable`, `TestEvidenceSigningRequestStatusTransitions`, `TestSigningRecoveryRolesGrantOnlyRequests`, `TestSigningRecoveryAuthorityMatrix`, `TestRuntimeChartSigningRecovery`; `TestLiveEvidenceSigningRequestAPI`, `TestLiveSigningRecoveryCredentials` (`admission`, denials by real credentials) |
+| **Outcomes.** A retained `SigningFailed` run is signed with its own key and committed once, verifiable offline. Every failure outcome (`RunNotFound`, `NotRecoverable`, `Expired`, `Orphaned`, `EvidenceLost`, `KeyConfirmationRequired`, `KeyMismatch`, `SigningFailed`, `Conflict`) changes nothing on the run. The guide's table matches the API vocabulary | `TestLiveSigningRecoveryWorkflow` (`storage`, offline verification), `TestRecoveryVocabularyMatchesTheAPI`, `TestEvidenceSigningRequestReasonVocabulary`, `TestSigningRecoveryGuideOutcomesMatchTheAPI`, `TestSigningRecoveryEvidenceLost`, `TestSigningRecoveryPinnedKeyMismatch`, `TestSigningRecoveryConflict`, `TestSigningRecoveryOrphaned` |
+| **Concurrency and faults.** One request holds a run's claim, including across a leader change. Injected storage and controller faults never double-commit or sign with another key | `TestLiveSigningRecoveryClaim`, `TestLiveSigningRecoveryFaults` (`recovery`), `TestSigningRecoveryClaimOneHolder`, `TestSigningRecoveryClaimSurvivesLeaderChange`, `TestSigningRecoveryConcurrentRequestsConverge`, `TestSigningRecoveryLostCommitAdopts` |
+| **Expiry.** Recovery never extends retention: a recovered commit keeps the run's recorded expiry, and a commit at or after it is never served | `TestSigningRecoveryExpired`, `TestRecoveredCommitKeepsRecordedExpiry`, `TestSigningRecoveryCommitClock` |
+| **Network boundary.** A recovery reaches only the S3 fixture and stores one key-based Sigstore bundle with no certificate, log entry or timestamp, even with ambient Sigstore and GitHub tokens set | `TestSigningRecoveryNetworkBoundary` (cluster-free) |
+| **Observability.** `konstapel_evidence_signing_recovery_requests` reports requests by phase and reason. Retained `SigningFailed` runs count in `konstapel_publication_failed` (and `konstapel_publication_retained_signing_failures`) until recovery or expiry, and `KonstapelPublicationFailing` fires only for retrying runs. Recovery emits **no Kubernetes Events**, an owner decision about the controller's Event recorder and permissions | `TestRecoveryRequestGauge`, `TestSigningRecoveryObservability`, `TestRetainedSigningFailureCleanupBacklog`, promtool rule tests, `TestOwningGuidesDocumentSignals` |
+| **Requester attribution.** Requester policies overwrite `requestedBy` with the authenticated user instead of denying a forged value | `TestRequesterPoliciesRecordTheAuthenticatedUser`, `TestLiveRequesterAttribution` (`admission`) |
+
+### New in 0.4.0: Kyverno readiness
+
+| Claim | Evidence |
+| --- | --- |
+| **Diagnostics.** A binding names the missing engine permission, verbs and policy, with bounded, deduplicated, sanitized engine text. Detail changes don't restart readiness | `TestBindingExposesMissingEnginePermission`, `TestPendingMessageSanitizesHostileEngineText`, `TestPendingMessageWorstCaseFits`, `TestPendingMessageManyPoliciesIsBoundedAndDeterministic`, `TestKyvernoReadinessPinsReadyRule`, `TestEngineConditionIgnoresReadinessDetails` |
+| **Recheck.** Kyverno 1.19 doesn't recompute readiness after a grant. The controller asks again by writing only the `compliance.erenius.io/readiness-recheck` annotation on owned policies with a permission failure, on a bounded backoff | `TestRecheckBackoffIsBounded`, `TestRecheckWritesOnlyTheAnnotationWithinTheBackoff`, `TestRecheckNeverWritesPoliciesItShouldNot`, `TestRecheckConfirmsTheSnapshotBeforeWriting`, `TestBindingRechecksPermissionFailureWithinBackoff`; `TestLiveKyvernoPermissionRecovery` (`capabilities`) |
+| **RBAC example.** The documented least-privilege grant matches the verified permission matrix for the delivered policies, and no Konstapel chart carries a Kyverno grant | `TestKyvernoRBACExampleMatchesMatrix`, `TestPermissionMatrixCoversDeliveredPolicies`, `TestPermissionMatrixGrantsAreKyvernoOwned` |
+| **Installed migration.** The installed image's package still validates offline and keeps the version 2 capture that earlier releases read | `TestLiveHelmInstall` (`charts`) |
+
+### New in 0.4.0: assessment provider contract
+
+| Claim | Evidence |
+| --- | --- |
+| **Registry and conformance.** The production registry holds only Kyverno. A conformance harness with versioned fixtures checks it and catches regressions | `TestProductionRegistryIsKyvernoOnly`, `TestKyvernoConformance`, `TestKyvernoConformanceCatchesRegressions`, `TestDefaultSelectionMatchesTheResolver` |
+| **Shared C2P and replay.** Continuous export and the C2P plugin share one conversion of a frozen snapshot, and a package alone replays after cache eviction | `TestConversionPathImportsNoClusterOrRegistryClient`, `TestOCIRunReplaysFromPackageAfterEviction`, `TestReplayNeedsOnlyThePackage` |
+| **Namespace projection.** A namespace view is split per result. Results that can't be attributed appear in no view, and diagnostics carry fixed text, so no sibling namespace's data leaks | `TestMixedNamespaceReportSplitsPerResult`, `TestAmbiguousResultsAppearInNoNamespaceView`, `TestSerializedProjectionHasNoSiblingCounts`, `TestNamespaceDiagnosticIsSanitized`, `TestStorageRefusesUnsanitizedNamespaceDiagnostics`, `TestNamespaceProjectionErrorPathsDoNotLeak` |
+| **Observed selection change.** A selection change seen after freeze is recorded once on the run (`status.observedSelectionChange`) and never changes frozen content. Absence doesn't prove nothing changed | `TestObservedSelectionChangeIsRecordedOnce`, `TestObservedSelectionChangeIsWrittenOnce`, `TestSelectionChangeRevertedBetweenObservationsIsNotClaimed`, `TestOCIRunObservedSelectionChangeKeepsFrozenDescriptor` |
+| **Selection-time contract validation.** Registered provider contracts are judged at selection, not in the bundle-verification revision. Registrations never re-verify bundles, `AssessmentProvider` changes requeue only the bindings whose content names that provider, a reporting-only binding reports `EngineReady=ReportingOnly` and follows its registration, and unknown contracts are rejected. Registered-provider profile parameters are rejected, not dropped. Toggling the extension forces one re-acceptance ([requirements](../openspec/specs/assessment-providers/spec.md)) | `TestRegisteredContractsAreJudgedDuringSelection`, `TestCompatibilityRevisionUnchangedWithoutRegisteredProviders`, `TestRegistrationChangesDoNotReverifyBundles`, `TestRegisteredReportingBindingFollowsItsRegistration`, `TestBindingsForProviderMapsOnlyItsContent`, `TestProviderSelectionChangedPredicate`, `TestSelectionRejectsUnknownContracts`, `TestReportingBindingsResolveThroughSelection` |
+| **Reporting-only check content.** Shared payload content for reporting-only checks validates, is closed over its checksums, and is rejected when malformed (test-only provider) | `TestReportingCheckContentValidates`, `TestReportingCheckContentRejections`, `TestReportingCheckContentClosure`, `TestReportingContentThroughTheStack`, `TestReportingConformance` |
+| **Payload 3 is read, not written.** Readers validate and re-evaluate a payload 3 package from its frozen inputs. The installed descriptor writes payload 2, and the writer is gated until a release with readers has shipped. Earlier captures and packages report re-evaluation `Unavailable` | `TestCaptureV3ReevaluatesFromItsFrozenInputs`, `TestPayload3IsReadOnlyByItsReaders`, `TestRunWritesPayload2UntilTheWriterIsEnabled`, `TestExportWritesPayload3OnlyWithInputs`, `TestEarlierPackagesReevaluationUnavailable`, `TestEarlierCapturesReevaluationUnavailable`, `TestEarlierReadersRefuseRegisteredCaptures` |
+
+### New in 0.4.0: external assessment providers (Partial)
+
+These claims cover transport, registration and the client. None of them makes an assessment run use an external provider.
+
+| Claim | Evidence |
+| --- | --- |
+| **Protocol and mutual TLS.** Protocol v1 revision 2 (inventory, capture identity, bounded collection) runs over TLS 1.3 mutual TLS. Neither side sends data to an unauthorized or plaintext peer, and rotated material is used without a restart | `TestProtocolReference`, `TestCollectBounds`, `TestRegisteredCaptureIdentity`, `TestMutualTLSServesAuthorizedPeers`, `TestProviderRequiresTLS13`, `TestClientSendsNothingToPlaintextOrLegacyServers`, `TestRotatedCertificateIsServedWithoutRestart` |
+| **Evaluator endpoint.** A registration can name a separate evaluator endpoint with its own identity. Each endpoint serves only its own operations, and a bad evaluator fails the probe | `TestFrozenEvaluatorEndpoint`, `TestEachEndpointCarriesOnlyItsOperations`, `TestProbeFailsOnTheEvaluatorEndpoint`, `TestEvaluatorServesEvaluateOnly` |
+| **Registration API.** `AssessmentProvider` is platform-registered only, carries no URL or credential, and its roles grant only registrations | `TestAssessmentProviderAuthorityMatrix`, `TestAssessmentProviderRolesGrantOnlyRegistrations`, `TestAssessmentProviderCarriesNoURLsOrCredentials`, `TestNamespaceRolesCannotRegisterProviders`; `TestLiveAssessmentProviderAPI` (`admission`) |
+| **Selection and probing.** Only healthy, unambiguous registrations are selected, and built-in names are never contacted. Selection is off without `--external-provider-client-cert-dir`, and unknown contracts then resolve to `UnknownProvider` | `TestAssessmentProviderProbeSelectsHealthyRegistrations`, `TestAssessmentProviderAmbiguousRegistrations`, `TestAssessmentProviderNeverContactsBuiltInNames`, `TestExternalProvidersAreOffByDefault`, `TestCatalogWithoutExternalProvidersIsTheInstalledRegistry` |
+| **Chart.** With `externalProviders.enabled` false the render has no client. Enabled, it adds exactly the flag, mount and Secret volume. No provider, registration or role binding is installed | `TestRuntimeChartExternalProvidersOffByDefault`, `TestRuntimeChartExternalProvidersEnabled`, `TestRuntimeChartAssessmentProviderRegistration` |
+| **Reference provider.** The example chart has separate worker and evaluator identities and refuses unsafe values. Nothing Konstapel ships refers to it. Its image, SBOM, provenance and signature are produced and verified against disposable local registries only | `TestReferenceProviderChartLints`, `TestReferenceProviderChartPermissions`, `TestReferenceProviderChartPeerNames`, `TestReferenceProviderChartRefusesUnsafeValues`, `TestChartsRegisterNoReferenceProvider`, `TestReferenceProviderIsNotInstalled`, `TestImagePayloadCarriesNoTestOnlyProvider`; `TestLiveReferenceProviderChart` (`providers`, with the signing fixtures) |
+
+### New in 0.4.0: exceptions, hardening and supply chain
+
+| Claim | Evidence |
+| --- | --- |
+| **Exception webhooks are opt-in.** By default no webhook Service or configuration is rendered. Enabled, the chart serves the two acceptance webhooks with `failurePolicy: Fail` and adds no controller permission. Revocation processing needs them and stays gated | `TestRuntimeChartExceptionWebhooksOffByDefault`, `TestRuntimeChartExceptionWebhooks`, `TestRuntimeChartExceptionRevocationGated`, `TestRevocationDisabledSendsNoExceptionWrite`; `TestLiveHelmExceptionWebhooks` (`charts`) |
+| **Hardening is split but not released.** The vendored bundle's content and digest are byte-unchanged. The 0.2.0 OCI revision maps each old check to its new ones and round-trips through the bundle stack | `TestHardeningRevisionLeavesVendoredContentUnchanged`, `TestHardeningReleasedContentIsUnchanged`, `TestHardeningIdentityMappingIsDocumented`, `TestHardeningBundleRoundTrip`, `TestLinuxHardeningRevisionExample`, `TestSplitRevisionCoverage` |
+| **Cosign verification needs the signature payload.** An attestation alone is not accepted as a signature, and verification requires the subject digest, for images, charts and bundles (the Go bundle verifier was already strict) | `test_image_signature_payload.py`, `test_chart_publish.py`; `TestSignatureRequiresTheCosignSignStatement`, `TestAttestationOnlyIsNotASignature`, `TestKeylessAttestationIsNotASignature`; release: image publish and `charts` workflows |
 
 ### Recovery
 
@@ -143,11 +218,79 @@ Other versions are untested, not known to be broken.
 | cert-manager (optional) | v1.21.3 |
 | Prometheus Operator (optional) | v0.95.2, rules checked with Prometheus v3.16.0 promtool |
 | Helm | 4.3.1 |
-| Cosign (signature verification) | v3.1.6 |
+| Development tools (`devbox.json`) | Devbox 0.23.0, Go 1.27.3, git 2.56.1, ripgrep 16.0.0 |
+| Test OIDC issuer image | nginx 1.31.10-alpine |
+| Cosign (signature verification) | v3.1.6 (plain `cosign verify` requires the `sign/v1` predicate) |
 | S3 | RustFS 1.0.3, all three versioning modes. AWS S3 and other services are untested ([S3 evidence](integration/s3-evidence.md#tested-compatibility)) |
 | OCI registries (bundles) | distribution `registry` 3.1.2 (tag-schema fallback) and zot v2.1.23 (referrers API); official bundles are published to ghcr.io |
 
+## Upgrading from 0.3.0
+
+Upgrade the CRD chart first, then the runtime chart
+([Helm charts](charts.md#crd-chart)). The CRD chart gains two CRDs
+(`AssessmentProvider` and `EvidenceSigningRequest`, nine in all) and new
+optional fields (`status.observedSelectionChange` and the run's signing
+recovery state). The storage version stays `v1alpha1`, and no existing field
+is removed or narrowed. Unlike 0.3.0's, this upgrade has not been probed by
+hand on a cluster; rolling and additive-CRD behavior within one version is
+covered by the automated tests above.
+
+Behavior changes to expect:
+
+- **Namespace runs closed before the upgrade.** A namespace run that closed
+  under 0.3.0 and is exported after the upgrade fails closed with
+  `ExportFailed` when its projection still carries the old `sourceReports`,
+  `withheld` or `withheldTotal` counts. Namespace packages no longer record
+  them ([namespace projection](assessment-providers.md#namespace-projection)).
+- **Requester fields.** Requester policies overwrite the requester field with
+  the authenticated user instead of denying a forged value. A client that
+  relied on the denial now has its value replaced.
+- **Alert semantics.** `konstapel_publication_failed` now includes retained
+  `SigningFailed` runs until recovery or expiry. `KonstapelPublicationFailing`
+  considers only retrying runs (`konstapel_publication_failed` minus
+  `konstapel_publication_retained_signing_failures`). Update any dashboard or
+  alert of your own that used the old gauge
+  ([metrics](integration/metrics.md), [runbooks](integration/alert-runbooks.md)).
+- **Recovery.** Create `EvidenceSigningRequest` objects only after every
+  controller and download replica runs 0.4.0. Retained `SigningFailed` runs
+  from 0.3.0 then become recoverable until their recorded expiry.
+- **Dependencies.** Go modules (#210, #369, after the Renovate fix #418),
+  lock-file refreshes (#295, #415), go-licenses built with Go 1.27 (#353),
+  the nginx 1.31.10 image tag (#342), ripgrep 16 (#414), Devbox 0.23.0
+  (#343), create-github-app-token v3.4.0 (#351), and git 2.56.1 with Cosign
+  3.1.6 (#413) are merged. Plain `cosign verify` now requires the `sign/v1`
+  predicate (Cosign 3.1.6, sigstore/cosign#5253); the repository's payload
+  check stays as defense in depth for older Cosign versions. None of the
+  others changes documented behavior.
+
+**Packages.** 0.4.0 writes packages in the formats 0.3.0 reads. It reads
+Kyverno capture payload 3 (frozen evaluation inputs) but still writes
+payload 2: the writer is gated off and a later release switches it on, after
+a release with the readers has shipped. Packages written by 0.3.0 and earlier
+report re-evaluation `Unavailable`; nothing rewrites them.
+
+**Rollback constraints:**
+
+- **To 0.3.0.** Rolling back is safe for packages written by 0.4.0, because
+  they are payload 2 (verified against
+  [compatibility and rollback](assessment-providers.md#rollback)). A release
+  that writes payload 3 can be rolled back only to one that reads it, and
+  0.3.0 does not.
+- **Signing recovery.** Don't roll back while recovered publications are
+  retained: 0.3.0 reads a recovered commit as an unsupported record and can't
+  serve or retire it. Wait until no request is `Pending` or `Running`
+  ([recovery rollback](integration/evidence-signing.md#recovery-upgrade-mixed-versions-and-rollback)).
+- **CRD chart.** Don't use `helm rollback` of the CRD release as routine
+  recovery. The 0.3.0 schema has no `EvidenceSigningRequest` and would prune
+  `signingRecovery` and `retention.notAfter` from stored runs.
+- **Exception webhooks.** If you enabled them, turn revocation processing off
+  before turning the webhooks off.
+- 0.3.0's constraints (signing destinations, protected packages, download
+  rollout) still apply to 0.2.0.
+
 ## Upgrading from 0.2.0
+
+Carried forward from the 0.3.0 page. It describes that release and its constraints, which 0.4.0 keeps.
 
 Upgrade the CRD chart first, then the runtime chart
 ([Helm charts](charts.md#crd-chart)). Every CRD change in 0.3.0 is additive:
@@ -212,28 +355,44 @@ and status.
 
 ## Known limitations
 
-- **Self-service exceptions are disabled.** The `ComplianceException` CRD
-  and the exception-editor role ship, but the chart serves no exception
-  webhook, grants nothing, and can't enable revocation processing. Exceptions
-  wait for an upstream Kyverno release that enforces PolicyException expiry
-  during cached evaluation and supports namespace-UID matching
+- **No assessment run can use an external provider.** Protocol, registration,
+  selection and the client ship, off by default. Run wiring, bundle check
+  content and the later groups of `add-external-assessment-providers` are not
+  in this release. Enabling `externalProviders.enabled` only probes
+  registrations and reports their conditions. The reference provider is a
+  demo artifact. No Trivy or other provider is supported.
+- **Reporting-only content is selectable but unused by runs.** Selection
+  validates registered provider contracts, but external providers still
+  cannot take part in runs until group 3 of
+  `add-external-assessment-providers` lands.
+- **Payload 3 is not written.** Packages carry no frozen evaluation inputs,
+  so only packages from a later release can be re-evaluated from the package
+  alone.
+- **Linux hardening 0.2.0 is not released.** The vendored bundle still has
+  the Kyverno first-failure gap below. The live Kyverno matrix for the
+  split policies is pending, and publication needs separate authorization
+  from the dispatch-only bundle workflow.
+- **Native exceptions are disabled.** The exception webhooks and revocation
+  processing are opt-in, but native Kyverno `PolicyException` grants wait for
+  an upstream Kyverno release that enforces expiry during cached evaluation
+  and supports namespace-UID matching
   ([policy exceptions](integration/policy-exceptions.md)). As a result:
   - coverage never reports accepted risk;
   - preview never analyzes exception consequences;
   - the hardening bundle has no exception workflow;
   - HA has no native-grant failover case.
-- **Administrator signing recovery is deferred.** A run that ends
-  `SigningFailed` keeps its evidence until expiry, but can't be re-signed or
-  re-published. A new run produces signed evidence once the key is fixed. The
-  recovery action is planned as a separate change
-  (`add-evidence-signing-recovery`).
+- **Signing recovery is bounded.** It works only until the run's recorded
+  expiry, never extends retention or renews evidence freshness, and
+  emits no Kubernetes Events (observe it through status and the recovery
+  gauge). Key Secrets only.
+- **Kyverno 1.19.2 is the only supported engine.** The readiness recheck and
+  the RBAC grant are verified against it. Other versions are untested.
 - **Preview limits.** The preview analyzes configuration, content and
   applied state. Exception consequences are `analysis: not-available`.
-  Evidence context is informational. The built CLI is acceptance-tested
-  live for configuration, content, trust, drift, access and applied-state
-  cases. Exception consequences and acceptance renewal are not, because that
-  integration doesn't exist in 0.3.0. Revocation observation through
-  admission-recorded state is unit-tested only.
+  Evidence context is informational. Exception consequences and acceptance
+  renewal are not acceptance-tested, because that integration doesn't exist
+  yet. Revocation observation through admission-recorded state is
+  unit-tested only.
 - **Evidence is configuration, not runtime.** Checks evaluate requested pod
   settings. They don't observe effective UIDs, capabilities or seccomp
   filtering.
@@ -252,20 +411,19 @@ and status.
   ([availability](integration/availability.md#failover-under-traffic)). The
   three-node `availability` group starves on a shared small host. CI and the
   release workflow are the gate.
-- **Deferred dependency updates.** None of them changes behavior for users.
-  - Devbox lock-file maintenance (a nixpkgs refresh with unchanged tool
-    versions): with it, CI can't execute Go test binaries.
-  - `golang.org/x/crypto` v0.58.0, `golang.org/x/net` v0.61.0 and
-    `github.com/prometheus/common` v0.73.1: the pinned `go-licenses` is built
-    with Go 1.26 and can't classify x/crypto's new Go 1.27-only `crypto/mldsa`
-    import, so the image's license notices couldn't be generated. 0.3.0 ships
-    x/crypto v0.57.0, x/net v0.59.0 and prometheus/common v0.72.0. No published
-    advisory affects them.
+- **Dependency updates.** None is deferred: the Renovate updates listed under
+  [upgrading](#upgrading-from-030) are merged, pinned in `devbox.json` and
+  the lock, and exercised by the gates above.
+- **Upgrade not hand-probed.** The 0.3.0 to 0.4.0 upgrade has not been run by
+  hand on a cluster; only the automated tests cover it.
+- **Changelog wording.** The changelog entry for the signing recovery gauge
+  (#374) says "gauge and events", but no Kubernetes Events are emitted. The
+  page's statement is the correct one.
 
 ## Publication-time gates
 
 These checks can only pass during the real publication, after the
-release-please PR is merged. 0.3.0 must not be announced until each one has
+release-please PR is merged. 0.4.0 must not be announced until each one has
 succeeded:
 
 1. Image publication waits for full main-branch acceptance of the tagged
@@ -275,9 +433,15 @@ succeeded:
    `monitoring`, `availability`) on exactly those inputs.
 3. Each chart subject gets keyless Cosign signing under the `charts` /
    `release-please` workflow identity, its chart-inputs attestation and
-   GitHub provenance, and remote verification by digest with byte comparison.
+   GitHub provenance, and remote verification by digest with byte comparison,
+   now requiring the signature payload. Cosign 3.1.6 requires it in plain
+   `cosign verify`; our payload check remains for older versions.
 4. The release notes list the image digest and both chart subjects, and their
    install commands pull the frozen archives.
+
+Until the automation App is configured, release-please PR runs are held at
+approval required, so a maintainer must approve them before the PR's checks
+start ([Releases](releases.md#automation-app)).
 
 If any step fails, the workflow stops before reporting the charts released.
 Resume it with the tag, as described in [Releases](releases.md). Exercising

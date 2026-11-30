@@ -52,8 +52,8 @@ Konstapel installs with two Helm charts, distributed as signed OCI artifacts
 alongside a signed, digest-pinned controller image. The CRD chart is installed
 first and keeps its CRDs on uninstall. The runtime chart runs two controller
 and two download-server replicas. See [Helm charts](docs/charts.md) and, for
-exactly what release 0.3.0 ships, is tested against, and leaves out, the
-[v0.3.0 readiness](docs/release-readiness.md) checklist.
+exactly what release 0.4.0 ships, is tested against, and leaves out, the
+[v0.4.0 readiness](docs/release-readiness.md) checklist.
 
 [Trivy vulnerability assessment](openspec/changes/add-trivy-vulnerability-assessment/proposal.md)
 is planned: read-only scanner evidence through C2P, dedicated Audit bindings, and
@@ -68,7 +68,7 @@ in-progress capabilities, and historical validation records.
 
 - [Helm charts](docs/charts.md): installation, TLS modes, values, upgrades and
   uninstall.
-- [v0.3.0 readiness](docs/release-readiness.md): what ships, the test behind each
+- [v0.4.0 readiness](docs/release-readiness.md): what ships, the test behind each
   claim, and known limitations.
 - [Development](docs/development.md): Devbox/direnv setup, Task commands, CI,
   and dependency updates with Renovate.

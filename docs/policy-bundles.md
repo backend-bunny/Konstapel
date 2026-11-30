@@ -1997,7 +1997,7 @@ The instance, all from digest-pinned `KONSTAPEL_SIGSTORE_*` images in
 | Trillian log server and signer | `ghcr.io/sigstore/scaffolding/trillian_log_{server,signer}` v1.7.3 | PostgreSQL storage; schema from the `github.com/google/trillian` module that `go.sum` pins (`task deps:check` requires the image tags to equal it) |
 | Database | `postgres` 17.7-alpine | data on tmpfs |
 | Timestamp authority | `ghcr.io/sigstore/timestamp-server` v2.2.0 | in-memory signer, NTP monitoring off |
-| Test OIDC issuers | `nginx` 1.31.1-alpine | serves only the discovery documents and JWKS of `https://issuer-a.test` and `https://issuer-b.test` over TLS from a throwaway CA |
+| Test OIDC issuers | `nginx` 1.31.10-alpine | serves only the discovery documents and JWKS of `https://issuer-a.test` and `https://issuer-b.test` over TLS from a throwaway CA |
 
 The test generates the issuers' signing keys and signs their ID tokens itself;
 private keys and tokens never enter a container or the output directory. It
