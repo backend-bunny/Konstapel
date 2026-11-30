@@ -4,7 +4,7 @@ An assessment provider is the in-tree code that turns one kind of external
 evidence into Konstapel check outcomes. Kyverno (ValidatingPolicy delivery
 and PolicyReport evidence) is the only installed provider. This guide covers
 the provider contract from
-[`add-assessment-provider-contract`](../openspec/changes/add-assessment-provider-contract/proposal.md).
+[`add-assessment-provider-contract`](../openspec/specs/assessment-providers/spec.md).
 
 **Status.** Group 1 of that change is implemented: the installed-provider
 descriptor and registry, the selection checks, and the conformance harness
