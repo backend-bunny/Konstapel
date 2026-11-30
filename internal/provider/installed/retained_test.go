@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +175,23 @@ func earlierReadersOfPayload3(t *testing.T) []earlierReader {
 		refused("CaptureV2.Validate (0.3.0)", v2.Validate()),
 		refused("collector.ReadCapture with Kyverno capture.read [1 2] (builds before payload 3)", envelopeErr),
 		refused("CaptureDocument.V2 (this build)", v2Err),
+	}
+}
+
+// A reader set with 0.3.0's Kyverno read list (payloads 1 and 2) refuses a
+// payload 3 explicitly, naming the version; rolling back to 0.3.0 never
+// reads one silently.
+func TestVersion030ReadersRefusePayload3(t *testing.T) {
+	d := kyverno.Descriptor()
+	d.Capture = provider.CaptureCompatibility{Write: collector.CaptureV2Version, Read: []int{1, collector.CaptureV2Version}}
+	v030, err := provider.New(kyverno.Contract, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := collector.ReadCapture(payload3(t), v030); !errors.Is(err, collector.ErrUnsupportedCapture) || !strings.Contains(err.Error(), "not 3") {
+		t.Fatalf("0.3.0 read list: %v", err)
+	}
+	if got := kyverno.Descriptor().Capture; got.Write != collector.CaptureV3Version {
+		t.Fatalf("installed writes %d", got.Write)
 	}
 }
