@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Require a `cosign sign` image signature for exactly IMAGE's digest in the
-# output of `cosign verify` (SIGNATURE_JSON). Cosign v3 verifies a publisher's
-# attestations as signatures too and lists each verified payload, so an image
-# with attestations but no signature passes `cosign verify` alone. Each entry's
+# output of `cosign verify` (SIGNATURE_JSON). Cosign up to 3.1.3 verified a publisher's
+# attestations as signatures too and listed each verified payload, so an image
+# with attestations but no signature passed `cosign verify` alone (3.1.6
+# rejects it; this check stays for older Cosign versions). Each entry's
 # critical.type is the signed statement's predicate type; only a signature
 # made by `cosign sign` has https://sigstore.dev/cosign/sign/v1. Run it after
 # `cosign verify` with the publisher's identity and issuer (or key) has

@@ -249,8 +249,8 @@ What each step establishes:
 
 - `cosign verify` accepts only proofs signed under `TRUST` whose signed
   statement names exactly that digest, so proofs copied from another digest
-  fail. Cosign v3 also counts the publisher's attestations as signatures,
-  so `jq` then requires the `cosign sign` signature itself: a verified
+  fail. Cosign up to 3.1.3 also counted the publisher's attestations as
+  signatures (the pinned 3.1.6 does not); `jq` still requires the `cosign sign` signature itself: a verified
   payload of type `https://sigstore.dev/cosign/sign/v1` whose subject is
   exactly the verified digest (the controller image's
   [check](../images.md#verify) is the same filter).
@@ -316,7 +316,7 @@ On each registry the run must end exactly as listed, at the listed step:
 | `image-other-publisher` | an image signed and attested only by another key | rejected at the image signature |
 | `image-untrusted-key` | the valid image, verified under a key the publisher does not use | rejected at the image signature |
 | `image-unsigned` | an image digest with no proofs | rejected at the image signature |
-| `image-attestations-only` | the publisher's attestations, no signature | rejected at the signature kind check |
+| `image-attestations-only` | the publisher's attestations, no signature | rejected at the image signature (Cosign 3.1.6; up to 3.1.3 the signature kind check rejected it) |
 | `image-signature-only` | a signature, no SBOM or provenance | rejected at the SBOM |
 | `image-other-builder` | signed and attested by the publisher, provenance from another builder | rejected at the builder check |
 | `image-copied-proofs` | the valid image's signature and attestations attached to another digest | rejected at the image signature |
@@ -326,7 +326,7 @@ On each registry the run must end exactly as listed, at the listed step:
 | `chart-signature-only` | a signed chart without provenance | rejected at the chart provenance |
 | `chart-other-publisher` | a chart signed and attested by another key | rejected at the chart signature |
 | `controller-check-valid` | the valid image, through the controller image's signature check ([images](../images.md#verify), `scripts/image/verify-signature-payload.sh`) | accepted |
-| `controller-check-attestations-only` | the attestation-only image, through that check | `cosign verify` accepts it; rejected at the payload check |
+| `controller-check-attestations-only` | the attestation-only image, through that check | rejected at `cosign verify` (Cosign 3.1.6; up to 3.1.3 `cosign verify` accepted it and the payload check rejected it) |
 | `controller-check-other-subject` | the valid image's verified payloads, required to name another digest | rejected at the payload check |
 
 Each fixture is another digest of the same image (one more manifest

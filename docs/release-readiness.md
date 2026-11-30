@@ -143,7 +143,7 @@ Other versions are untested, not known to be broken.
 | cert-manager (optional) | v1.21.3 |
 | Prometheus Operator (optional) | v0.95.2, rules checked with Prometheus v3.16.0 promtool |
 | Helm | 4.3.1 |
-| Cosign (signature verification) | v3.1.3 |
+| Cosign (signature verification) | v3.1.6 |
 | S3 | RustFS 1.0.3, all three versioning modes. AWS S3 and other services are untested ([S3 evidence](integration/s3-evidence.md#tested-compatibility)) |
 | OCI registries (bundles) | distribution `registry` 3.1.2 (tag-schema fallback) and zot v2.1.23 (referrers API); official bundles are published to ghcr.io |
 

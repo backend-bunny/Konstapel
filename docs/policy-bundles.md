@@ -597,7 +597,7 @@ proofs, or a typed error. Its contract:
 
 ### Referrer layout
 
-The recognized layout is what the pinned Cosign (v3.1.3, `devbox.json`) writes
+The recognized layout is what the pinned Cosign (v3.1.6, `devbox.json`) writes
 by default ("new bundle format", OCI referrers). It was determined from the
 Cosign v3.1.3 source (`pkg/oci/remote/write.go`: `WriteReferrer`,
 `WriteAttestationNewBundleFormat`; `cmd/cosign/cli/sign/sign.go`;
@@ -1346,7 +1346,7 @@ and materials on the already verified statement without verifying again.
 Verified, by table-driven unit tests without network access (any HTTP request
 fails the run):
 
-- Public key: real proofs made by the pinned Cosign v3.1.3 CLI with generated
+- Public key: real proofs made by the Cosign v3.1.3 CLI (the pin until v3.1.6) with generated
   test keys against a disposable registry (`testdata/cosign/README.md`):
   valid signature and provenance; wrong key, rotated key, fingerprint
   mismatch, unreferenced key, unacceptable key objects; tampered payload and
