@@ -1,6 +1,10 @@
 package bundle_test
 
 import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -131,5 +135,41 @@ func TestReportingCheckContentClosure(t *testing.T) {
 		`"source": "upstream/nist/`, `"source": "https://example.test/nist/`, 1))}
 	if err := bundle.ValidateContent(d, files); err == nil || !strings.Contains(err.Error(), "external") {
 		t.Fatalf("external mapping source: %v", err)
+	}
+}
+
+// The documented reporting-only example is the one the bundle tooling
+// builds and validates.
+func TestDocumentedReportingExampleValidates(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/policy-bundles.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := func(name, lang string) string {
+		m := regexp.MustCompile("(?s)<!-- verified: " + name + " -->\n```" + lang + "\n(.*?)\n```").FindSubmatch(raw)
+		if m == nil {
+			t.Fatalf("no verified block %s", name)
+		}
+		return string(m[1]) + "\n"
+	}
+	d, files := reporting(t, bundletest.ReportingOptions{})
+	if err := bundle.ValidateContent(d, files); err != nil {
+		t.Fatal(err)
+	}
+	doc := block("reporting-check-definition", "yaml")
+	if got := string(files[d.Policies[0].Path].Data); got != doc {
+		t.Fatalf("documented definition differs:\n%s", got)
+	}
+	if _, err := bundle.ParseCheckDefinition([]byte(doc)); err != nil {
+		t.Fatal(err)
+	}
+	var documented, actual map[string]any
+	if err := json.Unmarshal([]byte(block("reporting-descriptor", "json")), &documented); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]any{"policies": d.Policies, "compatibility": d.Compatibility})
+	_ = json.Unmarshal(b, &actual)
+	if !reflect.DeepEqual(documented, actual) {
+		t.Fatalf("documented descriptor differs:\n%s", b)
 	}
 }

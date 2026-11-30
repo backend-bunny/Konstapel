@@ -2122,9 +2122,14 @@ registry down.
 Conformance in tests is necessary, not sufficient. These connections are
 Kyverno-only today, and a real provider adds each in its own change:
 
-- **Registration.** Add the descriptor to `installed.Registry()`. The
-  registry does not yet gate the targeting resolver, so selection by
-  bindings is not connected either.
+- **Registration.** Add the descriptor to `installed.Registry()`. Selection
+  by bindings is connected: `Registry.Select` judges bundle content at
+  selection, not at bundle verification, and a provider's check definitions
+  are [reporting-only check
+  content](policy-bundles.md#reporting-only-check-content). Registering a
+  provider never reverifies an unrelated bundle. External providers cannot
+  be used by assessment runs yet (group 3 of
+  `add-external-assessment-providers` is pending).
 - **Permissions.** Add its reads to the controller ClusterRole
   (`config/rbac/controller/role.yaml`) and the charts.
   `TestReadersAreNarrowerThanTheControllerRole` then requires every
