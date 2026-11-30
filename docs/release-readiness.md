@@ -64,9 +64,9 @@ definition in the repository but is not published.
 | Controller high availability (two replicas, Lease, per-replica serving) | Supported | on | Tested with two replicas and short failure windows, not sustained load ([availability](integration/availability.md)) |
 | Verified OCI policy bundles | Supported | off (`bundles.sourcesConfigMap`) | [Policy bundles](policy-bundles.md) |
 | Policy-change preview (`konstapel preview`) | Partial | client command | Read-only, using the caller's kubeconfig. It does not analyze exception consequences: a change that could affect an observed exception makes the report incomplete (exit 1) ([policy preview](policy-preview.md)) |
-| Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | In-tree providers only. The registry does not yet gate the targeting resolver (task 6.3 is not in this release) ([assessment providers](assessment-providers.md)) |
-| Frozen evaluation inputs (Kyverno capture payload 3) | Partial: readers only | readers on; writer off | 0.4.0 reads payload 3 but still writes payload 2. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback)) |
-| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Registrations are probed and report conditions. **No assessment run can use an external provider yet**: run wiring and bundle check content are `add-external-assessment-providers` groups 3 and later ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
+| Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | Selection validates provider contracts: the targeting resolver judges registered contracts on every binding resolution (reporting-only bindings report `EngineReady=ReportingOnly`). Installed providers are in-tree only; external ones are not usable by runs ([assessment providers](assessment-providers.md), [requirements](../openspec/specs/assessment-providers/spec.md)) |
+| Frozen evaluation inputs (Kyverno capture payload 3) | Partial: readers only | readers on; writer off | 0.4.0 reads payload 3 and has the writer, but the installed descriptor still writes payload 2. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback)) |
+| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Registrations are probed and report conditions. **No assessment run can use an external provider yet**: run wiring is `add-external-assessment-providers` group 3 and later; reporting-only check content can be selected, but no run consumes it from an external provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
 | Reference external provider chart and image, signing fixtures | Supported as a test/demo artifact only | not installed by any Konstapel chart | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
 | Self-service exceptions: `ComplianceException` admission webhooks | Partial | off (`exceptions.webhooks.enabled`) | Opt-in. While on, every exception create and update fails closed unless a ready replica admits it ([charts](charts.md#exception-admission-webhooks)) |
 | Exception revocation processing (revocation records, finalizer release) | Partial | off (`exceptions.revocationProcessing.enabled`) | Needs the webhooks; the render refuses it alone ([charts](charts.md#exception-revocation-processing)) |
@@ -147,6 +147,7 @@ definition in the repository but is not published.
 | **Shared C2P and replay.** Continuous export and the C2P plugin share one conversion of a frozen snapshot, and a package alone replays after cache eviction | `TestConversionPathImportsNoClusterOrRegistryClient`, `TestOCIRunReplaysFromPackageAfterEviction`, `TestReplayNeedsOnlyThePackage` |
 | **Namespace projection.** A namespace view is split per result. Results that can't be attributed appear in no view, and diagnostics carry fixed text, so no sibling namespace's data leaks | `TestMixedNamespaceReportSplitsPerResult`, `TestAmbiguousResultsAppearInNoNamespaceView`, `TestSerializedProjectionHasNoSiblingCounts`, `TestNamespaceDiagnosticIsSanitized`, `TestStorageRefusesUnsanitizedNamespaceDiagnostics`, `TestNamespaceProjectionErrorPathsDoNotLeak` |
 | **Observed selection change.** A selection change seen after freeze is recorded once on the run (`status.observedSelectionChange`) and never changes frozen content. Absence doesn't prove nothing changed | `TestObservedSelectionChangeIsRecordedOnce`, `TestObservedSelectionChangeIsWrittenOnce`, `TestSelectionChangeRevertedBetweenObservationsIsNotClaimed`, `TestOCIRunObservedSelectionChangeKeepsFrozenDescriptor` |
+| **Selection-time contract validation.** Registered provider contracts are judged at selection, not in the bundle-verification revision. Registrations never re-verify bundles, `AssessmentProvider` changes requeue only the bindings whose content names that provider, a reporting-only binding reports `EngineReady=ReportingOnly` and follows its registration, and unknown contracts are rejected. Registered-provider profile parameters are rejected, not dropped. Toggling the extension forces one re-acceptance ([requirements](../openspec/specs/assessment-providers/spec.md)) | `TestRegisteredContractsAreJudgedDuringSelection`, `TestCompatibilityRevisionUnchangedWithoutRegisteredProviders`, `TestRegistrationChangesDoNotReverifyBundles`, `TestRegisteredReportingBindingFollowsItsRegistration`, `TestBindingsForProviderMapsOnlyItsContent`, `TestProviderSelectionChangedPredicate`, `TestSelectionRejectsUnknownContracts`, `TestReportingBindingsResolveThroughSelection` |
 | **Reporting-only check content.** Shared payload content for reporting-only checks validates, is closed over its checksums, and is rejected when malformed (test-only provider) | `TestReportingCheckContentValidates`, `TestReportingCheckContentRejections`, `TestReportingCheckContentClosure`, `TestReportingContentThroughTheStack`, `TestReportingConformance` |
 | **Payload 3 is read, not written.** Readers validate and re-evaluate a payload 3 package from its frozen inputs. The installed descriptor writes payload 2, and the writer is gated until a release with readers has shipped. Earlier captures and packages report re-evaluation `Unavailable` | `TestCaptureV3ReevaluatesFromItsFrozenInputs`, `TestPayload3IsReadOnlyByItsReaders`, `TestRunWritesPayload2UntilTheWriterIsEnabled`, `TestExportWritesPayload3OnlyWithInputs`, `TestEarlierPackagesReevaluationUnavailable`, `TestEarlierCapturesReevaluationUnavailable`, `TestEarlierReadersRefuseRegisteredCaptures` |
 
@@ -217,7 +218,9 @@ Other versions are untested, not known to be broken.
 | cert-manager (optional) | v1.21.3 |
 | Prometheus Operator (optional) | v0.95.2, rules checked with Prometheus v3.16.0 promtool |
 | Helm | 4.3.1 |
-| Cosign (signature verification) | v3.1.6 |
+| Development tools (`devbox.json`) | Devbox 0.23.0, Go 1.27.3, git 2.56.1, ripgrep 16.0.0 |
+| Test OIDC issuer image | nginx 1.31.10-alpine |
+| Cosign (signature verification) | v3.1.6 (plain `cosign verify` requires the `sign/v1` predicate) |
 | S3 | RustFS 1.0.3, all three versioning modes. AWS S3 and other services are untested ([S3 evidence](integration/s3-evidence.md#tested-compatibility)) |
 | OCI registries (bundles) | distribution `registry` 3.1.2 (tag-schema fallback) and zot v2.1.23 (referrers API); official bundles are published to ghcr.io |
 
@@ -251,9 +254,14 @@ Behavior changes to expect:
 - **Recovery.** Create `EvidenceSigningRequest` objects only after every
   controller and download replica runs 0.4.0. Retained `SigningFailed` runs
   from 0.3.0 then become recoverable until their recorded expiry.
-- **Dependencies.** Go modules (#210), the devbox lock-file refresh (#295),
-  go-licenses built with Go 1.27 (#353) and the nginx 1.31.10 image tag (#342)
-  are merged. None changes documented behavior.
+- **Dependencies.** Go modules (#210, #369, after the Renovate fix #418),
+  lock-file refreshes (#295, #415), go-licenses built with Go 1.27 (#353),
+  the nginx 1.31.10 image tag (#342), ripgrep 16 (#414), Devbox 0.23.0
+  (#343), create-github-app-token v3.4.0 (#351), and git 2.56.1 with Cosign
+  3.1.6 (#413) are merged. Plain `cosign verify` now requires the `sign/v1`
+  predicate (Cosign 3.1.6, sigstore/cosign#5253); the repository's payload
+  check stays as defense in depth for older Cosign versions. None of the
+  others changes documented behavior.
 
 **Packages.** 0.4.0 writes packages in the formats 0.3.0 reads. It reads
 Kyverno capture payload 3 (frozen evaluation inputs) but still writes
@@ -353,10 +361,10 @@ and status.
   in this release. Enabling `externalProviders.enabled` only probes
   registrations and reports their conditions. The reference provider is a
   demo artifact. No Trivy or other provider is supported.
-- **Selection-time provider validation is not in this release.** The
-  provider registry does not yet gate the targeting resolver
-  (`add-assessment-provider-contract` 6.3). Bundle compatibility and the
-  resolver still make the production decisions.
+- **Reporting-only content is selectable but unused by runs.** Selection
+  validates registered provider contracts, but external providers still
+  cannot take part in runs until group 3 of
+  `add-external-assessment-providers` lands.
 - **Payload 3 is not written.** Packages carry no frozen evaluation inputs,
   so only packages from a later release can be re-evaluated from the package
   alone.
@@ -403,10 +411,14 @@ and status.
   ([availability](integration/availability.md#failover-under-traffic)). The
   three-node `availability` group starves on a shared small host. CI and the
   release workflow are the gate.
-- **Deferred dependency updates.** Open Renovate pull requests (go modules
-  #369, devbox 0.23.0 #343, create-github-app-token v3.4.0 #351 and the
-  development-tool bumps) are not part of this page's evidence. None changes
-  documented behavior.
+- **Dependency updates.** None is deferred: the Renovate updates listed under
+  [upgrading](#upgrading-from-030) are merged, pinned in `devbox.json` and
+  the lock, and exercised by the gates above.
+- **Upgrade not hand-probed.** The 0.3.0 to 0.4.0 upgrade has not been run by
+  hand on a cluster; only the automated tests cover it.
+- **Changelog wording.** The changelog entry for the signing recovery gauge
+  (#374) says "gauge and events", but no Kubernetes Events are emitted. The
+  page's statement is the correct one.
 
 ## Publication-time gates
 
@@ -422,7 +434,8 @@ succeeded:
 3. Each chart subject gets keyless Cosign signing under the `charts` /
    `release-please` workflow identity, its chart-inputs attestation and
    GitHub provenance, and remote verification by digest with byte comparison,
-   now requiring the signature payload.
+   now requiring the signature payload. Cosign 3.1.6 requires it in plain
+   `cosign verify`; our payload check remains for older versions.
 4. The release notes list the image digest and both chart subjects, and their
    install commands pull the frozen archives.
 
