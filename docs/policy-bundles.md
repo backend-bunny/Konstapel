@@ -394,8 +394,10 @@ Not tested:
 reads only the payload (no network or registry access), never applies or runs
 anything in it, and runs during `bundles:package` and `task check`. It checks:
 
-- Only the installed provider contract (`konstapel-kyverno/v1`) is accepted;
-  bundle data cannot name another executable.
+- Only the installed provider contract (`konstapel-kyverno/v1`) carries Kyverno
+  policies; other contracts carry [reporting-only check
+  definitions](#reporting-only-check-content). Bundle data cannot name an
+  executable.
 - Every declared OSCAL entry point exists, validates against the pinned schema
   for its declared version, and states that version itself. Mixed versions are
   normal: authored component definitions must be C2P-compatible OSCAL 1.1.3,
@@ -419,6 +421,95 @@ anything in it, and runs during `bundles:package` and `task check`. It checks:
 `bundle.ValidateParameters` validates a profile's parameters for one policy
 against its declared parameter schema. The schema must describe an object and
 be self-contained, and a policy that declares no schema accepts no parameters.
+
+## Reporting-only check content
+
+A bundle whose `compatibility.provider` names a contract other than
+`konstapel-kyverno/v1` carries reporting-only check definitions instead of
+Kyverno policies. It is the same format, payload, signature and verifier: the
+differences are the document shape and which contract judges it.
+
+Each `policies[]` entry points at one YAML document with exactly four
+top-level fields. The kind is `<group>/<version>/<kind>` taken from the
+document's `apiVersion` and `kind`; it must be a check kind the provider's
+descriptor declares. `metadata.name` equals the `policies[].name`, and
+`spec.resources` lists the resources (`group`, `version`, `resource`; the core
+group is the empty string) the host derives the run's frozen inventory from.
+
+<!-- verified: reporting-check-definition -->
+```yaml
+apiVersion: reporting.example.test/v1
+kind: Posture
+metadata:
+  name: image-posture-current
+spec:
+  resources:
+  - group: apps
+    version: v1
+    resource: deployments
+```
+
+<!-- verified: reporting-descriptor -->
+```json
+{
+  "policies": [{
+    "name": "image-posture-current",
+    "path": "content/checks/image-posture-current.yaml",
+    "checks": [{"ruleID": "image-posture-current", "checkID": "image-posture-current"}]
+  }],
+  "compatibility": {"provider": "example-reporting/v1", "konstapel": "0.1.0"}
+}
+```
+
+Both blocks are checked against `bundletest.Reporting` and
+`bundle.ValidateContent` by `TestDocumentedReportingExampleValidates`, so
+they cannot drift. The provider name is a test-only contract; production
+registers none yet.
+
+`bundle.ValidateContent` is strict. Definitions are data: unknown fields
+(`image`, `command`, `endpoint`, `permissions`, `parameters`, annotations), a
+second document, a repeated key or resource, an empty `spec.resources`, a
+Kyverno group or engine policy kind, and a `metadata.name` that differs from
+the descriptor are all rejected, so content can never select an executable,
+endpoint, permission or engine resource. Parameters follow the parameter
+schema of the descriptor's check kind; a check kind that declares none
+accepts none. Mappings, the OSCAL closure and the validation component
+(titled with the contract's provider name) follow the same rules as for
+Kyverno bundles. A definition under `konstapel-kyverno/v1` is rejected: only
+ValidatingPolicy is supported there.
+
+### Selection and readiness
+
+Provider contracts are **not** part of bundle verification. Registrations
+(the installed registry, plus `AssessmentProvider` registrations when the
+external-provider extension is enabled) are judged when a binding selects the
+bundle, by `Registry.Select` through the targeting resolver:
+
+| Situation | Binding reason |
+| --- | --- |
+| Contract not registered, or at another version | `ContentUnavailable` (`UnknownProvider`, `IncompatibleVersion`) |
+| Check kind not evaluated by the provider | `UnsupportedScope` (`UnsupportedCheck`) |
+| Checks span providers | `InvalidConfiguration` (`MixedProviders`) |
+| `Deny` on a reporting-only kind | `InvalidConfiguration` (`UnsupportedMode`) |
+| Profile parameters on a registered-provider check | `InvalidConfiguration` (`InvalidParameters`) |
+| Resolver without a selector for the contract | `UnsupportedScope` |
+
+A reporting-only binding that selects successfully reports
+`EngineReady=ReportingOnly`: there are no engine policies, so enforcement
+readiness does not apply. Because registrations stay out of verification,
+registering or removing a provider never reverifies an unrelated Kyverno
+bundle. Affected bindings become unavailable and recover when the
+`AssessmentProvider` changes (it requeues the bindings whose content names
+that provider).
+
+Toggling the external-provider extension changes the acceptance revision
+once, which causes one re-acceptance of bundles; later registration changes
+do not.
+
+**External providers cannot be used by runs yet.** Group 3 of
+`add-external-assessment-providers` is pending, so a registered external
+provider's bindings can be selected and reported but no assessment run
+evaluates them. See the [provider guide](assessment-providers.md#what-a-production-provider-still-needs).
 
 ## Resolved-content handle and verification receipt
 
