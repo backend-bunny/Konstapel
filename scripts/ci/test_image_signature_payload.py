@@ -1,7 +1,7 @@
 """Tests for scripts/image/verify-signature-payload.sh, the controller image's
 signature payload check, and for the places that must use or quote it: every
 `cosign verify` of an image or chart in workflows and scripts. The
-payloads have the shape `cosign verify` (pinned Cosign v3.1.3) prints; the
+payloads have the shape `cosign verify` (Cosign 3.1.3 output) prints; the
 live behaviour is pinned by the signing fixture
 (scripts/examples/reference-provider-signing.sh, acceptance group
 `providers`). Needs jq; no network, registry or Cosign."""

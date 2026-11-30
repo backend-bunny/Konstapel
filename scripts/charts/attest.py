@@ -20,8 +20,9 @@ that the publisher would refuse.
 
 A signature counts only if `cosign verify` succeeds under TRUST and its
 verified payloads include a `cosign sign` signature for exactly that
-digest (scripts/image/verify-signature-payload.sh). Cosign v3 also accepts
-attestations as signatures, so a subject with only a chart-inputs
+digest (scripts/image/verify-signature-payload.sh). Cosign up to 3.1.3 also accepted
+attestations as signatures (3.1.6 does not; the check stays for older
+versions), so a subject with only a chart-inputs
 attestation is neither skipped by sign nor accepted by verify.
 
 verify checks, for both charts:

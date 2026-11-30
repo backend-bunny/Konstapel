@@ -178,8 +178,8 @@ pull request), but never sign or write to the chart registry.
 | `ghcr.io/backend-bunny/charts/konstapel-crds@sha256:…`, `ghcr.io/backend-bunny/charts/konstapel@sha256:…` | `https://github.com/backend-bunny/Konstapel/.github/workflows/(charts\|release-please).yml@refs/heads/main` | `https://token.actions.githubusercontent.com` |
 
 A valid signature by any other identity doesn't satisfy verification, and
-neither does an attestation alone: Cosign v3's `cosign verify` also accepts
-the publisher's attestations as signatures, so chart and image verification
+neither does an attestation alone: `cosign verify` up to Cosign 3.1.3 also accepted
+the publisher's attestations as signatures (the pinned 3.1.6 rejects them), so chart and image verification, kept safe for older Cosign versions,
 require a verified payload of type `https://sigstore.dev/cosign/sign/v1` for
 the subject's digest ([images](images.md#verify)). The
 chart-inputs attestation (`https://github.com/backend-bunny/Konstapel/chart-inputs/v1`)

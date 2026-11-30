@@ -15,8 +15,9 @@
 # unsigned image, and charts that are unsigned, lack provenance or were
 # signed by another key. It also runs the controller image's signature check
 # (docs/images.md "Verify", scripts/image/verify-signature-payload.sh) on the
-# valid image, on the attestation-only image, which plain `cosign verify`
-# accepts and that check must reject, and on the valid image's verified
+# valid image, on the attestation-only image, which Cosign 3.1.6 rejects at
+# `cosign verify` (up to 3.1.3 it passed that and only the payload check
+# rejected it), and on the valid image's verified
 # payloads checked against another digest. Each case must end exactly as
 # expected, at the expected step.
 #
@@ -334,8 +335,9 @@ verify_release() { # CHART; prints the verified image
 
 # The controller image's signature check: `cosign verify` under the trust,
 # then the payload check of scripts/image/verify-signature-payload.sh for
-# SUBJECT (default IMAGE). Cosign v3's `cosign verify` alone also accepts
-# the publisher's attestations as signatures; this pins that behaviour.
+# SUBJECT (default IMAGE). Cosign up to 3.1.3 accepted the publisher's
+# attestations as signatures in `cosign verify` alone; 3.1.6 does not. The
+# payload check stays as defense in depth for older Cosign versions.
 verify_controller_signature() { # IMAGE [SUBJECT]
   step controller-signature
   cosign verify "${TRUST[@]}" "$1" > signature.json
@@ -427,7 +429,7 @@ for registry in distribution zot; do
   expect image-other-publisher reject image-signature "an image signed and attested only by another key" verify_image "$other"
   trusted=other expect image-untrusted-key reject image-signature "the valid image verified under a key the publisher does not use" verify_image "$image"
   expect image-unsigned reject image-signature "an image digest with no proofs" verify_image "$unsigned"
-  expect image-attestations-only reject image-signature-kind "attestations by the publisher but no signature" verify_image "$attestations_only"
+  expect image-attestations-only reject image-signature "attestations by the publisher but no signature: Cosign 3.1.6 rejects it (3.1.3 passed it to the kind check)" verify_image "$attestations_only"
   expect image-signature-only reject image-sbom "a signature but no SBOM or provenance" verify_image "$signature_only"
   expect image-other-builder reject image-provenance-builder "signed and attested by the publisher, provenance from another builder" verify_image "$other_builder_image"
   expect image-copied-proofs reject image-signature "the valid image's proofs attached to another digest" verify_image "$reg/$image_repo@$copied"
@@ -437,7 +439,7 @@ for registry in distribution zot; do
   expect chart-signature-only reject chart-provenance "a signed chart without provenance" verify_release "$chart_signature_only"
   expect chart-other-publisher reject chart-signature "a chart signed and attested by another key" verify_release "$chart_other"
   expect controller-check-valid accept accepted "the controller image signature check on the valid image" verify_controller_signature "$image"
-  expect controller-check-attestations-only reject controller-signature-payload "attestations by the publisher but no signature: plain cosign verify accepts, the payload check rejects" verify_controller_signature "$attestations_only"
+  expect controller-check-attestations-only reject controller-signature "attestations by the publisher but no signature: Cosign 3.1.6 rejects it before the payload check (3.1.3 accepted it; the payload check rejected it)" verify_controller_signature "$attestations_only"
   expect controller-check-other-subject reject controller-signature-payload "the valid image's verified payloads required for another digest" verify_controller_signature "$image" "$attestations_only"
 
   # The accepted release's evidence: what was verified and the image the

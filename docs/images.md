@@ -155,10 +155,11 @@ cosign verify-attestation "$IMAGE" \
 gh attestation verify "oci://$IMAGE" --repo backend-bunny/Konstapel
 ```
 
-`cosign verify` alone is not enough: Cosign v3 also verifies the publisher's
+`cosign verify` alone is not enough: Cosign up to 3.1.3 also verified the publisher's
 attestations (SBOMs, sources, notices, build provenance) as signatures and
-prints every verified payload, so an image carrying only attestations passes
-it. The `jq` check requires the `cosign sign` signature itself: a verified
+printed every verified payload, so an image carrying only attestations passed
+it; the pinned 3.1.6 rejects such an image, and the check below stays for
+older Cosign versions you may run. The `jq` check requires the `cosign sign` signature itself: a verified
 payload whose type is `https://sigstore.dev/cosign/sign/v1` and whose subject is
 exactly `$IMAGE`'s digest. Attestations are verified separately by
 `cosign verify-attestation` and `gh attestation verify`.

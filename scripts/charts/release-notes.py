@@ -4,8 +4,8 @@
 Text outside the markers (generated changelog, user notes, the image block)
 is preserved; rerunning replaces only the chart block. The commands verify
 each OCI subject by digest and install the archive pulled by that same
-digest, never an unchecked tag. `cosign verify` alone also accepts the
-publisher's attestations as signatures (Cosign v3), so each is followed by
+digest, never an unchecked tag. `cosign verify` alone accepted the
+publisher's attestations as signatures up to Cosign 3.1.3, so each is followed by
 the signature payload check of scripts/image/verify-signature-payload.sh,
 whose filter SIGNATURE_FILTER quotes (scripts/ci/test_image_signature_payload.py
 fails if they drift apart)."""

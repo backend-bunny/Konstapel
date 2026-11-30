@@ -437,17 +437,24 @@ class AttestTests(PublishTests):
         return subprocess.run(["cosign", "verify", "--allow-http-registry", "--key", str(self.keys / "release.pub"),
                                "--insecure-ignore-tlog=true", ref], capture_output=True, text=True)
 
-    def test_attestation_only_chart_is_rejected_at_the_payload_check(self):
+    def test_attestation_only_chart_is_rejected(self):
         self.attest_only()
+        rejected_by = set()
         for c in self.result()["charts"].values():
-            # Pins Cosign v3's behaviour: plain `cosign verify` accepts a
-            # subject that carries only an attestation.
+            # Cosign up to 3.1.3 accepted a subject carrying only an
+            # attestation in plain `cosign verify`, so our payload check
+            # rejected it; Cosign 3.1.4+ (3.1.6 pinned) rejects it itself.
             p = self.plain_cosign_verify(attest.subject(c))
-            self.assertEqual(p.returncode, 0, p.stderr)
+            rejected_by.add("cosign verify" if p.returncode != 0 else "payload check")
         code, err = self.attest("verify")
         self.assertNotEqual(code, 0, "an attestation-only chart verified")
-        self.assertIn("signature payload", err)
-        self.assertIn("no cosign image signature", err)
+        if rejected_by == {"cosign verify"}:
+            self.assertIn("cosign verify", err)
+            self.assertNotIn("signature payload", err)
+        else:
+            self.assertEqual(rejected_by, {"payload check"}, "mixed outcomes")
+            self.assertIn("signature payload", err)
+            self.assertIn("no cosign image signature", err)
 
     def test_signing_does_not_skip_an_attestation_only_chart(self):
         self.attest_only()
