@@ -258,10 +258,20 @@ Test coverage:
 - The frozen-member coverage test, the coverage documentation and
   `TestLiveBundlesHardening` use the released 0.1.0 definition.
 
+**Staged migration (change task 2.1).** Move an enforcing vendored or 0.1.0
+pin to 0.2.0 with a second binding beside the old one, never by editing the
+enforcing profile; see
+[Migrating to 0.2.0](integration/linux-hardening.md#migrating-to-020).
+`TestLiveBundlesHardeningMigration` (bundles acceptance) builds both
+revisions, signs them with a per-run key and runs the procedure against
+real Kyverno admission. The live test delivers 0.2.0's seven policies in
+`Deny`, but it does not yet cover the outcome matrix.
+
 **Not yet verified for 0.2.0, and therefore not releasable:**
 
-- Live delivery and the outcome matrix (change tasks 3.1 and 3.3).
-- The staged migration (2.1) and exception reacceptance (2.2).
+- The live outcome matrix and the signed fixture replay (change tasks 3.1
+  and 3.3).
+- Exception reacceptance (2.2).
 
 Build it locally with the `bundles:package` command above. Publishing needs
 separate release authorization through the `bundle-release` workflow, which
@@ -3523,7 +3533,9 @@ task acceptance GROUP=bundles OUTPUT=/absolute/fresh/path
 It creates the disposable kind cluster with the pinned Kyverno
 (`scripts/environment.sh`), runs `TestLiveBundlesOfficial`,
 `TestLiveBundlesOrganization` and `TestLiveBundlesHardening`
-(`internal/controller/bundles_live_test.go`) sequentially, then the
+(`internal/controller/bundles_live_test.go`) and the hardening migration
+`TestLiveBundlesHardeningMigration`
+(`internal/controller/bundles_migration_live_test.go`) sequentially, then the
 policy-change preview cases `TestLivePolicyPreviewPrivateBundle`
 and `TestLivePolicyPreviewCLI` ([policy preview](policy-preview.md#local-and-ci-use)),
 tears the cluster down and then checks that no cluster and no
