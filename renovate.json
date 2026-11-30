@@ -16,6 +16,9 @@
     "docs/**",
     "openspec/**"
   ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
   "semanticCommits": "enabled",
   "automerge": false,
   "timezone": "Europe/Stockholm",
@@ -79,6 +82,16 @@
     }
   ],
   "packageRules": [
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepNames": [
+        "github.com/backend-bunny/Konstapel"
+      ],
+      "description": "examples/external-provider/reporting requires the repository's own module at the v0.0.0 placeholder and resolves it through a replace directive; never bump it to a released tag",
+      "enabled": false
+    },
     {
       "matchManagers": [
         "gomod"
