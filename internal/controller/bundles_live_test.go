@@ -679,10 +679,17 @@ const (
 // hardening checks.
 var bhChecks = append([]string{"disallow-privileged-containers"}, hzChecks...)
 
-// bhBuild builds the hardening bundle from this checkout at HEAD.
+// bhBuild builds the released hardening bundle from this checkout at HEAD.
 func bhBuild(t *testing.T) (*bundle.Archive, string) {
 	t.Helper()
-	raw, err := os.ReadFile(bhDefinition)
+	return bhBuildFrom(t, bhDefinition)
+}
+
+// bhBuildFrom builds the hardening definition at path from this checkout
+// at HEAD.
+func bhBuildFrom(t *testing.T, path string) (*bundle.Archive, string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

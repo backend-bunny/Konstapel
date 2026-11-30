@@ -454,14 +454,99 @@ Acceptances recorded against an old identity do not transfer to the new ones.
 that selects all seven 0.2.0 checks, with an Audit binding. Its digest is a
 placeholder until 0.2.0 is published and verified; a test keeps its policy
 list equal to the 0.2.0 definition. Do not use it to replace an enforcing
-binding in place: new identities do not inherit the old readiness. The staged
-overlapping-binding migration is change task 2.1.
+binding in place: new identities do not inherit the old readiness. Use the
+[staged migration](#migrating-to-020) instead.
 
 **Retained runs are unchanged.** A retained package replays only against its
 own frozen content, which is the frozen OCI member or the vendored content
 its capture records. Current vendored or OCI content is never substituted
 for it. Saved captures and rendered fixtures still name the vendored digest
 and keep their original identities and missing observations.
+
+### Migrating to 0.2.0
+
+Move from a vendored or OCI 0.1.0 pin to the 0.2.0 digest with overlapping
+bindings. Do not edit the profile or binding that currently enforces.
+Readiness retention keeps a superseded engine policy only until the
+replacement *of the same logical ID* is ready. The 0.2.0 IDs are new, so
+they are not replacements for `disallow-capabilities-strict` or
+`restrict-seccomp-strict`. If the enforcing profile is repinned in place:
+
+- Keeping the old IDs fails resolution with `UnknownPolicy`, and the applied
+  policies are kept. Nothing resolves silently to part of a check.
+- Naming the new IDs withdraws both combined checks at once, before their
+  replacements are ready. That is an enforcement gap.
+
+The procedure:
+
+1. **Keep the old binding.** Do not change it, its profile, or any other
+   binding that shares that profile.
+2. **Stage the replacement.** Create a new profile that pins the 0.2.0
+   digest and selects the replacement checks. Create a new binding for it
+   with the same `mode` and `namespaceSelector` as the old binding. For
+   each old ID the old profile selects, select every check that the
+   [identity mapping](#independently-reported-revision-oci-020) lists for
+   it. `disallow-capabilities-strict` needs both
+   `require-drop-all-capabilities` and `restrict-added-capabilities`, and
+   `restrict-seccomp-strict` needs both `restrict-pod-seccomp-profile` and
+   `require-container-seccomp-profile`. Copy the exception settings
+   deliberately; acceptances do not transfer (see below). Bindings are
+   cumulative, so the old binding keeps enforcing whatever the new one
+   does.
+3. **Wait until the new binding is ready.** It must be `Resolved=True` and
+   `EngineReady=True` for the current `metadata.generation`, with
+   `status.profile.bundleDigest` set to the 0.2.0 digest and
+   `status.targetCount` equal to the old binding's. While any replacement is
+   not ready, `EngineReady` is `False` with reason `ReplacementPending` and
+   names the policy. If the content cannot be verified or retrieved, the
+   reason is `ContentUnavailable` and nothing is delivered. In both cases,
+   do not continue.
+4. **Verify mode and scope.** List the new binding's engine policies:
+
+   ```sh
+   kubectl get validatingpolicies -l compliance.erenius.io/binding-uid=<new binding UID> \
+     -o custom-columns=NAME:.metadata.name,ACTIONS:.spec.validationActions
+   ```
+
+   You should see one policy per selected check, each with the binding's
+   mode.
+5. **Retire the old binding.** Delete it. The garbage collector removes its
+   engine policies through their owner reference. Keep the old profile for
+   rollback. Delete it only when no binding uses it.
+
+**Rollback.** Before step 5, delete the new binding; the old one was never
+touched. After step 5, create the old binding again, wait until it is ready
+(step 3), and only then delete the new one. Never edit, create or delete
+generated `ValidatingPolicy` objects. Every step changes only
+`ComplianceProfile` and `ComplianceBinding` objects.
+
+**During the overlap.** Both bindings enforce, and in `Deny` either one can
+reject a request. Each contribution keeps its own policy identity, bundle
+digest and revision in evidence. An assessment over the overlap keeps
+them separate and does not add their control credit together
+([control coverage](../control-coverage.md)).
+
+**Exceptions.** Acceptances recorded against `disallow-capabilities-strict`
+or `restrict-seccomp-strict` do not transfer to the new identities. New
+contributions need an explicit acceptance under the current revision rules
+(change task 2.2).
+
+**Verification.** Both tests stage the 0.2.0 binding beside a vendored
+binding and an OCI 0.1.0 binding:
+
+- `TestHardeningStagedMigration`, `TestHardeningMigrationAbandonedBeforeCutover`
+  and `TestHardeningPinEditInPlace` (`internal/controller`) build both
+  revisions as digest fixtures. They cover one replacement not ready, the
+  complete cutover, rollback before and after the cutover, and the
+  in-place edits above. After every step they check that each original
+  validation is enforced by its old check or its replacement. They also
+  check that an unrelated binding, which shares the old profile, is
+  unchanged.
+- `TestLiveBundlesHardeningMigration` (bundles acceptance) serves both
+  revisions, signed with a per-run key, from a disposable registry. It also
+  stages the replacement before 0.2.0 is in the registry. Throughout, a
+  probe sends Kyverno one violating Pod per original validation and one
+  compliant Pod. Any admitted violation fails the test.
 
 ## NIST Moderate mappings
 

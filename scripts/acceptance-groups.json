@@ -142,11 +142,12 @@
     "core": false,
     "exceptionAdmission": false,
     "release": false,
-    "timeoutMinutes": 15,
+    "timeoutMinutes": 22,
     "goTests": [
       "TestLiveBundlesOfficial",
       "TestLiveBundlesOrganization",
       "TestLiveBundlesHardening",
+      "TestLiveBundlesHardeningMigration",
       "TestLivePolicyPreviewPrivateBundle",
       "TestLivePolicyPreviewCLI"
     ]
