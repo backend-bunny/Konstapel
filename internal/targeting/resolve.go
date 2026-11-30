@@ -36,6 +36,10 @@ type BundlePolicy struct {
 	// Parameters is true when the content defines how profile parameters are
 	// rendered. Parameters for any other policy are rejected, never dropped.
 	Parameters bool `json:"parameters,omitempty"`
+	// Kind is the policy document's check kind ("<group>/<version>/<Kind>")
+	// when the content source states it; empty for a source that does not
+	// (LocalContent), whose policies are engine policies.
+	Kind string `json:"kind,omitempty"`
 }
 
 // Bundle is the metadata of one available, pinned bundle.
@@ -43,6 +47,10 @@ type Bundle struct {
 	Name     string         `json:"name"`
 	Digest   string         `json:"digest"`
 	Policies []BundlePolicy `json:"policies"`
+	// Provider is the content's provider contract when the content source
+	// states it (verified OCI content). Provider selection runs only for
+	// such content.
+	Provider string `json:"provider,omitempty"`
 }
 
 // Ref is the bundle's resolution identity: its name and digest together.
@@ -72,6 +80,11 @@ type Input struct {
 	Profiles   []v1alpha1.ComplianceProfile
 	Bindings   []v1alpha1.ComplianceBinding
 	Namespaces []Namespace
+	// Selector, when set, decides the provider dimensions of every binding
+	// whose content states its provider (Bundle.Provider). Without one,
+	// the resolver's own rules apply and checks that are not engine
+	// policies are unsupported.
+	Selector ProviderSelector `json:"-"`
 }
 
 // BindingEpoch returns the binding-side input to EnforcementRevision: the
@@ -124,7 +137,7 @@ func Resolve(in Input) Result {
 
 	for i := range in.Bindings {
 		b := &in.Bindings[i]
-		br := resolveBinding(in.Cluster, b, profiles, bundles, namespaces)
+		br := resolveBinding(in.Cluster, b, profiles, bundles, namespaces, in.Selector)
 		for _, t := range br.Targets {
 			s := state(Namespace{Name: t.Name, UID: t.UID})
 			s.contributions = append(s.contributions, br.Contributions...)
@@ -158,7 +171,7 @@ func Resolve(in Input) Result {
 	return res
 }
 
-func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[string]*v1alpha1.ComplianceProfile, bundles map[v1alpha1.BundleReference]*Bundle, namespaces []Namespace) (br BindingResult) {
+func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[string]*v1alpha1.ComplianceProfile, bundles map[v1alpha1.BundleReference]*Bundle, namespaces []Namespace, selectProvider ProviderSelector) (br BindingResult) {
 	br = BindingResult{
 		Binding:       ObjectRevision{Name: b.Name, UID: b.UID, Generation: b.Generation},
 		Targets:       []NamespaceRef{},
@@ -213,6 +226,35 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 
 	profileRev := ObjectRevision{Name: p.Name, UID: p.UID, Generation: p.Generation}
 	selectorCopy := *b.Spec.NamespaceSelector
+
+	// Provider selection decides kinds, modes, parameters and one provider
+	// per binding for content that states its provider. It sees exactly the
+	// checks targeting itself accepts (known, namespaced); a binding-level
+	// rejection leaves the binding without contributions, never partially
+	// applied.
+	selecting := selectProvider != nil && bundle.Provider != ""
+	blocked := false
+	checkErrs := map[string][]ResolutionError{}
+	if selecting {
+		req := SelectionRequest{Provider: bundle.Provider, Mode: b.Spec.Mode}
+		for _, pol := range p.Spec.Policies {
+			if bp, known := meta[pol.Name]; known && bp.Scope == ScopeNamespaced {
+				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.Parameters})
+			}
+		}
+		if len(req.Checks) > 0 {
+			v := selectProvider(req)
+			for _, e := range v.Errors {
+				if e.Policy == "" {
+					fail(e.Reason, p.Name, "", "%s", e.Message)
+					blocked = true
+				} else {
+					checkErrs[e.Policy] = append(checkErrs[e.Policy], e)
+				}
+			}
+			br.ReportingOnly, br.Registered = !v.Delivery, v.Registered
+		}
+	}
 	for _, pol := range p.Spec.Policies {
 		bp, known := meta[pol.Name]
 		scope := bp.Scope
@@ -220,12 +262,22 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 		case !known:
 			fail(ReasonUnknownPolicy, p.Name, pol.Name, "policy %q is not in bundle %s@%s", pol.Name, bundle.Name, bundle.Digest)
 			continue
+		case !selecting && scope == ScopeNamespaced && bp.Kind != "" && bp.Kind != ValidatingPolicyKind:
+			fail(ReasonUnsupportedScope, p.Name, pol.Name, "%s", unselectedKind(pol.Name, bp.Kind))
+			continue
 		case scope != ScopeNamespaced:
 			fail(ReasonUnsupportedScope, p.Name, pol.Name, "policy %q has %s scope; namespace targeting supports only namespaced workload resources", pol.Name, scope)
 			continue
-		case hasParameters(pol) && !bp.Parameters:
+		case selecting && len(checkErrs[pol.Name]) > 0:
+			for _, e := range checkErrs[pol.Name] {
+				fail(e.Reason, p.Name, pol.Name, "%s", e.Message)
+			}
+			continue
+		case !selecting && hasParameters(pol) && !bp.Parameters:
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q does not accept parameters", pol.Name)
 			continue
+		case blocked:
+			continue // the selection itself is rejected
 		}
 		ex, err := normalizeExceptions(pol.Exceptions)
 		if err != nil {

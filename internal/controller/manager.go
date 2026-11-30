@@ -367,12 +367,22 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 	watches := providerWatches(installedProviders, func(c string) EngineAvailable { return providers.EvidenceCheck(c) })
 
 	br, pr := targetingReconcilers(mgr.GetClient(), mgr.GetAPIReader(), opts.Content, engine, "kube-system:"+string(ks.UID))
+	// Every binding resolution selects its provider from the built-in
+	// registry and, when enabled, the current registrations.
+	ext := opts.ExternalProviders.withDefaults()
+	br.Providers = &ProviderCatalog{Reader: mgr.GetClient(), BuiltIn: installed.Registry(), External: opts.ExternalProviders.Enabled(), MaxStatusAge: ext.MaxStatusAge}
 	bb := builder.ControllerManagedBy(mgr).
 		Named("compliancebinding").
 		For(&v1alpha1.ComplianceBinding{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&v1alpha1.ComplianceProfile{}, handler.EnqueueRequestsFromMapFunc(bindingsForProfile(mgr.GetClient())), builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&corev1.Namespace{}, namespaceHandler(mgr.GetClient())).
 		WatchesRawSource(source.Channel(deliveryEvents, &handler.EnqueueRequestForObject{}))
+	if opts.ExternalProviders.Enabled() {
+		// A registration change requeues only the bindings whose content
+		// names that provider; no bundle is verified again.
+		bb = bb.Watches(&v1alpha1.AssessmentProvider{}, handler.EnqueueRequestsFromMapFunc(bindingsForProvider(mgr.GetClient(), opts.Content)),
+			builder.WithPredicates(providerSelectionChanged()))
+	}
 	pb := builder.ControllerManagedBy(mgr).Named("complianceprofile").
 		For(&v1alpha1.ComplianceProfile{}, builder.WithPredicates(predicate.GenerationChangedPredicate{}))
 	if bundles != nil {

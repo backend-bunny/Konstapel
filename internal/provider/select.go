@@ -269,3 +269,46 @@ func modes(ms []v1alpha1.EnforcementMode) string {
 	}
 	return strings.Join(s, ", ")
 }
+
+// KindOwner returns the installed provider that evaluates a check kind.
+func (r *Registry) KindOwner(kind string) (string, bool) {
+	name, ok := r.byKind[kind]
+	return name, ok
+}
+
+// TargetingSelector is Select as the targeting resolver's provider
+// selection (add-assessment-provider-contract 6.3). It is pure: a function
+// of the request and this immutable registry, evaluated on every
+// resolution, so no verdict is cached. Content parameter contracts are not
+// declared here (Declared false): the resolver's message for parameters it
+// does not render stays exactly the existing one, and the controller's
+// parameter validator refines it as before.
+func (r *Registry) TargetingSelector() targeting.ProviderSelector {
+	return func(req targeting.SelectionRequest) targeting.SelectionVerdict {
+		sel := Selection{Provider: req.Provider, Mode: req.Mode}
+		for _, c := range req.Checks {
+			sel.Checks = append(sel.Checks, CheckSelection{Name: c.Name, Kind: c.Kind, Parameters: c.Parameters, Content: ContentParameters{Rendered: c.Rendered}})
+		}
+		plan, errs := r.Select(sel)
+		v := Verdict(errs)
+		switch {
+		case plan != nil:
+			v.Delivery = plan.Delivery
+		default:
+			reporting, err := r.ReportingOnly(req.Provider)
+			v.Delivery = err != nil || !reporting
+		}
+		return v
+	}
+}
+
+// Verdict maps selection errors to the resolver's errors, with the
+// existing binding reason of each (SelectionReason.BindingReason). Delivery
+// and Registered are the caller's.
+func Verdict(errs []SelectionError) targeting.SelectionVerdict {
+	var v targeting.SelectionVerdict
+	for _, e := range errs {
+		v.Errors = append(v.Errors, targeting.ResolutionError{Reason: targeting.Reason(e.Reason.BindingReason()), Policy: e.Check, Message: e.Message})
+	}
+	return v
+}

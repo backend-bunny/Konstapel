@@ -14,6 +14,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/provider"
+	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
 // DefaultMaxStatusAge bounds how old a registration's last compatible
@@ -249,4 +250,49 @@ func list(s []string) string {
 		return strings.Join(s, ", ")
 	}
 	return strings.Join(s[:shown], ", ") + " and " + strconv.Itoa(len(s)-shown) + " more"
+}
+
+// TargetingSelector is the targeting resolver's provider selection over
+// this catalog (add-assessment-provider-contract 6.3, Decision 8 option a).
+// A built-in contract, an empty or a malformed one is the built-in
+// registry's Select. Any other contract is a registered one, validated here
+// on every resolution with Resolve: unknown, disabled, ambiguous, unready
+// and stale registrations reject the binding (ContentUnavailable), and an
+// earlier verdict is never reused. Registered checks are reporting-only:
+// Audit only, of kinds no built-in provider owns, without parameters (no
+// provider-supplied parameter schema is known at selection, so parameters
+// are rejected rather than dropped).
+func (c *Catalog) TargetingSelector() targeting.ProviderSelector {
+	builtIn := c.builtIn.TargetingSelector()
+	return func(req targeting.SelectionRequest) targeting.SelectionVerdict {
+		name, _, err := provider.ParseContract(req.Provider)
+		if req.Provider == "" || err != nil || c.BuiltIn(name) {
+			return builtIn(req)
+		}
+		var errs []provider.SelectionError
+		if _, serr := c.Resolve(req.Provider); serr != nil {
+			errs = append(errs, *serr)
+		}
+		for _, chk := range req.Checks {
+			if owner, ok := c.builtIn.KindOwner(chk.Kind); ok {
+				errs = append(errs, provider.SelectionError{Reason: provider.ReasonMixedProviders, Check: chk.Name,
+					Message: fmt.Sprintf("kind %s belongs to the built-in %s, not the registered %s", chk.Kind, owner, req.Provider)})
+				continue
+			}
+			if req.Mode != v1alpha1.ModeAudit {
+				errs = append(errs, provider.SelectionError{Reason: provider.ReasonUnsupportedMode, Check: chk.Name,
+					Message: fmt.Sprintf("%s checks are reporting-only and accept Audit, not %s", req.Provider, req.Mode)})
+			}
+			if chk.Parameters != nil {
+				// No provider-supplied parameter schema is held here, and no
+				// verdict that would depend on one is cached: parameters are
+				// rejected, never dropped.
+				errs = append(errs, provider.SelectionError{Reason: provider.ReasonInvalidParameters, Check: chk.Name,
+					Message: fmt.Sprintf("check %s of registered provider %s does not accept parameters", chk.Name, req.Provider)})
+			}
+		}
+		v := provider.Verdict(errs)
+		v.Registered = true
+		return v
+	}
 }

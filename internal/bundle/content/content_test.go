@@ -56,7 +56,19 @@ func TestOfficialMatchesLocalContent(t *testing.T) {
 	if oc.Bundle.Name != provfixture.Name || oc.Bundle.Digest != w.f.Subject {
 		t.Fatalf("bundle %s@%s, want the pinned name and OCI manifest digest %s", oc.Bundle.Name, oc.Bundle.Digest, w.f.Subject)
 	}
-	if !reflect.DeepEqual(oc.Bundle.Policies, lc.Bundle.Policies) {
+	// Verified content also states its provider contract and each
+	// policy's kind (6.3); LocalContent does not, and is otherwise equal.
+	if oc.Bundle.Provider != bundle.EngineContract || lc.Bundle.Provider != "" {
+		t.Fatalf("provider %q, LocalContent %q", oc.Bundle.Provider, lc.Bundle.Provider)
+	}
+	stated := slices.Clone(oc.Bundle.Policies)
+	for i := range stated {
+		if stated[i].Kind != targeting.ValidatingPolicyKind {
+			t.Fatalf("policy %s kind %q", stated[i].Name, stated[i].Kind)
+		}
+		stated[i].Kind = ""
+	}
+	if !reflect.DeepEqual(stated, lc.Bundle.Policies) {
 		t.Fatalf("policies %+v, LocalContent %+v", oc.Bundle.Policies, lc.Bundle.Policies)
 	}
 	if got := slices.Sorted(maps.Keys(oc.Policies)); !slices.Equal(got, []string{assessment.PolicyName}) {

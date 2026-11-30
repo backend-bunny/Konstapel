@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
@@ -54,6 +55,10 @@ type PolicySource struct {
 	// ParameterSchema is the policy's verified JSON Schema for profile
 	// parameters, when ParametersValidated is true and the policy declares one.
 	ParameterSchema []byte
+	// Resources are the resources a reporting-only check definition expects
+	// evidence for, from verified content: the host derives a run's
+	// expected inventory from them. Empty for engine policies.
+	Resources []schema.GroupVersionResource
 }
 
 // ContentErrorClass is a bounded, credential-free classification of why a

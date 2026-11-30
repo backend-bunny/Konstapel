@@ -17,6 +17,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle/sources"
 	"github.com/backend-bunny/Konstapel/internal/bundle/stack"
 	"github.com/backend-bunny/Konstapel/internal/observability"
+	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -87,7 +88,11 @@ func setupBundles(h bundleHost, opts Options, newConfigCache func(crcache.Option
 	// replica. A cache built with ByObject options does not say so itself
 	// (it would be started only on the leader).
 	cc = everyReplica{cc}
-	deps := stack.Deps{APIReader: h.GetAPIReader(), Config: cc}
+	// Bundle compatibility is judged against the selectable built-in
+	// contracts; registered contracts, when enabled, are judged during
+	// selection and never in the acceptance key.
+	deps := stack.Deps{APIReader: h.GetAPIReader(), Config: cc, Providers: installed.Registry().Contracts(),
+		RegisteredProviders: opts.ExternalProviders.Enabled()}
 	if opts.Observability != nil {
 		deps.ObserveResolution = observeOperation(opts.Observability, observability.OperationBundleResolution)
 	}

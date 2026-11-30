@@ -59,7 +59,7 @@ type env struct {
 func newEnv(t *testing.T, objs ...client.Object) *env {
 	mapper := meta.NewDefaultRESTMapper(nil)
 	mapper.Add(targeting.ValidatingPolicyGVK, meta.RESTScopeRoot)
-	for _, k := range []string{"ComplianceBinding", "ComplianceProfile"} {
+	for _, k := range []string{"ComplianceBinding", "ComplianceProfile", "AssessmentProvider"} {
 		mapper.Add(v1alpha1.GroupVersion.WithKind(k), meta.RESTScopeRoot)
 	}
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"}, meta.RESTScopeRoot)

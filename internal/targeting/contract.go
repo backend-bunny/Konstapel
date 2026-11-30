@@ -105,6 +105,14 @@ type BindingResult struct {
 	TargetCount   int               `json:"targetCount"`
 	Contributions []Contribution    `json:"contributions"`
 	Errors        []ResolutionError `json:"errors,omitempty"`
+	// ReportingOnly is true when provider selection accepted the binding's
+	// checks as reporting-only: its contributions are never rendered or
+	// delivered as engine policies. Not part of the serialized contract.
+	ReportingOnly bool `json:"-"`
+	// Registered is true when the selection depends on an
+	// administrator-registered provider's current state. Not part of the
+	// serialized contract.
+	Registered bool `json:"-"`
 }
 
 // Result is the resolver output, sorted deterministically.

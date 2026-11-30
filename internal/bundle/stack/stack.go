@@ -38,9 +38,13 @@ type Deps struct {
 	fetcher       resolve.Fetcher
 	verifyOptions []verify.Option
 	now           func() time.Time
-	// providers replaces the installed provider allowlist (nil keeps
-	// content.DefaultProvider, the only contract Konstapel installs).
-	providers []string
+	// Providers are the selectable built-in provider contracts
+	// (installed.Registry().Contracts()); nil keeps content.DefaultProvider.
+	Providers []string
+	// RegisteredProviders enables administrator-registered contracts
+	// (content.Compatibility.Registered): they are judged during provider
+	// selection, never in the acceptance key.
+	RegisteredProviders bool
 }
 
 // Stack is the assembled machinery. Every part is safe for concurrent use.
@@ -93,7 +97,7 @@ func New(opts Options, deps Deps) (*Stack, error) {
 		return nil, err
 	}
 	acc := resolve.NewAcceptances()
-	compat := content.Compatibility{Controller: opts.ControllerVersion, Providers: deps.providers}
+	compat := content.Compatibility{Controller: opts.ControllerVersion, Providers: deps.Providers, Registered: deps.RegisteredProviders}
 	watcher, err := sources.New(sources.Options{
 		Namespace: opts.Namespace, Name: opts.SourcesConfigMap,
 		Config: deps.Config, Objects: objects, Acceptances: acc, Transport: provider,
