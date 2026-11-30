@@ -496,3 +496,20 @@ func TestCollectHostContextEnds(t *testing.T) {
 		t.Fatal("collected without limits")
 	}
 }
+
+// The run's check definitions must be kinds the frozen release describes;
+// otherwise nothing is collected.
+func TestCollectRequiresTheDefinitionsCheckKinds(t *testing.T) {
+	good := document(t, map[string]any{"evidence": []any{evidence("e-web-a", "2026-11-27T10:00:00Z", [2]string{webA, imagePosture})}})
+	c := newCollection(t, good)
+	c.inv.CheckKinds = []string{externaltest.CheckKindName}
+	if got := c.run(t, time.Time{}); got.Stop != nil {
+		t.Fatalf("a described kind stopped the collection: %+v", got.Stop)
+	}
+	c = newCollection(t, good)
+	c.inv.CheckKinds = []string{externaltest.CheckKindName, "reporting.example.test/v1/Undescribed"}
+	wantStop(t, c.run(t, time.Time{}), external.StopIncompatible, "does not describe check kind reporting.example.test/v1/Undescribed")
+	if len(c.st.requests) != 0 {
+		t.Fatal("collected for a check kind the release does not describe")
+	}
+}

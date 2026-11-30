@@ -18,9 +18,9 @@ import (
 
 // Collection seam (add-external-assessment-providers 3.1.3, design
 // Decision 12). Collect is the host's whole read-only collection from one
-// registered provider: tested, but called by no assessment run yet. Task
-// 3.1 wires it; until then no evidence of an external provider reaches a
-// capture, report or export.
+// registered provider. Assessment runs call it (task 3.1,
+// internal/controller/assessment_external.go); evaluation and export of
+// its captures are task 3.3.
 
 // RegistrationReader returns the AssessmentProvider of the given name as
 // the controller now sees it, or nil when it does not exist. Collect calls
@@ -39,6 +39,10 @@ type Inventory struct {
 	// workloads (containers, images) as supplements of them. They never
 	// change the expectations.
 	Supplements bool `json:"supplements"`
+	// CheckKinds are the kinds of the check definitions the expectations
+	// come from. The endpoint must describe each of them for its frozen
+	// release; they are checked by the host and never sent.
+	CheckKinds []string `json:"checkKinds,omitempty"`
 }
 
 // Subject is one inventory subject. It projects identities, a revision and
@@ -84,7 +88,8 @@ func (inv Inventory) proto() (*providerv1.Inventory, *providerv1.Scope) {
 }
 
 func (inv Inventory) clone() Inventory {
-	out := Inventory{Scope: provider.Scope{Cluster: inv.Scope.Cluster, Namespaces: slices.Clone(inv.Scope.Namespaces)}, Supplements: inv.Supplements}
+	out := Inventory{Scope: provider.Scope{Cluster: inv.Scope.Cluster, Namespaces: slices.Clone(inv.Scope.Namespaces)}, Supplements: inv.Supplements,
+		CheckKinds: slices.Clone(inv.CheckKinds)}
 	for _, s := range inv.Subjects {
 		s.Checks = slices.Clone(s.Checks)
 		out.Subjects = append(out.Subjects, s)
@@ -172,8 +177,8 @@ func (c *Collection) Incomplete() bool { return c.Stop != nil }
 //  1. Frozen.Continue with the registration d.Registration reads now;
 //  2. the inventory against the host's bounds: one beyond them is not
 //     dispatched;
-//  3. one authenticated connection: Describe, checked against f, Collect,
-//     then ReadResult of the staged result;
+//  3. one authenticated connection: Describe, checked against f and
+//     inv.CheckKinds, Collect, then ReadResult of the staged result;
 //  4. attribution of the result against the inventory;
 //  5. the capture document, read back through f.CaptureReaders.
 //
@@ -231,6 +236,11 @@ func Collect(ctx context.Context, d *Dialer, f Frozen, inv Inventory, limits pro
 		return stop(StopUnavailable, "%s", bound(err.Error(), 512))
 	}
 	defer func() { _ = conn.Close() }()
+	for _, k := range c.Inventory.CheckKinds {
+		if !slices.ContainsFunc(conn.Description.GetChecks(), func(ck *providerv1.CheckKind) bool { return ck.GetKind() == k }) {
+			return stop(StopIncompatible, "the endpoint does not describe check kind %s of the run's check definitions", bound(k, 256))
+		}
+	}
 
 	ref, err := conn.Client.Collect(cctx, scope, pinv, end)
 	if err != nil {

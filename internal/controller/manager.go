@@ -421,7 +421,13 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 	// One attachment storage serves the attachment reconciler and the runs
 	// that copy supporting documents into platform packages.
 	attachmentStore := attachmentStorage(mgr, currentRuntime(), br.Cluster)
-	if err := setupAssessments(mgr, opts.Content, engine, reports, watches, assessmentEvents, br.Cluster, opts.EnginePoll, observeRun, attachmentStore, opts.CollectionLimits); err != nil {
+	var extRuns *ExternalCollection
+	if opts.ExternalProviders.Enabled() {
+		// Runs of registered reporting-only contracts collect from the
+		// frozen registration's source endpoint.
+		extRuns = &ExternalCollection{Catalog: br.Providers, Dialer: ext.dialer(mgr, currentRuntime().ControllerNamespace)}
+	}
+	if err := setupAssessments(mgr, opts.Content, engine, reports, watches, assessmentEvents, br.Cluster, opts.EnginePoll, observeRun, attachmentStore, opts.CollectionLimits, extRuns); err != nil {
 		return nil, err
 	}
 	if opts.ExternalProviders.Enabled() {

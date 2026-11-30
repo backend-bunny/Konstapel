@@ -22,6 +22,7 @@ package controller
 //     host trust rotated to another CA (the old host identity is refused
 //     and its established connection closed, the new one is accepted) and
 //     a new evaluator serving certificate, served to the host.
+//   - registered provider runs through it (external_runs_live_test.go).
 // No private key is written to the evidence. Run through
 // scripts/targeting-live.sh (acceptance group "providers").
 
@@ -447,6 +448,11 @@ func TestLiveReferenceProviderChart(t *testing.T) {
 		}
 	}
 	l.record("rotations without restart", map[string]any{"pods": before})
+
+	// Registered provider runs through the rotated worker (3.1): the host
+	// identity of the rotated CA, the worker's serving certificate of the
+	// first.
+	l.refRuns(release, workerDNS, host2Leaf, ca2, ca, uids)
 }
 
 // refLogs saves the provider containers' logs to the test output. They

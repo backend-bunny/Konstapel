@@ -163,6 +163,10 @@ type AssessmentReconciler struct {
 	// provider.DefaultLimits, and a zero Timeout is the binding's
 	// collection timeout.
 	CollectionLimits provider.Limits
+	// External, when set, collects runs of registered reporting-only
+	// contracts from their providers (assessment_external.go). Nil keeps
+	// every run on the built-in path.
+	External *ExternalCollection
 }
 
 // collectionLimits are the bounds of one collection for b: its collection
@@ -724,10 +728,10 @@ func bindingForPolicy(c client.Client) handler.EventHandler {
 
 // setupAssessments registers the assessment reconciler with the manager.
 func setupAssessments(mgr manager.Manager, content targeting.ContentSource, engine, reports EngineAvailable, watches []providerWatch, capabilityEvents <-chan event.GenericEvent, cluster string, poll time.Duration, observe RunObserver,
-	attachmentStore *AttachmentStorage, limits provider.Limits) error {
+	attachmentStore *AttachmentStorage, limits provider.Limits, ext *ExternalCollection) error {
 	rt := currentRuntime()
 	r := &AssessmentReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Content: content, Engine: engine, Reports: reports, Cluster: cluster, Boundaries: NewBoundaryTracker(), Runtime: rt,
-		CollectionLimits: limits}
+		CollectionLimits: limits, External: ext}
 	b := builder.ControllerManagedBy(mgr).Named("assessment").
 		For(&v1alpha1.ComplianceBinding{}).
 		Watches(&v1alpha1.ComplianceProfile{}, handler.EnqueueRequestsFromMapFunc(bindingsForProfile(mgr.GetClient())), builder.WithPredicates(predicate.GenerationChangedPredicate{})).
