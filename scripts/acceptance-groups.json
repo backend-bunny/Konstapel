@@ -148,6 +148,7 @@
       "TestLiveBundlesOrganization",
       "TestLiveBundlesHardening",
       "TestLiveBundlesHardeningMigration",
+      "TestLiveBundlesHardeningSplitMatrix",
       "TestLivePolicyPreviewPrivateBundle",
       "TestLivePolicyPreviewCLI"
     ]

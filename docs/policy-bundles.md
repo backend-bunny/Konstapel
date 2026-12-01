@@ -265,12 +265,26 @@ enforcing profile; see
 `TestLiveBundlesHardeningMigration` (bundles acceptance) builds both
 revisions, signs them with a per-run key and runs the procedure against
 real Kyverno admission. The live test delivers 0.2.0's seven policies in
-`Deny`, but it does not yet cover the outcome matrix.
+`Deny`.
+
+**Outcome matrix (change task 3.1).** `TestLiveBundlesHardeningSplitMatrix`
+(bundles acceptance) serves the signed 0.2.0 build and binds all seven
+policies in `Deny` and, with assessments, in `Audit`. For each split pair it
+covers both pass, first fails, second fails and both fail, on Pods,
+Deployments and CronJobs:
+
+- In `Deny`, admission rejects exactly the cases where either half fails,
+  and the rejection names exactly the failing policies.
+- In `Audit`, every case is admitted. Background reports on pre-existing
+  Pods, Deployments and ReplicaSets give one attributable outcome per check
+  and subject, each with its own policy, binding UID, revision, check index 0
+  and report result. No check is missing, so the first-failure gap of the original
+  two-validation policies does not apply to 0.2.0.
 
 **Not yet verified for 0.2.0, and therefore not releasable:**
 
-- The live outcome matrix and the signed fixture replay (change tasks 3.1
-  and 3.3).
+- The C2P export of mixed outcomes and the signed fixture replay (change
+  tasks 3.2 and 3.3).
 - Exception reacceptance (2.2).
 
 Build it locally with the `bundles:package` command above. Publishing needs
@@ -3535,7 +3549,9 @@ It creates the disposable kind cluster with the pinned Kyverno
 `TestLiveBundlesOrganization` and `TestLiveBundlesHardening`
 (`internal/controller/bundles_live_test.go`) and the hardening migration
 `TestLiveBundlesHardeningMigration`
-(`internal/controller/bundles_migration_live_test.go`) sequentially, then the
+(`internal/controller/bundles_migration_live_test.go`) and the split outcome
+matrix `TestLiveBundlesHardeningSplitMatrix`
+(`internal/controller/bundles_split_live_test.go`) sequentially, then the
 policy-change preview cases `TestLivePolicyPreviewPrivateBundle`
 and `TestLivePolicyPreviewCLI` ([policy preview](policy-preview.md#local-and-ci-use)),
 tears the cluster down and then checks that no cluster and no

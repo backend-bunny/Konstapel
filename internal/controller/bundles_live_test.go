@@ -665,8 +665,9 @@ func TestLiveBundlesOrganization(t *testing.T) {
 const (
 	bhBundle = "konstapel-linux-hardening"
 	// bhDefinition is the released 0.1.0 definition, whose five policies
-	// this test delivers. The split 0.2.0 revision's live matrix is
-	// split-hardening-policy-validations tasks 3.1 and 3.3.
+	// this test delivers. The split 0.2.0 revision's live outcome matrix is
+	// TestLiveBundlesHardeningSplitMatrix (split-hardening-policy-validations
+	// task 3.1).
 	bhDefinition = "../../bundles/" + bhBundle + "/released/0.1.0.json"
 	// bhBuilder is the test builder identity the per-run provenance names.
 	bhBuilder = "https://ci.example.test/konstapel/hardening-acceptance@refs/heads/main"
