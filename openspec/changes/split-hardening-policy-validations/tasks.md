@@ -34,7 +34,7 @@ konstapel-linux-hardening 0.2.0.
   <!-- agent: tier=deep risk=high -->
 - [x] 3.2 Export stable mixed-outcome captures through C2P and inspect frozen packages; verify UID/revision/index attribution, exact expected-check counts, mappings and Windows applicability, while absent/stale/changed-subject evidence remains incomplete.
   <!-- agent: tier=deep risk=high -->
-- [ ] 3.3 Exercise the existing signed OCI fixture pipeline with new content and migration pins; verify provenance/digests and old-package replay without publishing production artifacts.
+- [x] 3.3 Exercise the existing signed OCI fixture pipeline with new content and migration pins; verify provenance/digests and old-package replay without publishing production artifacts.
   <!-- agent: tier=deep risk=high -->
 
 ## 4. Final verification

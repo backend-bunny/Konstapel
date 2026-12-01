@@ -562,6 +562,13 @@ binding and an OCI 0.1.0 binding:
   stages the replacement before 0.2.0 is in the registry. Throughout, a
   probe sends Kyverno one violating Pod per original validation and one
   compliant Pod. Any admitted violation fails the test.
+- `TestReleaseRehearsalLinuxHardening` (`cmd/bundlerelease`, run by `task
+  test`) runs the bundle release steps for 0.1.0 and then 0.2.0 against a
+  disposable registry with a per-run key. Nothing is published. It checks
+  provenance, signatures and digests, and that the pinned 0.2.0 content digest
+  matches the build. It also checks that a retained 0.1.0 package replays
+  unchanged after 0.2.0 is published
+  ([Policy bundles](../policy-bundles.md#release-rehearsal-konstapel-linux-hardening-010-and-020)).
 
 ## NIST Moderate mappings
 

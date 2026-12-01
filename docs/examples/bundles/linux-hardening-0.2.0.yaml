@@ -5,7 +5,10 @@
 # each capabilities and seccomp validation on its own.
 #
 # The digest below is a placeholder. 0.2.0 is not published yet: replace it
-# with the verified digest from the 0.2.0 release notes. Policy names are the
+# with the verified digest from the 0.2.0 release notes. The manifest digest
+# depends on the release commit; the tested content is fixed: the release
+# must report content digest sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0
+# (cmd/bundlerelease TestReleaseRehearsalLinuxHardening). Policy names are the
 # 0.2.0 check IDs; internal/bundle tests keep this list equal to the definition.
 # Exceptions default to Forbidden. Acceptances recorded against
 # disallow-capabilities-strict or restrict-seccomp-strict do not transfer.
