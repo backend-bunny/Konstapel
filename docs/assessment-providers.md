@@ -146,7 +146,7 @@ against `kyverno.Descriptor()`:
       "parameters": {"source": "Content"}
     }
   ],
-  "capture": {"write": 2, "read": [1, 2, 3]},
+  "capture": {"write": 3, "read": [1, 2, 3]},
   "reads": [
     {
       "group": "wgpolicyk8s.io",
@@ -174,7 +174,7 @@ Notes on the Kyverno entry:
 
 - `capture.read` covers the prototype's single-policy capture (1) and the
   controller's CaptureV2 (2), exactly the versions `collector.CaptureVersion`
-  accepts. The controller writes 2. The capture envelope (document
+  accepts. The controller writes 3. The capture envelope (document
   version 3) is not a Kyverno payload version: it can hold payload 2.
 - `reads` lists only the evidence source. The host owns namespace and
   workload listing for the expected inventory. ValidatingPolicy writes
@@ -1382,9 +1382,9 @@ for signing destinations, are in
 | Retained form | Written by | This build | 0.3.0 and earlier |
 | --- | --- | --- | --- |
 | Capture version 1 | The prototype `konstapel convert` only | Read with evaluator 1, only in a binding-scope package. The C2P plugin converts it with the prototype provider | Read by the prototype and the C2P plugin |
-| Capture version 2 | The controller, in every release including this one | Read with evaluator 1, unchanged | Read |
-| Capture version 3 (envelope) | Nothing yet. The unwired external collection seam builds one with a `registration` | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
-| Kyverno payload 3 (frozen evaluation inputs, in an envelope) | Nothing yet. The controller has the writer, gated off: it writes payload 3 only when `capture.write` is 3, and the installed descriptor says 2 | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope; the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
+| Capture version 2 | The controller through 0.4.0, and every package written before this release | Read with evaluator 1, unchanged | Read |
+| Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). The unwired external collection seam also builds one with a `registration` | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
+| Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the installed descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
 | Descriptor, file roles and content record | Unchanged since 0.3.0 | Read | 0.3.0 reads them. 0.2.0 refuses the `coverage-summary`, `coverage-summary-text` and `supporting-*` roles 0.3.0 added as unknown roles |
 
 The file roles are a closed set, so a descriptor reader that predates a role
@@ -1450,17 +1450,19 @@ written by earlier releases would pass them too.
 
 ### Rollback
 
-- **This build writes nothing new.** The controller still writes capture
-  version 2 (`kyverno.Descriptor().capture.write`), with the same
-  descriptor, roles and content record as 0.3.0. No production code writes
-  an envelope or payload 3. A rollback to 0.3.0 reads every package this
-  build wrote.
-- **Payload 3 is read here; its writer is gated off.** A closing run
+- **This build writes payload 3.** The controller writes capture payload 3
+  (`kyverno.Descriptor().capture.write`, in an envelope) for every new run,
+  with the same descriptor, roles and content record as 0.3.0. Packages
+  written after this change need 0.4.0 or later to read. Rolling back to
+  0.4.0 is fine. Rolling back to 0.3.0 cannot read them and fails
+  explicitly, never silently (`TestVersion030ReadersRefusePayload3`).
+  Packages written earlier (payload 2) are unchanged and read by every
+  release.
+- **Payload 3 is read and written.** A closing run
   freezes its evaluation inputs in `closed.json` at closure and writes them
-  into its package only when the Kyverno descriptor's `capture.write` is 3.
-  A later release may set that only after a release with these readers has
-  shipped. A rollback from that release is supported only to a release that
-  reads payload 3. 0.3.0 and the builds between refuse such packages
+  into its package (`capture.write` is 3; the readers shipped in 0.4.0
+  first). A rollback is supported only to a release that
+  reads payload 3 (0.4.0 or later). 0.3.0 and the builds between refuse such packages
   explicitly ([Kyverno payload 3](#kyverno-payload-3-frozen-evaluation-inputs)),
   never re-evaluate them with other inputs, and never drop them. Packages
   written earlier are never rewritten to add inputs.
@@ -1821,8 +1823,8 @@ The tests:
   after export, edits the binding's limit and restarts the controller
   without its tracker: the repeated export records the inputs frozen at
   closure and re-evaluates to the closure evaluation.
-  `TestRunWritesPayload2UntilTheWriterIsEnabled` and
-  `TestClosureWithoutInputsIsNotCompletedFromCurrentState` cover the gate
+  `TestRunWritesPayload3WithFrozenInputs` and
+  `TestClosureWithoutInputsIsNotCompletedFromCurrentState` cover the writer
   and a closure staged without inputs.
 - `TestCaptureV3Validation`, `TestStoredEvaluationMustBeTheReevaluation`,
   `TestEarlierReadersRefuseEvaluationInputs` and

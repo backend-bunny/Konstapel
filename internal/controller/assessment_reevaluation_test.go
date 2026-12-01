@@ -159,25 +159,23 @@ func TestRunFreezesEvaluationInputsAtClosure(t *testing.T) {
 	}
 }
 
-// Until the writer is enabled (the installed descriptor writes payload 2),
-// packages are the version 2 document exactly as before: re-evaluation is
-// unavailable and their stored evaluation is the closure's. The closure
-// still freezes its inputs in staging.
-func TestRunWritesPayload2UntilTheWriterIsEnabled(t *testing.T) {
+// The installed descriptor writes payload 3: a new run's package carries the
+// evaluation inputs frozen at closure and re-evaluates from its files alone.
+// An existing payload 2 package still reads and verifies exactly as before
+// (TestEarlierCapturesReevaluationUnavailable, TestLegacyCapturesReadUnchanged),
+// and readers before 0.4.0 refuse payload 3 explicitly
+// (TestEarlierReadersRefuseEvaluationInputs, TestVersion030ReadersRefusePayload3).
+func TestRunWritesPayload3WithFrozenInputs(t *testing.T) {
 	e, name := backgroundRunEnv(t, 0)
 	e.now = a0.Add(2*time.Minute + 5*time.Minute + time.Second)
 	e.step(name)
 	e.step(name)
 	dir, replay := e.published(name)
-	if replay.Status != c2p.Unavailable || !errors.Is(replay.Reason, collector.ErrReevaluationUnavailable) {
-		t.Fatalf("replay %+v", replay)
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, collector.CaptureFile))
-	if err != nil {
+	if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := collector.CaptureVersion(raw); err != nil || v != collector.CaptureV2Version {
-		t.Fatalf("capture version %d %v", v, err)
+	if replay.Status == c2p.Unavailable || replay.Capture.PayloadVersion != collector.CaptureV3Version {
+		t.Fatalf("replay %s %s", replay.Status, replay.Capture)
 	}
 	if replay.Stored.Evidence.Attributable != 1 {
 		t.Fatalf("stored %+v", replay.Stored.Evidence)

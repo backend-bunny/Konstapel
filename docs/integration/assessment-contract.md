@@ -652,12 +652,8 @@ This is the comparison delivery uses to decide a policy is current.
 - **Always present:** `capture.json`, `evaluation.json` (per-observation states
   and reasons), `summary.json`, and `descriptor.json`. The descriptor is
   verified against the directory before `Export` returns. `evaluation.json`
-  is the evaluation made at closure. A package written by this release does
-  not record the host's continuity boundaries or the binding's
-  `maxEvidenceAge` (the controller still writes capture payload 2), so
-  replay retrieves and validates that evaluation and reports re-evaluation
-  as unavailable. A package whose capture is a Kyverno payload 3 records
-  both, as frozen in `closed.json`, and replay also re-evaluates it from its
+  is the evaluation made at closure. A package whose capture is a Kyverno payload 3 (every new run from this release; the controller writes it, and it needs 0.4.0 or later to read) records
+  the host's continuity boundaries and the binding's `maxEvidenceAge`, as frozen in `closed.json`. A package written earlier (payload 2) does not, so replay retrieves and validates its evaluation and reports re-evaluation as unavailable. Replay replay also re-evaluates it from its
   files alone (`konstapel replay`;
   [replay: retrieval and re-evaluation](../assessment-providers.md#replay-retrieval-and-re-evaluation)).
 - **Control coverage summary.** With an `ExportRequest.Coverage` producer

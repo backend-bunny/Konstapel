@@ -103,8 +103,8 @@ func TestKyvernoCaptureVersionsMatchCollector(t *testing.T) {
 	// The legacy documents carry payloads 1 and 2; payload 3 exists only
 	// in an envelope, so the version dispatch of the earlier releases
 	// never accepts it.
-	if want := append(slices.Clone(accepted), collector.CaptureV3Version); !slices.Equal(want, d.Capture.Read) || d.Capture.Write != collector.CaptureV2Version {
-		t.Fatalf("collector reads documents %v and payload %d, writes %d; descriptor %+v", accepted, collector.CaptureV3Version, collector.CaptureV2Version, d.Capture)
+	if want := append(slices.Clone(accepted), collector.CaptureV3Version); !slices.Equal(want, d.Capture.Read) || d.Capture.Write != collector.CaptureV3Version {
+		t.Fatalf("collector reads documents %v and payload %d, writes %d; descriptor %+v", accepted, collector.CaptureV3Version, collector.CaptureV3Version, d.Capture)
 	}
 	r := installed.Registry()
 	for _, v := range accepted {

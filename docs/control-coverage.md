@@ -671,7 +671,7 @@ tests records this summary, and the binding reports it as current until
   },
   "summary": {
     "asOf": "2026-11-05T12:01:30Z",
-    "sha256": "1942d5607394eb606a04704a34b46a0810b6c44fec65feea9c6a42941e48c869",
+    "sha256": "14530fab646f8fe803e054fa78c9a9500e71b8d06142e7cfae8d844aa6ed55b0",
     "inputsSha256": "e17942c563078477d54bf85674273b35d54102f49f4a4b98a581d2d439468f8c",
     "bundle": {
       "name": "konstapel-vendored",

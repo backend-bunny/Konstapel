@@ -32,9 +32,9 @@ func TestProductionRegistryReadsLegacyCaptures(t *testing.T) {
 		t.Fatalf("legacy captures imply %s evaluator %d; the installed Kyverno provider is %s evaluator %d",
 			collector.LegacyProvider, collector.LegacyEvaluatorVersion, kyverno.Contract, d.EvaluatorVersion)
 	}
-	// Readers before writers: the controller writes a legacy version, which
-	// every release reads, and never the envelope this build only reads.
-	if d.Capture.Write != collector.CaptureV2Version || d.Capture.Write == collector.CaptureEnvelopeVersion {
+	// Readers shipped in 0.4.0, so the controller writes payload 3 (in an
+	// envelope); payload 3 is not a document version.
+	if d.Capture.Write != collector.CaptureV3Version {
 		t.Fatalf("the Kyverno provider writes %d", d.Capture.Write)
 	}
 	r := installed.Registry()

@@ -594,8 +594,7 @@ type AssessmentRunReconciler struct {
 	// CaptureWrite is the Kyverno capture payload version packages are
 	// written with; zero is the installed descriptor's capture.write.
 	// Payload 3 records the evaluation inputs frozen at closure; readers
-	// ship before writers, so production writes payload 2 until a release
-	// that reads payload 3 has shipped.
+	// ship before writers, so production writes payload 3 (readers shipped in 0.4.0).
 	CaptureWrite int
 
 	checkedMu sync.Mutex
