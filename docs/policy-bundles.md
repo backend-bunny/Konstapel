@@ -337,7 +337,11 @@ the released 0.2.0 image and charts is covered in
 [Verified against the released 0.2.0 controller](#verified-against-the-released-020-controller).
 
 Not verified: the hardening change's exception lifecycle (its tasks 5.x) and
-the combined expanded-assessment acceptance (6.x) remain open.
+the combined expanded-assessment acceptance (6.x) remain open, for the
+vendored and 0.1.0 family and for OCI 0.2.0 alike (blocked upstream on
+Kyverno). The released-controller verification below used the 0.1.0 family
+only. Old IDs on a 0.2.0 pin fail with `UnknownPolicy` instead of resolving
+to part of the split (`TestHardeningPinEditInPlace`).
 
 #### Verified against the released 0.2.0 controller
 
