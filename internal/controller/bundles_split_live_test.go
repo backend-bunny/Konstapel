@@ -29,11 +29,11 @@ package controller
 //     The scheduled run's published package attributes every one of the
 //     seven checks on every subject independently: one Attributable
 //     observation per check and subject with its own engine policy, binding
-//     UID, enforcement revision and result index 0, failing exactly the
-//     failing halves. Nothing is Missing, so the original Kyverno
-//     first-failure gap (docs/release-readiness.md) does not apply to the
-//     split revision; TestLiveHardeningBackground keeps asserting it for the
-//     vendored two-validation policies.
+//     UID, enforcement revision, check index 0 and its own report result,
+//     failing exactly the failing halves. Nothing is Missing, so the
+//     original Kyverno first-failure gap (docs/release-readiness.md) does
+//     not apply to the split revision; TestLiveHardeningBackground keeps
+//     asserting it for the vendored two-validation policies.
 
 import (
 	"context"
@@ -354,6 +354,7 @@ func TestLiveBundlesHardeningSplitMatrix(t *testing.T) {
 	for _, e := range capture.Expected {
 		expected[e.Key()] = e
 	}
+	results := map[string]int{}             // subject UID / report / result index -> observations
 	seen := map[string]int{}                // subject UID / check -> observations
 	failed := map[string][]string{}         // case -> failing checks (one subject's worth per form)
 	outcomes := map[string]map[string]int{} // check -> outcome -> count
@@ -365,6 +366,9 @@ func TestLiveBundlesHardeningSplitMatrix(t *testing.T) {
 		}
 		check, c := e.Contribution.LogicalPolicy, caseOf[e.Workload.UID]
 		seen[e.Workload.UID+"/"+check]++
+		// resultIndex is the result's position in its report: each check
+		// of a subject must come from its own result.
+		results[fmt.Sprintf("%s/%s/%d", e.Workload.UID, o.Report, o.Index)]++
 		if o.State != collector.Attributable || o.Evaluated == nil || o.Report == "" || o.Applicability != "" {
 			t.Errorf("%s %s: state %s evaluated %v report %q applicability %q reasons %v", e.Workload.Name, check, o.State, o.Evaluated, o.Report, o.Applicability, o.Reasons)
 			continue
@@ -372,10 +376,10 @@ func TestLiveBundlesHardeningSplitMatrix(t *testing.T) {
 		if o.Evaluated.Before(seededAt.Add(-5 * time.Second)) {
 			t.Errorf("%s %s: evaluated %s, before the subjects existed (%s)", e.Workload.Name, check, o.Evaluated, seededAt)
 		}
-		if e.Check.EnginePolicy != audit[check] || e.Contribution.EnginePolicy != audit[check] || e.Check.Index != 0 || o.Index != 0 ||
+		if e.Check.EnginePolicy != audit[check] || e.Contribution.EnginePolicy != audit[check] || e.Check.Index != 0 ||
 			e.Contribution.BindingUID != bindingUID || e.Contribution.Revision == "" || e.Contribution.Revision != revisions[audit[check]] ||
 			e.Contribution.Mode != string(v1alpha1.ModeAudit) || e.Cluster != capture.Cluster {
-			t.Errorf("%s %s: not attributed to its own policy, check 0, binding %s and revision %s: %+v resultIndex %d", e.Workload.Name, check, bindingUID, revisions[audit[check]], e, o.Index)
+			t.Errorf("%s %s: not attributed to its own policy, check 0, binding %s and revision %s: %+v", e.Workload.Name, check, bindingUID, revisions[audit[check]], e)
 		}
 		want := "pass"
 		if slices.Contains(c.fails, check) {
@@ -390,6 +394,11 @@ func TestLiveBundlesHardeningSplitMatrix(t *testing.T) {
 		outcomes[check][o.Outcome]++
 		if o.Outcome == "fail" && strings.HasSuffix(e.Workload.Resource, "/pods") {
 			failed[c.name] = append(failed[c.name], check)
+		}
+	}
+	for r, n := range results {
+		if n != 1 {
+			t.Errorf("report result %s backs %d observations, want 1", r, n)
 		}
 	}
 	for uid, c := range caseOf {

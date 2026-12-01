@@ -277,8 +277,8 @@ Deployments and CronJobs:
   and the rejection names exactly the failing policies.
 - In `Audit`, every case is admitted. Background reports on pre-existing
   Pods, Deployments and ReplicaSets give one attributable outcome per check
-  and subject, each with its own policy, binding UID, revision and result
-  index 0. No check is missing, so the first-failure gap of the original
+  and subject, each with its own policy, binding UID, revision, check index 0
+  and report result. No check is missing, so the first-failure gap of the original
   two-validation policies does not apply to 0.2.0.
 
 **Not yet verified for 0.2.0, and therefore not releasable:**
