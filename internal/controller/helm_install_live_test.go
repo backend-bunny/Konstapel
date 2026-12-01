@@ -25,7 +25,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"maps"
@@ -53,6 +52,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/s3store"
 )
@@ -281,8 +281,8 @@ func TestLiveHelmInstall(t *testing.T) {
 	// provider migration (add-assessment-provider-contract 5.1): it
 	// validates offline (capture read through the provider boundary,
 	// schema-valid OSCAL, policies re-rendered from the packaged content),
-	// and its capture is still the legacy version 2 Kyverno document that
-	// earlier releases read, never the read-only envelope.
+	// and its capture is the Kyverno payload 3 envelope (the readers
+	// shipped in 0.4.0), carrying the frozen evaluation inputs.
 	pkg := t.TempDir()
 	if err := publication.Extract(bytes.NewReader(body), pkg); err != nil {
 		t.Fatal(err)
@@ -294,14 +294,17 @@ func TestLiveHelmInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var head struct {
-		Version  int             `json:"version"`
-		Provider json.RawMessage `json:"provider"`
+	doc, err := collector.ReadCapture(raw, installed.Registry())
+	if err != nil {
+		t.Fatalf("the installed controller's capture is unreadable: %v", err)
 	}
-	if err := json.Unmarshal(raw, &head); err != nil || head.Version != collector.CaptureV2Version || head.Provider != nil {
-		t.Fatalf("the installed controller wrote capture version %d (provider %s), not the legacy version %d document: %v", head.Version, head.Provider, collector.CaptureV2Version, err)
+	if doc.Header.Provider != collector.LegacyProvider || doc.Header.PayloadVersion != collector.CaptureV3Version {
+		t.Fatalf("the installed controller wrote %s, want %s payload %d", doc.Header, collector.LegacyProvider, collector.CaptureV3Version)
 	}
-	l.record("package-contract", map[string]any{"validated": true, "captureVersion": head.Version})
+	if _, err := doc.Frozen(); err != nil {
+		t.Fatalf("the installed controller's payload 3 carries no frozen inputs: %v", err)
+	}
+	l.record("package-contract", map[string]any{"validated": true, "captureVersion": doc.Header.PayloadVersion})
 
 	// 4b. Rotating the operator's Secret to a new CA and leaf is served by
 	// every download replica without a restart; an invalid rotation takes

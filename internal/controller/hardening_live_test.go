@@ -507,10 +507,7 @@ func TestLiveHardeningBackground(t *testing.T) {
 	if _, err := s3store.ValidatePackage(dir); err != nil {
 		t.Fatalf("package does not validate: %v", err)
 	}
-	var capture collector.CaptureV2
-	if err := assessment.Read(filepath.Join(dir, "capture.json"), &capture); err != nil {
-		t.Fatal(err)
-	}
+	capture := readKyvernoCapture(t, filepath.Join(dir, "capture.json"))
 	var evaluation collector.Evaluation
 	if err := assessment.Read(filepath.Join(dir, "evaluation.json"), &evaluation); err != nil {
 		t.Fatal(err)

@@ -11,7 +11,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -154,11 +153,7 @@ func TestLiveAssessmentFaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var c collector.CaptureV2
-		if err := json.Unmarshal(raw, &c); err != nil {
-			t.Fatal(err)
-		}
-		return c
+		return decodeKyvernoCapture(t, raw)
 	}
 	c := capture(r)
 	kinds := map[collector.ChangeKind]int{}

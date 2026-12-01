@@ -28,6 +28,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/bundle/stack"
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/s3store"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
@@ -107,12 +108,16 @@ func packagedPolicy(t *testing.T, dir string, r v1alpha1.BundleReference) []byte
 
 func packagedCapture(t *testing.T, dir string) collector.CaptureV2 {
 	t.Helper()
-	var c collector.CaptureV2
 	raw, err := os.ReadFile(filepath.Join(dir, "capture.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(raw, &c); err != nil {
+	doc, err := collector.ReadCapture(raw, installed.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := doc.KyvernoCapture()
+	if err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -206,7 +211,7 @@ func TestOCIRunExportsAppliedWhileUpdateRollsOut(t *testing.T) {
 				// recorded but not attributed across that configuration change.
 				// The evidence is A's contribution, never B's.
 				if d.Evidence.Expected != 1 || d.Evidence.StaleScopes != 1 || d.Evidence.Attributable != 0 || d.Evidence.Unresolved != 1 ||
-					!bytes.Contains(mustReadFile(t, filepath.Join(dir, "capture.json")), []byte(`"detail": "stale: `)) {
+					!slices.ContainsFunc(c.ScopeChanges, func(ch collector.ScopeChange) bool { return strings.HasPrefix(ch.Detail, "stale: ") }) {
 					t.Fatalf("evidence %+v outcomes %+v", d.Evidence, d.Outcomes)
 				}
 			})
