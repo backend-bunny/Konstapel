@@ -30,7 +30,7 @@ konstapel-linux-hardening 0.2.0.
 
 ## 3. Producer outcomes and export
 
-- [ ] 3.1 Add required live Kyverno matrix tests for both-pass, first-fail, second-fail and both-fail on each pair; assert Audit/Deny behavior and independently attributable background outcomes using the variants the OCI 0.2.0 revision ships.
+- [x] 3.1 Add required live Kyverno matrix tests for both-pass, first-fail, second-fail and both-fail on each pair; assert Audit/Deny behavior and independently attributable background outcomes using the variants the OCI 0.2.0 revision ships.
   <!-- agent: tier=deep risk=high -->
 - [ ] 3.2 Export stable mixed-outcome captures through C2P and inspect frozen packages; verify UID/revision/index attribution, exact expected-check counts, mappings and Windows applicability, while absent/stale/changed-subject evidence remains incomplete.
   <!-- agent: tier=deep risk=high -->
