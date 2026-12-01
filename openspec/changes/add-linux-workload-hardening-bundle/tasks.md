@@ -47,22 +47,33 @@ the other agents' CRDs or task lists.
 - [x] 4.5 Add applicability handling and fixtures for explicit Windows and omitted OS; verify Windows cannot become passing Linux coverage or accepted risk merely because a raw evaluation skips or short-circuits.
 - [x] 4.6 Document supported workload forms, live environment, exclusions, and Audit-to-Deny rollout; verify the documented steps distinguish admission/background configuration evidence from any separately executed container-runtime checks.
 
+> Policy families (see `split-hardening-policy-validations`, owner decision
+> 2026-11-27): the vendored bundle and OCI 0.1.0 keep the original
+> two-validation checks (`disallow-capabilities-strict`,
+> `restrict-seccomp-strict`), the family the completed groups 1-4 and their
+> historical acceptance evidence cover. OCI 0.2.0 ships the single-validation
+> split and must be selected explicitly; old IDs on a 0.2.0 pin fail with
+> `UnknownPolicy` and never resolve to a partial replacement
+> (`TestHardeningPinEditInPlace`). The open tasks below stay blocked as written,
+> and each applies to the family named in its suffix; closing one for a family
+> does not close it for the other.
+
 ## 5. Integrate recorded exceptions and final assessment output
 
-- [ ] 5.1 After exception integration lands, add eligible non-root and non-negotiable policy cases using real application credentials; verify only an authorized scoped exception permits the deviation, sibling namespaces/workloads remain constrained, and unrelated policies still deny.
+- [ ] 5.1 After exception integration lands, add eligible non-root and non-negotiable policy cases using real application credentials; verify only an authorized scoped exception permits the deviation, sibling namespaces/workloads remain constrained, and unrelated policies still deny. Policy family: both families, rerun per family (0.2.0 exceptions are per split policy; reacceptance per `split-hardening-policy-validations` 2.2).
   <!-- agent: tier=deep risk=high reason="Exception governance and attributable compliance evidence" -->
-- [ ] 5.2 Exercise renewal, expiry, revocation, and policy revision changes on the bundle; verify accepted revisions never silently expand, expired grants stop working on the compatible engine, and retained snapshots explain historical evaluations.
+- [ ] 5.2 Exercise renewal, expiry, revocation, and policy revision changes on the bundle; verify accepted revisions never silently expand, expired grants stop working on the compatible engine, and retained snapshots explain historical evaluations. Policy family: both families; revision changes between 0.1.0 and 0.2.0 are new identities, never silent expansion.
   <!-- agent: tier=deep risk=high reason="Exception governance and attributable compliance evidence" -->
-- [ ] 5.3 Export combined raw outcomes, applicability, and accepted-risk context through C2P to OSCAL; verify skip/pass influenced by exceptions is distinct from ordinary passing evidence and unresolved/missing/stale evidence cannot establish compliance.
+- [ ] 5.3 Export combined raw outcomes, applicability, and accepted-risk context through C2P to OSCAL; verify skip/pass influenced by exceptions is distinct from ordinary passing evidence and unresolved/missing/stale evidence cannot establish compliance. Policy family: both families; 0.2.0 reports each validation independently, 0.1.0 reports the pair.
   <!-- agent: tier=deep risk=high reason="Exception governance and attributable compliance evidence" -->
-- [ ] 5.4 Document the bundle exception walkthrough, whole-policy waiver consequences, and final report interpretation; verify a retained output package remains understandable after live exception cleanup.
+- [ ] 5.4 Document the bundle exception walkthrough, whole-policy waiver consequences, and final report interpretation; verify a retained output package remains understandable after live exception cleanup. Policy family: both families; state per claim which family it describes.
   <!-- agent: tier=standard risk=low reason="Document or check an established contract" -->
 
 ## 6. Verify the complete expanded assessment
 
-- [ ] 6.1 Run the combined acceptance command from clean state with the original privileged check and all four new checks; verify targeting, admission, background collection, exception lifecycle, and declared-schema OSCAL validation satisfy the capability scenarios together.
+- [ ] 6.1 Run the combined acceptance command from clean state with the original privileged check and all four new checks; verify targeting, admission, background collection, exception lifecycle, and declared-schema OSCAL validation satisfy the capability scenarios together. Policy family: each family separately: original privileged check plus the four two-validation checks (vendored/0.1.0) or the split checks (0.2.0).
   <!-- agent: tier=deep risk=high reason="Exception governance and attributable compliance evidence" -->
-- [ ] 6.2 Run failure/cleanup paths for unsupported prerequisites, missing evidence, unexpected admission, and failed exception attribution; verify failures retain diagnostics and cleanup affects only owned resources without fabricating pass results.
+- [ ] 6.2 Run failure/cleanup paths for unsupported prerequisites, missing evidence, unexpected admission, and failed exception attribution; verify failures retain diagnostics and cleanup affects only owned resources without fabricating pass results. Policy family: both families.
   <!-- agent: tier=deep risk=high reason="Exception governance and attributable compliance evidence" -->
-- [ ] 6.3 Repeat the documented clean-state workflow on the final engine pin and retain the tested matrix, rendered digests, and acceptance artifacts; verify any engine update needed for expiry also passes the original loop and all rendered-policy regressions.
+- [ ] 6.3 Repeat the documented clean-state workflow on the final engine pin and retain the tested matrix, rendered digests, and acceptance artifacts; verify any engine update needed for expiry also passes the original loop and all rendered-policy regressions. Policy family: each family on the final engine pin.
   <!-- agent: tier=standard risk=medium reason="Bounded implementation or validation against explicit criteria" -->

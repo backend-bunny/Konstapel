@@ -10,6 +10,16 @@ the [policy-exception compatibility gates](policy-exceptions.md), and the
 final combined acceptance (group 6) depends on it; see the
 [implementation tasks](../../openspec/changes/add-linux-workload-hardening-bundle/tasks.md).
 
+**Policy families.** Every claim on this page applies to the vendored bundle
+and OCI 0.1.0 (two-validation checks, one outcome per check) unless it says
+OCI 0.2.0, which ships the single-validation split and must be selected
+explicitly ([Independently reported revision](#independently-reported-revision-oci-020)).
+The historical acceptance recorded in the original change (groups 1-4) was run
+on the original family, and its exception requirements (group 5) and combined
+acceptance (group 6) remain open and blocked on upstream Kyverno for both
+families. Old policy IDs on a 0.2.0 pin fail with `UnknownPolicy`
+(`TestHardeningPinEditInPlace`); they never resolve to part of the split.
+
 ## Source layout
 
 | Path | Content |
@@ -180,7 +190,8 @@ configuration. It does not show:
   this does not attest the OS of the node that runs the Pod. Explicit Windows
   workloads produce a raw `pass`, which assessment records as not applicable,
   never as passing coverage (see below).
-- **Fine-grained waivers.** Exceptions are whole-policy: an exception for
+- **Fine-grained waivers.** (Vendored and 0.1.0; 0.2.0 splits each pair, so a
+  waiver covers one validation, see its section.) Exceptions are whole-policy: an exception for
   `disallow-capabilities-strict` waives both its `drop-all` and
   `add-net-bind-service-only` validations for the selected workloads. The
   upstream `images` and `allowedValues` hooks remain in the expressions, but
@@ -299,6 +310,10 @@ reads `/proc/self/uid_map` and fails if container UID 0 maps to host UID 0.
 Even then, this is runtime evidence about one Pod, not about policy coverage.
 
 ## Background assessment and rollout (tasks 4.4–4.6)
+
+This section and its acceptance evidence describe the vendored and 0.1.0
+family. For 0.2.0, the same rollout applies per split policy; use the
+[migration](#migrating-to-020) rather than editing an enforcing profile.
 
 **Supported workload forms.** Each check reads one Pod spec
 (`variables.podSpec`). It finds that spec in:
