@@ -85,6 +85,10 @@ type splitFixture struct {
 	capture CaptureV2
 	caseOf  map[string]splitCase // workload UID -> case
 	at      time.Time            // source evaluation time of every result
+	// unindexed results carry no cel.validationIndex, as Kyverno 1.19.2
+	// background reports for the single-validation split policies do
+	// (TestLiveBundlesHardeningSplitMatrix).
+	unindexed bool
 }
 
 func splitBundle(t *testing.T) (string, *bundle.Frozen) {
@@ -242,7 +246,11 @@ func (x splitFixture) reports(skip map[string]bool) []assessment.Object {
 			if slices.Contains(c.fails, ch) {
 				outcome = "fail"
 			}
-			rs = append(rs, result(targeting.PolicyName(x.contrib[ch]), 0, w.UID, outcome, x.at))
+			r := result(targeting.PolicyName(x.contrib[ch]), 0, w.UID, outcome, x.at)
+			if x.unindexed {
+				delete(r, "properties")
+			}
+			rs = append(rs, r)
 		}
 		out = append(out, report("report-"+w.UID, w.Namespace, w.UID, rs...))
 	}
@@ -357,7 +365,24 @@ func readSplitVariants(t *testing.T) []splitVariant {
 // validation's statements, with the provenance variants.json records, and
 // explicitly Windows workloads are outside every Linux-only check.
 func TestExportSplitHardeningMixedOutcomes(t *testing.T) {
-	x := newSplitFixture(t)
+	for _, unindexed := range []bool{true, false} {
+		t.Run(map[bool]string{true: "unindexed", false: "indexed"}[unindexed], func(t *testing.T) {
+			x := newSplitFixture(t)
+			x.unindexed = unindexed
+			x.capture.Reports = x.reports(nil)
+			for _, r := range x.capture.Reports {
+				for _, res := range r["results"].([]any) {
+					if _, has := assessment.At(assessment.Map(res), "properties", "cel.validationIndex").(string); has == unindexed {
+						t.Fatalf("result %v: cel.validationIndex present %v, want %v", res, has, !unindexed)
+					}
+				}
+			}
+			testSplitMixedOutcomes(t, x)
+		})
+	}
+}
+
+func testSplitMixedOutcomes(t *testing.T, x splitFixture) {
 	for _, pair := range splitPairs {
 		for _, ch := range pair {
 			if !slices.Contains(x.checks, ch) {
@@ -527,7 +552,17 @@ func TestExportSplitHardeningMixedOutcomes(t *testing.T) {
 // incomplete: the affected observations are never attributable and never
 // exported as passes, and each split check's sibling keeps its own state.
 func TestExportSplitHardeningIncompleteEvidence(t *testing.T) {
-	x := newSplitFixture(t)
+	for _, unindexed := range []bool{true, false} {
+		t.Run(map[bool]string{true: "unindexed", false: "indexed"}[unindexed], func(t *testing.T) {
+			x := newSplitFixture(t)
+			x.unindexed = unindexed
+			x.capture.Reports = x.reports(nil)
+			testSplitIncompleteEvidence(t, x)
+		})
+	}
+}
+
+func testSplitIncompleteEvidence(t *testing.T, x splitFixture) {
 	var pod, deployment Workload // the caps-second-fail Pod and Deployment
 	for _, w := range x.capture.Workloads {
 		if x.caseOf[w.UID].name == "caps-second-fail" {
