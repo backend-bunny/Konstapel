@@ -281,10 +281,21 @@ Deployments and CronJobs:
   and report result. No check is missing, so the first-failure gap of the original
   two-validation policies does not apply to 0.2.0.
 
+**C2P export (change task 3.2).** `TestExportSplitHardeningMixedOutcomes`
+and `TestExportSplitHardeningIncompleteEvidence` (`internal/collector`)
+export the 3.1 outcome matrix from a frozen 0.2.0 member through C2P.
+
+**Signed release rehearsal (change task 3.3).** The
+[release rehearsal](#release-rehearsal-konstapel-linux-hardening-010-and-020)
+runs the `bundle-release` steps for 0.1.0 and then 0.2.0 against a disposable
+registry with a per-run key. Nothing is published. The 0.2.0 manifest digest
+depends on the release commit, so the content is pinned instead:
+0.2.0 release input: content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0`.
+The real release must report this content digest. Change it only together
+with a reviewed change to the files 0.2.0 ships.
+
 **Not yet verified for 0.2.0, and therefore not releasable:**
 
-- The C2P export of mixed outcomes and the signed fixture replay (change
-  tasks 3.2 and 3.3).
 - Exception reacceptance (2.2).
 
 Build it locally with the `bundles:package` command above. Publishing needs
@@ -4048,6 +4059,69 @@ checks the attested builder, source, name, version and materials as well.
   environment. The notes travel in a private temporary file, never on the
   command line, and errors never include the token.
 - The notes are also appended to the run's step summary.
+
+### Release rehearsal: `konstapel-linux-hardening` 0.1.0 and 0.2.0
+
+`TestReleaseRehearsalLinuxHardening` (`cmd/bundlerelease`) runs the
+`bundle-release` workflow's steps without publishing anything. It runs in
+`task test`, so the `checks` CI job runs it through `task check`. It needs the
+pinned Git, Go, Kyverno and Cosign from Devbox. Outside CI it is skipped when
+one is missing; in CI a missing tool fails it. It does not need Docker or a
+cluster.
+
+The steps and tools are the workflow's own: `bundlerelease verify`,
+`scripts/bundles/package.sh` from a detached worktree of the source commit,
+`freeze` (Kyverno on the frozen layer), `verify -package`, `tag`, `publish
+-signing key` with the pinned Cosign CLI, and `verify-release`. 0.1.0 runs
+first, then 0.2.0. Only the environment is disposable:
+
+- **Source.** A throwaway Git repository copies this checkout's tracked
+  files. Its first commit uses the retained `released/0.1.0.json` as the
+  definition, and the second commit uses the 0.2.0 definition. Tags go to a
+  local bare `origin`. Git runs without user or system configuration.
+- **Registry.** An in-process TLS registry on loopback, not `ghcr.io`.
+  Reads are anonymous, writes need a credential, and there is no referrers
+  API, so proofs use the OCI tag schema, as on `ghcr.io`.
+- **Signing.** A per-run Cosign key pair in a temporary directory, verified
+  under a public-key rule that names the official builder and source
+  repository. Nothing uploads to a transparency log, outbound HTTP(S) goes to
+  a closed port, and GitHub Actions' variables are removed, so no OIDC token
+  can be requested. Keys never leave the test's temporary directory.
+
+It verifies:
+
+- **Provenance.** It reads the attestation back from the registry: a SLSA
+  provenance v1 statement over the exact digest, the official builder, the
+  source commit, the workflow record (a newer commit) and the materials
+  (`source` commit, `bundle-definition` with the SHA-256 of the definition
+  at that commit, `bundle-content`, every test file of the publication
+  record, and the Go and Cosign tools). It also checks the verification
+  record.
+- **Signatures.** `verify-release` passes, including its payload check. The
+  `cosign sign` statement (`sign/v1`) names exactly the digest. Another
+  public key, or the other version's publication record, is refused.
+- **Digests.** 0.1.0 and 0.2.0 differ in manifest digest, content digest
+  and checks. Repackaging either commit gives a byte-identical layout.
+- **Documented pins.** The 0.1.0 content digest matches the published
+  content digest. Building the retained definition with the published tag's
+  commit and time reproduces the published manifest digest
+  (`sha256:9f7eb0c4…` in
+  [the release table](#verified-against-the-released-020-controller)). The
+  pinned 0.2.0 content digest above matches the build. The example
+  `docs/examples/bundles/linux-hardening-0.2.0.yaml` keeps the all-zero
+  placeholder digest, names the same content digest and selects exactly the
+  built checks.
+- **Replay of a retained 0.1.0 package.** 0.1.0 is frozen from the verified
+  registry bytes before 0.2.0 exists. After 0.2.0 is published to the same
+  repository, the frozen package still reads back with its five original
+  checks. The 0.1.0 digest and tag serve the same bytes, `verify-release`
+  still passes, and rerunning the 0.1.0 publication writes nothing. A 0.2.0
+  manifest or layer substituted into the retained package is refused.
+
+The rehearsal does not cover keyless signing or release notes, which
+support only keyless releases. `ghcr.io` and the GitHub release are not
+touched. Publishing 0.2.0 still needs separate release authorization through
+the `bundle-release` workflow.
 
 ### First official release: `konstapel-privileged-containers` 0.1.0
 
