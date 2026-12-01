@@ -23,7 +23,7 @@ konstapel-linux-hardening 0.2.0.
 
 - [x] 2.1 Implement and document the staged overlapping-binding migration from a vendored or OCI 0.1.0 pin to the OCI 0.2.0 digest using old and new digest fixtures; test one replacement not ready, complete cutover, rollback and unrelated bindings without an enforcement gap or manual engine-policy edits.
   <!-- agent: tier=deep risk=high -->
-- [ ] 2.2 Verify eligibility/lifetime and exception-expression equivalence using available owner fixtures; document explicit reacceptance for new identities, Forbidden precedence and blocked native grant cases without transferring old acceptances automatically.
+- [x] 2.2 Verify eligibility/lifetime and exception-expression equivalence using available owner fixtures; document explicit reacceptance for new identities, Forbidden precedence and blocked native grant cases without transferring old acceptances automatically.
   <!-- agent: tier=deep risk=high -->
 - [x] 2.3 Reconcile remaining original hardening tasks and documentation with versioned policy families (vendored and OCI 0.1.0 keep the original families, OCI 0.2.0 ships the split); preserve historical acceptance and upstream-blocked requirements, and verify old-ID selectors cannot silently resolve to a partial replacement.
   <!-- agent: tier=standard risk=medium -->

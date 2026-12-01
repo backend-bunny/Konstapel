@@ -1,0 +1,15 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go. Exceptions
+# written for disallow-capabilities-strict, unchanged, against the 0.2.0
+# checks: they name a policy 0.2.0 does not have, so they waive nothing.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: linux-hardening-split-exceptions-capabilities-old-refs}
+policies:
+- ../../../../../content/linux-hardening/variants/require-drop-all-capabilities.yaml
+- ../../../../../content/linux-hardening/variants/restrict-added-capabilities.yaml
+resources: [../capabilities/resources.yaml]
+exceptions: [../capabilities/exceptions-original.yaml]
+results:
+- {isValidatingPolicy: true, kind: Pod, policy: require-drop-all-capabilities, resources: [cap-values-ok, cap-values-wrong, cap-image-ok], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: require-drop-all-capabilities, resources: [cap-values-sibling, cap-image-sibling, cap-whole, cap-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-added-capabilities, resources: [cap-values-ok, cap-values-wrong, cap-values-sibling, cap-image-ok, cap-image-sibling, cap-whole, cap-unexcepted], result: fail}

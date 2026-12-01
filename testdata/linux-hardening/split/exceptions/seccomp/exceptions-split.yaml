@@ -1,0 +1,25 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go. The
+# exceptions of exceptions-original.yaml rewritten for the 0.2.0 checks:
+# only policyRefs change, to every replacement of the original check.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata: {name: values-split, namespace: policy-exceptions}
+spec:
+  policyRefs: [{name: restrict-pod-seccomp-profile, kind: ValidatingPolicy}, {name: require-container-seccomp-profile, kind: ValidatingPolicy}]
+  allowedValues: ['seccomp.type:Unconfined']
+  matchConditions: [{name: target, expression: "object.metadata.namespace == 'default' && object.metadata.name in ['sec-ctr-values-ok', 'sec-ctr-values-wrong', 'sec-pod-values-ok', 'sec-pod-values-sibling']"}]
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata: {name: images-split, namespace: policy-exceptions}
+spec:
+  policyRefs: [{name: restrict-pod-seccomp-profile, kind: ValidatingPolicy}, {name: require-container-seccomp-profile, kind: ValidatingPolicy}]
+  images: [exempt.example/app:1]
+  matchConditions: [{name: target, expression: "object.metadata.namespace == 'default' && object.metadata.name in ['sec-image-ok', 'sec-image-sibling']"}]
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata: {name: whole-split, namespace: policy-exceptions}
+spec:
+  policyRefs: [{name: restrict-pod-seccomp-profile, kind: ValidatingPolicy}, {name: require-container-seccomp-profile, kind: ValidatingPolicy}]
+  matchConditions: [{name: target, expression: "object.metadata.namespace == 'default' && object.metadata.name == 'sec-whole'"}]

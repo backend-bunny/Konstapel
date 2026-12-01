@@ -505,7 +505,9 @@ The procedure:
    `require-drop-all-capabilities` and `restrict-added-capabilities`, and
    `restrict-seccomp-strict` needs both `restrict-pod-seccomp-profile` and
    `require-container-seccomp-profile`. Copy the exception settings
-   deliberately; acceptances do not transfer (see below). Bindings are
+   to every replacement, and stage the replacement of every binding that
+   restricts exceptions as well. Acceptances do not transfer (see
+   [Exceptions across the split](#exceptions-across-the-split)). Bindings are
    cumulative, so the old binding keeps enforcing whatever the new one
    does.
 3. **Wait until the new binding is ready.** It must be `Resolved=True` and
@@ -541,10 +543,8 @@ digest and revision in evidence. An assessment over the overlap keeps
 them separate and does not add their control credit together
 ([control coverage](../control-coverage.md)).
 
-**Exceptions.** Acceptances recorded against `disallow-capabilities-strict`
-or `restrict-seccomp-strict` do not transfer to the new identities. New
-contributions need an explicit acceptance under the current revision rules
-(change task 2.2).
+**Exceptions.** Acceptances never transfer automatically. See
+[Exceptions across the split](#exceptions-across-the-split).
 
 **Verification.** Both tests stage the 0.2.0 binding beside a vendored
 binding and an OCI 0.1.0 binding:
@@ -569,6 +569,103 @@ binding and an OCI 0.1.0 binding:
   matches the build. It also checks that a retained 0.1.0 package replays
   unchanged after 0.2.0 is published
   ([Policy bundles](../policy-bundles.md#release-rehearsal-konstapel-linux-hardening-010-and-020)).
+
+### Exceptions across the split
+
+[Self-service exceptions](policy-exceptions.md) are keyed by logical check
+and contribution revision. The split changes both, so nothing carries over
+on its own. Native exception grants are not enabled (see
+[the blocked cases](#blocked-native-grant-cases)), so these rules govern
+acceptance records only.
+
+**Eligibility and lifetime are copied, not inherited.** Central settings
+(`spec.policies[].exceptions` in a `ComplianceProfile`) belong to one
+logical check. When you stage the 0.2.0 profiles, copy each original
+check's `eligibility` and `maxLifetime` to every replacement that the
+[identity mapping](#independently-reported-revision-oci-020) lists for it.
+Do this in every profile whose bindings apply the original check, including
+`Forbidden`-only and `Audit` bindings. With the settings copied, each
+replacement has exactly the original's effective eligibility, shortest
+lifetime, contributing bindings and restricting bindings in every
+namespace. A setting you omit defaults to `Forbidden`, so copying it to only
+one half never widens the other half.
+
+**Forbidden precedence is per check.** Any `Forbidden` contribution to a
+replacement, in `Audit` or `Deny`, forbids its exceptions beside a
+permissive binding, and the denial names the restricting binding. A
+`Forbidden` contribution to an *original* check does not constrain its
+replacements. If you leave a restricting binding on the old pin while a
+permissive 0.2.0 binding covers the same namespace, the replacements become
+self-service there. Stage the 0.2.0 counterpart of every restricting binding
+before or with the permissive one.
+
+**Acceptances need explicit reacceptance.** A `ComplianceException` accepts
+one policy (`spec.policy`, immutable) and the contribution revisions that
+applied at acceptance. Its frozen snapshot never changes.
+
+- An acceptance of `disallow-capabilities-strict` or `restrict-seccomp-strict`
+  never covers a replacement, during the overlap or after it. Once the old
+  bindings are retired, renewing it or creating a new exception for an
+  original check is rejected with `UnknownPolicy`. It never resolves to one
+  or both halves.
+- An acceptance of an unchanged check (for example
+  `disallow-privilege-escalation`) covers only the revisions it accepted.
+  The 0.2.0 contribution is a new revision that the acceptance did not
+  accept. It needs an explicit renewal, and the renewal records the
+  contributions that apply at that time.
+- Each replacement needs its own `ComplianceException`, admitted under the
+  current rules: eligibility, Forbidden precedence and the shortest
+  copied `maxLifetime`, measured from the new acceptance.
+
+A replacement waives less than the original. An exception for
+`restrict-added-capabilities` leaves `require-drop-all-capabilities`
+enforced, and the old whole-policy waiver covered both. Review old waivers
+under the current acceptance contract instead of recreating them by rote.
+
+**Exception expressions.** Each replacement keeps exactly the
+`exceptions.allowedImages` and `exceptions.allowedValues` references of the
+validation it carries. `require-drop-all-capabilities` has none, and
+`restrict-pod-seccomp-profile` has only `allowedValues`. No reference is
+added. Konstapel renders neither hook. The design uses whole-policy native
+exceptions only, and those are blocked. The Kyverno CLI suites in
+`testdata/linux-hardening/split/exceptions` record the engine semantics for
+anyone who writes upstream-style `PolicyException`s:
+
+- An exception rewritten for the replacements, in which only `policyRefs`
+  changes to name every replacement, reproduces each original result as the
+  conjunction of the pair. `allowedValues` and `images` waive only the half
+  whose expression uses them, so a sibling violation still fails. A
+  whole-policy exception skips both halves.
+- An exception that is unchanged and still names the original check waives
+  nothing on 0.2.0. Its policy does not exist there, and it is never widened
+  to a replacement.
+
+#### Blocked native grant cases
+
+Konstapel does not create native Kyverno `PolicyException` grants yet. These
+cases are therefore documented, not exercised, for the split checks:
+
+- Grant rendering for the replacement `ValidatingPolicy` instances, its
+  bounds, bypass rejection, and grant withdrawal when a contribution
+  changes. These are the `native` and grant-withdrawal cases in
+  `testdata/exceptions/lifecycle-matrix.yaml`.
+- Engine expiry: Kyverno 1.19.2 keeps honouring an expired exception in
+  compiled policies ([kyverno#18150](https://github.com/kyverno/kyverno/issues/18150),
+  fix [kyverno#18152](https://github.com/kyverno/kyverno/pull/18152)). See
+  the [engine expiry gate](policy-exceptions.md#engine-expiry-gate-kyverno-1192).
+- Namespace identity: exception conditions cannot match the namespace UID.
+  See the [namespace-identity gate](policy-exceptions.md#engine-namespace-identity-gate-kyverno-1192).
+
+The owner decided to wait for upstream Kyverno on both gates. When the gates
+lift, the live native cases must run against the 0.2.0 checks as well.
+
+**Verification.** `TestSplitHardeningEligibilityMatchesTheOriginal`,
+`TestSplitHardeningAcceptancesDoNotTransfer` and
+`TestSplitHardeningForbiddenPrecedence` (`internal/exception`) run the
+acceptance webhooks against the vendored, 0.1.0 and 0.2.0 content built as
+digest fixtures. `TestSplitChecksKeepTheirExceptionHooks` and
+`TestSplitExceptionSuites` (`internal/hardening`) check the hooks and the
+CLI suites, and `task policies:test` runs the suites.
 
 ## NIST Moderate mappings
 

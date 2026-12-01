@@ -1,0 +1,15 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go. Exceptions
+# written for restrict-seccomp-strict, unchanged, against the 0.2.0 checks:
+# they name a policy 0.2.0 does not have, so they waive nothing.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: linux-hardening-split-exceptions-seccomp-old-refs}
+policies:
+- ../../../../../content/linux-hardening/variants/restrict-pod-seccomp-profile.yaml
+- ../../../../../content/linux-hardening/variants/require-container-seccomp-profile.yaml
+resources: [../seccomp/resources.yaml]
+exceptions: [../seccomp/exceptions-original.yaml]
+results:
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-pod-seccomp-profile, resources: [sec-ctr-values-ok, sec-ctr-values-wrong, sec-image-ok], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-pod-seccomp-profile, resources: [sec-pod-values-ok, sec-pod-values-sibling, sec-image-sibling, sec-whole, sec-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: require-container-seccomp-profile, resources: [sec-ctr-values-ok, sec-ctr-values-wrong, sec-pod-values-ok, sec-pod-values-sibling, sec-image-ok, sec-image-sibling, sec-whole, sec-unexcepted], result: fail}

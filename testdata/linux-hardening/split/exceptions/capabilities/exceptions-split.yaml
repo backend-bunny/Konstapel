@@ -1,0 +1,25 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go. The
+# exceptions of exceptions-original.yaml rewritten for the 0.2.0 checks:
+# only policyRefs change, to every replacement of the original check.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata: {name: values-split, namespace: policy-exceptions}
+spec:
+  policyRefs: [{name: require-drop-all-capabilities, kind: ValidatingPolicy}, {name: restrict-added-capabilities, kind: ValidatingPolicy}]
+  allowedValues: [SYS_ADMIN]
+  matchConditions: [{name: target, expression: "object.metadata.namespace == 'default' && object.metadata.name in ['cap-values-ok', 'cap-values-wrong', 'cap-values-sibling']"}]
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata: {name: images-split, namespace: policy-exceptions}
+spec:
+  policyRefs: [{name: require-drop-all-capabilities, kind: ValidatingPolicy}, {name: restrict-added-capabilities, kind: ValidatingPolicy}]
+  images: [exempt.example/app:1]
+  matchConditions: [{name: target, expression: "object.metadata.namespace == 'default' && object.metadata.name in ['cap-image-ok', 'cap-image-sibling']"}]
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata: {name: whole-split, namespace: policy-exceptions}
+spec:
+  policyRefs: [{name: require-drop-all-capabilities, kind: ValidatingPolicy}, {name: restrict-added-capabilities, kind: ValidatingPolicy}]
+  matchConditions: [{name: target, expression: "object.metadata.namespace == 'default' && object.metadata.name == 'cap-whole'"}]

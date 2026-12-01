@@ -1,0 +1,35 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go.
+apiVersion: v1
+kind: Pod
+metadata: {name: cap-values-ok, namespace: default}
+spec: {containers: [{name: app, image: nginx:1.27, securityContext: {capabilities: {drop: [ALL], add: [SYS_ADMIN, NET_BIND_SERVICE]}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: cap-values-wrong, namespace: default}
+spec: {containers: [{name: app, image: nginx:1.27, securityContext: {capabilities: {drop: [ALL], add: [SYS_PTRACE]}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: cap-values-sibling, namespace: default}
+spec: {containers: [{name: app, image: nginx:1.27, securityContext: {capabilities: {drop: [], add: [SYS_ADMIN]}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: cap-image-ok, namespace: default}
+spec: {containers: [{name: app, image: exempt.example/app:1, securityContext: {capabilities: {drop: [ALL], add: [SYS_PTRACE]}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: cap-image-sibling, namespace: default}
+spec: {containers: [{name: app, image: exempt.example/app:1, securityContext: {capabilities: {drop: [], add: [SYS_PTRACE]}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: cap-whole, namespace: default}
+spec: {containers: [{name: app, image: nginx:1.27, securityContext: {capabilities: {drop: [], add: [SYS_PTRACE]}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: cap-unexcepted, namespace: default}
+spec: {containers: [{name: app, image: exempt.example/app:1, securityContext: {capabilities: {drop: [], add: [SYS_ADMIN]}}}]}
