@@ -444,7 +444,12 @@ approval required, so a maintainer must approve them before the PR's checks
 start ([Releases](releases.md#automation-app)).
 
 If any step fails, the workflow stops before reporting the charts released.
-Resume it with the tag, as described in [Releases](releases.md). Exercising
-signature-failure and incomplete-publication recovery in production is still
-an open release-trust task (`add-helm-oci-distribution` 6.3). The
-write-once and resume logic is covered by the tests above.
+Resume it with the tag, as described in [Releases](releases.md). The
+write-once and resume logic is covered by the tests above, and it has run in
+production. v0.1.0's chart signing failed after both charts were pushed
+(release-please run 42606999424). Its `charts` retry (run 42641526296)
+reused the frozen inputs, kept the existing subjects, and only then signed,
+verified and recorded them.
+
+All four gates passed for 0.4.0 in release-please run 46474970986
+(`add-helm-oci-distribution` 5.4 and 6.3 record the evidence).
