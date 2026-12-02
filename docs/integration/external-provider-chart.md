@@ -8,8 +8,9 @@ mutual TLS from Secrets you rotate, and an image pinned by digest
 (`add-external-assessment-providers` 5.1).
 
 **Scope.** It is a test/demo artifact and an authoring recipe, not a
-supported provider. Its source is the Namespace labels of the cluster it
-runs in, and its one check is `reporting.example.test/v1/RequiredLabel`.
+supported provider. Its source is the labels of the inventory's workloads
+(Deployments by default) and Namespaces in the cluster it runs in, and its
+one check is `reporting.example.test/v1/RequiredLabel`.
 No default Konstapel installation refers to it: the runtime and CRD charts,
 their values examples, the bundles, the compiled-in provider registry, the
 controller binaries and the controller image carry no reference to it, and
@@ -28,7 +29,7 @@ registries. Upgrade, drain and uninstall are 5.3.
 | Object | Name (release `ref`) | What it is |
 | --- | --- | --- |
 | ServiceAccount | `ref-example-reporting-worker` | The source worker's identity; its token is mounted. |
-| ClusterRole and ClusterRoleBinding | `ref-example-reporting-worker-<namespace>-source` | `get` on `namespaces`, bound to the worker only. The chart's only permission. |
+| ClusterRole and ClusterRoleBinding | `ref-example-reporting-worker-<namespace>-source` | `get`, `list` and `watch` on each `worker.workloadResources` entry (default `apps` `deployments`) and `get` on `namespaces`, bound to the worker only. The chart's only permissions. |
 | Deployment and Service | `ref-example-reporting-worker` | `reporting-provider -role worker -source kubernetes`: Collect only, the source endpoint you register (`spec.endpoint`). One replica, because staged results live in its memory. |
 | ServiceAccount | `ref-example-reporting-evaluator` | The evaluator's identity: `automountServiceAccountToken: false`, bound to no role. |
 | Deployment and Service | `ref-example-reporting-evaluator` | `reporting-provider -role evaluator`: Evaluate only, the evaluator endpoint you register (`spec.evaluatorEndpoint`). |
@@ -46,11 +47,18 @@ probe port.
 ## Source worker and evaluator
 
 The worker is the only process with source access. For each Collect it gets
-each scope Namespace from the Kubernetes API with its own ServiceAccount
+each inventory subject from the Kubernetes API with its own ServiceAccount
 token (re-read per request, so the kubelet's token rotation applies) and
-the API server CA. A Namespace that does not exist is a limitation; any
-other failure, a denied request included, fails the collection and stages
-nothing.
+the API server CA: a workload subject (for example a Deployment a check
+definition declares in `spec.resources`) from its scope namespace, a
+namespace subject as a Namespace. A matching object (name, namespace and
+UID) is one evidence item carrying its labels, attributed to the subject and
+its checks. An object that does not exist or has another UID, a workload
+outside the scope's namespaces and a workload resource the worker is not
+granted (`worker.workloadResources`; Secrets are refused) are limitations,
+never evidence; any other failure fails the collection and stages nothing.
+Set `worker.workloadResources` to every resource the check definitions you
+bind declare.
 
 The worker never evaluates, and forwards nothing: it serves only
 `CAPABILITY_COLLECT` (with ReadResult and Acknowledge) and has no client
@@ -350,8 +358,10 @@ Cosign's documented keyless verification.
 ## Tests
 
 - `internal/charttest` (`task test`) renders the chart in several
-  configurations and checks the permissions above: exactly one rule, `get`
-  `namespaces`, bound only to the worker; no token, binding or source flag
+  configurations and checks the permissions above: exactly `get`, `list`
+  and `watch` on `apps` `deployments` and `get` on `namespaces`, bound only
+  to the worker, and unsafe `worker.workloadResources` (Secrets, wildcards,
+  none) refused; no token, binding or source flag
   for the evaluator; the digest-pinned image reported as the
   implementation; probes on the health port; whole read-only Secret mounts;
   the evaluator's deny-all egress and host-only ingress; no
@@ -377,7 +387,7 @@ Cosign's documented keyless verification.
   image, loads it by digest into the disposable kind cluster, installs the
   chart and checks: no registration exists; SubjectAccessReview and real
   requests with tokens issued for each ServiceAccount (the worker may only
-  get Namespaces, the evaluator nothing); the evaluator Pod has no API token;
+  get Namespaces and read Deployments, the evaluator nothing); the evaluator Pod has no API token;
   an ephemeral probe in the evaluator's network namespace cannot connect to
   the API server, while the same probe from the worker can; a Describe,
   Collect over live Namespaces, ReadResult and Acknowledge at the worker and

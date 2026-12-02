@@ -13,11 +13,12 @@ authoring kit are implemented and tested. The administrator-owned
 ([assessment providers](../assessment-providers.md#registration-is-code-not-data)),
 and a controller configured for external providers probes registrations and
 selects them ([registration, selection and status](#registration-selection-and-status)).
-No assessment uses an external provider yet. The host's collection seam
-(`external.Collect`, [collection seam](#host-collection-seam)) is
-implemented and tested but no run calls it; run wiring, result capture,
-evaluation replay and Helm distribution of providers are later tasks of the
-change. Nothing on this page installs a provider. Konstapel's
+Assessment runs of a registered reporting-only contract collect through
+the host's collection seam (`external.Collect`,
+[collection seam](#host-collection-seam) and
+[runs](#assessment-runs-of-registered-providers)), but nothing evaluates,
+exports or publishes their captures yet: evaluation, durable capture with
+acknowledgement and replay are later tasks of the change. Nothing on this page installs a provider. Konstapel's
 only supported provider is still the in-tree Kyverno provider
 ([assessment providers](../assessment-providers.md)).
 
@@ -695,9 +696,9 @@ evaluator version
 `internal/provider/external` is the host's whole read-only collection from
 one registered provider
 ([design Decision 12](../../openspec/changes/add-external-assessment-providers/design.md#12-self-contained-collection-seam)).
-It is tested over real mutual TLS endpoints (`externaltest`), but no
-assessment run calls it yet: wiring it into runs, captures and reports is
-the open task 3.1. In order, it:
+It is tested over real mutual TLS endpoints (`externaltest`), and assessment
+runs call it ([runs](#assessment-runs-of-registered-providers)). In order,
+it:
 
 1. calls `Frozen.Continue` with the registration as the dialer's
    `Registration` reader sees it now. Removed, replaced or changed
@@ -709,7 +710,8 @@ the open task 3.1. In order, it:
    budget) and the provider's advertised ones. An inventory beyond them is
    never dispatched or truncated;
 3. on one authenticated connection, describes the endpoint (checked against
-   the frozen identity and release), sends Collect with the inventory, and
+   the frozen identity and release, and required to describe every check
+   kind of the run's check definitions), sends Collect with the inventory, and
    reads the result back with `ReadCollection`. It never acknowledges:
    acknowledgement follows durable capture (task 3.2), so the provider keeps
    the result until then or until `expires_at`;
@@ -736,10 +738,46 @@ or evidence: its one limitation names a stop reason (`registration`,
 the host's own context ends (leadership loss or shutdown), `Collect` returns
 the context's error, and nothing may be recorded.
 
+## Assessment runs of registered providers
+
+With `--external-provider-client-cert-dir` set, a run whose binding resolves
+to a registered reporting-only contract
+(`internal/controller/assessment_external.go`) does not take the built-in
+Kyverno path. Without the flag every run takes that path unchanged.
+
+- **At start** the host selects the one `Ready` registration of the
+  contract that allows `Collect` and freezes its identity. It derives the
+  inventory: the scope is the binding's target namespaces (only the
+  request's namespace for a namespace run), and every listed workload of a
+  resource a check definition declares in `spec.resources` is a subject
+  with its UID, namespace UID, resource, name, state revision (the digest of
+  its spec, labels and annotations) and the checks that declare its
+  resource. Nothing else of the workload is projected. A resource the
+  controller does not list is a limitation. The frozen identity and the
+  inventory are staged before anything is dispatched. A contract that
+  cannot be selected ends the run with `Scoped=False`
+  (`ProviderUnavailable`).
+- **Collecting** calls `external.Collect` once, by the run's collection
+  deadline (its start plus the binding's `collectionTimeout`) and within the
+  controller's collection limits. An inventory without subjects is not
+  dispatched (`NoTargets`).
+- **Closure** stages the capture and its attribution and records the
+  summary: expected observations (the inventory's subject-check pairs),
+  attributable, missing and withheld (`rejected`) counts, every outcome
+  `Unknown` and export `Diagnostic`. `EvidenceComplete` carries the counts,
+  the capture's SHA-256, the diagnostics and the limitations. An incomplete
+  collection has no evidence: every expectation is missing and its stop
+  reason is the limitation.
+- **Interim, until evaluation (task 3.3)**: registered captures are not
+  evaluated or exported yet. A closed run
+  ends `Failed` with `Published=False` (`EvaluationUnavailable`), its
+  staged capture is discarded with its staging, and its result is never
+  acknowledged, so the provider keeps it until `expires_at`.
+
 ## What is not specified here
 
 - Permissions, chart configuration of the controller's client certificate
   and Helm installation of providers, which are later tasks of the change.
-- Remote collection, capture and replay integration in the controller, scan
-  dispatch and the reference scan worker.
+- Durable capture and acknowledgement, evaluation, export and replay of
+  registered captures, scan dispatch and the reference scan worker.
 - Any real producer. No external provider is supported yet.

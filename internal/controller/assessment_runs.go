@@ -814,6 +814,19 @@ func awaitDelivery(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, a
 }
 
 func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, now time.Time) (ctrl.Result, error) {
+	if x := r.Assess.External; x != nil {
+		// A registered reporting-only contract collects remotely
+		// (assessment_external.go); every other binding continues below.
+		p, serr, err := x.plan(ctx, r.Assess, b, runNamespaceUID(run))
+		switch {
+		case err != nil:
+			return ctrl.Result{}, err
+		case serr != nil:
+			return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, ReasonProviderUnavailable, serr.Error())
+		case p != nil:
+			return r.startExternal(ctx, run, b, p, now)
+		}
+	}
 	c, limits, _, profile, awaiting, err := r.Assess.snapshotContent(ctx, b, now)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -935,6 +948,9 @@ func (r *AssessmentRunReconciler) boundaries(c collector.CaptureV2) []collector.
 }
 
 func (r *AssessmentRunReconciler) collect(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, now time.Time) (ctrl.Result, error) {
+	if handled, res, err := r.collectExternal(ctx, run, b); handled {
+		return res, err
+	}
 	var c collector.CaptureV2
 	if err := assessment.Read(filepath.Join(r.staging(run), "capture.json"), &c); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -1460,6 +1476,8 @@ var requestMessages = map[string]string{
 	"RequestNotFound":                  "the request was deleted or recreated",
 	"ExportFailed":                     "the evidence package could not be produced",
 	v1alpha1.ReasonSigningFailed:       "the evidence package could not be signed as its destination requires; it was not published unsigned and is retained until its retention expiry",
+	ReasonEvaluationUnavailable:        "the registered provider's evidence was collected, but its evaluation is not available yet; nothing was published",
+	ReasonProviderUnavailable:          "the registered provider of the binding's content is not available",
 }
 
 // finishRequest copies a namespace run's sanitized outcome to its request.

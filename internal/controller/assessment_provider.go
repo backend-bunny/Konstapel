@@ -244,6 +244,12 @@ func trustReader(r client.Reader, namespace string) external.TrustReader {
 	}
 }
 
+// dialer reaches registered endpoints with the controller's client
+// credentials and the serverTrust ConfigMaps of the controller namespace.
+func (e ExternalProviders) dialer(mgr manager.Manager, namespace string) *external.Dialer {
+	return &external.Dialer{Credentials: external.CredentialsDir(e.ClientCertDir), Trust: trustReader(mgr.GetAPIReader(), namespace), Address: e.address}
+}
+
 // sameProvider requeues every registration naming the same provider as the
 // changed one, whose Ready condition may change with it (ambiguity).
 func sameProvider(c client.Client) handler.EventHandler {
@@ -274,7 +280,7 @@ func setupExternalProviders(mgr manager.Manager, e ExternalProviders, builtIn *p
 	e = e.withDefaults()
 	catalog := &ProviderCatalog{Reader: mgr.GetClient(), BuiltIn: builtIn, External: true, MaxStatusAge: e.MaxStatusAge}
 	r := &AssessmentProviderReconciler{Client: mgr.GetClient(), Catalog: catalog, Interval: e.ProbeInterval, Timeout: e.ProbeTimeout,
-		Dialer: &external.Dialer{Credentials: external.CredentialsDir(e.ClientCertDir), Trust: trustReader(mgr.GetAPIReader(), namespace), Address: e.address}}
+		Dialer: e.dialer(mgr, namespace)}
 	return builder.ControllerManagedBy(mgr).Named("assessmentprovider").
 		For(&v1alpha1.AssessmentProvider{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&v1alpha1.AssessmentProvider{}, sameProvider(mgr.GetClient()), builder.WithPredicates(predicate.GenerationChangedPredicate{})).

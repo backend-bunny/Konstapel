@@ -1,6 +1,7 @@
-# The worker's source access, and the only permission the chart grants:
-# get on Namespaces (no list, watch or write, no other resource). The
-# evaluator is bound to nothing.
+# The worker's source access, and the only permissions the chart grants:
+# get, list and watch on the workload resources of
+# worker.workloadResources, and get on Namespaces (no write, no other
+# resource). The evaluator is bound to nothing.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -9,6 +10,11 @@ metadata:
     {{- include "reporting.labels" . | nindent 4 }}
     app.kubernetes.io/component: worker
 rules:
+  {{- range .Values.worker.workloadResources }}
+  - apiGroups: [{{ .apiGroup | quote }}]
+    resources: {{ toJson .resources }}
+    verbs: ["get", "list", "watch"]
+  {{- end }}
   - apiGroups: [""]
     resources: ["namespaces"]
     verbs: ["get"]

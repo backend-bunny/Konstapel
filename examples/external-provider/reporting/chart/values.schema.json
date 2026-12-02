@@ -53,10 +53,29 @@
     "worker": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["authorizedHosts", "hostNamespaces"],
+      "required": ["authorizedHosts", "hostNamespaces", "workloadResources"],
       "properties": {
         "authorizedHosts": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/dnsName"}},
         "hostNamespaces": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/namespace"}},
+        "workloadResources": {
+          "description": "Workload resources the worker may get, list and watch: those the bound check definitions declare.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["apiGroup", "resources"],
+            "properties": {
+              "apiGroup": {"anyOf": [{"const": ""}, {"$ref": "#/$defs/dnsName"}]},
+              "resources": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "not": {"enum": ["secrets", "namespaces"]}}
+              }
+            }
+          }
+        },
         "resources": {"$ref": "#/$defs/resources"}
       }
     },

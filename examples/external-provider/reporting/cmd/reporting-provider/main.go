@@ -65,7 +65,7 @@ func main() {
 	case provider.RoleEvaluator:
 		service = provider.EvaluatorService(*implementation)
 	default:
-		var source provider.NamespaceSource
+		var source provider.ObjectSource
 		switch *sourceName {
 		case "synthetic":
 			source = provider.Source()

@@ -16,7 +16,8 @@ image:
   pullPolicy: IfNotPresent
 
 # The source worker: the source endpoint you register (spec.endpoint). It
-# reads Namespaces from the Kubernetes API with its own ServiceAccount (get
+# reads the inventory's workloads and Namespaces from the Kubernetes API
+# with its own ServiceAccount (get, list and watch on workloadResources, get
 # on namespaces, nothing else), stages results in memory and serves
 # collection only: it evaluates and forwards nothing. One replica: staged
 # results live in its memory, so a second replica would be asked for
@@ -30,6 +31,13 @@ worker:
   # Konstapel controller's.
   hostNamespaces:
     - konstapel-system
+  # The workload resources the worker may read (get, list and watch,
+  # cluster-wide): every resource the check definitions you bind declare in
+  # spec.resources. A workload subject of another resource is a limitation
+  # of the collection, never evidence. Secrets are refused.
+  workloadResources:
+    - apiGroup: apps
+      resources: [deployments]
   resources:
     requests: {cpu: 10m, memory: 32Mi}
     limits: {memory: 128Mi}

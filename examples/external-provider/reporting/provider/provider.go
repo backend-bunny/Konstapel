@@ -1,15 +1,15 @@
 // Package provider is a tiny synthetic reporting provider built only on the
-// public Konstapel provider kit. It collects existing "evidence" (namespace
-// labels) from a source for the namespace subjects of the host's frozen
-// inventory, stages each result as a CollectionResult until the host
+// public Konstapel provider kit. It collects existing "evidence" (object
+// labels) from a source for the subjects of the host's frozen inventory:
+// namespaces and workloads, stages each result as a CollectionResult until the host
 // acknowledges it, and evaluates one check kind, RequiredLabel, over a
 // frozen payload.
 //
 // The quickstart runs it as one process over a fixed in-memory source. The
 // reference chart (chart/, see docs/integration/external-provider-chart.md)
 // runs the same code as two deployments with separate identities, each its
-// own registered endpoint: a source worker that reads Namespaces from the
-// Kubernetes API and only collects, and a credential-free evaluator that
+// own registered endpoint: a source worker that reads Namespaces and the
+// inventory's workloads from the Kubernetes API and only collects, and a credential-free evaluator that
 // only evaluates (Roles).
 //
 // It is a demonstration of the protocol, not a supported provider: staging
@@ -23,6 +23,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -42,7 +43,8 @@ const (
 	PayloadVersion   = 1
 	EvaluatorVersion = 1
 	// CheckKind is the only check kind the provider evaluates. Its
-	// definition is {"label": "<name>"}: the namespace must carry that label.
+	// definition is {"label": "<name>"}: the namespace or workload must
+	// carry that label.
 	CheckKind = "reporting.example.test/v1/RequiredLabel"
 	// Handoff is how long a staged result waits for acknowledgement.
 	Handoff = 10 * time.Minute
@@ -52,29 +54,40 @@ const (
 	QuickstartImplementation = "example-reporting quickstart (unversioned local build)"
 )
 
-// Namespace is one namespace of the synthetic source.
-type Namespace struct {
+// Object is one object of a source: its uid and labels.
+type Object struct {
 	UID    string
 	Labels map[string]string
 }
 
-// NamespaceSource is where Collect reads namespaces: the quickstart's
-// Synthetic map or the Kubernetes API (Kubernetes). Namespace reports
-// found=false for a namespace the source does not have; any other failure
-// is an error, never an absent namespace. String names the source in
+// Namespace is one namespace of a source.
+type Namespace = Object
+
+// ObjectSource is where Collect reads: the quickstart's Synthetic map or
+// the Kubernetes API (Kubernetes). Namespace and Workload report
+// found=false for an object the source does not have; any other failure is
+// an error, never an absent object. Workload reports ErrForbidden for a
+// resource the source may not read. String names the source in
 // limitations.
-type NamespaceSource interface {
+type ObjectSource interface {
 	Namespace(ctx context.Context, name string) (ns Namespace, found bool, err error)
+	Workload(ctx context.Context, resource, namespace, name string) (obj Object, found bool, err error)
 	String() string
 }
 
-// Synthetic is a fixed in-memory source.
+// Synthetic is a fixed in-memory source of namespaces. It holds no
+// workloads.
 type Synthetic map[string]Namespace
 
 // Namespace looks name up in the map.
 func (s Synthetic) Namespace(_ context.Context, name string) (Namespace, bool, error) {
 	ns, ok := s[name]
 	return ns, ok, nil
+}
+
+// Workload finds nothing: the synthetic source holds namespaces only.
+func (Synthetic) Workload(context.Context, string, string, string) (Object, bool, error) {
+	return Object{}, false, nil
 }
 
 func (Synthetic) String() string { return "the synthetic source" }
@@ -120,12 +133,14 @@ func Describe(role Role, implementation string) *providerv1.DescribeResponse {
 	}
 }
 
-// details is version 1 of the provider's evidence details: one namespace's
-// name and labels. It is the only part of a staged CollectionResult in the
-// provider's own format.
+// details is version 1 of the provider's evidence details: one object's
+// name and labels and, for a workload, its resource and namespace. It is
+// the only part of a staged CollectionResult in the provider's own format.
 type details struct {
-	Name   string            `json:"name"`
-	Labels map[string]string `json:"labels"`
+	Resource  string            `json:"resource,omitempty"`
+	Namespace string            `json:"namespace,omitempty"`
+	Name      string            `json:"name"`
+	Labels    map[string]string `json:"labels"`
 }
 
 type staged struct {
@@ -136,7 +151,7 @@ type staged struct {
 // Provider implements the kit's Collector and Results over a source, and,
 // in the quickstart's combined process, Evaluator.
 type Provider struct {
-	source NamespaceSource
+	source ObjectSource
 	now    func() time.Time
 
 	mu     sync.Mutex
@@ -144,7 +159,7 @@ type Provider struct {
 }
 
 // New returns a provider reading source.
-func New(source NamespaceSource) *Provider {
+func New(source ObjectSource) *Provider {
 	return &Provider{source: source, now: time.Now, staged: map[string]staged{}}
 }
 
@@ -154,22 +169,35 @@ func (p *Provider) Handlers() providerkit.Handlers {
 	return providerkit.Handlers{Collector: p, Results: p, Evaluator: Evaluator{}}
 }
 
-// Collect reads the source for the namespace subjects of the frozen
-// inventory. A namespace whose name and UID both match its subject is one
-// evidence item, attributed to that subject and every check the inventory
-// expects for it. Every other subject is a limitation, never an empty pass:
-// a namespace the source lacks or knows under another UID, and every
-// workload subject, which this provider does not assess. A source that
-// cannot be read fails the collection: nothing is staged.
+// Collect reads the source for every subject of the frozen inventory. A
+// namespace or workload whose name, namespace and UID all match its subject
+// is one evidence item, attributed to that subject and every check the
+// inventory expects for it. Every other subject is a limitation, never an
+// empty pass: an object the source lacks or knows under another UID, a
+// workload outside the scope's namespaces and a workload resource the
+// source may not read. A source that cannot be read otherwise fails the
+// collection: nothing is staged.
 func (p *Provider) Collect(ctx context.Context, req *providerv1.CollectRequest) (*providerv1.ResultReference, error) {
 	now := p.now().UTC().Truncate(time.Second)
 	out := &providerv1.CollectionResult{}
 	limit := func(subject, message string) {
 		out.Limitations = append(out.Limitations, &providerv1.SubjectLimitation{Subject: subject, Message: message})
 	}
+	scope := map[string]string{}
+	for _, ns := range req.GetScope().GetNamespaces() {
+		scope[ns.GetUid()] = ns.GetName()
+	}
 	for _, s := range req.GetInventory().GetSubjects() {
 		if s.GetResource() != providerkit.NamespaceResource {
-			limit(s.GetUid(), s.GetResource()+" "+s.GetName()+" is not assessed: this provider reads namespaces only")
+			e, msg, err := p.workload(ctx, s, scope[s.GetNamespaceUid()], now)
+			switch {
+			case err != nil:
+				return nil, err
+			case e == nil:
+				limit(s.GetUid(), msg)
+			default:
+				out.Evidence = append(out.Evidence, e)
+			}
 			continue
 		}
 		src, ok, err := p.source.Namespace(ctx, s.GetName())
@@ -211,9 +239,42 @@ func (p *Provider) Collect(ctx context.Context, req *providerv1.CollectRequest) 
 	return ref, nil
 }
 
+// workload reads one workload subject in namespace, the name of its scope
+// namespace. It returns the subject's evidence item, or the limitation
+// message when there is none; an error fails the collection.
+func (p *Provider) workload(ctx context.Context, s *providerv1.InventorySubject, namespace string, now time.Time) (*providerv1.Evidence, string, error) {
+	what := s.GetResource() + " " + s.GetName()
+	if namespace == "" {
+		return nil, what + " is not in a scope namespace", nil
+	}
+	what = s.GetResource() + " " + namespace + "/" + s.GetName()
+	if _, _, _, err := ParseResource(s.GetResource()); err != nil {
+		return nil, what + " is not assessed: " + err.Error(), nil
+	}
+	obj, ok, err := p.source.Workload(ctx, s.GetResource(), namespace, s.GetName())
+	switch {
+	case errors.Is(err, ErrForbidden):
+		return nil, what + " is not assessed: " + p.source.String() + " does not grant reading " + s.GetResource(), nil
+	case err != nil:
+		return nil, "", providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_UNAVAILABLE, "read %s: %v", what, err)
+	case !ok:
+		return nil, what + " is not in " + p.source.String(), nil
+	case obj.UID != s.GetUid():
+		return nil, what + " has another uid in " + p.source.String(), nil
+	}
+	e, err := evidence("workload/"+s.GetUid(), details{Resource: s.GetResource(), Namespace: namespace, Name: s.GetName(), Labels: obj.Labels}, s, now)
+	return e, "", err
+}
+
 // namespaceEvidence is one namespace's evidence item.
 func namespaceEvidence(s *providerv1.InventorySubject, ns Namespace, observed time.Time) (*providerv1.Evidence, error) {
-	raw, err := json.Marshal(details{Name: s.GetName(), Labels: ns.Labels})
+	return evidence("namespace/"+s.GetName(), details{Name: s.GetName(), Labels: ns.Labels}, s, observed)
+}
+
+// evidence is one object's evidence item, attributed to subject s and each
+// of its checks.
+func evidence(id string, det details, s *providerv1.InventorySubject, observed time.Time) (*providerv1.Evidence, error) {
+	raw, err := json.Marshal(det)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +282,7 @@ func namespaceEvidence(s *providerv1.InventorySubject, ns Namespace, observed ti
 	if err := protojson.Unmarshal(raw, d); err != nil {
 		return nil, err
 	}
-	e := &providerv1.Evidence{Id: "namespace/" + s.GetName(), Observed: timestamppb.New(observed), Details: d}
+	e := &providerv1.Evidence{Id: id, Observed: timestamppb.New(observed), Details: d}
 	for _, c := range s.GetChecks() {
 		e.Attributions = append(e.Attributions, &providerv1.Attribution{Subject: s.GetUid(), Check: c})
 	}
@@ -263,9 +324,12 @@ func (p *Provider) Staged() int {
 // has nothing to read but its input.
 type Evaluator struct{}
 
-// Evaluate evaluates every RequiredLabel check for every scope namespace,
-// reading only the start and the payload: the CollectionResult the host
-// captured.
+// Evaluate evaluates every RequiredLabel check for every scope namespace
+// and for every workload the payload attributes evidence to, reading only
+// the start and the payload: the CollectionResult the host captured. A
+// workload's observation subject is "<resource> <namespace>/<name>". The
+// payload cannot name a workload it has no evidence for; the host's frozen
+// inventory is the denominator of workload observations.
 func (Evaluator) Evaluate(_ context.Context, start *providerv1.EvaluateStart, data []byte) (*providerkit.Evaluation, error) {
 	res, err := providerkit.ParseCollectionResult(data, nil)
 	if err != nil {
@@ -278,6 +342,9 @@ func (Evaluator) Evaluate(_ context.Context, start *providerv1.EvaluateStart, da
 	// byPair is each (namespace uid, check) the payload attributes evidence
 	// to.
 	byPair := map[[2]string]found{}
+	// workloads are the payload's workload attributions, in payload order.
+	type workload struct{ key, uid, check string }
+	var workloads []workload
 	for _, e := range res.GetEvidence() {
 		raw, err := protojson.Marshal(e.GetDetails())
 		var d details
@@ -289,6 +356,9 @@ func (Evaluator) Evaluate(_ context.Context, start *providerv1.EvaluateStart, da
 		}
 		for _, a := range e.GetAttributions() {
 			byPair[[2]string{a.GetSubject(), a.GetCheck()}] = found{labels: d.Labels, observed: e.GetObserved().AsTime()}
+			if d.Resource != "" {
+				workloads = append(workloads, workload{key: d.Resource + " " + d.Namespace + "/" + d.Name, uid: a.GetSubject(), check: a.GetCheck()})
+			}
 		}
 	}
 	at := start.GetEvaluationTime().AsTime()
@@ -300,9 +370,18 @@ func (Evaluator) Evaluate(_ context.Context, start *providerv1.EvaluateStart, da
 		if err := json.Unmarshal(check.GetDefinition(), &def); err != nil || def.Label == "" {
 			return nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST, "check %s definition needs a label", check.GetName())
 		}
+		subjects := []workload{}
 		for _, ns := range start.GetScope().GetNamespaces() {
-			o := &providerv1.Observation{Subject: ns.GetName(), Check: check.GetName()}
-			got, ok := byPair[[2]string{ns.GetUid(), check.GetName()}]
+			subjects = append(subjects, workload{key: ns.GetName(), uid: ns.GetUid(), check: check.GetName()})
+		}
+		for _, w := range workloads {
+			if w.check == check.GetName() {
+				subjects = append(subjects, w)
+			}
+		}
+		for _, sub := range subjects {
+			o := &providerv1.Observation{Subject: sub.key, Check: check.GetName()}
+			got, ok := byPair[[2]string{sub.uid, check.GetName()}]
 			switch {
 			case !ok:
 				o.State = providerv1.EvidenceState_EVIDENCE_STATE_MISSING

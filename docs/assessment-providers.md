@@ -76,7 +76,10 @@ other contract it selects exactly one enabled, `Ready` registration and
 freezes its identity. Disabled, ambiguous and unavailable registrations are
 rejected explicitly
 ([registration, selection and status](integration/external-provider-protocol.md#registration-selection-and-status)).
-External providers are off by default, and no assessment uses one yet. The
+External providers are off by default. When enabled, runs of a registered
+reporting-only contract collect through the registration, but their
+captures are not yet evaluated or published
+([runs of registered providers](integration/external-provider-protocol.md#assessment-runs-of-registered-providers)). The
 runtime chart enables the controller's client with `externalProviders.enabled`
 ([External assessment providers](charts.md#external-assessment-providers)).
 
@@ -1383,7 +1386,7 @@ for signing destinations, are in
 | --- | --- | --- | --- |
 | Capture version 1 | The prototype `konstapel convert` only | Read with evaluator 1, only in a binding-scope package. The C2P plugin converts it with the prototype provider | Read by the prototype and the C2P plugin |
 | Capture version 2 | The controller through 0.4.0, and every package written before this release | Read with evaluator 1, unchanged | Read |
-| Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). The unwired external collection seam also builds one with a `registration` | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
+| Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). Runs of registered providers stage one with a `registration`; nothing publishes it yet | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
 | Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the installed descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
 | Descriptor, file roles and content record | Unchanged since 0.3.0 | Read | 0.3.0 reads them. 0.2.0 refuses the `coverage-summary`, `coverage-summary-text` and `supporting-*` roles 0.3.0 added as unknown roles |
 
