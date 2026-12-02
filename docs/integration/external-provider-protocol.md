@@ -768,7 +768,8 @@ Kyverno path. Without the flag every run takes that path unchanged.
   the capture's SHA-256, the diagnostics and the limitations. An incomplete
   collection has no evidence: every expectation is missing and its stop
   reason is the limitation.
-- **Not yet**: evaluation and export of registered captures. A closed run
+- **Interim, until evaluation (task 3.3)**: registered captures are not
+  evaluated or exported yet. A closed run
   ends `Failed` with `Published=False` (`EvaluationUnavailable`), its
   staged capture is discarded with its staging, and its result is never
   acknowledged, so the provider keeps it until `expires_at`.

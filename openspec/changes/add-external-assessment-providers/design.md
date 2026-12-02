@@ -388,8 +388,28 @@ deadline)` is merged, tested, before it is wired into assessment runs:
    and the staged bytes verbatim, read back through the frozen identity before
    it is returned.
 
-No run calls the seam yet. Task 3.1 stays open until it is wired; end-to-end
-collection, attribution in reports and export are not complete.
+Task 3.1 wires the seam into assessment runs: a run whose binding resolves to
+a registered reporting-only contract freezes the registration and the
+inventory at start and calls `external.Collect` once while Collecting.
+
+**Interim terminal state until 3.3** (owner decision 2026-12-02). Evaluation
+and export of registered captures belong to 3.3, so a closed external run
+cannot publish a package. Until then it ends `Failed` with `Published=False`
+and reason `EvaluationUnavailable`, keeping its evidence summary and
+conditions. Its staged capture is discarded with the staging and its result is
+never acknowledged, so the provider keeps it until `expires_at` (durable
+capture is 3.2). No new phase, condition or diagnostic-only package is added
+for this; 3.3 replaces the end with evaluation and publication.
+
+**Reference provider subjects** (owner decision 2026-12-02). The reference
+provider attests workload subjects: its worker reads each workload of the
+inventory (a resource its check definitions declare, Deployments by default)
+from the Kubernetes API with get, list and watch on exactly the chart's
+`worker.workloadResources`, plus get on namespaces for the namespace subjects
+of the quickstart and the host-driven reference flow. A workload resource it
+may not read is a limitation, never evidence. Its evaluator keeps no token, no
+permissions and no egress. Check definitions gain no namespace-subject
+support.
 
 ## Risks / Trade-offs
 

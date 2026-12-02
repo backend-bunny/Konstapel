@@ -115,7 +115,9 @@ func referencePermissions(t *testing.T, docs []map[string]any, out string) {
 		t.Errorf("token automount: worker %v, evaluator %v", worker["automountServiceAccountToken"], evaluator["automountServiceAccountToken"])
 	}
 
-	// The one grant: get namespaces, to the worker.
+	// The only grants, to the worker: get, list and watch on the workload
+	// resources its check definitions declare (Deployments by default) and
+	// get on namespaces.
 	role := find(docs, "ClusterRole", workerName+"-"+referenceNS+"-source")
 	if role == nil {
 		t.Fatal("source ClusterRole missing")
@@ -129,9 +131,12 @@ func referencePermissions(t *testing.T, docs []map[string]any, out string) {
 		}
 	}
 	rules := role["rules"].([]any)
-	wantRule := map[string]any{"apiGroups": []any{""}, "resources": []any{"namespaces"}, "verbs": []any{"get"}}
-	if len(rules) != 1 || !reflect.DeepEqual(rules[0], wantRule) {
-		t.Errorf("source rules %v, want only %v", rules, wantRule)
+	wantRules := []any{
+		map[string]any{"apiGroups": []any{"apps"}, "resources": []any{"deployments"}, "verbs": []any{"get", "list", "watch"}},
+		map[string]any{"apiGroups": []any{""}, "resources": []any{"namespaces"}, "verbs": []any{"get"}},
+	}
+	if !reflect.DeepEqual(rules, wantRules) {
+		t.Errorf("source rules %v, want only %v", rules, wantRules)
 	}
 	for _, d := range docs {
 		if d["kind"] != "ClusterRoleBinding" && d["kind"] != "RoleBinding" {
@@ -324,6 +329,9 @@ func TestReferenceProviderChartRefusesUnsafeValues(t *testing.T) {
 		"unknown value":           {referenceBase("worker.serviceAccountName=default"), "serviceAccountName"},
 		"evaluator source":        {referenceBase("evaluator.source=kubernetes"), "source"},
 		"worker replicas":         {referenceBase("worker.replicaCount=2"), "replicaCount"},
+		"worker reads secrets":    {referenceBase("worker.workloadResources[0].apiGroup=", "worker.workloadResources[0].resources[0]=secrets"), "workloadResources"},
+		"worker wildcard":         {referenceBase("worker.workloadResources[0].resources[0]=*"), "workloadResources"},
+		"worker reads nothing":    {referenceBase("worker.workloadResources=null"), "workloadResources"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, out, err := renderReference(t, c.set...); err == nil || !strings.Contains(out, c.want) {

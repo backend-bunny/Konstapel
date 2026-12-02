@@ -9,22 +9,27 @@ package controller
 // registration and collect through it:
 //   - the reference chart's worker: a run freezes the inventory of the
 //     bound namespaces' Deployments from the check definition's resources,
-//     reaches its capture (recorded with the frozen registration) and
-//     reports the workloads the provider does not assess as missing;
+//     reaches its capture (recorded with the frozen registration) and both
+//     Deployments are attributable: the worker reads them with its chart's
+//     scoped RBAC;
 //   - an in-test provider of the same contract (the reference provider
 //     never misattributes, so the faults are its): a mixed-scope payload
 //     (diagnostics, never evidence), a malformed result, deadline closure
 //     and the provider disappearing mid-collect, each explicitly
 //     incomplete;
 //   - the reference worker scaled away: the provider is gone and the run
-//     is explicitly incomplete.
-// Nothing is published or acknowledged: evaluation and export are 3.3.
+//     is explicitly incomplete (unavailable or, when the forwarded
+//     connection hangs, deadline).
+// Nothing is published or acknowledged: until evaluation and export (3.3)
+// a closed run ends Failed with EvaluationUnavailable (owner decision
+// 2026-12-02).
 
 import (
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -253,22 +258,27 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		t.Helper()
 		s := r.Status.Summary.Evidence
 		ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
-		if s.Expected != 2 || s.Attributable != attributable || s.Missing != missing || s.Rejected != rejected || s.Completeness != "Incomplete" {
+		completeness := v1alpha1.EvidenceCompleteness("Incomplete")
+		if attributable == 2 {
+			completeness = "Complete"
+		}
+		if s.Expected != 2 || s.Attributable != attributable || s.Missing != missing || s.Rejected != rejected || s.Completeness != completeness {
 			t.Errorf("%s: evidence %+v", step, s)
 		}
 		for _, c := range contains {
-			if !strings.Contains(ev.Message, c) {
+			// Alternatives are separated by "|".
+			if !slices.ContainsFunc(strings.Split(c, "|"), func(alt string) bool { return strings.Contains(ev.Message, alt) }) {
 				t.Errorf("%s: %q lacks %q", step, ev.Message, c)
 			}
 		}
 	}
 
-	// 1. The reference worker: the run reaches its capture; the provider
-	// reads namespaces only, so both Deployments are missing.
+	// 1. The reference worker: the run reaches its capture, and the worker
+	// attests both Deployments.
 	registration("ref-runs", refWorker, workerDNS, "ref-runs-ca", release)
 	ready("ref-runs")
 	r := run("through the reference chart")
-	want("reference chart", r, 0, 2, 0, "0 of 2 expected observations attributable from registration ref-runs", "capture sha256:")
+	want("reference chart", r, 2, 0, 0, "2 of 2 expected observations attributable from registration ref-runs", "capture sha256:")
 
 	// 2. An in-test provider of the same contract, selected instead.
 	st := &extStager{}
@@ -319,5 +329,9 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	enable("fault", false)
 	enable("ref-runs", true)
 	l.scaleDeployment(refNS, refWorker, 0)
-	want("reference worker gone", run("reference worker gone"), 0, 2, 0, "incomplete (unavailable)")
+	// A port-forward to a terminating Pod can hang instead of refusing, so
+	// a short collection timeout bounds the step either way.
+	assess.CollectionLimits.Timeout = 15 * time.Second
+	want("reference worker gone", run("reference worker gone"), 0, 2, 0, "incomplete (unavailable)|incomplete (deadline)")
+	assess.CollectionLimits.Timeout = 0
 }

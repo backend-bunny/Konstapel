@@ -495,6 +495,10 @@ func (l *live) refIdentities(uids map[string]string) {
 		{"", "configmaps", refNS, "list", ""}, {"", "pods", refNS, "list", ""}, {"", "serviceaccounts", refNS, "list", ""},
 		{"compliance.erenius.io", "assessmentproviders", "", "list", ""}, {"rbac.authorization.k8s.io", "clusterroles", "", "list", ""},
 		{"*", "*", "", "*", ""},
+		{"apps", "deployments", "erl-team-a", "get", "web"}, {"apps", "deployments", "", "list", ""}, {"apps", "deployments", "", "watch", ""},
+		{"apps", "deployments", "erl-team-a", "update", "web"}, {"apps", "deployments", "erl-team-a", "create", ""},
+		{"apps", "deployments", "erl-team-a", "delete", "web"}, {"apps", "deployments", "erl-team-a", "patch", "web"},
+		{"apps", "statefulsets", "erl-team-a", "get", "db"}, {"apps", "daemonsets", "", "list", ""}, {"", "pods", "erl-team-a", "get", "web"},
 	}
 	results := map[string]map[string]bool{}
 	for _, sa := range []string{refWorker, refEvaluator} {
@@ -503,7 +507,10 @@ func (l *live) refIdentities(uids map[string]string) {
 			got := can(sa, p.group, p.resource, p.namespace, p.verb, p.name)
 			key := strings.TrimSpace(p.verb + " " + p.group + "/" + p.resource + " " + p.namespace + " " + p.name)
 			results[sa][key] = got
-			want := sa == refWorker && p.resource == "namespaces" && p.verb == "get"
+			// The worker gets namespaces and reads the default
+			// worker.workloadResources (Deployments); nothing else.
+			want := sa == refWorker && (p.resource == "namespaces" && p.verb == "get" ||
+				p.group == "apps" && p.resource == "deployments" && (p.verb == "get" || p.verb == "list" || p.verb == "watch"))
 			if got != want {
 				t.Errorf("%s may %s = %v, want %v", sa, key, got, want)
 			}
@@ -534,6 +541,9 @@ func (l *live) refIdentities(uids map[string]string) {
 		{refWorker, "/api/v1/namespaces/erl-team-a", http.StatusOK},
 		{refWorker, "/api/v1/namespaces", http.StatusForbidden},
 		{refWorker, "/api/v1/namespaces/" + refNS + "/secrets", http.StatusForbidden},
+		{refWorker, "/apis/apps/v1/namespaces/erl-team-a/deployments", http.StatusOK},
+		{refWorker, "/apis/apps/v1/namespaces/erl-team-a/statefulsets", http.StatusForbidden},
+		{refEvaluator, "/apis/apps/v1/namespaces/erl-team-a/deployments", http.StatusForbidden},
 		{refEvaluator, "/api/v1/namespaces/erl-team-a", http.StatusForbidden},
 		{refEvaluator, "/api/v1/namespaces", http.StatusForbidden},
 		{refEvaluator, "/api/v1/namespaces/" + refNS + "/secrets/" + refEvaluator + "-tls", http.StatusForbidden},
