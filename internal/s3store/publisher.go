@@ -27,6 +27,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
+	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/projection"
 	"github.com/backend-bunny/Konstapel/internal/publication"
@@ -617,6 +618,9 @@ func ValidatePackage(dir string) (publication.Descriptor, error) {
 			return d, err
 		}
 	}
+	if _, err := os.Stat(filepath.Join(dir, collector.RegisteredRecordFile)); err == nil {
+		return d, validateRegistered(dir, d)
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "capture.json"))
 	hasCapture := err == nil
 	v2 := false
@@ -772,4 +776,78 @@ func LoadCredentials(ctx context.Context, r client.Reader, namespace string, ref
 		return nil, fmt.Errorf("%w: secret %s/%s lacks %s", ErrCredentials, namespace, ref.Name, strings.Join(missing, ", "))
 	}
 	return &StaticCredentials{AccessKeyID: id, SecretAccessKey: secret}, nil
+}
+
+// validateRegistered validates a registered external provider's package
+// (add-external-assessment-providers 3.3): its capture reads back under
+// the registration its provider record names, its stored evaluation is
+// one evaluation of the record's frozen scope view and exactly the host's
+// assessment of the recorded observations (external.ReplayPackage without
+// an evaluator), an assessment's OSCAL and packaged content verify, and a
+// namespace package discloses only its namespace: a projected view, a
+// payload whose every item belongs to the namespace instance, no withheld
+// counts and a namespace diagnostic's fixed text.
+func validateRegistered(dir string, d publication.Descriptor) error {
+	if _, err := external.ReplayPackage(context.Background(), dir, nil); err != nil {
+		return err
+	}
+	if d.PackageKind == publication.KindAssessment {
+		schema := filepath.Join(dir, "content/schemas/oscal-1.1.3.json")
+		for _, name := range []string{"assessment-plan", "assessment-results", "system-security-plan"} {
+			if err := assessment.Schema(filepath.Join(dir, name+".json"), schema); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+		}
+		if err := assessment.ValidateReferences(dir); err != nil {
+			return err
+		}
+		if err := collector.VerifyContent(dir, d.Revisions.Content); err != nil {
+			return err
+		}
+	}
+	if d.Scope.Kind != publication.ScopeNamespace {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, collector.RegisteredRecordFile))
+	if err != nil {
+		return err
+	}
+	rec, err := external.ReadRecord(raw)
+	if err != nil {
+		return err
+	}
+	q := d.Scope.Request
+	switch p := rec.View.Projection; {
+	case q == nil || p == nil || p.NamespaceUID != q.NamespaceUID || p.Namespace != q.Namespace:
+		return errors.New("namespace scope: the provider record's view is not this namespace's projection")
+	case rec.Withheld != 0 || len(rec.Diagnostics) > 0:
+		return errors.New("namespace scope: the provider record counts or locates withheld items")
+	}
+	if err := collector.ValidateProjection(rec.View); err != nil {
+		return fmt.Errorf("namespace scope: %w", err)
+	}
+	capture, err := os.ReadFile(filepath.Join(dir, collector.CaptureFile))
+	if err != nil {
+		return err
+	}
+	doc, err := collector.ReadCapture(capture, rec.Registration.CaptureReaders())
+	if err != nil {
+		return err
+	}
+	items, err := external.Disclosures(rec.Inventory, doc.Payload)
+	if err == nil {
+		err = projection.Check(projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, items)
+	}
+	if err != nil {
+		return fmt.Errorf("namespace scope: %w", err)
+	}
+	for _, s := range rec.Inventory.Subjects {
+		if s.NamespaceUID != q.NamespaceUID {
+			return errors.New("namespace scope: the inventory names another namespace")
+		}
+	}
+	if err := collector.ValidateNamespaceDiagnostic(d.Diagnostic); err != nil {
+		return fmt.Errorf("namespace scope: %w", err)
+	}
+	return nil
 }

@@ -43,12 +43,16 @@ const (
 
 // Observation is the evaluation of one expected observation.
 type Observation struct {
-	Key       string           `json:"key"`
-	State     ObservationState `json:"state"`
-	Outcome   string           `json:"outcome,omitempty"`
-	Evaluated *time.Time       `json:"evaluated,omitempty"`
-	Report    string           `json:"report,omitempty"`
-	Index     int              `json:"resultIndex"`
+	Key     string           `json:"key"`
+	State   ObservationState `json:"state"`
+	Outcome string           `json:"outcome,omitempty"`
+	// Raw is a registered provider's own outcome, verbatim, when Outcome
+	// normalizes it; Kyverno's outcome is its raw outcome and leaves it
+	// empty.
+	Raw       string     `json:"raw,omitempty"`
+	Evaluated *time.Time `json:"evaluated,omitempty"`
+	Report    string     `json:"report,omitempty"`
+	Index     int        `json:"resultIndex"`
 	// Reasons explain every rejected or unresolved candidate.
 	Reasons []string `json:"reasons,omitempty"`
 	// Applicability is NotApplicable when the check is outside the

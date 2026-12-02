@@ -279,7 +279,7 @@ func TestCollectAndEvaluateWorkloads(t *testing.T) {
 	for _, o := range got.Observations {
 		obs[o.GetSubject()] = o
 	}
-	w := obs["apps/v1/deployments team-a/web"]
+	w := obs["uid-web"]
 	if len(obs) != 2 || w.GetState() != providerv1.EvidenceState_EVIDENCE_STATE_ATTRIBUTABLE || w.GetOutcome() != providerv1.Outcome_OUTCOME_PASS ||
 		obs["team-a"].GetState() != providerv1.EvidenceState_EVIDENCE_STATE_MISSING {
 		t.Errorf("observations %v", got.Observations)

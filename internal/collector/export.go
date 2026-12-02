@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,7 +74,30 @@ type ExportRequest struct {
 	// supporting-evidence files (supporting.go). Only a Binding-scope
 	// package may carry them.
 	Supporting *SupportingFiles
+	// Registered, when set, is a registered external provider's capture
+	// (add-external-assessment-providers 3.3). Capture is then the host's
+	// frozen scope view of it, used for the expected inventory, the
+	// summary and the OSCAL conversion, but never written: capture.json is
+	// the registered capture document, and the provider record is packaged
+	// beside it. Its content is the run's frozen selection
+	// (ContentSelected).
+	Registered *RegisteredCapture
 }
+
+// RegisteredCapture is what a registered provider's package retains.
+type RegisteredCapture struct {
+	// Capture is the version 3 capture document with its registration,
+	// written as capture.json byte for byte.
+	Capture []byte
+	// Record is the provider record (RegisteredRecordFile): the frozen
+	// inventory, scope view, evaluation inputs and the evaluator's
+	// observations.
+	Record []byte
+}
+
+// RegisteredRecordFile is the provider record of a registered provider's
+// package.
+const RegisteredRecordFile = "provider-record.json"
 
 // writeSnapshot writes the package's capture and evaluation. With frozen
 // inputs the capture is a payload 3 envelope, written only when the inputs
@@ -82,6 +106,15 @@ type ExportRequest struct {
 func writeSnapshot(req ExportRequest) error {
 	if err := assessment.Write(filepath.Join(req.Out, EvaluationFile), req.Evaluation); err != nil {
 		return err
+	}
+	if r := req.Registered; r != nil {
+		if req.Inputs != nil {
+			return errors.New("a registered capture records no Kyverno evaluation inputs")
+		}
+		if err := os.WriteFile(filepath.Join(req.Out, CaptureFile), r.Capture, 0o644); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(req.Out, RegisteredRecordFile), r.Record, 0o644)
 	}
 	if req.Inputs == nil {
 		return assessment.Write(filepath.Join(req.Out, CaptureFile), req.Capture)
@@ -272,12 +305,21 @@ type oscalPart struct {
 func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 	rc := req.Content
 	if rc == nil {
+		if req.Registered != nil {
+			return nil, "", contentFailure(ReasonContentMismatch, "a registered provider's capture is exported only from its run's frozen content selection")
+		}
 		return []*oscalPart{{root: req.Root, set: assessment.Shipped, capture: req.Capture, mapping: "content/component-definition.json"}}, req.Root, nil
 	}
 	if req.TrustedRoot == "" {
 		return nil, "", contentFailure(ReasonContentIncompatible, "no trusted content root is configured to validate frozen bundle content")
 	}
-	members, err := rc.Resolve(KyvernoContentUse(req.Capture))
+	use := KyvernoContentUse(req.Capture)
+	if req.Registered != nil {
+		// A registered reporting-only capture applies nothing: its
+		// content is the run's frozen selection.
+		use = ContentUse{Role: ContentSelected, References: []ContentReference{}}
+	}
+	members, err := rc.Resolve(use)
 	if err != nil {
 		return nil, "", err
 	}
@@ -395,6 +437,10 @@ func writeOSCAL(ctx context.Context, req ExportRequest) error {
 	}
 	// Every engine policy must re-render from the packaged, digest-pinned
 	// source; otherwise the evidence is not attributable to that content.
+	// A registered reporting-only capture applied no engine policy.
+	if req.Registered != nil {
+		return nil
+	}
 	if err := VerifyPackage(req.Out); err != nil {
 		return fmt.Errorf("engine policy verification: %w", err)
 	}
@@ -439,7 +485,7 @@ func (p *oscalPart) export(ctx context.Context, req ExportRequest) error {
 
 	// The part's results come from the same C2P dispatch the plugin
 	// serves, over the part of the frozen snapshot applied from it.
-	results, err := convert(ctx, input, Snapshot{Capture: req.Capture, Evaluation: req.Evaluation}.part(p.capture))
+	results, err := convertFor(ctx, input, Snapshot{Capture: req.Capture, Evaluation: req.Evaluation}.part(p.capture), p.set.ProviderName())
 	if err != nil {
 		return fmt.Errorf("conversion: %w", err)
 	}
@@ -723,6 +769,11 @@ func pvpResults(c CaptureV2, ev Evaluation) ([]policy.PVPResult, bool) {
 			s.Result, s.EvaluatedOn, s.Reason = assessment.Normalize(o.Outcome), *o.Evaluated, "source outcome "+o.Outcome
 			s.Props = append(s.Props, policy.Property{Name: "source-outcome", Value: o.Outcome},
 				policy.Property{Name: "source-report-uid", Value: o.Report}, policy.Property{Name: "source-result-index", Value: fmt.Sprint(o.Index)})
+			if o.Raw != "" {
+				// A registered provider's own outcome, verbatim.
+				s.Reason = "source outcome " + o.Outcome + " (raw " + strconv.Quote(o.Raw) + ")"
+				s.Props = append(s.Props, policy.Property{Name: "source-raw-outcome", Value: o.Raw})
+			}
 			if s.Result == policy.ResultFail {
 				fail = true
 			}
@@ -776,6 +827,8 @@ func exportRole(p string) publication.FileRole {
 	case p == "capture.json":
 		return publication.RoleCapture
 	case p == "evaluation.json":
+		return publication.RoleEvidenceExtract
+	case p == RegisteredRecordFile:
 		return publication.RoleEvidenceExtract
 	case p == "summary.json":
 		return publication.RoleSummary

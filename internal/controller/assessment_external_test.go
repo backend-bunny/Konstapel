@@ -44,6 +44,9 @@ type extStager struct {
 	collect  func(context.Context) error
 	result   func(context.Context) error
 	releases int
+	// evaluate is the evaluator; nil refuses to evaluate.
+	evaluate func(*providerv1.EvaluateStart, []byte) (*providerkit.Evaluation, error)
+	starts   []*providerv1.EvaluateStart
 }
 
 func (s *extStager) Collect(ctx context.Context, req *providerv1.CollectRequest) (*providerv1.ResultReference, error) {
@@ -91,8 +94,15 @@ func (s *extStager) released() int {
 	return s.releases
 }
 
-func (s *extStager) Evaluate(context.Context, *providerv1.EvaluateStart, []byte) (*providerkit.Evaluation, error) {
-	return nil, errors.New("collection never evaluates")
+func (s *extStager) Evaluate(_ context.Context, start *providerv1.EvaluateStart, payload []byte) (*providerkit.Evaluation, error) {
+	s.mu.Lock()
+	s.starts = append(s.starts, proto.CloneOf(start))
+	f := s.evaluate
+	s.mu.Unlock()
+	if f == nil {
+		return nil, errors.New("this provider does not evaluate")
+	}
+	return f(start, payload)
 }
 
 func (s *extStager) sent() []*providerv1.CollectRequest {
@@ -125,13 +135,14 @@ func extDeployment(ns, name, uid string, labels map[string]string) *appsv1.Deplo
 
 func newExtEnv(t *testing.T, doc func(*providerv1.CollectRequest) string, mutate ...func(*externaltest.ServerOptions)) *extEnv {
 	t.Helper()
-	ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
+	src := newFrozenReporting(t)
+	ref := src.ref
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
 		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
 	b := bindingObj("rep", "rep", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"})
 	b.Spec.EnforcementEpoch = 1
 	b.Spec.Assessment = &v1alpha1.BindingAssessment{CollectionTimeout: "5m"}
-	e := &extEnv{runEnv: newRunEnv(t, b), st: &extStager{doc: doc}, ap: readyRegistration()}
+	e := &extEnv{runEnv: newRunEnv(t, b), st: &extStager{doc: doc, evaluate: attest}, ap: readyRegistration()}
 	for _, o := range []client.Object{nsObj("team-a", "team", "yes"), nsObj("team-b", "team", "yes"), nsObj("other", "team", "no"), p, e.ap,
 		extDeployment("team-a", "web", extDepA, map[string]string{"owner": "alice"}), extDeployment("team-b", "web", extDepB, nil),
 		extDeployment("other", "web", "uid-dep-other", nil)} {
@@ -141,7 +152,7 @@ func newExtEnv(t *testing.T, doc func(*providerv1.CollectRequest) string, mutate
 	}
 	// Collection deadlines are real time.
 	e.now = time.Now().UTC().Truncate(time.Second)
-	e.ar.Content = &reportingSource{ref: ref}
+	e.ar.Content = src
 	ca := externaltest.NewCA(t)
 	o := externaltest.ServerOptions{CA: ca, Handlers: &providerkit.Handlers{Collector: e.st, Results: e.st, Evaluator: e.st}}
 	for _, m := range mutate {
@@ -212,8 +223,9 @@ func workloadState(t *testing.T, d *appsv1.Deployment) string {
 // and an inventory derived from targeting, the listed workloads and the
 // check definition's resources before dispatch, collects once, and closes
 // with the attributed capture: mixed-scope and unexpected items are
-// diagnostics, an unattributed expectation is missing, and nothing is
-// published while evaluation (3.3) is not available.
+// diagnostics, an unattributed expectation is missing. The evaluated
+// package retains the host's projection of the result, so the result is
+// not acknowledged (3.3).
 func TestExternalRunCollectsAgainstTheFrozenInventory(t *testing.T) {
 	var doc string
 	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return doc })
@@ -271,15 +283,15 @@ func TestExternalRunCollectsAgainstTheFrozenInventory(t *testing.T) {
 	ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
 	s := r.Status.Summary
 	switch {
-	case r.Status.Phase != v1alpha1.RunFailed || pub == nil || pub.Reason != ReasonEvaluationUnavailable:
+	case r.Status.Phase != v1alpha1.RunCompleted || pub == nil || pub.Reason != "Committed" || !strings.Contains(pub.Message, "not acknowledged"):
 		t.Fatalf("closure %s %+v", r.Status.Phase, pub)
-	case s == nil || s.Evidence.Expected != 2 || s.Evidence.Attributable != 1 || s.Evidence.Missing != 1 || s.Evidence.Rejected != 2 ||
-		s.Evidence.Completeness != "Incomplete" || s.Export != "Diagnostic" || s.Outcomes.Unknown != 2 || s.Outcomes.Pass != 0:
+	case s == nil || s.Evidence.Expected != 2 || s.Evidence.Attributable != 1 || s.Evidence.Missing != 1 ||
+		s.Evidence.Completeness != "Incomplete" || s.Export != "Assessment" || s.Outcomes.Pass != 1:
 		t.Fatalf("summary %+v", s)
 	case ev == nil || ev.Status != metav1.ConditionFalse || !strings.Contains(ev.Message, "OutOfScope evidence[1]") ||
 		!strings.Contains(ev.Message, "UnexpectedCheck evidence[2]") || strings.Contains(ev.Message, extSecret) || strings.Contains(ev.Message, extOutside):
 		t.Fatalf("EvidenceComplete %+v", ev)
-	case r.Status.Window == nil || r.Status.Window.Closed == nil || e.pub.Commits() != 0:
+	case r.Status.Window == nil || r.Status.Window.Closed == nil || e.pub.Commits() != 1:
 		t.Fatalf("window %+v, %d commits", r.Status.Window, e.pub.Commits())
 	}
 	// The capture is the staged document under the frozen registration.
@@ -402,10 +414,8 @@ func TestExternalRunFailuresAreIncomplete(t *testing.T) {
 }
 
 // A controller that restarts mid-transfer resumes the recorded result with
-// its staging instead of collecting again. The closed run records the
-// result for its acknowledgement but, its capture being discarded until
-// evaluation and export (3.3), never acknowledges it: the provider keeps it
-// until it expires.
+// its staging instead of collecting again. The result is acknowledged
+// once, after the package that captures it is published (3.3).
 func TestExternalRunResumesItsTransferAcrossRestart(t *testing.T) {
 	good := `{"evidence":[{"id":"a","attributions":[{"subject":"` + extDepA + `","check":"posture"}],"observed":"2026-11-29T10:00:00Z"}]}`
 	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return good })
@@ -438,13 +448,13 @@ func TestExternalRunResumesItsTransferAcrossRestart(t *testing.T) {
 	switch {
 	case len(e.st.sent()) != 1:
 		t.Fatalf("collected %d times across the restart", len(e.st.sent()))
-	case r.Status.Phase != v1alpha1.RunFailed || pub == nil || pub.Reason != ReasonEvaluationUnavailable ||
-		!strings.Contains(pub.Message, "releases its result when it expires at") || strings.Contains(pub.Message, "result-1"):
+	case r.Status.Phase != v1alpha1.RunCompleted || pub == nil || !strings.Contains(pub.Message, "the provider's result is acknowledged") ||
+		strings.Contains(pub.Message, "result-1"):
 		t.Fatalf("closure %s %+v", r.Status.Phase, pub)
 	case r.Status.Summary == nil || r.Status.Summary.Evidence.Attributable != 1:
 		t.Fatalf("summary %+v", r.Status.Summary)
-	case e.st.released() != 0:
-		t.Fatal("a discarded capture was acknowledged")
+	case e.st.released() != 1 || e.pub.Commits() != 1:
+		t.Fatalf("acknowledged %d times after %d commits", e.st.released(), e.pub.Commits())
 	}
 }
 

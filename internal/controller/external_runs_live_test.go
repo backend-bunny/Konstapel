@@ -20,54 +20,46 @@ package controller
 //   - the reference worker scaled away: the provider is gone and the run
 //     is explicitly incomplete (unavailable or, when the forwarded
 //     connection hangs, deadline).
-// Nothing is published or acknowledged: until evaluation and export (3.3)
-// a closed run ends Failed with EvaluationUnavailable (owner decision
-// 2026-12-02).
+// The reference chart's run is evaluated by its evaluator endpoint at the
+// closure, published as an Assessment of the frozen reporting-only bundle,
+// downloaded and validated, and its result acknowledged: the worker no
+// longer serves it (3.3). The in-test provider allows no evaluation, so
+// its mixed-scope capture ends Failed with EvaluationUnavailable; runs
+// without a capture end Failed with CollectionIncomplete.
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
+	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/publication/fake"
-	"github.com/backend-bunny/Konstapel/internal/targeting"
+	"github.com/backend-bunny/Konstapel/internal/s3store"
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
 )
-
-// refRunsContent serves the one reporting-only bundle of the runs: the
-// reference provider's check kind, expecting evidence for Deployments.
-type refRunsContent struct{ ref v1alpha1.BundleReference }
-
-func (s refRunsContent) Content(ctx context.Context, ref v1alpha1.BundleReference) (*targeting.Content, error) {
-	if ref != s.ref {
-		return content.Content(ctx, ref)
-	}
-	return &targeting.Content{
-		Bundle: targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: "example-reporting/v1",
-			Policies: []targeting.BundlePolicy{{Name: "workload-owner", Scope: targeting.ScopeNamespaced, Kind: refCheckKind}}},
-		Policies: map[string]targeting.PolicySource{"workload-owner": {Manifest: map[string]any{"apiVersion": "reporting.example.test/v1", "kind": "RequiredLabel"},
-			ParametersValidated: true, Resources: []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}}},
-	}, nil
-}
 
 // refRuns runs registered provider runs against the installed reference
 // chart. host is a host identity the worker trusts, issued by hostCA;
@@ -93,7 +85,13 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 			t.Fatal(err)
 		}
 		zero := int32(0)
-		d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web"}, Spec: appsv1.DeploymentSpec{Replicas: &zero,
+		// The reference RequiredLabel check requires the label its
+		// definition names (workload-owner): team-a's Deployment has it.
+		var labels map[string]string
+		if ns == "erl-team-a" {
+			labels = map[string]string{"workload-owner": "team-a"}
+		}
+		d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web", Labels: labels}, Spec: appsv1.DeploymentSpec{Replicas: &zero,
 			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "web"}},
 			Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "web"}},
 				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "web", Image: workload}}}}}}
@@ -137,7 +135,7 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		}}
 	catalog := &ProviderCatalog{Reader: l.c, BuiltIn: installed.Registry(), External: true}
 	probe := &AssessmentProviderReconciler{Client: l.c, Catalog: catalog, Dialer: dialer, Interval: time.Minute, Timeout: 20 * time.Second}
-	registration := func(name, service, serverName, trustName, digest string) *v1alpha1.AssessmentProvider {
+	registration := func(name, service, serverName, trustName, digest string, evaluate bool) *v1alpha1.AssessmentProvider {
 		ap := &v1alpha1.AssessmentProvider{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: v1alpha1.AssessmentProviderSpec{
 			Provider: v1alpha1.ExpectedProvider{Name: "example-reporting", ReleaseDigest: digest},
 			Endpoint: &v1alpha1.ProviderEndpoint{Service: v1alpha1.ProviderServiceReference{Namespace: refNS, Name: service, Port: 8443}, ServerName: serverName,
@@ -146,6 +144,14 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 			Capabilities:  []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityCollect},
 			NewRequests:   v1alpha1.ProviderNewRequestsEnabled,
 		}}
+		if evaluate {
+			// The reference chart's evaluator: its own Service, identity
+			// and the same serving CA.
+			evaluatorDNS := refEvaluator + "." + refNS + ".svc"
+			ap.Spec.EvaluatorEndpoint = &v1alpha1.ProviderEndpoint{Service: v1alpha1.ProviderServiceReference{Namespace: refNS, Name: refEvaluator, Port: 8443},
+				ServerName: evaluatorDNS, ServerTrust: v1alpha1.CATrust{ControllerNamespaceReference: v1alpha1.ControllerNamespaceReference{Name: trustName}, Key: "ca.crt"}}
+			ap.Spec.Capabilities = append(ap.Spec.Capabilities, v1alpha1.ProviderCapabilityEvaluate)
+		}
 		if err := l.c.Create(l.ctx, ap); err != nil {
 			t.Fatal(err)
 		}
@@ -182,11 +188,15 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		}
 	}
 
+	var lastPlan externalPlan
+	var lastClosure externalClosure
+
 	// The host's assessment and run reconcilers with external collection.
-	bundle := v1alpha1.BundleReference{Name: "erl-reporting-checks", Digest: "sha256:" + strings.Repeat("7", 64)}
+	src := newFrozenReportingFor(t, "example-reporting/v1", refCheckKind, "workload-owner")
+	bundle := src.ref
 	pub := fake.New(time.Now)
 	rt := AssessmentRuntime{Publisher: pub, StagingDir: t.TempDir(), ContentRoot: "../..", Poll: time.Second, PublishTimeout: time.Minute, Workers: 1}
-	assess := &AssessmentReconciler{Client: l.c, Reader: l.c, Content: refRunsContent{ref: bundle}, Cluster: "live", Boundaries: NewBoundaryTracker(), Runtime: rt,
+	assess := &AssessmentReconciler{Client: l.c, Reader: l.c, Content: src, Cluster: "live", Boundaries: NewBoundaryTracker(), Runtime: rt,
 		External: &ExternalCollection{Catalog: catalog, Dialer: dialer}}
 	runs := &AssessmentRunReconciler{Client: l.c, Assess: assess, Runtime: rt, Instance: "live-ref-runs"}
 	profile := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "erl-reporting"},
@@ -224,6 +234,7 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 			return false, toJSON(got.Status)
 		})
 		r := &v1alpha1.AssessmentRun{}
+		lastPlan, lastClosure = externalPlan{}, externalClosure{}
 		for i := 0; i < 10; i++ {
 			if _, err := runs.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); err != nil {
 				t.Fatalf("%s: %v", step, err)
@@ -231,6 +242,9 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 			if err := l.c.Get(l.ctx, client.ObjectKey{Name: name}, r); err != nil {
 				t.Fatal(err)
 			}
+			// What acknowledgement needs is read while the staging lasts.
+			_ = assessment.Read(filepath.Join(runs.staging(r), externalStaged), &lastPlan)
+			_ = assessment.Read(filepath.Join(runs.staging(r), externalClosed), &lastClosure)
 			if r.Status.Phase == v1alpha1.RunFailed || r.Status.Phase == v1alpha1.RunCompleted {
 				break
 			}
@@ -245,14 +259,20 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		})
 		ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
 		pubc := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
-		if r.Status.Phase != v1alpha1.RunFailed || pubc == nil || pubc.Reason != ReasonEvaluationUnavailable || ev == nil || r.Status.Summary == nil {
+		if pubc == nil || ev == nil || r.Status.Summary == nil {
 			t.Fatalf("%s: run %s %+v", step, r.Status.Phase, r.Status.Conditions)
 		}
-		if pub.Commits() != 0 {
-			t.Fatalf("%s: a registered run was published", step)
-		}
-		l.record("registered run "+step, map[string]any{"run": name, "evidence": r.Status.Summary.Evidence, "message": ev.Message})
+		l.record("registered run "+step, map[string]any{"run": name, "phase": r.Status.Phase, "published": pubc.Message,
+			"evidence": r.Status.Summary.Evidence, "outcomes": r.Status.Summary.Outcomes, "message": ev.Message})
 		return r
+	}
+	// failed checks a run ended unpublished with reason.
+	failed := func(step string, r *v1alpha1.AssessmentRun, reason string) {
+		t.Helper()
+		pubc := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+		if r.Status.Phase != v1alpha1.RunFailed || pubc.Reason != reason {
+			t.Errorf("%s: run %s %+v, want Failed %s", step, r.Status.Phase, pubc, reason)
+		}
 	}
 	want := func(step string, r *v1alpha1.AssessmentRun, attributable, missing, rejected int32, contains ...string) {
 		t.Helper()
@@ -275,10 +295,11 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 
 	// 1. The reference worker: the run reaches its capture, and the worker
 	// attests both Deployments.
-	registration("ref-runs", refWorker, workerDNS, "ref-runs-ca", release)
+	registration("ref-runs", refWorker, workerDNS, "ref-runs-ca", release, true)
 	ready("ref-runs")
 	r := run("through the reference chart")
 	want("reference chart", r, 2, 0, 0, "2 of 2 expected observations attributable from registration ref-runs", "capture sha256:")
+	l.refPublished(r, pub, dialer, lastPlan, lastClosure)
 
 	// 2. An in-test provider of the same contract, selected instead.
 	st := &extStager{}
@@ -291,7 +312,7 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		}(),
 		Handlers: &providerkit.Handlers{Collector: st, Results: st, Evaluator: st}})
 	addrs["fault-provider"] = srv.Addr
-	registration("fault", "fault-provider", externaltest.ServerName, "fault-ca", externaltest.Release)
+	registration("fault", "fault-provider", externaltest.ServerName, "fault-ca", externaltest.Release, false)
 	enable("ref-runs", false)
 	ready("fault")
 	a, b := deployments["erl-team-a"], deployments["erl-team-b"]
@@ -304,6 +325,7 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	}
 	r = run("mixed-scope payload")
 	want("mixed-scope payload", r, 1, 1, 1, "OutOfScope evidence[1]", "capture sha256:")
+	failed("mixed-scope payload", r, ReasonEvaluationUnavailable)
 	if msg := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete).Message; strings.Contains(msg, "sibling-workload") {
 		t.Errorf("a provider-supplied identifier reached status: %s", msg)
 	}
@@ -311,19 +333,25 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	st.doc = func(*providerv1.CollectRequest) string {
 		return `{"evidence":[` + evidence("a", a) + `,` + evidence("a", b) + `]}`
 	}
-	want("malformed result", run("malformed result"), 0, 2, 0, "incomplete (malformed)")
+	r = run("malformed result")
+	want("malformed result", r, 0, 2, 0, "incomplete (malformed)")
+	failed("malformed result", r, ReasonCollectionIncomplete)
 
 	st.doc = func(*providerv1.CollectRequest) string { return `{"evidence":[` + evidence("a", a) + `]}` }
 	assess.CollectionLimits.Timeout = 3 * time.Second
 	st.collect = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
-	want("deadline closure", run("deadline closure"), 0, 2, 0, "incomplete (deadline)")
+	r = run("deadline closure")
+	want("deadline closure", r, 0, 2, 0, "incomplete (deadline)")
+	failed("deadline closure", r, ReasonCollectionIncomplete)
 	assess.CollectionLimits.Timeout = 0
 	st.collect = nil
 
 	started := make(chan struct{})
 	st.result = func(ctx context.Context) error { close(started); <-ctx.Done(); return ctx.Err() }
 	go func() { <-started; srv.Stop() }()
-	want("provider gone mid-collect", run("provider gone mid-collect"), 0, 2, 0, "incomplete (unavailable)")
+	r = run("provider gone mid-collect")
+	want("provider gone mid-collect", r, 0, 2, 0, "incomplete (unavailable)")
+	failed("provider gone mid-collect", r, ReasonCollectionIncomplete)
 
 	// 3. The reference worker again, then gone.
 	enable("fault", false)
@@ -332,6 +360,64 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	// A port-forward to a terminating Pod can hang instead of refusing, so
 	// a short collection timeout bounds the step either way.
 	assess.CollectionLimits.Timeout = 15 * time.Second
-	want("reference worker gone", run("reference worker gone"), 0, 2, 0, "incomplete (unavailable)|incomplete (deadline)")
+	r = run("reference worker gone")
+	want("reference worker gone", r, 0, 2, 0, "incomplete (unavailable)|incomplete (deadline)")
+	failed("reference worker gone", r, ReasonCollectionIncomplete)
 	assess.CollectionLimits.Timeout = 0
+}
+
+// refPublished checks the reference chart's run end to end: Completed, its
+// package downloaded from the publisher and validated, the stored
+// evaluation the reference evaluator's (team-a's Deployment carries the
+// required label, team-b's does not), replay without source access
+// returning the stored evaluation, and the result acknowledged: the
+// worker no longer serves it.
+func (l *live) refPublished(r *v1alpha1.AssessmentRun, pub *fake.Publisher, dialer *external.Dialer, p externalPlan, c externalClosure) {
+	t := l.t
+	t.Helper()
+	pubc := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+	if r.Status.Phase != v1alpha1.RunCompleted || !strings.Contains(pubc.Message, "the provider's result is acknowledged") {
+		t.Fatalf("reference chart run %s %+v", r.Status.Phase, r.Status.Conditions)
+	}
+	if o := r.Status.Summary.Outcomes; o.Pass != 1 || o.Fail != 1 || r.Status.Summary.Export != "Assessment" {
+		t.Errorf("reference chart outcomes %+v export %s", o, r.Status.Summary.Export)
+	}
+	rc, _, err := pub.Open(l.ctx, publication.RunRef{ClusterID: r.Status.Scope.ClusterID, BindingUID: r.Status.Binding.UID, RunUID: string(r.UID)})
+	if err != nil {
+		t.Fatal("download:", err)
+	}
+	archive, err := io.ReadAll(rc)
+	_ = rc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := publication.Extract(bytes.NewReader(archive), dir); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s3store.ValidatePackage(dir)
+	if err != nil || d.PackageKind != publication.KindAssessment {
+		t.Fatalf("downloaded package %s: %v", d.PackageKind, err)
+	}
+	rp, err := c2p.ReplayPackage(dir)
+	if err != nil || rp.Status != c2p.Unavailable || rp.Stored.Outcomes.Pass != 1 || rp.Stored.Outcomes.Fail != 1 {
+		t.Fatalf("replay %+v: %v", rp, err)
+	}
+	if c.Result == nil {
+		t.Fatal("no recorded result")
+	}
+	ctx, cancel := context.WithTimeout(l.ctx, 30*time.Second)
+	defer cancel()
+	conn, err := dialer.Connect(ctx, p.Frozen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_, err = conn.Client.ReadResult(ctx, &providerv1.ResultReference{ResultId: c.Result.ID, Provider: &providerv1.ProviderContract{Name: "example-reporting", Version: 1},
+		PayloadVersion: 1, SizeBytes: c.Result.SizeBytes, Sha256: c.Result.SHA256, ExpiresAt: timestamppb.New(c.Result.ExpiresAt)})
+	if reason := providerkit.ReasonOf(err); reason != providerv1.ErrorReason_ERROR_REASON_NOT_FOUND && reason != providerv1.ErrorReason_ERROR_REASON_RESULT_EXPIRED {
+		t.Fatalf("the acknowledged result is still served: %v", err)
+	}
+	l.record("registered run published and acknowledged", map[string]any{"run": r.Name, "descriptor": d.Digest(), "outcomes": r.Status.Summary.Outcomes,
+		"replay": rp.Status, "readAfterAck": providerkit.ReasonOf(err).String()})
 }

@@ -158,6 +158,20 @@ Never download historical executables from a package. Keep compatible evaluator
 deployments available for retained formats or return explicit replay-unavailable.
 Previously published packages remain immutable.
 
+**Implemented in 3.3.** A run evaluates the payload its package retains:
+the captured result when attribution withheld nothing, otherwise the
+host's projection of it to the accepted items, which is then not
+acknowledged (its bytes were not captured) and expires. A run reads an
+observation's subject as an inventory subject UID. Observations are
+assessed against the frozen inventory and the payload's attribution and
+never widen it. The package keeps the registered capture, the stored
+evaluation and a provider record (frozen identity, inventory, scope view,
+evaluation inputs, the evaluator's observations as received and their
+assessment). Replay retrieves and checks the stored evaluation without an
+evaluator (`Unavailable`) and recomputes only through an operator-installed
+evaluator of the same contract and evaluator version, possibly of another
+release (`Recomputed`); anything else is an explicit error.
+
 ### 6. Upgrade, disable and uninstallation
 
 Freeze registration UID, configuration revision and implementation identity per
@@ -399,7 +413,10 @@ and reason `EvaluationUnavailable`, keeping its evidence summary and
 conditions. Its staged capture is discarded with the staging and its result is
 never acknowledged, so the provider keeps it until `expires_at` (durable
 capture is 3.2). No new phase, condition or diagnostic-only package is added
-for this; 3.3 replaces the end with evaluation and publication.
+for this; 3.3 replaces the end with evaluation and publication
+(done: an evaluator that is not allowed, unavailable or incompatible keeps
+`EvaluationUnavailable`; a closure without a capture ends
+`CollectionIncomplete`).
 
 **Reference provider subjects** (owner decision 2026-12-02). The reference
 provider attests workload subjects: its worker reads each workload of the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -79,9 +80,14 @@ type ExternalCollection struct {
 
 const (
 	// ReasonEvaluationUnavailable ends a run whose registered provider
-	// collection closed: its evaluation and export are not available yet
-	// (add-external-assessment-providers 3.3), so nothing is published.
+	// capture could not be evaluated: the registration allows no
+	// evaluation, or its evaluator endpoint is unavailable, incompatible
+	// or failed. Nothing is published or acknowledged.
 	ReasonEvaluationUnavailable = "EvaluationUnavailable"
+	// ReasonCollectionIncomplete ends a run whose registered provider
+	// collection closed without a capture (incomplete, or no subjects):
+	// there is nothing to evaluate, and nothing is published.
+	ReasonCollectionIncomplete = "CollectionIncomplete"
 	// ReasonProviderUnavailable ends a run before collection: the
 	// registered provider its content names cannot be selected for it.
 	ReasonProviderUnavailable = "ProviderUnavailable"
@@ -102,6 +108,17 @@ type externalPlan struct {
 	Inventory external.Inventory       `json:"inventory"`
 	// Limitations are the host's: what the inventory could not include.
 	Limitations []string `json:"limitations,omitempty"`
+	// Binding is the binding revision the plan was resolved for.
+	Binding targeting.ObjectRevision `json:"binding"`
+	// Subjects are the expected-evidence subjects of the binding's
+	// contributions in the scope's namespaces, and Stale its resolution
+	// errors: with the inventory they are the host's frozen scope view
+	// (3.3).
+	Subjects []targeting.EvidenceSubject `json:"subjects"`
+	Stale    []targeting.StaleScope      `json:"stale,omitempty"`
+	// Checks are the contributions' verified check definitions, which
+	// evaluation sends with the payload.
+	Checks []external.CheckDefinition `json:"checks"`
 }
 
 // expected is the number of the inventory's expected observations.
@@ -170,9 +187,58 @@ func (x *ExternalCollection) plan(ctx context.Context, r *AssessmentReconciler, 
 		}
 		return nil, &provider.SelectionError{Reason: provider.ReasonProviderUnavailable, Message: msg}, nil
 	}
-	p := &externalPlan{Contract: contract, Frozen: *sel.External, Bundle: s.content.Bundle.Ref()}
-	p.Inventory, p.Limitations, err = r.externalInventory(ctx, br, s.content, namespaceUID)
-	return p, nil, err
+	p := &externalPlan{Contract: contract, Frozen: *sel.External, Bundle: s.content.Bundle.Ref(), Binding: br.Binding}
+	if p.Inventory, p.Limitations, err = r.externalInventory(ctx, br, s.content, namespaceUID); err != nil {
+		return nil, nil, err
+	}
+	if err := p.freezeView(br, s.content, namespaceUID); err != nil {
+		return nil, nil, err
+	}
+	return p, nil, nil
+}
+
+// freezeView records the subjects, stale scopes and check definitions of
+// br's contributions: one subject per contribution and scope namespace,
+// expecting the resources its check definition declares.
+func (p *externalPlan) freezeView(br targeting.BindingResult, c *targeting.Content, namespaceUID string) error {
+	p.Subjects, p.Checks = []targeting.EvidenceSubject{}, []external.CheckDefinition{}
+	for _, e := range br.Errors {
+		p.Stale = append(p.Stale, targeting.StaleScope{Binding: br.Binding, Policy: e.Policy, Reason: e.Reason, Message: e.Message})
+	}
+	kinds := map[string]string{}
+	for _, bp := range c.Bundle.Policies {
+		kinds[bp.Name] = bp.Kind
+	}
+	for _, ct := range br.Contributions {
+		src := c.Policies[ct.Policy]
+		def, err := json.Marshal(src.Manifest)
+		if err != nil {
+			return fmt.Errorf("check %s: %w", ct.Policy, err)
+		}
+		if !slices.ContainsFunc(p.Checks, func(d external.CheckDefinition) bool { return d.Name == ct.Policy }) {
+			p.Checks = append(p.Checks, external.CheckDefinition{Kind: kinds[ct.Policy], Name: ct.Policy, Definition: def})
+		}
+		var resources []string
+		for _, gvr := range src.Resources {
+			resources = append(resources, gvr.Group+"/"+gvr.Version+"/"+gvr.Resource)
+		}
+		slices.Sort(resources)
+		for _, ns := range br.Targets {
+			if namespaceUID != "" && string(ns.UID) != namespaceUID {
+				continue
+			}
+			p.Subjects = append(p.Subjects, targeting.EvidenceSubject{Cluster: ct.Cluster, Namespace: ns.Name, NamespaceUID: ns.UID,
+				BindingName: ct.Binding.Name, BindingUID: ct.Binding.UID, Revision: ct.Revision, EnginePolicy: targeting.PolicyName(ct),
+				LogicalPolicy: ct.Policy, Mode: ct.Mode, Checks: []string{}, Resources: resources, ProfileName: ct.Profile.Name,
+				ProfileUID: ct.Profile.UID, ProfileGeneration: ct.Profile.Generation, BundleName: ct.BundleName, BundleDigest: ct.BundleDigest,
+				ConfigurationDigest: ct.ConfigurationDigest, SourceDigest: src.SourceDigest})
+		}
+	}
+	slices.SortFunc(p.Subjects, func(a, b targeting.EvidenceSubject) int {
+		return strings.Compare(string(a.NamespaceUID)+"/"+a.LogicalPolicy, string(b.NamespaceUID)+"/"+b.LogicalPolicy)
+	})
+	slices.SortFunc(p.Checks, func(a, b external.CheckDefinition) int { return strings.Compare(a.Name, b.Name) })
+	return nil
 }
 
 // externalInventory derives the frozen inventory of br's contributions
@@ -249,20 +315,17 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 	if err := assessment.Write(filepath.Join(r.staging(run), externalStaged), p); err != nil {
 		return ctrl.Result{}, err
 	}
-	nsUIDs := make([]string, 0, len(p.Inventory.Scope.Namespaces))
-	for _, n := range p.Inventory.Scope.Namespaces {
-		nsUIDs = append(nsUIDs, n.UID)
+	// The selected reporting-only bundle is the run's content: frozen now,
+	// and exported and replayed only from this copy. Nothing is applied.
+	if err := r.freezeContent(ctx, run, collector.CaptureV2{}, &p.Bundle); err != nil {
+		return ctrl.Result{}, err
 	}
-	slices.Sort(nsUIDs)
-	kind, nsUID := publication.ScopeBinding, runNamespaceUID(run)
-	if run.Spec.Scope == v1alpha1.RunScopeNamespace {
-		kind = publication.ScopeNamespace
-	}
-	scope := publication.Scope{Kind: kind, ClusterID: r.Assess.Cluster, BindingUID: string(b.UID), NamespaceUIDs: nsUIDs, Revision: "frozen-" + now.UTC().Format(time.RFC3339)}
+	nsUID := runNamespaceUID(run)
+	scope := r.externalScope(run, b, p, now)
 	run.Status.Phase = v1alpha1.RunCollecting
 	run.Status.Binding = &v1alpha1.ResolvedBinding{Name: b.Name, UID: string(b.UID)}
 	run.Status.BindingConfiguration = bindingConfiguration(b)
-	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: nsUID, NamespaceCount: int32(len(nsUIDs)), Revision: scope.Revision, SHA256: scope.Digest()}
+	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: nsUID, NamespaceCount: int32(len(scope.NamespaceUIDs)), Revision: scope.Revision, SHA256: scope.Digest()}
 	run.Status.Window = &v1alpha1.CaptureWindow{Started: metav1.NewTime(now)}
 	msg := fmt.Sprintf("collecting %d expected observations from registration %s (%s)", p.expected(), p.Frozen.Registration, p.Contract)
 	if len(p.Limitations) > 0 {
@@ -291,7 +354,7 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 	switch err := assessment.Read(filepath.Join(dir, externalClosed), &closed); {
 	case err == nil:
 		// Closed before a crash: record the same closure.
-		res, err := r.finishExternal(ctx, run, &p, &closed)
+		res, err := r.finishExternal(ctx, run, b, &p, &closed)
 		return true, res, err
 	case !errors.Is(err, os.ErrNotExist):
 		return true, ctrl.Result{}, err
@@ -335,11 +398,16 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 			}
 		}
 	}
+	// The closure is the evaluation time: rounded up to the second, so
+	// evidence observed during the collection is never after it.
 	closed.Closed = r.now()
+	if r.Now == nil && closed.Closed.Before(time.Now()) {
+		closed.Closed = closed.Closed.Add(time.Second)
+	}
 	if err := assessment.Write(filepath.Join(dir, externalClosed), closed); err != nil {
 		return true, ctrl.Result{}, err
 	}
-	res, err := r.finishExternal(ctx, run, &p, &closed)
+	res, err := r.finishExternal(ctx, run, b, &p, &closed)
 	return true, res, err
 }
 
@@ -403,9 +471,12 @@ func externalMessage(p *externalPlan, c *externalClosure) string {
 	return truncateMsg(b.String())
 }
 
-// finishExternal records a closure in the run's status and ends the run
-// explicitly unpublished: its evaluation and export are 3.3.
-func (r *AssessmentRunReconciler) finishExternal(ctx context.Context, run *v1alpha1.AssessmentRun, p *externalPlan, c *externalClosure) (ctrl.Result, error) {
+// finishExternal records a closure in the run's status and continues to
+// evaluation (assessment_external_eval.go). A closure without a capture
+// (an incomplete collection, or an inventory without subjects) has nothing
+// to evaluate: the run ends explicitly unpublished, and no result is
+// acknowledged.
+func (r *AssessmentRunReconciler) finishExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, c *externalClosure) (ctrl.Result, error) {
 	sum := externalSummary(c)
 	closed := metav1.NewTime(c.Closed)
 	if run.Status.Window != nil {
@@ -420,13 +491,11 @@ func (r *AssessmentRunReconciler) finishExternal(ctx context.Context, run *v1alp
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: evidence, Reason: string(sum.Evidence.Completeness), Message: msg})
 	log.FromContext(ctx).Info("registered provider collection closed", "run", run.Name, "registration", p.Frozen.Registration,
 		"completeness", sum.Evidence.Completeness, "expected", c.Expected, "missing", sum.Evidence.Missing, "withheld", c.Withheld, "diagnostics", len(c.Diagnostics))
-	msg = fmt.Sprintf("the %s collection is closed and staged, but evaluation and export of registered provider captures are not available yet; nothing is published or acknowledged", p.Contract)
-	if c.Result != nil {
-		// Not durably captured, so not acknowledged (design Decision 13).
-		// The provider's result identifier never reaches status.
-		msg += "; the provider releases its result when it expires at " + c.Result.ExpiresAt.Format(time.RFC3339)
+	if c.Result == nil || c.CaptureSHA256 == "" {
+		msg = fmt.Sprintf("the %s collection closed without a capture, so there is nothing to evaluate; nothing is published", p.Contract)
+		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonCollectionIncomplete, msg)
 	}
-	return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonEvaluationUnavailable, msg)
+	return r.evaluateExternal(ctx, run, b, p, c)
 }
 
 // writeFileAtomic writes data to path through a temporary file.
