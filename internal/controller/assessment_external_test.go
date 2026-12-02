@@ -22,6 +22,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
@@ -42,6 +43,7 @@ type extStager struct {
 	requests []*providerv1.CollectRequest
 	collect  func(context.Context) error
 	result   func(context.Context) error
+	releases int
 }
 
 func (s *extStager) Collect(ctx context.Context, req *providerv1.CollectRequest) (*providerv1.ResultReference, error) {
@@ -76,7 +78,18 @@ func (s *extStager) Result(ctx context.Context, _ string) (*providerv1.ResultRef
 	return ref, []byte(s.staged), nil
 }
 
-func (s *extStager) Release(context.Context, string) error { return nil }
+func (s *extStager) Release(context.Context, string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.releases++
+	return nil
+}
+
+func (s *extStager) released() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.releases
+}
 
 func (s *extStager) Evaluate(context.Context, *providerv1.EvaluateStart, []byte) (*providerkit.Evaluation, error) {
 	return nil, errors.New("collection never evaluates")
@@ -385,6 +398,71 @@ func TestExternalRunFailuresAreIncomplete(t *testing.T) {
 				t.Fatalf("EvidenceComplete %+v", ev)
 			}
 		})
+	}
+}
+
+// A controller that restarts mid-transfer resumes the recorded result with
+// its staging instead of collecting again. The closed run records the
+// result for its acknowledgement but, its capture being discarded until
+// evaluation and export (3.3), never acknowledges it: the provider keeps it
+// until it expires.
+func TestExternalRunResumesItsTransferAcrossRestart(t *testing.T) {
+	good := `{"evidence":[{"id":"a","attributions":[{"subject":"` + extDepA + `","check":"posture"}],"observed":"2026-11-29T10:00:00Z"}]}`
+	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return good })
+	run := e.started()
+	ctx, cancel := context.WithCancel(context.Background())
+	first := true
+	e.st.result = func(pctx context.Context) error {
+		if first {
+			first = false
+			cancel()
+			<-pctx.Done()
+			return pctx.Err()
+		}
+		return nil
+	}
+	if _, err := e.rr.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: run}}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("host context ended: %v", err)
+	}
+	dir := e.rr.staging(e.run(run))
+	if _, err := os.Stat(filepath.Join(dir, externalTransfer, "result.json")); err != nil {
+		t.Fatal("the result reference was not recorded:", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, externalClosed)); !os.IsNotExist(err) {
+		t.Fatal("an interrupted transfer closed the run")
+	}
+
+	e.step(run)
+	r := e.run(run)
+	pub := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+	switch {
+	case len(e.st.sent()) != 1:
+		t.Fatalf("collected %d times across the restart", len(e.st.sent()))
+	case r.Status.Phase != v1alpha1.RunFailed || pub == nil || pub.Reason != ReasonEvaluationUnavailable ||
+		!strings.Contains(pub.Message, "releases its result when it expires at") || strings.Contains(pub.Message, "result-1"):
+		t.Fatalf("closure %s %+v", r.Status.Phase, pub)
+	case r.Status.Summary == nil || r.Status.Summary.Evidence.Attributable != 1:
+		t.Fatalf("summary %+v", r.Status.Summary)
+	case e.st.released() != 0:
+		t.Fatal("a discarded capture was acknowledged")
+	}
+}
+
+// A successor without the run's staging (another Pod after a leader
+// change) has no recorded plan or transfer: the run ends CaptureLost and
+// the provider is not contacted again.
+func TestExternalRunWithoutItsStagingIsCaptureLost(t *testing.T) {
+	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return `{}` })
+	run := e.started()
+	if err := os.RemoveAll(e.rr.staging(e.run(run))); err != nil {
+		t.Fatal(err)
+	}
+	calls := e.srv.Calls.Load()
+	e.step(run)
+	r := e.run(run)
+	pub := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+	if r.Status.Phase != v1alpha1.RunFailed || pub == nil || pub.Reason != v1alpha1.ReasonCaptureLost || e.srv.Calls.Load() != calls || len(e.st.sent()) != 0 {
+		t.Fatalf("%s %+v, %d calls", r.Status.Phase, pub, e.srv.Calls.Load()-calls)
 	}
 }
 
