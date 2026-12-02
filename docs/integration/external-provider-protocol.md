@@ -17,8 +17,9 @@ Assessment runs of a registered reporting-only contract collect through
 the host's collection seam (`external.Collect`,
 [collection seam](#host-collection-seam) and
 [runs](#assessment-runs-of-registered-providers)), but nothing evaluates,
-exports or publishes their captures yet: evaluation, durable capture with
-acknowledgement and replay are later tasks of the change. Nothing on this page installs a provider. Konstapel's
+exports or publishes their captures yet: evaluation, export with the
+acknowledgement of durably captured results, and replay are later tasks of
+the change. Nothing on this page installs a provider. Konstapel's
 only supported provider is still the in-tree Kyverno provider
 ([assessment providers](../assessment-providers.md)).
 
@@ -712,9 +713,18 @@ it:
 3. on one authenticated connection, describes the endpoint (checked against
    the frozen identity and release, and required to describe every check
    kind of the run's check definitions), sends Collect with the inventory, and
-   reads the result back with `ReadCollection`. It never acknowledges:
-   acknowledgement follows durable capture (task 3.2), so the provider keeps
-   the result until then or until `expires_at`;
+   reads the result back. The transfer is durable in the caller's
+   `external.Transfers` (a run's staging): the checked reference is recorded
+   before a byte is read, and the bytes received whenever a read is
+   interrupted. A recorded transfer is resumed at its offset, with no second
+   Collect, after the registration and the endpoint's identity are checked
+   again; an interrupted stream resumes on a new connection, at most
+   `external.MaxTransferAttempts` reads in all. The bytes are used only once
+   the complete result matches the reference's size and digest. A recorded
+   reference whose `expires_at` passed is not read (`result-lost`). It never
+   acknowledges: `external.Acknowledge` does, only after the capture is
+   durably recorded, and only for captured bytes matching the reference;
+   otherwise the provider keeps the result until `expires_at`;
 4. attributes the result against the inventory (`external.Attribute`). An
    item is evidence only when every one of its attributions names an
    inventory subject, or an accepted supplement, and a check expected for it.
@@ -736,7 +746,7 @@ or evidence: its one limitation names a stop reason (`registration`,
 `unavailable`, `incompatible`, `deadline`, `limit`, `malformed`,
 `digest-mismatch`, `result-lost` or `refused`) and a bounded message. When
 the host's own context ends (leadership loss or shutdown), `Collect` returns
-the context's error, and nothing may be recorded.
+the context's error, and nothing but the transfer is recorded.
 
 ## Assessment runs of registered providers
 
@@ -768,16 +778,25 @@ Kyverno path. Without the flag every run takes that path unchanged.
   the capture's SHA-256, the diagnostics and the limitations. An incomplete
   collection has no evidence: every expectation is missing and its stop
   reason is the limitation.
+- **Restart**: the transfer is recorded in the run's staging. A controller
+  that restarts with it resumes the same result at the recorded offset and
+  never collects again. A successor without it, such as another Pod after a
+  leader change, ends the run `Failed` (`CaptureLost`).
+- **Acknowledgement** means durable capture: the host acknowledges a result
+  only once its capture is durably recorded in the evidence destination,
+  never while it is only in per-Pod staging. The closure records the
+  result's identity, size, digest and expiry for that.
 - **Interim, until evaluation (task 3.3)**: registered captures are not
   evaluated or exported yet. A closed run
   ends `Failed` with `Published=False` (`EvaluationUnavailable`), its
   staged capture is discarded with its staging, and its result is never
-  acknowledged, so the provider keeps it until `expires_at`.
+  acknowledged, so the provider keeps it until `expires_at`; the
+  `Published` message states that time.
 
 ## What is not specified here
 
 - Permissions, chart configuration of the controller's client certificate
   and Helm installation of providers, which are later tasks of the change.
-- Durable capture and acknowledgement, evaluation, export and replay of
-  registered captures, scan dispatch and the reference scan worker.
+- Evaluation, export and replay of registered captures, and with them
+  their acknowledgement, scan dispatch and the reference scan worker.
 - Any real producer. No external provider is supported yet.

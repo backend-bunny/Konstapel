@@ -157,8 +157,11 @@ To run the module's tests, including the import check, run
   ([versions](external-provider-protocol.md#request-header-and-versions)).
 - Replace the in-memory source with your read-only evidence source, and
   persist staged results until they are acknowledged or `expires_at` passes.
-  The example keeps them in memory, so a restart loses unacknowledged
-  results.
+  Serve them unchanged until then, release on Acknowledge, and drop them
+  once `expires_at` passes even if nobody reads them again: the host
+  acknowledges only durably captured results and leaves the others to
+  expire. The example keeps them in memory, so a restart loses
+  unacknowledged results, which the host reads as lost evidence.
 - Keep `Evaluate` pure. It may read only the start message and the payload.
 - Return `providerkit.Errorf(reason, …)` to choose an
   [error reason](external-provider-protocol.md#errors). Any other error is

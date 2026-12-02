@@ -185,6 +185,9 @@ type ServerOptions struct {
 	// only: every other call fails, as probing and selection never make
 	// one.
 	Handlers *providerkit.Handlers
+	// Stream intercepts the streaming calls (ReadResult, Evaluate) after
+	// the transport authenticated the host, to interrupt or observe them.
+	Stream grpc.StreamServerInterceptor
 }
 
 // Serve starts a provider endpoint on loopback.
@@ -230,8 +233,11 @@ func Serve(t testing.TB, o ServerOptions) *Server {
 			s.Describes.Add(1)
 		}
 		return h(ctx, req)
-	}), grpc.ChainStreamInterceptor(func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+	}), grpc.ChainStreamInterceptor(func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) error {
 		s.Calls.Add(1)
+		if o.Stream != nil {
+			return o.Stream(srv, ss, info, h)
+		}
 		return h(srv, ss)
 	}))
 	lis, err := net.Listen("tcp", "127.0.0.1:0")

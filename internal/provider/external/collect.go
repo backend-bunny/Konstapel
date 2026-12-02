@@ -142,10 +142,10 @@ func (s *Stop) Limitation(contract string) string {
 	return fmt.Sprintf("%s evidence is not used: collection incomplete (%s): %s", contract, s.Reason, s.Message)
 }
 
-// Collection is one external collection's outcome and the single result
-// seam task 3.2 extends: durable capture of Capture, then Acknowledge of
-// Result, and resumption. Collect never acknowledges, so the provider keeps
-// the result until 3.2 does or until Result.expires_at.
+// Collection is one external collection's outcome. Collect never
+// acknowledges: the caller acknowledges Result with Acknowledge once
+// Capture is durably recorded, and otherwise the provider keeps the result
+// until Result.expires_at (design Decision 13).
 //
 // An incomplete collection (Stop set) carries no payload, capture or
 // evidence: its expectations are all missing, and Stop.Limitation is its
@@ -178,16 +178,29 @@ func (c *Collection) Incomplete() bool { return c.Stop != nil }
 //  2. the inventory against the host's bounds: one beyond them is not
 //     dispatched;
 //  3. one authenticated connection: Describe, checked against f and
-//     inv.CheckKinds, Collect, then ReadResult of the staged result;
+//     inv.CheckKinds, then Collect, unless st records a transfer already,
+//     and ReadResult of the staged result (see below);
 //  4. attribution of the result against the inventory;
 //  5. the capture document, read back through f.CaptureReaders.
 //
-// When ctx ends (leadership loss, shutdown) Collect returns ctx's error and
-// nothing may be recorded. A misconfigured host (invalid limits, no
-// registration reader) is an error too. Every other failure is a
+// The transfer is durable in st (nil keeps it for this call only): the
+// checked reference is recorded before a byte is read, and the bytes
+// received whenever a read is interrupted. A Collect with a recorded
+// transfer sends no Collect: it resumes the same immutable result at the
+// recorded offset, after the registration and the endpoint's identity are
+// checked again. An interrupted stream resumes on a new connection, at
+// most MaxTransferAttempts reads in all. Bytes are used only once the
+// complete result matches the reference's size and digest; a mismatch,
+// or a result whose expires_at passed or the provider no longer holds, is
+// an incomplete collection.
+//
+// When ctx ends (leadership loss, shutdown) Collect returns ctx's error
+// and nothing but st's transfer may be recorded. A misconfigured host
+// (invalid limits, no registration reader) or a transfer st cannot load
+// or record is an error too. Every other failure is a
 // Collection with Stop set and no evidence: nothing partial, malformed or
 // unverified is ever evidence.
-func Collect(ctx context.Context, d *Dialer, f Frozen, inv Inventory, limits provider.Limits, deadline time.Time) (*Collection, error) {
+func Collect(ctx context.Context, d *Dialer, f Frozen, inv Inventory, limits provider.Limits, deadline time.Time, st Transfers) (*Collection, error) {
 	if err := limits.Validate(); err != nil {
 		return nil, err
 	}
@@ -242,14 +255,36 @@ func Collect(ctx context.Context, d *Dialer, f Frozen, inv Inventory, limits pro
 		}
 	}
 
-	ref, err := conn.Client.Collect(cctx, scope, pinv, end)
-	if err != nil {
-		return stopFor(stop, "Collect", err)
+	if st == nil {
+		st = &memoryTransfers{}
 	}
-	data, res, err := conn.Client.ReadCollection(cctx, ref)
+	t, err := st.Load()
 	if err != nil {
+		return nil, fmt.Errorf("external %s collection: recorded transfer: %w", f.Contract(), err)
+	}
+	if t == nil {
+		ref, err := conn.Client.Collect(cctx, scope, pinv, end)
+		if err != nil {
+			return stopFor(stop, "Collect", err)
+		}
+		// The reference is durable before a byte is read, so a host that
+		// restarts resumes this immutable result instead of collecting
+		// again.
+		t = &Transfer{Reference: ref}
+		if err := st.Save(t); err != nil {
+			return nil, fmt.Errorf("external %s collection: record result %s: %w", f.Contract(), ref.GetResultId(), err)
+		}
+	}
+	var data []byte
+	var res *providerv1.CollectionResult
+	data, res, conn, err = transfer(ctx, cctx, &dd, f, conn, st, t)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("external %s collection: %w", f.Contract(), ctx.Err())
+		}
 		return stopFor(stop, "ReadResult", err)
 	}
+	ref := t.Reference
 	capture, err := collector.EncodeEnvelope(f.captureHeader(), data)
 	if err == nil {
 		_, err = collector.ReadCapture(capture, f.CaptureReaders())
@@ -263,31 +298,77 @@ func Collect(ctx context.Context, d *Dialer, f Frozen, inv Inventory, limits pro
 	return c, nil
 }
 
+// transfer reads t's result to its end, resuming at the bytes already
+// received: after a host restart from those st recorded, and after an
+// interrupted stream on a new connection, at most MaxTransferAttempts
+// reads in all. Whenever a read is interrupted the bytes received so far
+// are recorded, so a successor resumes there. It returns the complete
+// verified bytes, or the error that ended the transfer, with the
+// connection to close.
+func transfer(ctx, cctx context.Context, d *Dialer, f Frozen, conn *Connection, st Transfers, t *Transfer) ([]byte, *providerv1.CollectionResult, *Connection, error) {
+	ref := t.Reference
+	for attempt := 1; ; attempt++ {
+		if expired(ref, time.Now()) {
+			return nil, nil, conn, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_RESULT_EXPIRED,
+				"result %s expired at %s after %d of %d bytes were transferred", ref.GetResultId(),
+				ref.GetExpiresAt().AsTime().UTC().Format(time.RFC3339), len(t.Received), ref.GetSizeBytes())
+		}
+		data, err := conn.Client.ResumeResult(cctx, ref, t.Received)
+		if err == nil {
+			res, err := providerkit.ParseCollectionResult(data, conn.Client.Limits())
+			return data, res, conn, err
+		}
+		if len(data) > len(t.Received) {
+			// An interrupted stream: the bytes so far are a prefix of the
+			// immutable result, verified with the rest once it is complete.
+			t.Received = data
+			if serr := st.Save(t); serr != nil {
+				return nil, nil, conn, fmt.Errorf("record %d bytes of result %s: %w", len(data), ref.GetResultId(), serr)
+			}
+		}
+		if ctx.Err() != nil || cctx.Err() != nil || attempt >= MaxTransferAttempts || stopReason(err) != StopUnavailable {
+			return nil, nil, conn, err
+		}
+		_ = conn.Close()
+		next, cerr := d.Connect(cctx, f)
+		if cerr != nil {
+			return nil, nil, conn, fmt.Errorf("transfer interrupted after %d of %d bytes (%w); the endpoint could not be reached again: %w",
+				len(t.Received), ref.GetSizeBytes(), err, cerr)
+		}
+		conn = next
+	}
+}
+
 // stopFor classifies a failed call by its protocol reason.
 func stopFor(stop func(StopReason, string, ...any) (*Collection, error), at string, err error) (*Collection, error) {
-	reason := StopUnavailable
 	if errors.Is(err, context.DeadlineExceeded) {
 		// The provider ended the call on the propagated deadline, a moment
 		// before the host's own context ended.
 		return stop(StopDeadline, "%s: %s", at, bound(err.Error(), 512))
 	}
+	return stop(stopReason(err), "%s: %s", at, bound(err.Error(), 512))
+}
+
+// stopReason is a failed call's stop reason by its protocol reason; a call
+// without one (transport failures, the provider's own) is unavailable.
+func stopReason(err error) StopReason {
 	switch providerkit.ReasonOf(err) {
 	case providerv1.ErrorReason_ERROR_REASON_LIMIT_EXCEEDED:
-		reason = StopLimit
+		return StopLimit
 	case providerv1.ErrorReason_ERROR_REASON_INVALID_RESPONSE:
-		reason = StopMalformed
+		return StopMalformed
 	case providerv1.ErrorReason_ERROR_REASON_DIGEST_MISMATCH:
-		reason = StopDigestMismatch
+		return StopDigestMismatch
 	case providerv1.ErrorReason_ERROR_REASON_RESULT_EXPIRED, providerv1.ErrorReason_ERROR_REASON_NOT_FOUND:
-		reason = StopResultLost
+		return StopResultLost
 	case providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST:
-		reason = StopRefused
+		return StopRefused
 	case providerv1.ErrorReason_ERROR_REASON_UNSUPPORTED_PROTOCOL_VERSION, providerv1.ErrorReason_ERROR_REASON_PROVIDER_MISMATCH,
 		providerv1.ErrorReason_ERROR_REASON_UNSUPPORTED_CONTRACT_VERSION, providerv1.ErrorReason_ERROR_REASON_UNSUPPORTED_PAYLOAD_VERSION,
 		providerv1.ErrorReason_ERROR_REASON_UNSUPPORTED_EVALUATOR_VERSION, providerv1.ErrorReason_ERROR_REASON_UNSUPPORTED_CAPABILITY:
-		reason = StopIncompatible
+		return StopIncompatible
 	}
-	return stop(reason, "%s: %s", at, bound(err.Error(), 512))
+	return StopUnavailable
 }
 
 // collectionLimits are a collection's host bounds in protocol terms: its

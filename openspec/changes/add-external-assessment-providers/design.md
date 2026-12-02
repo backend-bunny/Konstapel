@@ -411,6 +411,60 @@ may not read is a limitation, never evidence. Its evaluator keeps no token, no
 permissions and no egress. Check definitions gain no namespace-subject
 support.
 
+### 13. Durable result transfer and acknowledgement
+
+Task 3.2 makes the result seam of Decision 12 durable. A staged result is
+immutable, so its transfer is resumable rather than repeated:
+
+- **Recorded before reading.** When Collect returns a checked
+  `ResultReference`, the host records it in the run's staging
+  (`external-transfer/result.json`, synced) before it reads a byte. A run
+  with a recorded transfer sends no second Collect: after Continue and a
+  Describe against the frozen identity it resumes that result.
+- **Offset.** Whenever a read is interrupted, the bytes received so far are
+  recorded (`result.part`, synced); the resume offset is their length. An
+  interrupted stream resumes on a new connection, at most three reads per
+  collection attempt, within the collection deadline. A process killed
+  mid-stream resumes at the last recorded offset; bytes after it are read
+  again.
+- **Verification.** Bytes are evidence only when the complete transfer has
+  the recorded reference's size and SHA-256 and is a well-formed
+  `CollectionResult`. A recorded prefix or provider bytes that do not
+  complete that digest are `digest-mismatch`; more bytes than the size
+  are refused. Nothing partial is ever used.
+- **Expiry.** A recorded reference whose `expires_at` passed is not read:
+  the collection is incomplete (`result-lost`), as it is when the provider
+  answers `RESULT_EXPIRED` or `NOT_FOUND` (a provider that lost its
+  staging). Lost evidence is never an empty result or a pass.
+- **Restart and leader change.** Staging is per-Pod working storage
+  (Kubernetes and the evidence destination hold durable state). A
+  controller restarted with its staging resumes the recorded transfer. A
+  successor without it (another Pod after a leader change) has no frozen
+  plan and ends the run `CaptureLost`, as built-in runs do. It never
+  collects again, and the provider's result expires unacknowledged.
+
+**Acknowledge means durable capture.** The host acknowledges a result only
+after its capture is durably recorded where a successor can read it (the
+published package in the evidence destination), and only for captured bytes
+whose size and digest match the reference (`external.Acknowledge` checks
+them before sending; the provider checks them again). Per-Pod staging is
+not durable capture. Acknowledge is idempotent: a result the provider
+already released or let expire counts as released. Under the interim
+terminal state of Decision 12 the capture is discarded, so the host does not
+acknowledge it. The closure records the result's identity, size, digest and
+expiry for acknowledgement once 3.3 publishes captures, and the run's status
+states when the provider releases it; the result identifier itself stays out
+of status, like every provider-supplied identifier.
+
+**Provider cleanup contract.** A provider serves a staged result unchanged
+until the host acknowledges it, which releases it, or until `expires_at`;
+afterwards reading it is `RESULT_EXPIRED` or `NOT_FOUND`. The reference
+provider releases on Acknowledge and drops expired results whenever its
+staging is used, so an unacknowledged result never outlives its window by
+more than the next call. Its staging is in memory (one replica): a worker
+restart loses unacknowledged results, which the host reads as lost
+evidence.
+
 ## Risks / Trade-offs
 
 - More services and TLS configuration -> reference chart and diagnosed readiness.

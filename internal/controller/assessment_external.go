@@ -47,11 +47,23 @@ import (
 // expectations are missing, never evidence; an incomplete collection
 // (malformed result, deadline, provider gone) has no evidence at all.
 //
-// Evaluation and export of registered captures are task 3.3, and durable
-// capture with acknowledgement task 3.2. Until then a closed external run
-// ends explicitly unpublished (ReasonEvaluationUnavailable) and its
-// staged capture is discarded with the run's staging; nothing is
-// acknowledged, so the provider keeps its result until it expires.
+// The result transfer is durable in the run's staging (task 3.2, design
+// Decision 13): the checked result reference is recorded before a byte is
+// read and the bytes received whenever a read is interrupted
+// (external.TransferDir), so a controller that restarts with its staging
+// resumes the same immutable result instead of collecting again. A
+// successor without the staging (another Pod after a leader change) has
+// no frozen plan and ends the run CaptureLost, as for built-in runs; the
+// provider's result then expires unacknowledged.
+//
+// Acknowledgement means durable capture. Staging is per-Pod working
+// storage, not durable capture, so the host acknowledges a result only
+// once its capture is durably recorded in the evidence destination
+// (evaluation and export, task 3.3). Until then a closed external run
+// ends explicitly unpublished (ReasonEvaluationUnavailable), its staged
+// capture is discarded with the run's staging, and its result is never
+// acknowledged: the provider releases it when its handoff window ends
+// (expires_at), the closure records when.
 //
 // Without ExternalCollection (no --external-provider-client-cert-dir)
 // nothing here runs and every binding takes the Kyverno path unchanged.
@@ -77,6 +89,8 @@ const (
 	externalStaged   = "external.json"
 	externalClosed   = "external-closed.json"
 	externalCaptured = "external-capture.json"
+	// externalTransfer is the directory of the result transfer.
+	externalTransfer = "external-transfer"
 )
 
 // externalPlan is what a registered provider run freezes at start, before
@@ -110,6 +124,19 @@ type externalClosure struct {
 	// CaptureSHA256 is the digest of the staged capture document; empty
 	// when the collection is incomplete or had nothing to collect.
 	CaptureSHA256 string `json:"captureSha256,omitempty"`
+	// Result identifies the captured result at the provider, for its
+	// acknowledgement once the capture is durable; nil when there is no
+	// capture.
+	Result *externalResult `json:"result,omitempty"`
+}
+
+// externalResult is a captured result's reference: what Acknowledge
+// sends, and when the provider may release it unacknowledged.
+type externalResult struct {
+	ID        string    `json:"id"`
+	SizeBytes uint64    `json:"sizeBytes"`
+	SHA256    string    `json:"sha256"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // plan resolves b with provider selection and, when it names a registered
@@ -286,10 +313,12 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 		if d.Registration == nil {
 			d.Registration = x.registration
 		}
-		c, err := external.Collect(ctx, &d, p.Frozen, p.Inventory, r.Assess.collectionLimits(b), deadline)
+		c, err := external.Collect(ctx, &d, p.Frozen, p.Inventory, r.Assess.collectionLimits(b), deadline,
+			external.TransferDir(filepath.Join(dir, externalTransfer)))
 		if err != nil {
-			// The host context ended (leadership loss, shutdown): nothing
-			// is recorded, and the next leader collects again.
+			// The host context ended (leadership loss, shutdown): only the
+			// transfer is recorded, and a successor with this staging
+			// resumes it.
 			return true, ctrl.Result{}, err
 		}
 		closed.Stop, closed.Attribution = c.Stop, c.Attribution
@@ -299,6 +328,8 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 			closed.Limitations = append(closed.Limitations, c.Limitations...)
 			sum := sha256.Sum256(c.Capture)
 			closed.CaptureSHA256 = hex.EncodeToString(sum[:])
+			closed.Result = &externalResult{ID: c.Result.GetResultId(), SizeBytes: c.Result.GetSizeBytes(), SHA256: c.Result.GetSha256(),
+				ExpiresAt: c.Result.GetExpiresAt().AsTime().UTC()}
 			if err := writeFileAtomic(filepath.Join(dir, externalCaptured), c.Capture); err != nil {
 				return true, ctrl.Result{}, err
 			}
@@ -389,8 +420,13 @@ func (r *AssessmentRunReconciler) finishExternal(ctx context.Context, run *v1alp
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: evidence, Reason: string(sum.Evidence.Completeness), Message: msg})
 	log.FromContext(ctx).Info("registered provider collection closed", "run", run.Name, "registration", p.Frozen.Registration,
 		"completeness", sum.Evidence.Completeness, "expected", c.Expected, "missing", sum.Evidence.Missing, "withheld", c.Withheld, "diagnostics", len(c.Diagnostics))
-	return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonEvaluationUnavailable,
-		fmt.Sprintf("the %s collection is closed and staged, but evaluation and export of registered provider captures are not available yet; nothing is published or acknowledged", p.Contract))
+	msg = fmt.Sprintf("the %s collection is closed and staged, but evaluation and export of registered provider captures are not available yet; nothing is published or acknowledged", p.Contract)
+	if c.Result != nil {
+		// Not durably captured, so not acknowledged (design Decision 13).
+		// The provider's result identifier never reaches status.
+		msg += "; the provider releases its result when it expires at " + c.Result.ExpiresAt.Format(time.RFC3339)
+	}
+	return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonEvaluationUnavailable, msg)
 }
 
 // writeFileAtomic writes data to path through a temporary file.

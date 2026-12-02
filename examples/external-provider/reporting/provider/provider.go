@@ -12,10 +12,20 @@
 // inventory's workloads from the Kubernetes API and only collects, and a credential-free evaluator that
 // only evaluates (Roles).
 //
+// Its staging follows the protocol's cleanup contract: a staged result is
+// served unchanged until the host acknowledges it, which releases it, or
+// until its handoff window (Handoff, the reference's expires_at) ends,
+// after which it is dropped: reading it is RESULT_EXPIRED, or NOT_FOUND
+// once dropped, and the host reads either as lost evidence. The host
+// acknowledges only durably captured results, so a result whose capture
+// the host discarded is left to expire. Expired results are dropped
+// whenever the staging is used, so unacknowledged results never outlive
+// their window by more than the next call.
+//
 // It is a demonstration of the protocol, not a supported provider: staging
-// lives in memory, so a restart loses unacknowledged results. A real
-// provider persists staged results until acknowledgement or the end of the
-// handoff window.
+// lives in memory, so a restart loses unacknowledged results (the host
+// reads them as lost evidence). A real provider persists staged results
+// until acknowledgement or the end of the handoff window.
 package provider
 
 import (
@@ -234,9 +244,21 @@ func (p *Provider) Collect(ctx context.Context, req *providerv1.CollectRequest) 
 		ExpiresAt:      timestamppb.New(now.Add(Handoff)),
 	}
 	p.mu.Lock()
+	p.expire()
 	p.staged[ref.GetResultId()] = staged{ref: ref, data: data}
 	p.mu.Unlock()
 	return ref, nil
+}
+
+// expire drops every staged result whose handoff window ended. The caller
+// holds p.mu.
+func (p *Provider) expire() {
+	now := p.now()
+	for id, s := range p.staged {
+		if !now.Before(s.ref.GetExpiresAt().AsTime()) {
+			delete(p.staged, id)
+		}
+	}
 }
 
 // workload reads one workload subject in namespace, the name of its scope
@@ -298,7 +320,7 @@ func (p *Provider) Result(_ context.Context, id string) (*providerv1.ResultRefer
 		return nil, nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_NOT_FOUND, "result %s is unknown", id)
 	}
 	if !p.now().Before(s.ref.GetExpiresAt().AsTime()) {
-		delete(p.staged, id)
+		p.expire()
 		return nil, nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_RESULT_EXPIRED, "result %s expired unacknowledged", id)
 	}
 	return s.ref, s.data, nil
@@ -312,10 +334,12 @@ func (p *Provider) Release(_ context.Context, id string) error {
 	return nil
 }
 
-// Staged reports how many results wait for acknowledgement.
+// Staged reports how many results wait for acknowledgement within their
+// handoff window.
 func (p *Provider) Staged() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.expire()
 	return len(p.staged)
 }
 

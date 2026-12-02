@@ -75,6 +75,12 @@ func (s *stager) Evaluate(context.Context, *providerv1.EvaluateStart, []byte) (*
 	return nil, errors.New("collection never evaluates")
 }
 
+func (s *stager) released() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.releases
+}
+
 func (s *stager) Release(context.Context, string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -92,6 +98,8 @@ type collection struct {
 	frozen external.Frozen
 	inv    external.Inventory
 	limits provider.Limits
+	// transfers keep the transfer; nil keeps it for one Collect call.
+	transfers external.Transfers
 }
 
 const (
@@ -134,7 +142,7 @@ func newCollection(t *testing.T, doc string, mutate ...func(*externaltest.Server
 
 func (c *collection) run(t *testing.T, deadline time.Time) *external.Collection {
 	t.Helper()
-	got, err := external.Collect(context.Background(), c.w.dialer, c.frozen, c.inv, c.limits, deadline)
+	got, err := external.Collect(context.Background(), c.w.dialer, c.frozen, c.inv, c.limits, deadline, c.transfers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,15 +492,15 @@ func TestCollectHostContextEnds(t *testing.T) {
 	c := newCollection(t, `{}`)
 	ctx, cancel := context.WithCancel(context.Background())
 	c.st.collect = func(pctx context.Context) error { cancel(); <-pctx.Done(); return pctx.Err() }
-	got, err := external.Collect(ctx, c.w.dialer, c.frozen, c.inv, c.limits, time.Time{})
+	got, err := external.Collect(ctx, c.w.dialer, c.frozen, c.inv, c.limits, time.Time{}, nil)
 	if !errors.Is(err, context.Canceled) || got != nil {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 
-	if _, err := external.Collect(context.Background(), &external.Dialer{}, c.frozen, c.inv, c.limits, time.Time{}); err == nil {
+	if _, err := external.Collect(context.Background(), &external.Dialer{}, c.frozen, c.inv, c.limits, time.Time{}, nil); err == nil {
 		t.Fatal("collected without a registration reader")
 	}
-	if _, err := external.Collect(context.Background(), c.w.dialer, c.frozen, c.inv, provider.Limits{}, time.Time{}); err == nil {
+	if _, err := external.Collect(context.Background(), c.w.dialer, c.frozen, c.inv, provider.Limits{}, time.Time{}, nil); err == nil {
 		t.Fatal("collected without limits")
 	}
 }
