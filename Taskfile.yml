@@ -48,6 +48,10 @@ tasks:
         bash -n scripts/runtime.env
         find scripts -name '*.sh' -print0 | xargs -0 -n 1 bash -n
 
+  docs:preview:
+    desc: Build the documentation site and serve it locally at http://127.0.0.1:3000/Konstapel/ (PORT overrides)
+    cmd: scripts/docs-site.sh preview
+
   content:check:
     desc: Verify vendored policy, OSCAL, and schema checksums
     cmd: sha256sum -c content/SHA256SUMS
