@@ -140,6 +140,7 @@ func canonicalBinding(b *v1alpha1.ComplianceBinding) any {
 			CollectionTimeout string                         `json:"collectionTimeout"`
 			Retention         string                         `json:"retention"`
 			DestinationRef    *v1alpha1.DestinationReference `json:"destinationRef"`
+			Scan              *canonScan                     `json:"scan,omitempty"` // absent: unchanged fingerprints of bindings without a block
 		} `json:"assessment"`
 	}{
 		Kind: KindBinding, ProfileRef: c.Spec.ProfileRef.Name, Selector: sel, Mode: string(c.Spec.Mode),
@@ -149,6 +150,58 @@ func canonicalBinding(b *v1alpha1.ComplianceBinding) any {
 			CollectionTimeout string                         `json:"collectionTimeout"`
 			Retention         string                         `json:"retention"`
 			DestinationRef    *v1alpha1.DestinationReference `json:"destinationRef"`
-		}{dur(a.Interval), dur(a.MaxEvidenceAge), dur(a.CollectionTimeout), dur(a.Retention), dest},
+			Scan              *canonScan                     `json:"scan,omitempty"`
+		}{dur(a.Interval), dur(a.MaxEvidenceAge), dur(a.CollectionTimeout), dur(a.Retention), dest, canonicalScan(a.Scan, dur)},
 	}
+}
+
+// canonScan is the order-independent form of a defaulted scan block:
+// triggers and checks are sets. An absent block, a Disabled block and
+// omitted checks (every scan-capable check) stay distinguishable.
+type canonScan struct {
+	Mode     string      `json:"mode"`
+	Contract string      `json:"contract"`
+	Selector any         `json:"namespaceSelector"`
+	Triggers []string    `json:"triggers"`
+	Checks   []string    `json:"checks"`
+	Limits   *canonLimit `json:"limits"`
+}
+
+type canonLimit struct {
+	Timeout     string `json:"timeout"`
+	MinInterval string `json:"minInterval"`
+	MaxAttempts *int32 `json:"maxAttempts"`
+}
+
+func canonicalScan(s *v1alpha1.ScanAuthorization, dur func(v1alpha1.Duration) string) *canonScan {
+	if s == nil {
+		return nil
+	}
+	sorted := func(in []string) []string {
+		if in == nil {
+			return nil
+		}
+		out := slices.Clone(in)
+		slices.Sort(out)
+		return out
+	}
+	out := &canonScan{Mode: string(s.Mode), Contract: string(s.Contract)}
+	if s.Targets != nil {
+		out.Selector = canonicalSelector(s.Targets.NamespaceSelector)
+	}
+	for _, t := range s.Triggers {
+		out.Triggers = append(out.Triggers, string(t))
+	}
+	out.Triggers = sorted(out.Triggers)
+	if s.Checks != nil {
+		out.Checks = []string{}
+		for _, c := range s.Checks {
+			out.Checks = append(out.Checks, string(c))
+		}
+		out.Checks = sorted(out.Checks)
+	}
+	if l := s.Limits; l != nil {
+		out.Limits = &canonLimit{dur(l.Timeout), dur(l.MinInterval), l.MaxAttempts}
+	}
+	return out
 }

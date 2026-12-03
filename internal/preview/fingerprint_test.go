@@ -111,3 +111,51 @@ func TestFingerprintFormat(t *testing.T) {
 		t.Fatal("nil fingerprint")
 	}
 }
+
+// The scan authorization block (add-external-assessment-providers 4.1.1) is
+// configuration: a scan-only edit is a reporting-only change the preview
+// shows as changed, never as a restatement. Set order, defaults written out
+// and duration spellings do not matter.
+func TestFingerprintCoversTheScanBlock(t *testing.T) {
+	bind := func(scan string) string {
+		doc := bindingHeader + "spec:\n  profileRef: {name: p}\n  mode: Audit\n  namespaceSelector: {}\n"
+		if scan != "" {
+			doc += "  assessment: {scan: {" + scan + "}}\n"
+		}
+		return doc
+	}
+	const base = "mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {}}, triggers: [Scheduled, Request], checks: [b, a], limits: {}"
+	want := fp(t, bind(base))
+	for i, d := range []string{
+		"mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {}}, triggers: [Request, Scheduled], checks: [a, b], limits: {timeout: 120m, minInterval: 24h, maxAttempts: 3}",
+		"limits: {}, checks: [a, b], triggers: [Request, Scheduled], targets: {namespaceSelector: {}}, contract: example-scan/v1, mode: Enabled",
+	} {
+		if got := fp(t, bind(d)); got != want {
+			t.Errorf("equivalent scan block %d has another fingerprint", i)
+		}
+	}
+	if fp(t, bind("mode: Disabled")) != fp(t, bind("mode: Disabled, triggers: [Scheduled]")) {
+		t.Error("the default trigger written out changed the fingerprint")
+	}
+	changes := map[string]string{
+		"no block":          "",
+		"disabled":          strings.Replace(base, "Enabled", "Disabled", 1),
+		"contract":          strings.Replace(base, "/v1", "/v2", 1),
+		"selector":          strings.Replace(base, "namespaceSelector: {}", "namespaceSelector: {matchLabels: {scan: 'yes'}}", 1),
+		"triggers":          strings.Replace(base, "[Scheduled, Request]", "[Scheduled]", 1),
+		"checks":            strings.Replace(base, "[b, a]", "[a]", 1),
+		"all checks":        strings.Replace(base, ", checks: [b, a]", "", 1),
+		"timeout":           strings.Replace(base, "limits: {}", "limits: {timeout: 3h}", 1),
+		"minInterval":       strings.Replace(base, "limits: {}", "limits: {minInterval: 25h}", 1),
+		"maxAttempts":       strings.Replace(base, "limits: {}", "limits: {maxAttempts: 2}", 1),
+		"disabled, no rest": "mode: Disabled",
+	}
+	seen := map[string]string{want: "base"}
+	for name, d := range changes {
+		got := fp(t, bind(d))
+		if other, dup := seen[got]; dup {
+			t.Errorf("scan change %q has the fingerprint of %q", name, other)
+		}
+		seen[got] = name
+	}
+}

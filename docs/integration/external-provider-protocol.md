@@ -73,7 +73,7 @@ outside both.
 | Value | Number | Meaning |
 | --- | --- | --- |
 | `CAPABILITY_COLLECT` | 1 | Collect, ReadResult and Acknowledge: read-only collection of existing evidence. |
-| `CAPABILITY_SCAN` | 2 | Start, Get, Cancel, ReadResult and Acknowledge: explicitly requested fresh evidence. A host uses it only when the provider registration allows it and the frozen request opts in. |
+| `CAPABILITY_SCAN` | 2 | Start, Get, Cancel, ReadResult and Acknowledge: explicitly requested fresh evidence. A host uses it only when the provider registration allows it and the run's frozen scan authorization, from its binding, permits the scan. An AssessmentRequest never enables one. |
 | `CAPABILITY_EVALUATE` | 3 | Evaluate: pure evaluation of frozen payloads. |
 <!-- END GENERATED: capabilities -->
 
@@ -201,7 +201,11 @@ deadline is the enclosing assessment's, and a provider never extends it.
 ### Start, Get and Cancel
 
 These RPCs make up the optional scan capability, for fresh evidence the host
-explicitly requested.
+explicitly requested. A host requests a scan only when the registration
+allows `Scan` and a `ComplianceBinding`'s `spec.assessment.scan` authorizes
+it ([scan authorization](assessment-contract.md#scan-authorization)); an
+`AssessmentRequest` never enables one. The controller does not dispatch scans
+yet.
 
 - `Start` carries a `ScanKey`, the scope, the frozen administrator-approved
   `input` (one JSON object), the `payload_version` and the deadline. The key

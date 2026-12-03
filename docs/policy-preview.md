@@ -782,7 +782,7 @@ tightening as good or a relaxation as bad.
 impact. It is not a number of workloads, failures, violations or controls.
 Formatting, key order, written-out defaults, descriptive metadata and exported
 server fields create no contribution or namespace row. A reporting-only binding edit
-(`spec.assessment`) is listed under `objects` with `reportingOnly` and is not an
+(`spec.assessment`, its `scan` authorization included) is listed under `objects` with `reportingOnly` and is not an
 impact unless it also rotates revisions, as described below. Exception
 acceptance consequences and evidence are not part of these categories (see
 [Exceptions and evidence](#exceptions-and-evidence)).

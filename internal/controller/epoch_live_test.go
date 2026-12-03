@@ -202,6 +202,34 @@ func TestLiveEnforcementEpoch(t *testing.T) {
 	}
 	l.record("reporting-only-preserved", map[string]any{"generation": b.Generation, "epoch": b.Spec.EnforcementEpoch, "policies": names(before)})
 
+	// A scan-only GitOps apply (add-external-assessment-providers 4.1.1) is
+	// reporting-only too: same epoch and engine policies, enforcement kept.
+	scanApply := fmt.Sprintf(`apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceBinding
+metadata: {name: %s}
+spec:
+  profileRef: {name: %s}
+  namespaceSelector: {matchLabels: {%q: epoch-production}}
+  mode: Deny
+  assessment:
+    interval: 1h
+    scan: {mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {}}, triggers: [Scheduled, Request], limits: {timeout: 4h}}
+`, name, p.Name, envLabel)
+	if out, err := l.kubectl(scanApply, "apply", "--server-side", "--field-manager=gitops", "-f", "-"); err != nil {
+		t.Fatalf("scan-only apply: %v\n%s", err, out)
+	}
+	b = l.waitReady(name, 1)
+	if b.Spec.EnforcementEpoch != 1 || b.Generation != 3 || b.Spec.Assessment.Scan == nil || b.Spec.Assessment.Scan.Limits.MinInterval != "24h" {
+		t.Fatalf("scan-only apply: epoch %d generation %d scan %s", b.Spec.EnforcementEpoch, b.Generation, toJSON(b.Spec.Assessment.Scan))
+	}
+	if toJSON(before) != toJSON(l.enforcementIdentity(name)) {
+		t.Fatalf("scan-only edit replaced or changed engine policies:\nbefore %v\nafter  %v", before, l.enforcementIdentity(name))
+	}
+	if ok, msg := l.denied("epoch-prod"); !ok {
+		t.Fatalf("enforcement lost after a scan-only edit: %s", msg)
+	}
+	l.record("scan-only-preserved", map[string]any{"generation": b.Generation, "epoch": b.Spec.EnforcementEpoch, "policies": names(before)})
+
 	// A forged epoch is overwritten.
 	b.Spec.EnforcementEpoch = 9
 	b.Spec.Assessment.Retention = "720h"

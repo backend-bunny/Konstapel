@@ -31,8 +31,10 @@ const (
 	// evidence for a host-frozen scope. It never starts a scan.
 	ProviderCapabilityCollect AssessmentProviderCapability = "Collect"
 	// ProviderCapabilityScan allows optional scan operations
-	// (Start/Get/Cancel). Allowing it is the administrator's authorization
-	// for fresh-evidence requests to this provider.
+	// (Start/Get/Cancel). Allowing it makes scans of this provider
+	// available; it authorizes none. Only a ComplianceBinding's
+	// spec.assessment.scan, written by a compliance administrator,
+	// authorizes scans, within that binding's targets and limits.
 	ProviderCapabilityScan AssessmentProviderCapability = "Scan"
 	// ProviderCapabilityEvaluate allows pure evaluation of frozen inputs,
 	// including replay of retained captures.
@@ -223,8 +225,9 @@ type AssessmentProviderSpec struct {
 	Compatibility ProviderCompatibility `json:"compatibility"`
 
 	// capabilities are the operation groups this registration allows, at
-	// least one. Scan is the administrator's authorization for
-	// fresh-evidence requests; without it no scan is ever started.
+	// least one. Scan makes fresh-evidence scans available; without it no
+	// scan is ever started. It authorizes none: only a ComplianceBinding's
+	// spec.assessment.scan does.
 	// +required
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1

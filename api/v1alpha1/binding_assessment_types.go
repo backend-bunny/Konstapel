@@ -40,6 +40,13 @@ type BindingAssessment struct {
 	// selection fails visibly and never falls back to the default.
 	// +optional
 	DestinationRef *DestinationReference `json:"destinationRef,omitempty"`
+	// scan authorizes scans for fresh evidence through a registered
+	// provider that allows Scan. Omitted means scans are disabled, so
+	// existing bindings never scan after an upgrade. Only compliance
+	// administrators write bindings; requests, runs, content and provider
+	// registrations cannot enable, broaden or parameterize a scan.
+	// +optional
+	Scan *ScanAuthorization `json:"scan,omitempty"`
 }
 
 // BindingAssessmentStatus is written only by the assessment controller
@@ -61,6 +68,10 @@ type BindingAssessmentStatus struct {
 	// destination is the resolved evidence destination selection.
 	// +optional
 	Destination *DestinationSelection `json:"destination,omitempty"`
+	// scanReservation enforces spec.assessment.scan.limits.minInterval
+	// across runs, triggers and controller replicas.
+	// +optional
+	ScanReservation *ScanReservation `json:"scanReservation,omitempty"`
 }
 
 // AssessmentSchedule persists the schedule anchor so restarts and leader

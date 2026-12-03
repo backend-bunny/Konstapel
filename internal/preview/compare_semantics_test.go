@@ -447,6 +447,11 @@ func TestEnforcementEpochKeepsAcceptanceOnlyForReportingEdits(t *testing.T) {
 		{"interval", bindingWith("deny", "shared", "Deny", sel) + "  assessment: {interval: 12h}\n", true},
 		{"every reporting setting", bindingWith("deny", "shared", "Deny", sel) +
 			"  assessment: {interval: 1h, maxEvidenceAge: 30m, collectionTimeout: 10m, retention: 8760h, destinationRef: {name: archive, uid: d-1}}\n", true},
+		// add-external-assessment-providers 4.1.1: scan authorization.
+		{"scan authorization", bindingWith("deny", "shared", "Deny", sel) +
+			"  assessment: {scan: {mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {matchLabels: {scan: 'yes'}}}, triggers: [Scheduled, Request], checks: [privileged], limits: {timeout: 4h, minInterval: 48h, maxAttempts: 1}}}\n", true},
+		{"disabled scan authorization", bindingWith("deny", "shared", "Deny", sel) + "  assessment: {scan: {mode: Disabled}}\n", true},
+		{"mode and scan", bindingWith("deny", "shared", "Audit", sel) + "  assessment: {scan: {mode: Disabled}}\n", false},
 		{"mode", bindingWith("deny", "shared", "Audit", sel), false},
 		{"selector", bindingWith("deny", "shared", "Deny", "{matchLabels: {env: production}}"), false},
 		{"selector order", bindingWith("deny", "shared", "Deny", "{matchExpressions: [{key: tier, operator: Exists}, {key: env, operator: In, values: [production, staging]}]}"), false},
