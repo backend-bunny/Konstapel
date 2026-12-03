@@ -807,8 +807,13 @@ Kyverno path. Without the flag every run takes that path unchanged.
   evaluator that is unavailable, incompatible or answers malformed, ends
   the run `Failed` with `Published=False` (`EvaluationUnavailable`):
   nothing is published or acknowledged, and the provider keeps its result
-  until `expires_at`. A closure without a capture (an incomplete
-  collection, or no subjects) follows the built-in incomplete/diagnostic
+  until `expires_at`. An inventory without subjects is not collected and
+  is packaged exactly as a built-in run without targets: an `Assessment`
+  whose evidence is `NoTargets` (`Incomplete` with host limitations),
+  `EvidenceComplete=False`, never a pass; its provider record is
+  `uncaptured` (`NoSubjects`), its OSCAL links the record, and no capture
+  is retained. An incomplete collection closes without a capture and
+  follows the built-in incomplete/diagnostic
   package contract: nothing is evaluated, every expected observation is
   missing, and the run publishes a `Diagnostic` package (reason
   `CollectionIncomplete`, `assessment-results` missing) that records the

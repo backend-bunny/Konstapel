@@ -94,7 +94,7 @@ type RegisteredCapture struct {
 	// Capture is the version 3 capture document with its registration,
 	// written as capture.json byte for byte. It is nil when the
 	// collection closed without a capture: no capture.json is written,
-	// and the request must carry a Failure.
+	// and the request must carry a Failure or expect no observation.
 	Capture []byte
 	// Record is the provider record (RegisteredRecordFile): the frozen
 	// inventory, scope view, evaluation inputs and the evaluator's
@@ -119,8 +119,8 @@ func writeSnapshot(req ExportRequest) error {
 			return errors.New("a registered capture records no Kyverno evaluation inputs")
 		}
 		switch {
-		case r.Capture == nil && req.Failure == nil:
-			return errors.New("a registered package without a capture must be a diagnostic")
+		case r.Capture == nil && req.Failure == nil && len(req.Capture.Expected) > 0:
+			return errors.New("a registered package without a capture must be a diagnostic or expect nothing")
 		case r.Capture != nil:
 			if err := os.WriteFile(filepath.Join(req.Out, CaptureFile), r.Capture, 0o644); err != nil {
 				return err
@@ -421,8 +421,14 @@ func writeOSCAL(ctx context.Context, req ExportRequest) error {
 		}
 		join(&ar.BackMatter.Resources, &res)
 	}
+	scopeLink := oscal.Link{Href: "capture.json", Rel: "related", Text: "Frozen scope, expected inventory, and raw reports"}
+	if r := req.Registered; r != nil && r.Capture == nil {
+		// Nothing was captured: the provider record holds the frozen
+		// scope, the expected inventory and why there is no capture.
+		scopeLink = oscal.Link{Href: RegisteredRecordFile, Rel: "related", Text: "Frozen scope, expected inventory, and why nothing was captured"}
+	}
 	ar.Metadata.Links = &[]oscal.Link{
-		{Href: "capture.json", Rel: "related", Text: "Frozen scope, expected inventory, and raw reports"},
+		scopeLink,
 		{Href: "evaluation.json", Rel: "related", Text: "Per-observation evidence states and reasons"},
 	}
 	for _, p := range parts {

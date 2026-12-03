@@ -223,9 +223,11 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 	}
 	var doc collector.CaptureDocument
 	if rec.Uncaptured != nil {
-		// Nothing was captured: a Diagnostic that retains no capture.
-		if d.PackageKind != publication.KindDiagnostic || slices.ContainsFunc(d.Files, func(f publication.File) bool { return f.Path == collector.CaptureFile }) {
-			return Replayed{}, errors.New("a registered package without a capture must be a Diagnostic that retains none")
+		// Nothing was captured: a Diagnostic, or for an inventory without
+		// subjects the built-in empty-scope Assessment, retaining none.
+		empty := rec.Uncaptured.Reason == ReasonNoSubjects && len(rec.Inventory.Subjects) == 0
+		if (d.PackageKind != publication.KindDiagnostic && !empty) || slices.ContainsFunc(d.Files, func(f publication.File) bool { return f.Path == collector.CaptureFile }) {
+			return Replayed{}, errors.New("a registered package without a capture must retain none and be a Diagnostic, or an Assessment of an inventory without subjects")
 		}
 		doc.Header = collector.CaptureHeader{Provider: rec.Registration.Contract(), PayloadVersion: int(rec.Registration.PayloadVersion),
 			EvaluatorVersion: int(rec.Registration.EvaluatorVersion)}

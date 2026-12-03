@@ -280,9 +280,16 @@ func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1al
 		evidence = metav1.ConditionTrue
 	}
 	msg := fmt.Sprintf("%d of %d expected observations attributable after evaluation; %d stale scopes; ", d.Evidence.Attributable, d.Evidence.Expected, d.Evidence.StaleScopes) + externalMessage(p, c)
-	if failure != nil {
+	switch {
+	case failure != nil:
 		msg = fmt.Sprintf("no capture, so nothing was evaluated (%s): 0 of %d expected observations attributable; %d stale scopes; ", failure.Reason, d.Evidence.Expected, d.Evidence.StaleScopes) +
 			externalMessage(p, c)
+	case reg.Capture == nil:
+		// An empty scope: the built-in run's message.
+		msg = fmt.Sprintf("%d of %d expected observations attributable; %d stale scopes", d.Evidence.Attributable, d.Evidence.Expected, d.Evidence.StaleScopes)
+		for _, l := range c.Limitations {
+			msg += "; limitation: " + l
+		}
 	}
 	subjects := map[string]external.Subject{}
 	for _, x := range p.Inventory.Subjects {
@@ -309,12 +316,14 @@ func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1al
 }
 
 // publishUncaptured packages and publishes a registered run whose
-// collection closed without a capture (an incomplete collection, or an
-// inventory without subjects) under the built-in incomplete/diagnostic
-// package contract (owner decision 2026-12-03): nothing is evaluated,
-// every expected observation is missing, and the package is a Diagnostic
-// (collector.ReasonCollectionIncomplete) that records the reason and the
-// limitations and retains the provider record without a capture. Its
+// collection closed without a capture under the built-in package
+// contract (owner decision 2026-12-03): nothing is evaluated and the
+// provider record is retained without a capture. An incomplete collection
+// is a Diagnostic (collector.ReasonCollectionIncomplete) that records the
+// reason and the limitations, every expected observation missing. An
+// inventory without subjects had nothing to collect: like a built-in run
+// without targets it is an Assessment whose evidence is NoTargets, or
+// Incomplete with the host's limitations as stale scopes. Its
 // publication may succeed while the assessment stays Incomplete; it is
 // never presented as complete or evaluated. There is no result to
 // acknowledge.
@@ -351,8 +360,14 @@ func (r *AssessmentRunReconciler) publishUncaptured(ctx context.Context, run *v1
 		msg += "; limitation: " + l
 	}
 	failure := &collector.ContentFailure{Reason: collector.ReasonCollectionIncomplete, Message: msg}
-	log.FromContext(ctx).Info("registered provider collection closed without a capture; publishing a diagnostic package", "run", run.Name,
-		"registration", p.Frozen.Registration, "reason", reason)
+	if c.Stop == nil {
+		// Nothing to collect: an empty scope is packaged exactly as a
+		// built-in run without targets is, an Assessment whose evidence
+		// is NoTargets (Incomplete with stale scopes), never a pass.
+		failure = nil
+	}
+	log.FromContext(ctx).Info("registered provider collection closed without a capture; publishing its package", "run", run.Name,
+		"registration", p.Frozen.Registration, "reason", reason, "diagnostic", failure != nil)
 	return r.packageExternal(ctx, run, b, p, c, scope, view, ev, a, &collector.RegisteredCapture{Record: append(raw, '\n')}, failure, "")
 }
 

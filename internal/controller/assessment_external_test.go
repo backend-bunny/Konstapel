@@ -446,6 +446,54 @@ func TestExternalRunFailuresAreIncomplete(t *testing.T) {
 	}
 }
 
+// A run whose inventory has no subjects has nothing to collect and no
+// capture. It mirrors a built-in run without targets exactly: an
+// Assessment package whose evidence is NoTargets (EvidenceComplete=False,
+// reason NoTargets), no diagnostic, never a pass; the provider is not
+// asked to collect or evaluate, and nothing is acknowledged.
+func TestExternalRunWithoutSubjectsIsNoTargets(t *testing.T) {
+	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return `{"evidence":[]}` })
+	collected := 0
+	e.st.collect = func(context.Context) error { collected++; return errors.New("an empty scope was dispatched") }
+	for _, ns := range []string{"team-a", "team-b"} {
+		if err := e.c.Delete(context.Background(), &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, dir := e.published(e.started())
+	ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
+	s := r.Status.Summary
+	switch {
+	case r.Status.Phase != v1alpha1.RunCompleted || dir == "":
+		t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
+	case s.Export != "Assessment" || s.Evidence != (v1alpha1.EvidenceSummary{Completeness: "NoTargets"}) || s.Outcomes != (v1alpha1.OutcomeCounts{}):
+		t.Fatalf("summary %+v", s)
+	case ev == nil || ev.Status != metav1.ConditionFalse || ev.Reason != "NoTargets" || ev.Message != "0 of 0 expected observations attributable; 0 stale scopes":
+		t.Fatalf("EvidenceComplete %+v", ev)
+	case collected != 0 || len(e.st.starts) != 0 || e.st.released() != 0:
+		t.Fatalf("%d collections, %d evaluations, %d acknowledgements for an empty scope", collected, len(e.st.starts), e.st.released())
+	}
+	d, err := publication.LoadDescriptor(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.PackageKind != publication.KindAssessment || d.Diagnostic != nil || d.Evidence.Completeness != publication.NoTargets {
+		t.Fatalf("package %s %+v %+v", d.PackageKind, d.Diagnostic, d.Evidence)
+	}
+	if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an empty scope's package retains %s: %v", collector.CaptureFile, err)
+	}
+	var rec external.Record
+	readJSON(t, filepath.Join(dir, collector.RegisteredRecordFile), &rec)
+	if rec.Uncaptured == nil || rec.Uncaptured.Reason != external.ReasonNoSubjects || len(rec.Inventory.Subjects) != 0 {
+		t.Fatalf("record %+v", rec)
+	}
+	rp, err := c2p.ReplayPackage(dir)
+	if err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil || rp.Stored.Evidence.Completeness != publication.NoTargets {
+		t.Fatalf("replay %+v: %v", rp, err)
+	}
+}
+
 // A controller that restarts mid-transfer resumes the recorded result with
 // its staging instead of collecting again. The result is acknowledged
 // once, after the package that captures it is published (3.3).

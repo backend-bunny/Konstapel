@@ -417,10 +417,13 @@ for this; 3.3 replaces the end with evaluation and publication
 (done: an evaluator that is not allowed, unavailable or incompatible keeps
 `EvaluationUnavailable`).
 
-**Runs without a capture** (owner decision 2026-12-03, option a). A closure
-without a capture (an incomplete collection: malformed, deadline, provider
-gone, registration removed, incompatible; or an inventory without subjects)
-follows the incomplete/diagnostic package contract built-in runs use when
+**Runs without a capture** (owner decision 2026-12-03, option a). An
+inventory without subjects has nothing to collect: it mirrors a built-in run
+without targets exactly, an `Assessment` whose evidence is `NoTargets` (or
+`Incomplete` with host limitations as stale scopes), with the provider record
+(`uncaptured`, `NoSubjects`) and no capture. An incomplete collection
+(malformed, deadline, provider gone, registration removed, incompatible)
+closes without a capture and follows the incomplete/diagnostic package contract built-in runs use when
 their evidence cannot be evaluated (as for unavailable content): the run is
 packaged as a `Diagnostic` with reason `CollectionIncomplete`, every expected
 observation missing, the stop reason and limitations recorded, and the
