@@ -87,7 +87,9 @@ carry the per-check resources the inventory is derived from.
 
 ## 6. Conformance and installed acceptance
 
-- [ ] 6.1 Extend the reusable conformance suite for remote reporting and scan providers; verify negative scope, malformed protocol, credential, duplicate-operation, bounded-transfer and deterministic-evaluation cases fail when deliberately broken.
+- [x] 6.1.1 Add the reusable conformance suite for remote reporting providers (`pkg/providerkit/conformance`, public, no internal imports): negative scope, malformed requests and responses, credentials (unauthorized peer, foreign CA, no certificate), duplicate Collect and Acknowledge, bounded transfer (size, chunk, digest, offset) and deterministic evaluation; a mutation catalogue proves each kind fails when deliberately broken, against the reference provider and an in-package kit fixture under `task test`. Split from 6.1.
+  <!-- agent: tier=deep risk=high -->
+- [ ] 6.1.2 Extend the conformance suite to scan providers (Start, Get, Cancel: idempotent keys, conflicting inputs, cancellation, operation results) with mutations that fail when deliberately broken. Open: split from 6.1; waits on group 4 and the owner-approved scan-config design.
   <!-- agent: tier=deep risk=high -->
 - [ ] 6.2 Run required CI acceptance against the Helm-installed controller and reference provider charts; prove reporting and scan request to capture, OSCAL export, authorized download and failover paths using disposable Jobs.
   <!-- agent: tier=deep risk=high -->
