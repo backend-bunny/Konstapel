@@ -111,6 +111,21 @@ func TestReportingContentThroughTheStack(t *testing.T) {
 		if _, err := targeting.Render(targeting.Contribution{Policy: "image-posture-current"}, src); err == nil {
 			t.Fatal("a check definition rendered as an engine policy")
 		}
+		// Every consumer reads through the stack's router, whose memo serves
+		// every read after the first: each keeps the provider contract and
+		// expected resources, or provider selection never sees a registered
+		// contract after the first reconcile.
+		router := w.Stack.Router(nil, "vendored-bundle")
+		for i := range 3 {
+			again, err := router.Content(ctx, ref(a))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := again.Policies["image-posture-current"].Resources
+			if again.Bundle.Provider != reporttest.Contract || len(res) != 1 || res[0] != src.Resources[0] {
+				t.Fatalf("router read %d: %+v %+v", i+1, again.Bundle, res)
+			}
+		}
 		if w.Stack.Acceptances.Len() != 1 {
 			t.Fatalf("acceptances %d", w.Stack.Acceptances.Len())
 		}

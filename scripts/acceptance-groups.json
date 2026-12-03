@@ -138,6 +138,17 @@
       "TestLiveReferenceProviderChart"
     ]
   },
+  "external-providers": {
+    "core": false,
+    "exceptionAdmission": false,
+    "image": true,
+    "referenceProviderImage": true,
+    "release": true,
+    "timeoutMinutes": 40,
+    "goTests": [
+      "TestLiveHelmExternalProviders"
+    ]
+  },
   "bundles": {
     "core": false,
     "exceptionAdmission": false,

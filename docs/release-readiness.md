@@ -210,6 +210,7 @@ These claims cover transport, registration and the client. None of them makes an
 | **Replay.** Without source access, replay reports `Unavailable` unless an operator evaluator recomputes equivalently; an incompatible evaluator is refused without a call and a changed stored evaluation is refused | `TestExternalPackageReplaysWithoutSourceAccess`; `TestLiveReferenceProviderChart` (`providers`) |
 | **Never widened.** Evaluation never widens the collection; a result with withheld items is packaged as the host's projection, evaluated, and not acknowledged | `TestExternalEvaluationNeverWidensTheCollection` |
 | **Evaluator unavailable.** `EvaluationUnavailable` is now only for an unavailable, disallowed or incompatible evaluator: the run ends `Failed`, nothing is published or acknowledged | `TestExternalRunUnavailableEvaluatorFailsExplicitly`; `TestLiveReferenceProviderChart` (`providers`, mixed-scope payload) |
+| **Installed acceptance (6.2.1).** The Helm-installed controller image, with the documented OCI bundle and external provider values, collects, evaluates, exports, publishes and acknowledges through the Helm-installed reference chart from a signed OCI reporting bundle; the installed download server authorizes the package; controller leader loss, a replaced worker, the evaluator gone and the worker gone end as a completed run or an explicit failure or Diagnostic, never a pass. OCI-delivered reporting content keeps its provider contract on every read (before the fix, every read after the first lost it, so the binding no longer resolved) | `TestLiveHelmExternalProviders` (`external-providers`, release-required), `TestReportingContentThroughTheStack` |
 
 ### Recovery
 
@@ -240,7 +241,7 @@ These claims cover transport, registration and the client. None of them makes an
 | The image is signed and attested, and is verified before release | the image publish workflow ([Images](images.md#verify)) |
 | Chart archives are frozen (source commit, checksums, CRD content, image digest) before acceptance, and only accepted bytes are published, write-once | `test_chart_manifest.py`, `test_chart_publish.py`, `test_chart_release_inputs.py`; release: the `charts` workflow |
 | Each chart subject is signed, with a chart-inputs attestation binding source, image, archive and acceptance. Verification pulls the subject by digest and compares bytes | `test_chart_publish.py` (key pairs); release: keyless verification in the `charts` workflow |
-| Release acceptance runs every release-required group (`charts`, `monitoring`, `availability`) on the frozen archives and the released image digest. A missing, failed, skipped, stale or mismatched record is refused before any registry write | `test_chart_evidence.py`, `test_chart_publish.py`, `test_acceptance.py`; release: `task charts:acceptance` in the `charts` workflow |
+| Release acceptance runs every release-required group (`charts`, `monitoring`, `availability`, `external-providers`) on the frozen archives and the released image digest. A missing, failed, skipped, stale or mismatched record is refused before any registry write | `test_chart_evidence.py`, `test_chart_publish.py`, `test_acceptance.py`; release: `task charts:acceptance` in the `charts` workflow |
 | A partial publication resumes from the frozen release assets without re-packaging, and never overwrites an existing chart version | `test_chart_publish.py`; release: `charts` workflow dispatched with the tag ([Chart publication](releases.md#chart-publication)) |
 | The release notes' install commands install exactly the verified bytes | `test_documented_install_commands_pull_the_frozen_archives` |
 
@@ -428,7 +429,8 @@ and status.
   publish and acknowledge only when `externalProviders.enabled` is set and
   the controller has `--external-provider-client-cert-dir`. Scans (group 4,
   blocked on a scan-configuration design awaiting owner approval, draft #432),
-  the remaining docs (3.4), 5.3 and group 6 are not in this release. The
+  the remaining docs (3.4), 5.3 and group 6 (apart from the installed
+  reporting acceptance, 6.2.1) are not in this release. The
   reference provider is a demo artifact. No Trivy or other provider is
   supported. This is not complete provider support.
 - **Payload 3 packages need 0.4.0 or later.** See
@@ -498,7 +500,7 @@ succeeded:
    commit, then signs and attests the image and verifies its evidence.
 2. The `charts` workflow freezes both archives and the image digest, attaches
    them to the GitHub Release, and runs release acceptance (`charts`,
-   `monitoring`, `availability`) on exactly those inputs.
+   `monitoring`, `availability`, `external-providers`) on exactly those inputs.
 3. Each chart subject gets keyless Cosign signing under the `charts` /
    `release-please` workflow identity, its chart-inputs attestation and
    GitHub provenance, and remote verification by digest with byte comparison,

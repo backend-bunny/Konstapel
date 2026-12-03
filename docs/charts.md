@@ -40,7 +40,7 @@ and doesn't need the charts.
 | Authenticated controller metrics | yes, with `metrics.enabled` (off by default) | a TLS certificate (either TLS mode) and a monitoring ServiceAccount allowed through `metrics.readers`; see [Controller metrics](#controller-metrics). Optional ServiceMonitor and PrometheusRule (each off by default, needing the Operator's CRDs): [Monitoring integration](#monitoring-integration) |
 | Exception admission (`ComplianceException` webhooks: authenticated acceptance and revocation records) | yes, with `exceptions.webhooks.enabled` (off by default) | a TLS certificate (either TLS mode); every exception create and update then fails closed unless a ready controller replica admits it. See [Exception admission webhooks](#exception-admission-webhooks). It grants nothing: native Kyverno exceptions stay off, behind their own upstream gate |
 | Exception revocation processing (revocation records, finalizer release) | yes, with `exceptions.revocationProcessing.enabled` (off by default) | `exceptions.webhooks.enabled`, which confines the controller's exception writes; the render refuses it alone. See [Exception revocation processing](#exception-revocation-processing) |
-| External assessment provider client (`AssessmentProvider` probing and status) | yes, with `externalProviders.enabled` (off by default) | a client certificate Secret, trust ConfigMaps and providers, all installed by you; registration roles bound by you. No run uses an external provider yet. See [External assessment providers](#external-assessment-providers) |
+| External assessment provider client (`AssessmentProvider` probing and status) | yes, with `externalProviders.enabled` (off by default) | a client certificate Secret, trust ConfigMaps and providers, all installed by you; registration roles bound by you. Runs of bound reporting-only content collect and evaluate through Ready registrations (acceptance group `external-providers`); scan requests are not supported. See [External assessment providers](#external-assessment-providers) |
 | Native Kyverno exception grants (`PolicyException`) | **no** | add-self-service-policy-exceptions, waiting for an upstream Kyverno release. Neither switch above enables them. |
 
 ## Chart input contract
@@ -1267,10 +1267,15 @@ installs these values against a disposable TLS registry (see
 `AssessmentProvider` registrations
 ([registration, selection and status](integration/external-provider-protocol.md#registration-selection-and-status))
 need the controller's mutual TLS client. The chart wires that client only
-with `externalProviders.enabled` (off by default). Content and assessment
-runs cannot use an external provider yet: with the client enabled, the
-controller probes registrations and reports their conditions, and nothing
-else uses them (`add-external-assessment-providers` group 3).
+with `externalProviders.enabled` (off by default). With the client enabled,
+the controller probes registrations and reports their conditions, and runs
+of bound reporting-only content whose contract names a Ready registration
+collect at its endpoint and are evaluated at its evaluator endpoint
+([protocol](integration/external-provider-protocol.md)). The release-required
+acceptance group `external-providers` proves this end to end against the
+Helm-installed controller and the reference provider chart, with
+`docs/examples/charts/external-providers.yaml`. Scan requests are not
+supported (`add-external-assessment-providers` group 4).
 
 With `externalProviders.enabled: false` (the default), the render is
 byte-identical to a chart without this section. The controller has no

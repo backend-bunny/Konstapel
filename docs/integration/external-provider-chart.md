@@ -523,6 +523,22 @@ Cosign's documented keyless verification.
   as a Diagnostic. The step 1 package is retained: it still replays its
   stored evaluation, and recomputing it with the uninstalled evaluator
   fails explicitly.
+- `TestLiveHelmExternalProviders` (acceptance group `external-providers`,
+  release-required) runs nothing in process: the Helm-installed controller
+  image, with `docs/examples/charts/oci-bundles.yaml` and
+  `docs/examples/charts/external-providers.yaml`, collects and evaluates
+  through this chart as registered by an `AssessmentProvider`. A
+  reporting-only bundle of the `example-reporting/v1` contract, signed with
+  a per-run key, is served by a disposable TLS registry. A scheduled run is
+  published to the test S3 service, acknowledged, downloaded through the
+  installed download server by a platform operator (a ServiceAccount
+  without the role is refused), validated offline and replayed without
+  source access. Failover: after controller leader loss and after a
+  replaced worker pod the next run completes; with the evaluator gone a run
+  ends `Failed` and publishes nothing; with the worker gone a run is a
+  `CollectionIncomplete` Diagnostic or, once the installed probe reports the
+  worker unavailable, refused at selection; after it returns a run
+  completes again.
 - `internal/controller/assessment_external_lifecycle_test.go` (`task test`)
   covers the same lifecycle over mutual TLS with two releases served
   behind separate Services:

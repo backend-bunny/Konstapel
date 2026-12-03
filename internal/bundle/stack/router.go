@@ -188,13 +188,14 @@ func notConfigured(ref v1alpha1.BundleReference) error {
 // serves to the next one.
 func copyContent(c *targeting.Content) *targeting.Content {
 	out := &targeting.Content{
-		Bundle:   targeting.Bundle{Name: c.Bundle.Name, Digest: c.Bundle.Digest, Policies: slices.Clone(c.Bundle.Policies)},
+		Bundle:   targeting.Bundle{Name: c.Bundle.Name, Digest: c.Bundle.Digest, Policies: slices.Clone(c.Bundle.Policies), Provider: c.Bundle.Provider},
 		Policies: make(map[string]targeting.PolicySource, len(c.Policies)),
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Policies)) {
 		p := c.Policies[name]
 		p.Manifest, _ = copyValue(p.Manifest).(map[string]any)
 		p.ParameterSchema = slices.Clone(p.ParameterSchema)
+		p.Resources = slices.Clone(p.Resources)
 		out.Policies[name] = p
 	}
 	return out
