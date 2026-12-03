@@ -42,6 +42,6 @@ replacement restrictions before it removes the old ones (2.2).
 
 ## 4. Final verification
 
-- [ ] 4.1 Run pinned Devbox content/check workflows, affected live acceptance, strict OpenSpec and routing validation; confirm the vendored digest is unchanged, record the engine matrix and sanitized evidence, clean owned resources and list production publication as a separately authorized follow-up.
+- [x] 4.1 Run pinned Devbox content/check workflows, affected live acceptance, strict OpenSpec and routing validation; confirm the vendored digest is unchanged, record the engine matrix and sanitized evidence, clean owned resources and list production publication as a separately authorized follow-up.
   <!-- agent: tier=standard risk=medium -->
 
