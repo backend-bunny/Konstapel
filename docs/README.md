@@ -50,6 +50,8 @@ gates. OpenSpec planning completion does not mean a feature has shipped.
 - [External provider protocol](integration/external-provider-protocol.md):
   the `konstapel.provider.v1` reference (RPCs, versions, errors, limits,
   result transfer, transport and identity), and the
+  [authoring guide](integration/external-provider-authoring.md) (build,
+  install, register, assess, replay, uninstall), the
   [reporting quickstart](integration/external-provider-quickstart.md) run
   from an independent module, and its
   [reference provider chart](integration/external-provider-chart.md)

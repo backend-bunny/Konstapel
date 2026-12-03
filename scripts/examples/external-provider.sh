@@ -90,3 +90,50 @@ if [ "$status" -ne 2 ] || ! grep -q '"status": "Unavailable"' <<<"$out"; then
 fi
 go test -mod=readonly -count=1 ./internal/controller -run 'TestExternalReplayFixture|TestExternalReplayRefusesUnsupportedVersions'
 echo "external provider replay walkthrough: ok"
+
+# Authoring guide (docs/integration/external-provider-authoring.md), step 1:
+# the same commands run from an independent copy of the example module outside
+# the repository, with its replace pointing at this checkout by absolute path.
+guide="$root/docs/integration/external-provider-authoring.md"
+guide_documented=(
+  'go mod tidy -diff'
+  'go vet -mod=readonly ./...'
+  'go test -mod=readonly -count=1 ./...'
+  'go build -mod=readonly -o "$work/" ./cmd/...'
+  'devbox run -- scripts/examples/reference-provider-image.sh /absolute/fresh/dir'
+  "helm install ref chart --namespace providers"
+  'kubectl get assessmentprovider example-reporting'
+  'konstapel replay --package <package-directory>'
+  'helm uninstall ref --namespace providers'
+  'kubectl delete assessmentprovider example-reporting'
+)
+for line in "${guide_documented[@]}"; do
+  if ! grep -qF -- "$line" "$guide"; then
+    echo "authoring guide no longer documents: $line" >&2
+    exit 1
+  fi
+done
+# Stop the quickstart provider before the independent copy runs its own.
+cleanup
+trap - EXIT
+indep=$(mktemp -d)
+trap 'rm -rf "$indep"' EXIT
+cp -R "$example/." "$indep/"
+# Prove the copy is independent: only the replace target ties it to the checkout.
+(cd "$indep" && go mod edit -replace "github.com/backend-bunny/Konstapel=$root")
+(
+  cd "$indep"
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  go mod tidy -diff
+  go vet -mod=readonly ./...
+  go test -mod=readonly -count=1 ./...
+  go build -mod=readonly -o "$work/" ./cmd/...
+  "$work/quickstart-certs" -out "$work/tls"
+  "$work/reporting-provider" -tls-dir "$work/tls/server" -listen 127.0.0.1:18453 -health-listen 127.0.0.1:18454 &
+  pid=$!
+  trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$work"' EXIT
+  curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:18454/readyz
+  "$work/reporting-host" -tls-dir "$work/tls/host" -addr 127.0.0.1:18453
+)
+echo "external provider authoring guide (independent directory): ok"
