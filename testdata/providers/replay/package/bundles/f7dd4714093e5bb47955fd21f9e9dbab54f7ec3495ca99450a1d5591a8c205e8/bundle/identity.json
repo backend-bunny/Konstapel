@@ -1,0 +1,60 @@
+{
+  "frozenVersion": 1,
+  "name": "reporting-checks",
+  "version": "0.1.0",
+  "digests": {
+    "revision": "ffffffffffffffffffffffffffffffffffffffff",
+    "content": "sha256:93e2ca2e733efbf46beed3c825ae8d7cf34d66a6d22c62ba8ad83c9c5198ec3b",
+    "archive": "sha256:7b58981d0d78fb424b582a21316e5d21e3a929892cb309dbc2707cf66fa8e458",
+    "oci": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8"
+  },
+  "source": {
+    "repository": "https://github.com/backend-bunny/Konstapel",
+    "revision": "ffffffffffffffffffffffffffffffffffffffff"
+  },
+  "compatibility": {
+    "content": {
+      "compatible": false,
+      "provider": "",
+      "konstapel": "",
+      "oscal": null
+    },
+    "engine": ""
+  },
+  "receipt": {
+    "version": 0,
+    "verifiedAt": "0001-01-01T00:00:00Z",
+    "subject": {
+      "name": "",
+      "version": "",
+      "digest": ""
+    },
+    "retrievedFrom": "",
+    "sourceRule": "",
+    "trustRevision": "",
+    "trustRoot": "",
+    "signer": {
+      "kind": ""
+    },
+    "proofs": {
+      "signature": {
+        "manifest": "",
+        "bundle": "",
+        "statement": ""
+      },
+      "attestation": {
+        "manifest": "",
+        "bundle": "",
+        "statement": ""
+      }
+    },
+    "provenance": {
+      "predicateType": "",
+      "buildType": "",
+      "repository": "",
+      "revision": "",
+      "builder": "",
+      "content": ""
+    }
+  }
+}

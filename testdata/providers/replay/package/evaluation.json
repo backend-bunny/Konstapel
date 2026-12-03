@@ -1,0 +1,37 @@
+{
+  "observations": [
+    {
+      "key": "kube-system:test\u0000uid-team-a\u0000apps/v1/deployments\u0000uid-dep-a\u0000ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+      "state": "Attributable",
+      "outcome": "pass",
+      "raw": "present",
+      "evaluated": "2026-11-29T10:00:00Z",
+      "resultIndex": 0
+    },
+    {
+      "key": "kube-system:test\u0000uid-team-b\u0000apps/v1/deployments\u0000uid-dep-b\u00008a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+      "state": "Attributable",
+      "outcome": "pass",
+      "raw": "present",
+      "evaluated": "2026-11-29T10:00:00Z",
+      "resultIndex": 0
+    }
+  ],
+  "evidence": {
+    "completeness": "Complete",
+    "expected": 2,
+    "attributable": 2,
+    "missing": 0,
+    "rejected": 0,
+    "unresolved": 0
+  },
+  "outcomes": {
+    "pass": 2,
+    "fail": 0,
+    "error": 0,
+    "skip": 0,
+    "acceptedRisk": 0,
+    "notApplicable": 0,
+    "unknown": 0
+  }
+}

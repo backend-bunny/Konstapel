@@ -1,0 +1,195 @@
+{
+  "assessment-plan": {
+    "assessment-assets": {
+      "assessment-platforms": [
+        {
+          "title": "REPLACE_ME",
+          "uses-components": [
+            {
+              "component-uuid": "e3e0eb21-c1a5-44d8-b87a-aa983fe703ac"
+            }
+          ],
+          "uuid": "5e8d33e5-9f62-46ff-905e-6cf58037a66c"
+        }
+      ],
+      "components": [
+        {
+          "description": "Reporting-only test validation provider",
+          "props": [
+            {
+              "name": "Rule_Id",
+              "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+              "remarks": "rule_set_1",
+              "value": "posture"
+            },
+            {
+              "name": "Check_Id",
+              "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+              "remarks": "rule_set_1",
+              "value": "posture"
+            },
+            {
+              "name": "Check_Description",
+              "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+              "remarks": "rule_set_1",
+              "value": "posture"
+            }
+          ],
+          "status": {
+            "state": "operational"
+          },
+          "title": "example-reporting",
+          "type": "validation",
+          "uuid": "e3e0eb21-c1a5-44d8-b87a-aa983fe703ac"
+        }
+      ]
+    },
+    "assessment-subjects": [
+      {
+        "include-subjects": [
+          {
+            "subject-uuid": "04d90c66-6249-42d2-ad12-e94f2ecbeaed",
+            "type": "component"
+          }
+        ],
+        "type": "component"
+      }
+    ],
+    "back-matter": {
+      "resources": [
+        {
+          "description": "NIST r5",
+          "rlinks": [
+            {
+              "href": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+              "media-type": "application/oscal+json"
+            }
+          ],
+          "title": "nist_800_53",
+          "uuid": "0a069db0-9609-4712-bd9e-3f7258da1581"
+        }
+      ]
+    },
+    "import-ssp": {
+      "href": "system-security-plan.json"
+    },
+    "local-definitions": {
+      "activities": [
+        {
+          "description": "Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction.",
+          "props": [
+            {
+              "name": "method",
+              "value": "TEST"
+            }
+          ],
+          "related-controls": {
+            "control-selections": [
+              {
+                "include-controls": [
+                  {
+                    "control-id": "ac-6"
+                  }
+                ]
+              }
+            ]
+          },
+          "steps": [
+            {
+              "description": "posture",
+              "title": "posture",
+              "uuid": "6a87f530-dd1a-4f31-a046-63cb1d48a280"
+            }
+          ],
+          "title": "posture",
+          "uuid": "535b2355-5602-42f7-a106-7a6f39a1d381"
+        }
+      ],
+      "components": [
+        {
+          "description": "Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction.",
+          "props": [
+            {
+              "name": "Rule_Id",
+              "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+              "remarks": "rule_set_0",
+              "value": "posture"
+            },
+            {
+              "name": "Rule_Description",
+              "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+              "remarks": "rule_set_0",
+              "value": "Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction."
+            }
+          ],
+          "status": {
+            "state": "operational"
+          },
+          "title": "Kubernetes workloads",
+          "type": "software",
+          "uuid": "04d90c66-6249-42d2-ad12-e94f2ecbeaed"
+        }
+      ]
+    },
+    "metadata": {
+      "last-modified": "2026-12-03T14:02:19.677781836+01:00",
+      "oscal-version": "1.1.3",
+      "title": "Konstapel continuous assessment plan",
+      "version": "0.1.0"
+    },
+    "reviewed-controls": {
+      "control-selections": [
+        {
+          "include-controls": [
+            {
+              "control-id": "ac-6"
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "href": "#0a069db0-9609-4712-bd9e-3f7258da1581",
+          "rel": "includes-controls-from-source",
+          "text": "The reviewed controls are derived from the linked OSCAL profile."
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "associated-activities": [
+          {
+            "activity-uuid": "535b2355-5602-42f7-a106-7a6f39a1d381",
+            "subjects": [
+              {
+                "include-subjects": [
+                  {
+                    "subject-uuid": "04d90c66-6249-42d2-ad12-e94f2ecbeaed",
+                    "type": "component"
+                  }
+                ],
+                "type": "component"
+              }
+            ]
+          }
+        ],
+        "description": "Evaluation of defined rules for components.",
+        "subjects": [
+          {
+            "include-subjects": [
+              {
+                "subject-uuid": "04d90c66-6249-42d2-ad12-e94f2ecbeaed",
+                "type": "component"
+              }
+            ],
+            "type": "component"
+          }
+        ],
+        "title": "Automated Assessment",
+        "type": "action",
+        "uuid": "bc7e7c32-b2ae-4ca8-92b8-258873be0a35"
+      }
+    ],
+    "uuid": "b828ded1-8733-4d92-8308-6411bdd2cff4"
+  }
+}
