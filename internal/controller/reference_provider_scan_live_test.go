@@ -239,6 +239,24 @@ func TestLiveReferenceProviderScans(t *testing.T) {
 	if err := l.c.Delete(l.ctx, &workers.Items[0]); err != nil {
 		t.Fatal(err)
 	}
+	// Only the successor serves: the deleted Pod is gone and the new one
+	// is Ready before the host calls again.
+	l.eventually("the successor worker is the only one and Ready", func() (bool, string) {
+		var list corev1.PodList
+		if err := l.c.List(l.ctx, &list, client.InNamespace(scanNS), client.MatchingLabels{"app.kubernetes.io/component": "worker"}); err != nil {
+			return false, err.Error()
+		}
+		if len(list.Items) != 1 || list.Items[0].UID == workers.Items[0].UID {
+			return false, fmt.Sprintf("%d worker pods", len(list.Items))
+		}
+		for _, c := range list.Items[0].Status.Conditions {
+			if c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue {
+				return true, ""
+			}
+		}
+		return false, "not ready"
+	})
+	l.record("provider replica replaced", map[string]any{"deleted": string(workers.Items[0].UID)})
 	var done *providerv1.Operation
 	l.eventually("the scan completes on the successor worker", func() (bool, string) {
 		var op *providerv1.Operation
@@ -255,11 +273,6 @@ func TestLiveReferenceProviderScans(t *testing.T) {
 		}
 		return false, fmt.Sprintf("%v %v", op, err)
 	})
-	var after corev1.PodList
-	_ = l.c.List(l.ctx, &after, client.InNamespace(scanNS), client.MatchingLabels{"app.kubernetes.io/component": "worker"})
-	if len(after.Items) != 1 || after.Items[0].UID == workers.Items[0].UID {
-		t.Fatalf("the worker was not replaced")
-	}
 	if js := jobs(); len(js) != 1 || done.GetAttempt() != 1 {
 		t.Fatalf("%d Jobs, attempt %d: the replica change duplicated the scan", len(js), done.GetAttempt())
 	}
