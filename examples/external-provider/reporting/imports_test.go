@@ -14,6 +14,8 @@ const konstapel = "github.com/backend-bunny/Konstapel"
 var public = map[string]bool{
 	konstapel + "/pkg/providerapi/v1": true,
 	konstapel + "/pkg/providerkit":    true,
+	// The reusable conformance suite, imported by tests only.
+	konstapel + "/pkg/providerkit/conformance": true,
 }
 
 // TestOnlyPublicKitImports fails when any package or test of this module

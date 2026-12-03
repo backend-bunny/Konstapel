@@ -39,7 +39,8 @@ is its own Go module (`example.com/konstapel-reporting`), with its own
 | `cmd/quickstart-certs`, `cmd/reporting-provider`, `cmd/reporting-host` | The three commands used below. `reporting-provider` runs the combined process by default; `-role worker` and `-role evaluator` are the [reference chart](external-provider-chart.md)'s two deployments. |
 | `provider/kubernetes.go`, `provider/roles.go` | The worker's Kubernetes Namespace source and the worker/evaluator split: `Forward` sends each evaluation to the evaluator. |
 | `chart/`, `image/` | The [reference provider chart](external-provider-chart.md) and the melange/apko recipe of its image. |
-| `imports_test.go` | Fails if the module depends, directly or transitively, on any Konstapel package other than `pkg/providerapi/v1` and `pkg/providerkit`, in particular anything under `internal/` or `api/`. |
+| `imports_test.go` | Fails if the module depends, directly or transitively, on any Konstapel package other than `pkg/providerapi/v1`, `pkg/providerkit` and the conformance suite `pkg/providerkit/conformance`, in particular anything under `internal/` or `api/`. |
+| `provider/conformance_test.go` | Runs the reusable [conformance suite](#run-the-conformance-suite) against the provider, and its mutation catalogue against deliberately broken copies of it. |
 | `host/host_test.go` | Runs the same assessment in process, and checks that a wrong server name, an unauthorized host identity, a call without a deadline and an incompatible evaluator version are refused. |
 
 Its `go.mod` has
@@ -150,6 +151,70 @@ Run these commands from the repository root, inside the Devbox environment
 To run the module's tests, including the import check, run
 `go test ./...` in `examples/external-provider/reporting`.
 
+## Run the conformance suite
+
+`github.com/backend-bunny/Konstapel/pkg/providerkit/conformance` is the
+reusable conformance suite for remote reporting providers. Like the kit, it
+imports nothing from Konstapel's internal packages, so a provider outside
+this repository runs it from its own tests. The example runs it in
+`provider/conformance_test.go`; from `examples/external-provider/reporting`:
+
+```sh
+go test -mod=readonly -count=1 ./provider -run 'TestReferenceProviderConforms|TestConformanceCatchesBrokenReferenceProviders'
+```
+
+`task test` runs it as part of the module's `go test ./...`
+(`scripts/examples/external-provider.sh`).
+
+A case is a `conformance.Reporting`:
+
+| Field | What it is |
+| --- | --- |
+| `Expect` | The registration's `providerkit.Compatibility`. It must allow Collect and Evaluate, served on one endpoint. |
+| `Target` | How the suite starts the provider. `conformance.Kit(desc, handlers)` serves a kit provider on a loopback port with the kit's mutual TLS and limits, fresh handlers per run. Any other `Target` serves `ServeConfig.TLS` for the authorized `ServeConfig.AuthorizedHosts` and returns its address. |
+| `Scope`, `Inventory` | The host-frozen inputs of the collection. The source must hold evidence for at least one inventory subject. |
+| `Outside` | At least one subject the source holds that the inventory omits, with a UID and name that occur nowhere in the scope, inventory or checks. |
+| `Checks`, `Content`, `At` | The evaluation's check definitions, content references and explicit evaluation time. |
+
+The suite generates throwaway certificates for `provider.conformance.test`,
+`host.conformance.test` and the unauthorized `intruder.conformance.test`,
+plays the host over the wire and checks:
+
+| Kind | Checks |
+| --- | --- |
+| `credential` | The authorized host is admitted. A client without a certificate, a client of a foreign CA under the host's name, and a trusted client with another name are refused. |
+| `malformed-request` | A collect of another protocol revision, provider, contract version or payload version, without a deadline or inventory, or with a subject outside the scope, and an evaluation with a mismatched digest, an unsupported evaluator version or no evaluation time are refused with their [error reason](external-provider-protocol.md#errors). |
+| `malformed-response` | Every Collect and Evaluate response passes the kit `Client`'s protocol checks. |
+| `negative-scope` | Evidence, supplements and limitations name only inventory subjects and their expected checks, and the result never contains an `Outside` UID or name. |
+| `bounded-transfer` | Results arrive in contiguous chunks within `max_chunk_bytes` that match their size and digest, and resume from an offset. Reads past the end, of an unknown result, and evaluations over `max_result_bytes` or with a chunk over `max_chunk_bytes` are refused. |
+| `duplicate-operation` | A repeated Collect stages an equivalent collection. An Acknowledge with the wrong digest is `ERROR_REASON_DIGEST_MISMATCH` and releases nothing; a repeated Acknowledge succeeds or is `NOT_FOUND`/`RESULT_EXPIRED`; acknowledging one result leaves another readable. |
+| `deterministic-evaluation` | The captured payload evaluates to the same observations again, on the same and a fresh connection. |
+
+A case that would pass vacuously, such as one without evidence,
+observations or an `Outside` subject, is a `setup` violation.
+`conformance.Run(t, case)` reports each violation as a test error;
+`conformance.Check` returns them.
+
+`conformance.RunMutations(t, case)` requires the case to pass, then breaks
+the provider once per entry of `conformance.Mutations()` and requires each
+break to be reported with its own kind: an unlisted host authorized, a
+foreign CA trusted, a request header ignored, out-of-scope subjects dropped
+instead of refused, a misnamed result reference, a miscounted evaluation
+summary, a collection beyond the inventory or to an unexpected check, an
+oversized or corrupted chunk, an ignored or unchecked read offset, an
+oversized payload chunk accepted, a repeated Collect that differs, an
+Acknowledge that ignores the digest, refuses a repeat or releases every
+result, and an evaluation that flaps. Mutations act through
+`ServeConfig.Handlers` and `ServeConfig.Server`, which `Kit` applies. Run
+them against a case whose result spans several chunks and whose evaluation
+has an attributable observation, or the chunk-size and flapping mutations
+go undetected and `RunMutations` fails.
+
+Passing the suite shows protocol conformance for the tested case only. It
+does not make a provider supported, or show that its evidence is right for
+any real source or scanner. Scan providers (Start, Get and Cancel) are not
+covered yet.
+
 ## What to change for your own provider
 
 - Pick your own provider name, contract version, payload version and
@@ -163,6 +228,9 @@ To run the module's tests, including the import check, run
   expire. The example keeps them in memory, so a restart loses
   unacknowledged results, which the host reads as lost evidence.
 - Keep `Evaluate` pure. It may read only the start message and the payload.
+- Replace the example's case in `provider/conformance_test.go` with your
+  own scope, inventory, `Outside` subjects and checks, and keep both
+  `conformance.Run` and `conformance.RunMutations` in your tests.
 - Return `providerkit.Errorf(reason, …)` to choose an
   [error reason](external-provider-protocol.md#errors). Any other error is
   served as `ERROR_REASON_UNAVAILABLE`.
