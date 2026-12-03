@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -515,5 +516,197 @@ func TestSplitHardeningForbiddenPrecedence(t *testing.T) {
 		if el == nil || el.Effective != v1alpha1.ExceptionsSelfService || slices.Contains(contributorBindings(el, ""), "old-pci") {
 			t.Errorf("%s in team-prod without new-pci: %+v", to, el)
 		}
+	}
+}
+
+// shPick returns the profiles and bindings with the given names.
+func shPick(objs []client.Object, names ...string) []client.Object {
+	var out []client.Object
+	for _, o := range objs {
+		if slices.Contains(names, o.GetName()) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// shMigration drives one staged migration through the real acceptance
+// webhooks. prior records, per namespace and check identity, whether a
+// self-service acceptance was rejected before the migration started; a
+// replacement inherits its original check's state.
+type shMigration struct {
+	t     *testing.T
+	p     *shPins
+	c     client.Client
+	m     *Mutator
+	v     *Validator
+	prior map[string]map[string]bool
+	n     int
+}
+
+func (p *shPins) migration(t *testing.T, pin v1alpha1.BundleReference) *shMigration {
+	c := shClient(t, p.oldWorld(pin)...)
+	m, v := NewHandlers(scheme(t), c, p.source, cluster, historyNamespace, nil)
+	m.Now = func() time.Time { return t0 }
+	v.Now = m.Now
+	s := &shMigration{t: t, p: p, c: c, m: m, v: v, prior: map[string]map[string]bool{}}
+	for _, ns := range shRefs {
+		s.prior[ns.Name] = map[string]bool{}
+		for _, check := range p.oldChecks {
+			s.prior[ns.Name][check] = !s.open(ns.Name, check)
+		}
+		for _, to := range p.newChecks {
+			s.prior[ns.Name][to] = s.prior[ns.Name][p.from[to]]
+		}
+	}
+	return s
+}
+
+// open reports whether a self-service acceptance of check in ns is admitted.
+func (s *shMigration) open(ns, check string) bool {
+	s.n++
+	ex := shException(ns, check, time.Hour)
+	ex.Name = check + "-" + strconv.Itoa(s.n)
+	_, err := admit(s.t, s.m, s.v, request(s.t, admissionv1.Create, alice, ex, nil))
+	return err == nil
+}
+
+// windows lists every check identity, old or new, that is self-service in a
+// namespace where it (or the original it replaces) was Forbidden before.
+func (s *shMigration) windows() []string {
+	var out []string
+	for _, ns := range shRefs {
+		for _, check := range append(slices.Clone(s.p.oldChecks), s.p.newChecks...) {
+			if s.prior[ns.Name][check] && s.open(ns.Name, check) && !slices.Contains(out, ns.Name+"/"+check) {
+				out = append(out, ns.Name+"/"+check)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (s *shMigration) stage(names ...string) {
+	for _, o := range shPick(s.p.newWorld(), names...) {
+		if err := s.c.Create(context.Background(), o); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+}
+
+func (s *shMigration) retire(names ...string) {
+	for _, name := range names {
+		b := &v1alpha1.ComplianceBinding{}
+		if err := s.c.Get(context.Background(), client.ObjectKey{Name: name}, b); err != nil {
+			s.t.Fatal(err)
+		}
+		if err := s.c.Delete(context.Background(), b); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+}
+
+// shRenamed are the four 0.2.0 checks whose IDs differ from their originals.
+var shRenamed = []string{"require-drop-all-capabilities", "restrict-added-capabilities", "restrict-pod-seccomp-profile", "require-container-seccomp-profile"}
+
+// Owner decision 2026-12-03: a Forbidden setting on an old check ID is not
+// inherited by its renamed replacements, so the migration must put the
+// replacement restriction in place before the old one goes. The staged order
+// (restricting 0.2.0 binding first, then the permissive ones, then retire the
+// permissive old bindings, and the restricting old binding last) never opens
+// a window: no check identity, old or new, becomes self-service where it or
+// its original was Forbidden. Both sides overlap throughout.
+func TestSplitHardeningStagedRestrictionOrder(t *testing.T) {
+	p := shBuilt(t)
+	for name, pin := range map[string]v1alpha1.BundleReference{"vendored": p.vendored, "oci-0.1.0": p.v010} {
+		t.Run(name, func(t *testing.T) {
+			s := p.migration(t, pin)
+			for _, ns := range shRefs {
+				for _, check := range p.oldChecks {
+					want := ns.Name == "team-prod" || check == "disallow-privileged-containers"
+					if s.prior[ns.Name][check] != want {
+						t.Fatalf("%s/%s before the migration: Forbidden=%v", ns.Name, check, s.prior[ns.Name][check])
+					}
+				}
+			}
+			step := func(what string) {
+				t.Helper()
+				if w := s.windows(); len(w) > 0 {
+					t.Errorf("after %s: self-service where Forbidden before: %v", what, w)
+				}
+			}
+			step("nothing")
+
+			// 1. The replacement restriction first.
+			s.stage("new-pci")
+			for _, to := range shRenamed {
+				el := shResolve(t, s.c, p.source, shRefs[2], to)
+				if el.Eligibility == nil || el.Eligibility.Effective != v1alpha1.ExceptionsForbidden || !slices.Equal(el.Restrictive, []string{"new-pci"}) {
+					t.Errorf("%s in team-prod after staging new-pci: %+v restricted by %v", to, el.Eligibility, el.Restrictive)
+				}
+				ex := shException("team-prod", to, time.Hour)
+				ex.Name = to + "-verify"
+				_, err := admit(t, s.m, s.v, request(t, admissionv1.Create, alice, ex, nil))
+				wantDenied(t, err, ReasonForbidden, `"new-pci"`, "team-prod")
+			}
+			step("staging the restricting 0.2.0 binding")
+
+			// 2. Then the permissive replacements, overlapping the old pin.
+			s.stage("new-baseline", "new-short")
+			step("staging the permissive 0.2.0 bindings")
+
+			// 3. Retire the old permissive bindings, then the old restriction.
+			s.retire("old-baseline", "old-short")
+			step("retiring the old permissive bindings")
+			s.retire("old-pci")
+			step("retiring the old restricting binding")
+			for _, to := range p.newChecks {
+				if el := shResolve(t, s.c, p.source, shRefs[2], to); !slices.Equal(el.Restrictive, []string{"new-pci"}) &&
+					!slices.Equal(el.Restrictive, []string{"new-baseline", "new-pci"}) {
+					t.Errorf("%s in team-prod after the cutover: restricted by %v", to, el.Restrictive)
+				}
+			}
+		})
+	}
+}
+
+// The negative case: without the replacement restriction the order matters.
+// A permissive 0.2.0 binding staged while only the old pin restricts opens
+// the renamed checks at once (the old Forbidden does not carry over), and
+// retiring the old restriction before its replacement exists opens the old
+// checks too. Staging the replacement restriction closes the new identities
+// again.
+func TestSplitHardeningRestrictionRemovedTooEarly(t *testing.T) {
+	p := shBuilt(t)
+	s := p.migration(t, p.v010)
+	prod := func(checks ...string) []string {
+		var out []string
+		for _, c := range checks {
+			out = append(out, "team-prod/"+c)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	s.stage("new-baseline", "new-short")
+	if w, want := s.windows(), prod(shRenamed...); !slices.Equal(w, want) {
+		t.Errorf("permissive 0.2.0 before new-pci: windows %v, want %v", w, want)
+	}
+	// An unchanged ID keeps the old pin's Forbidden: same logical check.
+	ex := shException("team-prod", "disallow-privilege-escalation", time.Hour)
+	ex.Name = "unchanged-verify"
+	_, err := admit(t, s.m, s.v, request(t, admissionv1.Create, alice, ex, nil))
+	wantDenied(t, err, ReasonForbidden, `"old-pci"`)
+
+	s.retire("old-pci")
+	want := prod(append(slices.Clone(shRenamed), "disallow-capabilities-strict", "restrict-seccomp-strict",
+		"disallow-privilege-escalation", "require-run-as-nonroot")...)
+	if w := s.windows(); !slices.Equal(w, want) {
+		t.Errorf("old restriction retired before its replacement: windows %v, want %v", w, want)
+	}
+
+	s.stage("new-pci")
+	if w, want := s.windows(), prod("disallow-capabilities-strict", "restrict-seccomp-strict"); !slices.Equal(w, want) {
+		t.Errorf("after staging new-pci late: windows %v, want %v (old IDs stay open until old-baseline goes)", w, want)
 	}
 }

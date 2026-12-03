@@ -480,6 +480,17 @@ and keep their original identities and missing observations.
 
 ### Migrating to 0.2.0
 
+> **Warning: `Forbidden` on an old check ID does not protect the new IDs.**
+> Exception settings belong to one logical check ID and are never inherited
+> across a rename. An existing `Forbidden` setting on `disallow-capabilities-strict`
+> or `restrict-seccomp-strict` does **not** forbid exceptions to
+> `require-drop-all-capabilities`, `restrict-added-capabilities`,
+> `restrict-pod-seccomp-profile` or `require-container-seccomp-profile`. If
+> you stage a permissive 0.2.0 binding before the 0.2.0 counterpart of a
+> restricting binding, or retire a restricting old binding first, those checks
+> become self-service where they were `Forbidden`. Put the replacement
+> restriction in place first and remove the old one last (steps 2 and 5).
+
 Move from a vendored or OCI 0.1.0 pin to the 0.2.0 digest with overlapping
 bindings. Do not edit the profile or binding that currently enforces.
 Readiness retention keeps a superseded engine policy only until the
@@ -505,11 +516,18 @@ The procedure:
    `require-drop-all-capabilities` and `restrict-added-capabilities`, and
    `restrict-seccomp-strict` needs both `restrict-pod-seccomp-profile` and
    `require-container-seccomp-profile`. Copy the exception settings
-   to every replacement, and stage the replacement of every binding that
-   restricts exceptions as well. Acceptances do not transfer (see
+   to every replacement. Acceptances do not transfer (see
    [Exceptions across the split](#exceptions-across-the-split)). Bindings are
    cumulative, so the old binding keeps enforcing whatever the new one
    does.
+
+   **Restrictions first.** Stage the 0.2.0 counterpart of every binding that
+   restricts exceptions (any binding whose profile leaves a check
+   `Forbidden`, in `Audit` or `Deny`) *before* any permissive 0.2.0 binding
+   that covers the same namespaces. Verify that each replacement is
+   `Forbidden` there: a dry-run `ComplianceException` for it is rejected
+   with `Forbidden` and names the new restricting binding. Only then stage
+   the permissive 0.2.0 bindings.
 3. **Wait until the new binding is ready.** It must be `Resolved=True` and
    `EngineReady=True` for the current `metadata.generation`, with
    `status.profile.bundleDigest` set to the 0.2.0 digest and
@@ -529,7 +547,11 @@ The procedure:
    mode.
 5. **Retire the old binding.** Delete it. The garbage collector removes its
    engine policies through their owner reference. Keep the old profile for
-   rollback. Delete it only when no binding uses it.
+   rollback. Delete it only when no binding uses it. Retire the permissive
+   old bindings first and the restricting old bindings last. The 0.2.0
+   restriction does not cover the old IDs either, so deleting an old
+   restricting binding while an old permissive one remains makes the old
+   checks self-service again.
 
 **Rollback.** Before step 5, delete the new binding; the old one was never
 touched. After step 5, create the old binding again, wait until it is ready
@@ -592,12 +614,23 @@ one half never widens the other half.
 
 **Forbidden precedence is per check.** Any `Forbidden` contribution to a
 replacement, in `Audit` or `Deny`, forbids its exceptions beside a
-permissive binding, and the denial names the restricting binding. A
-`Forbidden` contribution to an *original* check does not constrain its
-replacements. If you leave a restricting binding on the old pin while a
-permissive 0.2.0 binding covers the same namespace, the replacements become
-self-service there. Stage the 0.2.0 counterpart of every restricting binding
-before or with the permissive one.
+permissive binding, and the denial names the restricting binding.
+
+> **Warning: existing `Forbidden` settings on old check IDs do not
+> automatically protect the new split IDs.** The owner decided on
+> 2026-12-03 that no exception setting is inherited across a renamed check
+> ID. A `Forbidden` contribution to `disallow-capabilities-strict` or
+> `restrict-seccomp-strict` does not constrain their replacements. If a
+> restricting binding stays on the old pin while a permissive 0.2.0 binding
+> covers the same namespace, the replacements are self-service there. An
+> unchanged ID, such as `disallow-privilege-escalation`, is the same logical
+> check on both pins, so an old-pin `Forbidden` still applies to it.
+
+Follow the [staged order](#migrating-to-020): stage the 0.2.0 restricting
+bindings, verify the replacements are `Forbidden`, then stage the permissive
+0.2.0 bindings, retire the permissive old bindings, and retire the old
+restricting bindings last. At no step does any check, old or new, become
+self-service where it or its original was `Forbidden`.
 
 **Acceptances need explicit reacceptance.** A `ComplianceException` accepts
 one policy (`spec.policy`, immutable) and the contribution revisions that
@@ -663,7 +696,15 @@ lift, the live native cases must run against the 0.2.0 checks as well.
 `TestSplitHardeningAcceptancesDoNotTransfer` and
 `TestSplitHardeningForbiddenPrecedence` (`internal/exception`) run the
 acceptance webhooks against the vendored, 0.1.0 and 0.2.0 content built as
-digest fixtures. `TestSplitChecksKeepTheirExceptionHooks` and
+digest fixtures. `TestSplitHardeningStagedRestrictionOrder` runs the staged
+order from both old pins with overlapping bindings. After every step it
+submits a self-service acceptance of every old and new check in every
+namespace, and fails if any is admitted where it or its original was
+`Forbidden` before the migration. `TestSplitHardeningRestrictionRemovedTooEarly`
+is the negative case. A permissive 0.2.0 binding staged before the
+restricting one opens the four renamed checks. Retiring the old restriction
+before its replacement exists also opens the old checks, so the order
+matters. `TestSplitChecksKeepTheirExceptionHooks` and
 `TestSplitExceptionSuites` (`internal/hardening`) check the hooks and the
 CLI suites, and `task policies:test` runs the suites.
 

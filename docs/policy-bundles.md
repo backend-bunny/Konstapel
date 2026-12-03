@@ -294,9 +294,16 @@ depends on the release commit, so the content is pinned instead:
 The real release must report this content digest. Change it only together
 with a reviewed change to the files 0.2.0 ships.
 
+**Exception reacceptance (change task 2.2).** Acceptances and exception
+settings never carry over to renamed check IDs; see
+[Exceptions across the split](integration/linux-hardening.md#exceptions-across-the-split).
+Existing `Forbidden` settings on old check IDs do not protect the new IDs, so
+the migration stages the 0.2.0 restrictions before any permissive 0.2.0
+binding and retires the old restrictions last.
+
 **Not yet verified for 0.2.0, and therefore not releasable:**
 
-- Exception reacceptance (2.2).
+- The change's final validation (4.1).
 
 Build it locally with the `bundles:package` command above. Publishing needs
 separate release authorization through the `bundle-release` workflow, which

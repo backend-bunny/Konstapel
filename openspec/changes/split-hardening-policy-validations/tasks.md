@@ -9,6 +9,9 @@ or mark the issue fixed merely because these planning artifacts are merged.
 Owner decision 2026-11-27 (option a): the vendored bundle and its digest stay
 unchanged; the split ships only as the separately versioned OCI bundle
 konstapel-linux-hardening 0.2.0.
+Owner decision 2026-12-03 (option a): no exception setting, including
+Forbidden, is inherited across renamed check IDs; the migration stages the
+replacement restrictions before it removes the old ones (2.2).
 
 ## 1. Single-validation content and mappings
 
