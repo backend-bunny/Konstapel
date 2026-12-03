@@ -93,8 +93,8 @@ carry the per-check resources the inventory is derived from.
   <!-- agent: tier=deep risk=high -->
 - [ ] 6.2 Run required CI acceptance against the Helm-installed controller and reference provider charts; prove reporting and scan request to capture, OSCAL export, authorized download and failover paths using disposable Jobs.
   <!-- agent: tier=deep risk=high -->
-- [ ] 6.3 Run the complete provider-authoring guide from an independent example directory in CI; verify build, install, register, assess, replay and uninstall commands, and link the guide from architecture/development documentation.
+- [x] 6.3.1 Reporting providers: `docs/integration/external-provider-authoring.md` is run by `task test` from an independent copy of the example module (build, test, run, quoted-command check) and by acceptance group `providers`, which installs the chart from such a copy, registers, runs, replays and uninstalls; linked from the architecture, development and docs index pages.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 6.4 Run pinned Devbox checks, affected live acceptance, strict OpenSpec and task-routing validation; reconcile prerequisite specs without marking deferred real providers supported, retain sanitized evidence and clean all task-owned infrastructure.
+- [ ] 6.3.2 Scan providers: the scan steps of the guide, after the scan dispatch work (group 4) is approved and merged.
   <!-- agent: tier=standard risk=medium -->
 

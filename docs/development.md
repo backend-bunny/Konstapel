@@ -16,6 +16,9 @@ CI currently uses Devbox 0.19.0. The repository's `devbox.json` and generated
 kubectl, Helm, shell utilities, and the Renovate configuration validator.
 Image tools include melange, apko, cosign, Syft, go-licenses and bubblewrap;
 see the [image guide](images.md) for build and attestation commands.
+To write a provider that runs as its own service, follow the
+[external provider authoring guide](integration/external-provider-authoring.md);
+`task test` runs its build and run steps from an independent directory.
 
 ```sh
 devbox install

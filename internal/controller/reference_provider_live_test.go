@@ -306,7 +306,14 @@ func TestLiveReferenceProviderChart(t *testing.T) {
 	l.refSecret(refWorker+"-tls", workerServing, ca.pem)
 	l.refSecret(refEvaluator+"-tls", evaluatorServing, ca.pem)
 
-	out, err := l.helm("install", refRelease, "../../examples/external-provider/reporting/chart", "--namespace", refNS,
+	// The chart is installed from an independent copy of the example module
+	// outside the repository, as the authoring guide
+	// (docs/integration/external-provider-authoring.md) does.
+	independent := t.TempDir()
+	if out, err := exec.CommandContext(l.ctx, "cp", "-R", "../../examples/external-provider/reporting/.", independent).CombinedOutput(); err != nil {
+		t.Fatalf("copying the example module: %v\n%s", err, out)
+	}
+	out, err := l.helm("install", refRelease, filepath.Join(independent, "chart"), "--namespace", refNS,
 		"--set", "image.repository="+repository, "--set", "image.digest="+release, "--set", "image.pullPolicy=Never",
 		"--set", "worker.authorizedHosts[0]="+refHost, "--set", "evaluator.authorizedHosts[0]="+refHost, "--wait", "--timeout", "5m")
 	t.Cleanup(func() { _, _ = l.helm("uninstall", refRelease, "--namespace", refNS, "--wait", "--timeout", "2m") })

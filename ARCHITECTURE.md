@@ -83,7 +83,9 @@ descriptor, registry, collection, capture, projection and conformance seams,
 the [provider-authoring recipe](docs/assessment-providers.md#authoring-a-provider),
 and which parts are versioned package contracts and which are internal Go
 interfaces. Separately installed provider services are planned in the
-`add-external-assessment-providers` change and do not exist yet.
+`add-external-assessment-providers` change and do not exist yet; the
+[external provider authoring guide](docs/integration/external-provider-authoring.md)
+builds, installs, registers, replays and uninstalls a reporting example.
 
 ## C2P-Go v2 integration
 
