@@ -123,6 +123,10 @@ Retained packages still validate and replay their stored evaluation.
 
 ## Conformance
 
-The reusable conformance suite for remote providers is
-[task 6.1](../../openspec/changes/add-external-assessment-providers/tasks.md).
-This guide does not depend on it.
+Run the reusable conformance suite for remote reporting providers,
+[`pkg/providerkit/conformance`](../../pkg/providerkit/conformance/doc.go),
+from your module's tests against your provider endpoint. It plays the host
+and checks credentials, malformed requests and responses, negative scope,
+bounded transfer, duplicate operations and deterministic evaluation over the
+wire, and imports only public packages. The steps above do not depend on it.
+Scan providers have no conformance coverage yet.
