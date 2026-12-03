@@ -59,12 +59,12 @@ import (
 //
 // Acknowledgement means durable capture. Staging is per-Pod working
 // storage, not durable capture, so the host acknowledges a result only
-// once its capture is durably recorded in the evidence destination
-// (evaluation and export, task 3.3). Until then a closed external run
-// ends explicitly unpublished (ReasonEvaluationUnavailable), its staged
-// capture is discarded with the run's staging, and its result is never
-// acknowledged: the provider releases it when its handoff window ends
-// (expires_at), the closure records when.
+// once the package that retains its capture is durably published
+// (assessment_external_eval.go). A run that ends without that package,
+// or retains only a projection, never acknowledges its result: the
+// provider releases it when its handoff window ends (expires_at), the
+// closure records when. A closure without a capture publishes a
+// Diagnostic package (publishUncaptured).
 //
 // Without ExternalCollection (no --external-provider-client-cert-dir)
 // nothing here runs and every binding takes the Kyverno path unchanged.
@@ -84,10 +84,13 @@ const (
 	// evaluation, or its evaluator endpoint is unavailable, incompatible
 	// or failed. Nothing is published or acknowledged.
 	ReasonEvaluationUnavailable = "EvaluationUnavailable"
-	// ReasonCollectionIncomplete ends a run whose registered provider
-	// collection closed without a capture (incomplete, or no subjects):
-	// there is nothing to evaluate, and nothing is published.
-	ReasonCollectionIncomplete = "CollectionIncomplete"
+	// ReasonCollectionIncomplete is the Diagnostic package reason of a
+	// run whose registered provider collection closed without a capture
+	// (incomplete, or no subjects): nothing is evaluated, every expected
+	// observation is missing, and the package is published as a
+	// Diagnostic under the built-in incomplete/diagnostic contract; the
+	// run is never presented as complete or evaluated.
+	ReasonCollectionIncomplete = collector.ReasonCollectionIncomplete
 	// ReasonProviderUnavailable ends a run before collection: the
 	// registered provider its content names cannot be selected for it.
 	ReasonProviderUnavailable = "ProviderUnavailable"
@@ -474,8 +477,8 @@ func externalMessage(p *externalPlan, c *externalClosure) string {
 // finishExternal records a closure in the run's status and continues to
 // evaluation (assessment_external_eval.go). A closure without a capture
 // (an incomplete collection, or an inventory without subjects) has nothing
-// to evaluate: the run ends explicitly unpublished, and no result is
-// acknowledged.
+// to evaluate: it publishes a Diagnostic package that records the missing
+// capture (publishUncaptured), and no result is acknowledged.
 func (r *AssessmentRunReconciler) finishExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, c *externalClosure) (ctrl.Result, error) {
 	sum := externalSummary(c)
 	closed := metav1.NewTime(c.Closed)
@@ -492,8 +495,7 @@ func (r *AssessmentRunReconciler) finishExternal(ctx context.Context, run *v1alp
 	log.FromContext(ctx).Info("registered provider collection closed", "run", run.Name, "registration", p.Frozen.Registration,
 		"completeness", sum.Evidence.Completeness, "expected", c.Expected, "missing", sum.Evidence.Missing, "withheld", c.Withheld, "diagnostics", len(c.Diagnostics))
 	if c.Result == nil || c.CaptureSHA256 == "" {
-		msg = fmt.Sprintf("the %s collection closed without a capture, so there is nothing to evaluate; nothing is published", p.Contract)
-		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonCollectionIncomplete, msg)
+		return r.publishUncaptured(ctx, run, b, p, c)
 	}
 	return r.evaluateExternal(ctx, run, b, p, c)
 }

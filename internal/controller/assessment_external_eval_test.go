@@ -476,6 +476,47 @@ func TestExternalNamespaceRunPackagesItsNamespace(t *testing.T) {
 	}
 }
 
+// A namespace run whose collection closes without a capture publishes
+// its Diagnostic package under the shared namespace contract: the fixed
+// CollectionIncomplete text, no capture, no other namespace, and a request
+// that completes with an Incomplete, Diagnostic summary (owner decision
+// 2026-12-03).
+func TestExternalNamespaceRunWithoutACaptureIsADiagnostic(t *testing.T) {
+	doc := func(req *providerv1.CollectRequest) string {
+		if len(req.GetInventory().GetSubjects()) == 1 { // the namespace run
+			return `{"reports":[]}`
+		}
+		var ev []any
+		for _, s := range req.GetInventory().GetSubjects() {
+			ev = append(ev, extEvidence("e-"+s.GetUid(), [2]string{s.GetUid(), "posture"}))
+		}
+		return extDoc(t, map[string]any{"evidence": ev})
+	}
+	e := newExtEnv(t, doc)
+	name := e.namespaceRun("team-a")
+	r, dir := e.published(name)
+	if dir == "" {
+		t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
+	}
+	d, _ := publication.LoadDescriptor(dir)
+	if d.Scope.Kind != publication.ScopeNamespace || d.PackageKind != publication.KindDiagnostic ||
+		d.Diagnostic == nil || collector.ValidateNamespaceDiagnostic(d.Diagnostic) != nil || d.Diagnostic.Reason != ReasonCollectionIncomplete || r.Status.Summary.Evidence.Completeness != "Incomplete" {
+		t.Fatalf("package %s %+v summary %+v", d.PackageKind, d.Diagnostic, r.Status.Summary)
+	}
+	for _, f := range []string{collector.RegisteredRecordFile, collector.EvaluationFile, "diagnostic.json"} {
+		raw, _ := os.ReadFile(filepath.Join(dir, f))
+		for _, leak := range []string{extDepB, "uid-team-b", "team-b"} {
+			if strings.Contains(string(raw), leak) {
+				t.Errorf("%s discloses %q", f, leak)
+			}
+		}
+	}
+	st := e.requestStatus("team-a", "nightly")
+	if st.Phase != v1alpha1.RequestCompleted || st.Summary == nil || st.Summary.Export != "Diagnostic" || st.Summary.Evidence.Completeness != "Incomplete" {
+		t.Fatalf("request %+v", st)
+	}
+}
+
 func clientKey(name string) client.ObjectKey { return client.ObjectKey{Name: name} }
 
 // namespaceRun completes the binding's first scheduled run, then admits a

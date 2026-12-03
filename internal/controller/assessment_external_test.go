@@ -27,9 +27,11 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
+	"github.com/backend-bunny/Konstapel/internal/publication"
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
 )
@@ -348,7 +350,12 @@ func TestExternalRunCompletenessAndMissingSubjects(t *testing.T) {
 
 // Malformed results, the deadline and a provider that goes away while
 // collecting close the run explicitly incomplete: no evidence, every
-// expectation missing, one bounded limitation.
+// expectation missing, one bounded limitation. Without a capture there is
+// nothing to evaluate, so the run follows the built-in incomplete/
+// diagnostic package contract (owner decision 2026-12-03): a Diagnostic
+// package (CollectionIncomplete) that records the missing capture is
+// published, the assessment stays Incomplete, the evaluator is never
+// called and nothing is acknowledged.
 func TestExternalRunFailuresAreIncomplete(t *testing.T) {
 	good := `{"evidence":[{"id":"a","attributions":[{"subject":"` + extDepA + `","check":"posture"}],"observed":"2026-11-29T10:00:00Z"}]}`
 	for name, tc := range map[string]struct {
@@ -395,19 +402,45 @@ func TestExternalRunFailuresAreIncomplete(t *testing.T) {
 				e.afterStart()
 			}
 			start := time.Now()
-			e.step(run)
+			r, dir := e.published(run)
 			if time.Since(start) > 20*time.Second {
 				t.Fatal("collection was not bounded")
 			}
-			r := e.run(run)
 			ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
+			pub := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
 			s := r.Status.Summary
 			switch {
-			case r.Status.Phase != v1alpha1.RunFailed || s == nil || s.Evidence.Attributable != 0 || s.Evidence.Missing != 2 || s.Evidence.Completeness != "Incomplete":
-				t.Fatalf("%s %+v", r.Status.Phase, s)
-			case ev == nil || !strings.Contains(ev.Message, "incomplete ("+string(tc.reason)+")") || !strings.Contains(ev.Message, "evidence is not used") ||
+			case r.Status.Phase != v1alpha1.RunCompleted || dir == "" || pub == nil || pub.Status != metav1.ConditionTrue:
+				t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
+			case s == nil || s.Evidence.Attributable != 0 || s.Evidence.Missing != 2 || s.Evidence.Completeness != "Incomplete" || s.Export != "Diagnostic" ||
+				s.Outcomes.Pass != 0 || s.Outcomes.Fail != 0:
+				t.Fatalf("summary %+v", s)
+			case ev == nil || ev.Status != metav1.ConditionFalse || !strings.Contains(ev.Message, "incomplete ("+string(tc.reason)+")") ||
+				!strings.Contains(ev.Message, "evidence is not used") || !strings.Contains(ev.Message, "no capture, so nothing was evaluated (CollectionIncomplete)") ||
 				strings.Contains(ev.Message, "capture sha256"):
 				t.Fatalf("EvidenceComplete %+v", ev)
+			case len(e.st.starts) != 0 || e.st.released() != 0:
+				t.Fatalf("%d evaluations, %d acknowledgements without a capture", len(e.st.starts), e.st.released())
+			}
+			d, err := publication.LoadDescriptor(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.PackageKind != publication.KindDiagnostic || d.Diagnostic == nil || d.Diagnostic.Reason != ReasonCollectionIncomplete ||
+				!strings.Contains(d.Diagnostic.Message, "closed without a capture ("+string(tc.reason)+")") || !strings.Contains(d.Diagnostic.Message, "limitation:") {
+				t.Fatalf("package %s %+v", d.PackageKind, d.Diagnostic)
+			}
+			if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("a package without a capture retains %s: %v", collector.CaptureFile, err)
+			}
+			var rec external.Record
+			readJSON(t, filepath.Join(dir, collector.RegisteredRecordFile), &rec)
+			if rec.Uncaptured == nil || rec.Uncaptured.Reason != string(tc.reason) || len(rec.Evaluation.Observations) != 0 || rec.ResultSHA256 != "" || len(rec.Limitations) == 0 {
+				t.Fatalf("record %+v", rec)
+			}
+			rp, err := c2p.ReplayPackage(dir)
+			if err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil || rp.Stored.Evidence.Completeness != publication.Incomplete {
+				t.Fatalf("replay %+v: %v", rp, err)
 			}
 		})
 	}

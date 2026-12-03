@@ -24,8 +24,11 @@ package controller
 // closure, published as an Assessment of the frozen reporting-only bundle,
 // downloaded and validated, and its result acknowledged: the worker no
 // longer serves it (3.3). The in-test provider allows no evaluation, so
-// its mixed-scope capture ends Failed with EvaluationUnavailable; runs
-// without a capture end Failed with CollectionIncomplete.
+// its mixed-scope capture ends Failed with EvaluationUnavailable. Runs
+// without a capture follow the built-in incomplete/diagnostic package
+// contract (owner decision 2026-12-03): Completed with a published,
+// validated Diagnostic package (CollectionIncomplete), evidence
+// Incomplete, nothing evaluated or acknowledged.
 
 import (
 	"bytes"
@@ -50,6 +53,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
@@ -339,14 +343,14 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	}
 	r = run("malformed result")
 	want("malformed result", r, 0, 2, 0, "incomplete (malformed)")
-	failed("malformed result", r, ReasonCollectionIncomplete)
+	l.refDiagnostic("malformed result", r, pub)
 
 	st.doc = func(*providerv1.CollectRequest) string { return `{"evidence":[` + evidence("a", a) + `]}` }
 	assess.CollectionLimits.Timeout = 3 * time.Second
 	st.collect = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
 	r = run("deadline closure")
 	want("deadline closure", r, 0, 2, 0, "incomplete (deadline)")
-	failed("deadline closure", r, ReasonCollectionIncomplete)
+	l.refDiagnostic("deadline closure", r, pub)
 	assess.CollectionLimits.Timeout = 0
 	st.collect = nil
 
@@ -355,7 +359,7 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	go func() { <-started; srv.Stop() }()
 	r = run("provider gone mid-collect")
 	want("provider gone mid-collect", r, 0, 2, 0, "incomplete (unavailable)")
-	failed("provider gone mid-collect", r, ReasonCollectionIncomplete)
+	l.refDiagnostic("provider gone mid-collect", r, pub)
 
 	// 3. The reference worker again, then gone.
 	enable("fault", false)
@@ -366,8 +370,49 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	assess.CollectionLimits.Timeout = 15 * time.Second
 	r = run("reference worker gone")
 	want("reference worker gone", r, 0, 2, 0, "incomplete (unavailable)|incomplete (deadline)")
-	failed("reference worker gone", r, ReasonCollectionIncomplete)
+	l.refDiagnostic("reference worker gone", r, pub)
 	assess.CollectionLimits.Timeout = 0
+}
+
+// refDiagnostic checks a run whose collection closed without a capture:
+// Completed and published, its downloaded package a valid Diagnostic
+// (CollectionIncomplete) that retains no capture, its evidence Incomplete
+// and its stored evaluation never recomputed.
+func (l *live) refDiagnostic(step string, r *v1alpha1.AssessmentRun, pub *fake.Publisher) {
+	t := l.t
+	t.Helper()
+	pubc := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+	if r.Status.Phase != v1alpha1.RunCompleted || pubc.Status != metav1.ConditionTrue || r.Status.Summary.Export != "Diagnostic" ||
+		r.Status.Summary.Evidence.Completeness != "Incomplete" || r.Status.Summary.Outcomes.Pass != 0 {
+		t.Errorf("%s: run %s %+v summary %+v, want a published Diagnostic", step, r.Status.Phase, pubc, r.Status.Summary)
+		return
+	}
+	rc, _, err := pub.Open(l.ctx, publication.RunRef{ClusterID: r.Status.Scope.ClusterID, BindingUID: r.Status.Binding.UID, RunUID: string(r.UID)})
+	if err != nil {
+		t.Fatalf("%s: download: %v", step, err)
+	}
+	archive, err := io.ReadAll(rc)
+	_ = rc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := publication.Extract(bytes.NewReader(archive), dir); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s3store.ValidatePackage(dir)
+	if err != nil || d.PackageKind != publication.KindDiagnostic || d.Diagnostic == nil || d.Diagnostic.Reason != ReasonCollectionIncomplete {
+		t.Fatalf("%s: downloaded package %s %+v: %v", step, d.PackageKind, d.Diagnostic, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); err == nil {
+		t.Errorf("%s: a package without a capture retains one", step)
+	}
+	rp, err := c2p.ReplayPackage(dir)
+	if err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil {
+		t.Fatalf("%s: replay %+v: %v", step, rp, err)
+	}
+	l.record("registered run without a capture published as a diagnostic", map[string]any{"step": step, "run": r.Name, "descriptor": d.Digest(),
+		"diagnostic": d.Diagnostic.Reason, "evidence": r.Status.Summary.Evidence})
 }
 
 // refPublished checks the reference chart's run end to end: Completed, its

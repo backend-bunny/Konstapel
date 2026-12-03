@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
@@ -62,6 +64,43 @@ type Record struct {
 	// diagnostics; a namespace package records none.
 	Withheld    int          `json:"withheld,omitempty"`
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
+	// Uncaptured is set when the collection closed without a capture
+	// (owner decision 2026-12-03): the package is a Diagnostic that
+	// retains no capture, the evaluator was never called (Evaluation is
+	// empty) and every expectation is missing with this reason.
+	Uncaptured *Uncaptured `json:"uncaptured,omitempty"`
+}
+
+// Uncaptured records why a registered collection closed without a
+// capture.
+type Uncaptured struct {
+	// Reason is the bounded stop reason (a StopReason), or NoSubjects
+	// when the inventory had nothing to collect.
+	Reason string `json:"reason"`
+}
+
+// ReasonNoSubjects is the Uncaptured reason of an inventory without
+// subjects: nothing was collected.
+const ReasonNoSubjects = "NoSubjects"
+
+// UncapturedAssessment is the assessment of a collection that closed
+// without a capture: every expectation of inv is missing, with the
+// reason, and nothing was evaluated.
+func UncapturedAssessment(inv Inventory, reason string) Assessed {
+	a := Assessed{Results: []Result{}}
+	for _, s := range inv.Subjects {
+		for _, c := range s.Checks {
+			a.Results = append(a.Results, Result{Expectation: Expectation{Subject: s.UID, Check: c}, State: collector.Missing,
+				Reasons: []string{"no capture: the collection closed without one (" + reason + ")"}})
+		}
+	}
+	slices.SortFunc(a.Results, func(p, q Result) int {
+		if p.Subject != q.Subject {
+			return strings.Compare(p.Subject, q.Subject)
+		}
+		return strings.Compare(p.Check, q.Check)
+	})
+	return a
 }
 
 // Identity is f without endpoint configuration and capabilities, which
@@ -81,6 +120,14 @@ func (r Record) Input(payload []byte) EvaluationInput {
 // assessment of the recorded observations, as the evaluation of the view.
 // The evaluator's stale scopes must be the view's last ones.
 func (r Record) Derive(payload []byte, ev *Evaluated) (Assessed, collector.Evaluation, error) {
+	if u := r.Uncaptured; u != nil {
+		if len(payload) > 0 || ev.Implementation != "" || len(ev.Observations) > 0 || ev.StaleScopes != 0 {
+			return Assessed{}, collector.Evaluation{}, errors.New("a record without a capture has no payload or evaluation")
+		}
+		a := UncapturedAssessment(r.Inventory, u.Reason)
+		out, err := a.Evaluation(r.View)
+		return a, out, err
+	}
 	a, err := Assess(r.Input(payload), ev)
 	if err != nil {
 		return Assessed{}, collector.Evaluation{}, err
@@ -174,13 +221,22 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 	if err != nil {
 		return Replayed{}, err
 	}
-	capture, err := read(collector.CaptureFile)
-	if err != nil {
-		return Replayed{}, err
-	}
-	doc, err := collector.ReadCapture(capture, rec.Registration.CaptureReaders())
-	if err != nil {
-		return Replayed{}, err
+	var doc collector.CaptureDocument
+	if rec.Uncaptured != nil {
+		// Nothing was captured: a Diagnostic that retains no capture.
+		if d.PackageKind != publication.KindDiagnostic || slices.ContainsFunc(d.Files, func(f publication.File) bool { return f.Path == collector.CaptureFile }) {
+			return Replayed{}, errors.New("a registered package without a capture must be a Diagnostic that retains none")
+		}
+		doc.Header = collector.CaptureHeader{Provider: rec.Registration.Contract(), PayloadVersion: int(rec.Registration.PayloadVersion),
+			EvaluatorVersion: int(rec.Registration.EvaluatorVersion)}
+	} else {
+		capture, err := read(collector.CaptureFile)
+		if err != nil {
+			return Replayed{}, err
+		}
+		if doc, err = collector.ReadCapture(capture, rec.Registration.CaptureReaders()); err != nil {
+			return Replayed{}, err
+		}
 	}
 	stored, err := read(collector.EvaluationFile)
 	if err != nil {
@@ -203,6 +259,10 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 		return Replayed{}, fmt.Errorf("stored evaluation: %s is not the host's assessment of the recorded observations", collector.EvaluationFile)
 	}
 	out := Replayed{Header: doc.Header, Stored: ev, EvaluatedAt: rec.EvaluatedAt}
+	if rec.Uncaptured != nil {
+		out.Reason = fmt.Errorf("%w: the collection closed without a capture (%s), so there is nothing to evaluate", collector.ErrReevaluationUnavailable, rec.Uncaptured.Reason)
+		return out, nil
+	}
 	if rp == nil {
 		out.Reason = fmt.Errorf("%w: %s is recomputed only by a compatible evaluator the operator installed, and none was given", collector.ErrReevaluationUnavailable, doc.Header)
 		return out, nil

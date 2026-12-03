@@ -826,20 +826,24 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 	if err := collector.ValidateProjection(rec.View); err != nil {
 		return fmt.Errorf("namespace scope: %w", err)
 	}
-	capture, err := os.ReadFile(filepath.Join(dir, collector.CaptureFile))
-	if err != nil {
-		return err
-	}
-	doc, err := collector.ReadCapture(capture, rec.Registration.CaptureReaders())
-	if err != nil {
-		return err
-	}
-	items, err := external.Disclosures(rec.Inventory, doc.Payload)
-	if err == nil {
-		err = projection.Check(projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, items)
-	}
-	if err != nil {
-		return fmt.Errorf("namespace scope: %w", err)
+	if rec.Uncaptured == nil {
+		// A package without a capture (ReplayPackage checked it retains
+		// none) discloses no payload.
+		capture, err := os.ReadFile(filepath.Join(dir, collector.CaptureFile))
+		if err != nil {
+			return err
+		}
+		doc, err := collector.ReadCapture(capture, rec.Registration.CaptureReaders())
+		if err != nil {
+			return err
+		}
+		items, err := external.Disclosures(rec.Inventory, doc.Payload)
+		if err == nil {
+			err = projection.Check(projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, items)
+		}
+		if err != nil {
+			return fmt.Errorf("namespace scope: %w", err)
+		}
 	}
 	for _, s := range rec.Inventory.Subjects {
 		if s.NamespaceUID != q.NamespaceUID {

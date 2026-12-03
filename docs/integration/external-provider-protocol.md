@@ -808,7 +808,16 @@ Kyverno path. Without the flag every run takes that path unchanged.
   the run `Failed` with `Published=False` (`EvaluationUnavailable`):
   nothing is published or acknowledged, and the provider keeps its result
   until `expires_at`. A closure without a capture (an incomplete
-  collection, or no subjects) ends `Failed` (`CollectionIncomplete`).
+  collection, or no subjects) follows the built-in incomplete/diagnostic
+  package contract: nothing is evaluated, every expected observation is
+  missing, and the run publishes a `Diagnostic` package (reason
+  `CollectionIncomplete`, `assessment-results` missing) that records the
+  stop reason and the limitations, retains the provider record
+  (`uncaptured`) and no capture, and ends `Completed` with
+  `Published=True`, `EvidenceComplete=False` and export `Diagnostic`.
+  Successful publication never makes the assessment complete, compliant
+  or evaluated; nothing is acknowledged. A namespace package records only
+  the reason's fixed text.
 - **Package**: the run is exported through the shared C2P bridge
   (`collector.Export`, the C2P provider named by the bundle's contract) from
   the run's frozen reporting-only selection: the desired bundle, never

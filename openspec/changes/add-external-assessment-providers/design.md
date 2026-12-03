@@ -415,8 +415,22 @@ never acknowledged, so the provider keeps it until `expires_at` (durable
 capture is 3.2). No new phase, condition or diagnostic-only package is added
 for this; 3.3 replaces the end with evaluation and publication
 (done: an evaluator that is not allowed, unavailable or incompatible keeps
-`EvaluationUnavailable`; a closure without a capture ends
-`CollectionIncomplete`).
+`EvaluationUnavailable`).
+
+**Runs without a capture** (owner decision 2026-12-03, option a). A closure
+without a capture (an incomplete collection: malformed, deadline, provider
+gone, registration removed, incompatible; or an inventory without subjects)
+follows the incomplete/diagnostic package contract built-in runs use when
+their evidence cannot be evaluated (as for unavailable content): the run is
+packaged as a `Diagnostic` with reason `CollectionIncomplete`, every expected
+observation missing, the stop reason and limitations recorded, and the
+provider record kept with `uncaptured` set and no capture. It publishes like
+any run and ends `Completed`, `Published=True`, `EvidenceComplete=False`,
+export `Diagnostic`: publication succeeds while the assessment stays
+`Incomplete`, never complete, compliant or evaluated. No evaluator is called
+and nothing is acknowledged. Replay returns the stored evaluation
+(`Unavailable`). `Failed` remains only for what fails built-in runs too
+(`CaptureLost` staging loss, export failures).
 
 **Reference provider subjects** (owner decision 2026-12-02). The reference
 provider attests workload subjects: its worker reads each workload of the

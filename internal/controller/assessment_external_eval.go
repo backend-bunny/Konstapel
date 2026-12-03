@@ -246,13 +246,20 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 		return ctrl.Result{}, err
 	}
 
-	pkg := filepath.Join(dir, "package")
+	return r.packageExternal(ctx, run, b, p, c, scope, view, ev, a, &collector.RegisteredCapture{Capture: capture, Record: append(raw, '\n')}, nil, expires)
+}
+
+// packageExternal exports a registered run's package and publishes it as
+// built-in runs are. A failure makes it a Diagnostic (a collection that
+// closed without a capture, reg.Capture nil).
+func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, c *externalClosure,
+	scope publication.Scope, view collector.CaptureV2, ev collector.Evaluation, a external.Assessed, reg *collector.RegisteredCapture, failure *collector.ContentFailure, expires string) (ctrl.Result, error) {
+	pkg := filepath.Join(r.staging(run), "package")
 	if err := os.RemoveAll(pkg); err != nil {
 		return ctrl.Result{}, err
 	}
 	req := collector.ExportRequest{Root: r.Runtime.ContentRoot, Out: pkg, Run: publication.RunRef{ClusterID: view.Cluster, BindingUID: string(b.UID), RunUID: string(run.UID)},
-		Scope: scope, BindingConfiguration: run.Status.BindingConfiguration, Capture: view, Evaluation: ev,
-		Registered: &collector.RegisteredCapture{Capture: capture, Record: append(raw, '\n')}}
+		Scope: scope, BindingConfiguration: run.Status.BindingConfiguration, Capture: view, Evaluation: ev, Registered: reg, Failure: failure}
 	if err := r.exportContent(run, &req); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -273,6 +280,10 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 		evidence = metav1.ConditionTrue
 	}
 	msg := fmt.Sprintf("%d of %d expected observations attributable after evaluation; %d stale scopes; ", d.Evidence.Attributable, d.Evidence.Expected, d.Evidence.StaleScopes) + externalMessage(p, c)
+	if failure != nil {
+		msg = fmt.Sprintf("no capture, so nothing was evaluated (%s): 0 of %d expected observations attributable; %d stale scopes; ", failure.Reason, d.Evidence.Expected, d.Evidence.StaleScopes) +
+			externalMessage(p, c)
+	}
 	subjects := map[string]external.Subject{}
 	for _, x := range p.Inventory.Subjects {
 		subjects[x.UID] = x
@@ -295,6 +306,54 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 		return ctrl.Result{}, err
 	}
 	return r.publish(ctx, run, b, c.Closed)
+}
+
+// publishUncaptured packages and publishes a registered run whose
+// collection closed without a capture (an incomplete collection, or an
+// inventory without subjects) under the built-in incomplete/diagnostic
+// package contract (owner decision 2026-12-03): nothing is evaluated,
+// every expected observation is missing, and the package is a Diagnostic
+// (collector.ReasonCollectionIncomplete) that records the reason and the
+// limitations and retains the provider record without a capture. Its
+// publication may succeed while the assessment stays Incomplete; it is
+// never presented as complete or evaluated. There is no result to
+// acknowledge.
+func (r *AssessmentRunReconciler) publishUncaptured(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, c *externalClosure) (ctrl.Result, error) {
+	reason := external.ReasonNoSubjects
+	if c.Stop != nil {
+		reason = string(c.Stop.Reason)
+	}
+	started := run.Status.Window.Started.Time
+	scope := r.externalScope(run, b, p, started)
+	view, err := p.view(run, r.Assess.Cluster, started, c.Closed, 0)
+	if err != nil {
+		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the frozen scope view is invalid: "+err.Error())
+	}
+	content := []external.ContentRef{{Bundle: p.Bundle.Name, ManifestDigest: p.Bundle.Digest}}
+	rec := external.Record{Version: external.RecordVersion, Registration: p.Frozen.Identity(), Inventory: p.Inventory, View: view, EvaluatedAt: c.Closed,
+		Content: content, Checks: p.Checks, Evaluation: external.Evaluated{Observations: []external.EvaluatorObservation{}}, Limitations: c.Limitations,
+		Uncaptured: &external.Uncaptured{Reason: reason}}
+	if scope.Kind == publication.ScopeBinding {
+		rec.Withheld, rec.Diagnostics = c.Withheld, c.Diagnostics
+	}
+	a, ev, err := rec.Derive(nil, &rec.Evaluation)
+	if err != nil {
+		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the frozen scope view cannot record the missing capture: "+err.Error())
+	}
+	rec.Assessed = a
+	raw, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	msg := fmt.Sprintf("the %s collection from registration %s closed without a capture (%s): nothing was evaluated and all %d expected observations are missing",
+		p.Contract, p.Frozen.Registration, reason, c.Expected)
+	for _, l := range c.Limitations {
+		msg += "; limitation: " + l
+	}
+	failure := &collector.ContentFailure{Reason: collector.ReasonCollectionIncomplete, Message: msg}
+	log.FromContext(ctx).Info("registered provider collection closed without a capture; publishing a diagnostic package", "run", run.Name,
+		"registration", p.Frozen.Registration, "reason", reason)
+	return r.packageExternal(ctx, run, b, p, c, scope, view, ev, a, &collector.RegisteredCapture{Record: append(raw, '\n')}, failure, "")
 }
 
 // acknowledgeExternal acknowledges a published registered run's provider

@@ -1480,7 +1480,6 @@ var requestMessages = map[string]string{
 	"ExportFailed":                     "the evidence package could not be produced",
 	v1alpha1.ReasonSigningFailed:       "the evidence package could not be signed as its destination requires; it was not published unsigned and is retained until its retention expiry",
 	ReasonEvaluationUnavailable:        "the registered provider's evidence was collected, but its evaluator is unavailable or incompatible; nothing was published",
-	ReasonCollectionIncomplete:         "the registered provider's evidence could not be collected; nothing was published",
 	ReasonProviderUnavailable:          "the registered provider of the binding's content is not available",
 }
 

@@ -82,12 +82,19 @@ type ExportRequest struct {
 	// beside it. Its content is the run's frozen selection
 	// (ContentSelected).
 	Registered *RegisteredCapture
+	// Failure, when set, makes the package a Diagnostic with its reason
+	// and message: the run's evidence could not be evaluated (a registered
+	// collection that closed without a capture). The evaluation is
+	// recorded unchanged; no OSCAL is produced.
+	Failure *ContentFailure
 }
 
 // RegisteredCapture is what a registered provider's package retains.
 type RegisteredCapture struct {
 	// Capture is the version 3 capture document with its registration,
-	// written as capture.json byte for byte.
+	// written as capture.json byte for byte. It is nil when the
+	// collection closed without a capture: no capture.json is written,
+	// and the request must carry a Failure.
 	Capture []byte
 	// Record is the provider record (RegisteredRecordFile): the frozen
 	// inventory, scope view, evaluation inputs and the evaluator's
@@ -111,8 +118,13 @@ func writeSnapshot(req ExportRequest) error {
 		if req.Inputs != nil {
 			return errors.New("a registered capture records no Kyverno evaluation inputs")
 		}
-		if err := os.WriteFile(filepath.Join(req.Out, CaptureFile), r.Capture, 0o644); err != nil {
-			return err
+		switch {
+		case r.Capture == nil && req.Failure == nil:
+			return errors.New("a registered package without a capture must be a diagnostic")
+		case r.Capture != nil:
+			if err := os.WriteFile(filepath.Join(req.Out, CaptureFile), r.Capture, 0o644); err != nil {
+				return err
+			}
 		}
 		return os.WriteFile(filepath.Join(req.Out, RegisteredRecordFile), r.Record, 0o644)
 	}
@@ -181,6 +193,9 @@ func Export(ctx context.Context, req ExportRequest) (publication.Descriptor, err
 		if f := rc.failure(); f != nil {
 			err = f
 		}
+	}
+	if req.Failure != nil {
+		err = req.Failure
 	}
 	if err == nil {
 		err = writeOSCAL(ctx, req)
