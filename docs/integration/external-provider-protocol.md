@@ -659,7 +659,8 @@ A release upgrade is a new registration, because `releaseDigest` is
 immutable. To avoid an ambiguous window, create the new registration with
 `newRequests: Disabled`, wait for `Available` and `Compatible`, then disable
 the old registration and enable the new one. New work selects the new
-release once it is `Ready`.
+release once it is `Ready`. Draining, uninstalling and rollback limits are in
+[Upgrade, drain and uninstall](external-provider-chart.md#upgrade-drain-and-uninstall).
 
 ### Frozen registration identity
 

@@ -81,7 +81,7 @@ carry the per-check resources the inventory is derived from.
   <!-- agent: tier=deep risk=high -->
 - [x] 5.2 Add reference OCI image/chart signing, SBOM/provenance and verification instructions using existing build conventions; test valid and mismatched digest/publisher fixtures without publishing production artifacts.
   <!-- agent: tier=deep risk=high -->
-- [ ] 5.3 Exercise provider upgrade, disable/drain, uninstall and retained evaluator compatibility; test in-flight identity pinning and explicit failures when compatible replay support is removed, and document rollback limits.
+- [x] 5.3 Exercise provider upgrade, disable/drain, uninstall and retained evaluator compatibility; test in-flight identity pinning and explicit failures when compatible replay support is removed, and document rollback limits.
   <!-- agent: tier=deep risk=high -->
 
 ## 6. Conformance and installed acceptance

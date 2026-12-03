@@ -185,6 +185,16 @@ provider chart. Lost services yield explicit incomplete/unavailable evidence;
 Konstapel does not recreate the service. Retained packages survive uninstall.
 Rollback must preserve required capture readers and compatible evaluators.
 
+**Exercised in 5.3.** Unit tests (`assessment_external_lifecycle_test.go`)
+and the `providers` live group cover the upgrade recipe with a run in flight,
+ambiguous registrations, drain after a disable, uninstall at each stage, and
+retained replay against compatible and removed evaluators. Operator steps
+and rollback limits are in `docs/integration/external-provider-chart.md`
+(Upgrade, drain and uninstall). Evaluation and acknowledgement of a captured
+result use the frozen endpoints, and the endpoint must report the frozen
+release. They do not re-read the registration, so deleting the registration
+after capture does not stop them; only the loss of the endpoint does.
+
 ### 7. Reference providers and future Prowler shape
 
 Deliver a reporting service and a synthetic scan provider that creates temporary
