@@ -107,12 +107,306 @@ concurrency and rate limits. A controller leadership handover resumes the durabl
 operation rather than creating a replacement. A closed run rejects late results.
 Cancellation uncertainty and orphaned execution remain observable and bounded.
 
-Start requires explicit registration permission and a frozen request that opts in;
-ordinary existing-evidence bindings do not start scans. No user-controlled command,
-image, role ARN or service account is accepted as execution configuration.
-Existing namespace targeting remains the only production scope in this change.
-Cloud accounts/regions/ARNs need their own authorized target contract before a
-real AWS provider is enabled, not synthetic namespace identities.
+Scan authorization follows the owner decisions of 2026-12-03 (placement
+approved with changes; Q1 provider parameters; Q2 revocation). Those decisions
+replace the earlier "frozen request that opts in". The subsections below are
+normative for tasks 4.1.1, 4.1.2 and 4.3.
+
+#### 4A. Availability, authorization and who sets them
+
+- **Available:** an AssessmentProvider registration lists `Scan` in
+  `capabilities` (provider administrator) and its endpoint describes
+  `CAPABILITY_SCAN`.
+- **Authorized:** a ComplianceBinding's `spec.assessment.scan` (compliance
+  administrator, `konstapel-compliance-admin`) authorizes scans within its
+  approved targets, triggers, checks and limits. Bindings are cluster-scoped,
+  that role is not aggregated into the built-in admin, edit or view roles, and
+  requesters and provider administrators cannot write bindings.
+- **Never enabling:** AssessmentRequest, AssessmentRun spec, bundle or profile
+  content, and the registration cannot enable, broaden or parameterize a scan.
+  A request has no scan field. Whether a run scans depends only on the binding
+  authorization frozen into it (4D) and on the dispatch re-check (4E).
+
+Rejected alternatives: opt-in on AssessmentRequest (namespace users would
+enable or broaden scans), on AssessmentProvider (mixes availability with
+authorization across every binding), in content (the content author is not
+the authorizer), a ConfigMap (writable through namespace RBAC, no schema), and
+a new cluster-scoped CRD (a kind, controller and freeze path for a v1 with no
+parameters; it stays possible later as an additive change).
+
+#### 4B. The binding block
+
+```yaml
+spec:
+  assessment:
+    scan:
+      mode: Enabled               # Enabled | Disabled; required in the block
+      contract: example-scan/v1   # "<name>/v<version>"; a bare name is invalid
+      targets:
+        namespaceSelector: {}     # required; {} = every binding target
+      triggers: [Scheduled]       # Scheduled | Manual | Request; default [Scheduled]
+      checks: [check-a, check-b]  # optional; omitted = every scan-capable check
+      limits:
+        timeout: 2h               # total scan budget incl. retries; > 0, <= 24h
+        minInterval: 24h          # between scan starts; >= 1h
+        maxAttempts: 3            # 1..5
+```
+
+- **Absent or Disabled** means no scan. Existing bindings never scan after an
+  upgrade. `contract`, `targets` and `limits` are required when `mode` is
+  `Enabled`; defaults fill `triggers` and each limit.
+- **Contract pin.** `contract` names the provider contract and its version,
+  matching `compatibility.provider` in content. The name alone is not a pin:
+  at freeze the controller resolves the exact registration (name, UID,
+  configuration revision, release digest, protocol revision) and the contract
+  version and freezes both (4D). A content selection of another contract or
+  version, or a registration that is not Ready, incompatible, without `Scan`
+  or with `newRequests: Disabled`, is refused.
+- **Targets.** The effective scan namespaces are the binding's targets AND
+  `targets.namespaceSelector`, evaluated together on live labels, so they are
+  a subset of the binding's targets by construction. An explicit `{}` selects
+  every namespace within the binding's targets and nothing outside them.
+  `compliance-targeting` semantics are reused unchanged.
+- **Triggers.** Values mirror the run trigger types. `Scheduled` is the
+  default; `Manual` (operator-created binding runs) and `Request`
+  (AssessmentRequest namespace runs) scan only when listed explicitly.
+- **Checks.** Omitted means every scan-capable check the binding's frozen
+  content selects for that contract. In protocol revision 2 a check is
+  scan-capable when its kind is one the registration's endpoint describes and
+  the registration allows `Scan`; per-kind scan capability would need a later
+  protocol revision. An explicit list (1-64 unique check names) must be a
+  subset of those checks; an unknown or unauthorized name refuses the scan.
+  It is never dropped silently.
+- **Limits.** `timeout` (default 2h, positive, at most 24h) is the total
+  budget of the scan operation, including every attempt and retry.
+  `minInterval` (default 24h, at least 1h) is the minimum time between two
+  scan starts of the binding across runs, triggers and controller replicas.
+  `maxAttempts` (default 3, 1-5) bounds the provider's attempts of one
+  operation. No `maxConcurrent`: a binding has at most one active run and the
+  provider owns global concurrency and rate limits.
+- **Nothing else.** The block has no images, commands, arguments,
+  environment, credentials, role ARNs, service accounts, cloud accounts or
+  regions, provider parameters or free-form map. Unknown fields are rejected
+  and never stored or honored (4G).
+- **Enforcement.** Edits to `scan` are reporting-only: they never bump
+  `enforcementEpoch`, replace engine policy or invalidate exceptions.
+
+#### 4C. Effective authorized scope
+
+The effective authorized scope of a binding is the set of subject-check pairs
+it authorizes now:
+
+- namespaces: namespaces that exist and that the binding's targets and the
+  scan selector both select; for a `Request` run, only the request's
+  namespace, and only if it is in that set;
+- workloads: the listed instances, in those namespaces, of the resources the
+  authorized checks' verified definitions declare, derived as the collection
+  inventory is (Decision 9);
+- checks: the authorized checks (4B), each paired with the subjects the
+  inventory expects it for.
+
+It authorizes namespace and workload scans only. Namespace selection never
+implies a cloud account, region or ARN scope; that needs its own explicit
+scope contract (Decision 7) before any cloud scan is authorized. An empty
+effective scope refuses the scan.
+
+#### 4D. Freezing a run's scan
+
+When a run freezes its content, selection and inventory, the controller writes
+`AssessmentRun.status.scan` in the same step. Its settings are written once
+(CEL `self == oldSelf`, like `observedSelectionChange`):
+
+- `authorization`: `Authorized`, `NotAuthorized` (the binding does not
+  authorize this run: no block, `Disabled`, trigger not listed, request
+  namespace outside the targets) or `Refused` (authorization applies but
+  cannot be honored), with a bounded reason: `ContractMismatch`,
+  `ProviderUnavailable`, `ScanNotAvailable`, `UnknownCheck`, `NoTargets` or
+  `LimitExceeded`;
+- `bindingGeneration`, `trigger`;
+- `contract` (name and version) and `registration` (name, UID, configuration
+  revision, release digest, protocol revision), the frozen provider
+  selection;
+- `checks` (sorted), `limits` (timeout, minInterval, maxAttempts);
+- `scope`: the frozen namespace UIDs and workload identities, recorded as
+  counts and the SHA-256 of their canonical list (the full list is in the
+  input, 4F);
+- `inputDigest` (4F).
+
+The canonical input bytes are staged with the run (`scan/input.json`), as
+frozen bundles are. `NotAuthorized` runs collect existing evidence as before,
+with no limitation. `Refused` runs collect existing evidence and record
+`ScanAuthorized=False` and a package limitation naming the reason; enforcement
+does not change. The binding reports `ScanReady=False` with the same reasons
+when its enabled authorization cannot currently be honored; admission cannot
+see registrations, so this is a controller condition.
+
+Later binding edits never change a frozen run's settings, and expansion never
+widens its frozen scope. Revocation and narrowing still apply (4E, 4H).
+
+#### 4E. Dispatch re-checks authorization; limits hold across replicas
+
+Freezing never bypasses later revocation or provider disablement. Before the
+first Start, and before every retried Start, the controller re-reads the
+binding and the registration and dispatches only when:
+
+- the binding has the frozen UID, `mode: Enabled`, the frozen contract and the
+  frozen trigger, and every frozen subject-check pair is still in its
+  effective authorized scope (4C);
+- the registration still has the frozen UID and revision, is Ready, allows
+  `Scan` and has `newRequests: Enabled`;
+- the minInterval reservation is held (below).
+
+If the binding or registration check fails, nothing is dispatched and the scan
+ends `ScanRevoked` (4H) without an operation, or without a further Start when
+one was already sent. If the reservation is refused, nothing is dispatched
+(`MinIntervalNotElapsed`).
+
+**minInterval reservation.** Before the first Start the controller records a
+reservation `{runUID, reservedAt}` in the binding's status with an
+optimistic-concurrency update (resourceVersion precondition). It succeeds only
+when no other run holds a reservation within `minInterval` of now, or the
+reservation is already this run's. A controller replica or leader that loses
+the race re-reads and refuses. The run then records `status.scan.dispatch`
+(`reservedAt` and `deadline = reservedAt + timeout`) once, and only then sends
+Start. A reservation counts even if Start fails, is revoked or times out, so a
+retry, a revoke-and-reenable or another trigger cannot start scans more often.
+A run refused for the interval collects existing evidence and records
+`MinIntervalNotElapsed` with no limitation. Equal `interval` and
+`minInterval` defaults leave an open question (4I).
+
+**Budget.** `StartRequest.deadline` is the frozen `deadline` in every Start for
+the key. Retries, polling and attempts never extend it, never take a new
+reservation and never use another key: a run has at most one ScanKey. The
+host accepts an operation whose `max_attempts` and `attempt` are within the
+frozen `maxAttempts`; anything else is a protocol violation handled as a
+cancellation (4H). At the deadline the host stops retries and cancels
+(`ScanTimedOut`). The scan budget is separate from `collectionTimeout`;
+collection starts after the scan ends or its deadline passes.
+
+**Operation identity.** The provider's operation ID is recorded in
+`status.scan.operation` (bounded, pattern-checked, never copied into
+diagnostics or packages) as soon as Start returns, so a successor replica can
+Get and Cancel it. This is a deliberate exception to Decision 13's rule that
+provider identifiers stay out of status: runs are not readable by namespace
+users, and cancellation needs the identity across replicas. A successor
+without the staged input never sends Start. With a recorded operation ID it
+continues with Get and Cancel. Without one the scan ends `ScanLost`, and when
+`status.scan.dispatch` shows that Start may have been sent, its cancellation
+is `Unconfirmed`.
+
+#### 4F. Canonical scan input and inputDigest
+
+`StartRequest.input` is exactly the RFC 8785 (JCS) serialization, UTF-8, of
+this host-defined JSON object, scan input version 1. `inputDigest` and
+`ScanKey.input_digest` are `"sha256:"` and the lowercase hex SHA-256 of
+exactly those bytes. Every member is required and no other member exists:
+
+| Member | Content |
+|---|---|
+| `version` | `1` |
+| `provider` | `{"name", "version"}`: the frozen contract |
+| `content` | sorted unique `sha256:` manifest digests of the run's frozen content bundles that contribute the scan checks |
+| `checks` | sorted unique names of the frozen scan checks |
+| `cluster` | the frozen cluster ID |
+| `subjects` | frozen scan subjects sorted by `uid`, each `{"uid", "namespaceUID", "resource", "name", "revision", "checks"}` as in `InventorySubject`, `checks` sorted; namespace subjects included |
+| `limits` | `{"maxAttempts", "timeoutSeconds"}` from the frozen limits |
+
+The digest therefore covers the contract, content, checks, cluster, every
+frozen namespace and workload identity with its state revision, and the
+limits. It does not cover the `RequestHeader`, the ScanKey's run and
+registration fields (they are key members themselves), `payload_version`
+(fixed by the frozen registration), `deadline` (frozen at reservation and
+identical in every Start for the key) or `StartRequest.scope`, which the host
+derives from the namespace subjects and which the provider must reject when it
+differs from them. Sorting uses the code-point order JCS uses for keys. An
+input larger than the host's or the provider's negotiated bounds refuses the
+scan (`LimitExceeded`); it is never truncated. Providers reject unknown
+members and other versions (`INVALID_REQUEST`).
+
+#### 4G. No provider parameters in v1
+
+Owner decision Q1: no provider-specific scan parameters in v1. Unknown fields
+in the binding block are rejected by strict field validation (the default of
+`kubectl` and of every documented command) and are pruned, never stored or
+honored, under other field-validation levels, where the API server warns. The
+canonical input has no free-form member, and providers reject unknown members.
+Provider operational settings belong in the provider's admin-managed
+deployment configuration. Outcome-determining settings such as severity
+thresholds belong in versioned assessment or check content, frozen with the
+run for replay, never in hidden scanner flags. Anything that changes scan
+scope stays within the binding's explicit authorization. Future parameters
+need a separately reviewed, typed and bounded schema advertised by the
+provider; cloud accounts and regions need their own scope contract.
+
+#### 4H. Revocation, narrowing and cancellation
+
+Owner decision Q2. A scan is revoked when, after freeze:
+
+- the binding's scan authorization is disabled or removed, its contract pin
+  changes, the frozen trigger is removed, or the binding is deleted;
+- the provider is disabled: `newRequests: Disabled`, `Scan` removed from the
+  registration, or the registration deleted or replaced;
+- the effective authorized scope narrows to exclude any frozen subject-check
+  pair: a frozen namespace that still exists is no longer selected by the
+  binding's targets and scan selector, or a frozen check is no longer
+  authorized.
+
+Comparison uses the effective scope (4C), not selector text: an edit that
+rewrites a selector without excluding a frozen namespace does not revoke.
+Unrelated edits, limit changes, expansion and deleted namespaces or workloads
+never revoke and never widen the frozen scope; deleted subjects end as missing
+evidence. This narrows Decision 6 for scans:
+disabling a provider cancels its in-flight scans, while collection result
+handoff still proceeds.
+
+On observing revocation the controller immediately stops further dispatch,
+Start retries and polling-driven reads of the scan's result, and records
+`ScanRevoked` with the cause. It requests Cancel at the next reconcile with
+the recorded operation identity, with a bounded number of attempts (a
+documented constant fixed in task 4.3). The protocol cannot cancel part of an
+operation, so narrowing cancels the whole operation. Cancel and Get are sent
+even when the registration is disabled. `status.scan.cancellation` records:
+
+- `Requested`: Cancel sent or being retried, no terminal answer yet;
+- `Confirmed`: the provider reported a terminal state (canceled, failed or
+  succeeded) for the operation; the reported state is recorded;
+- `Unconfirmed`: attempts exhausted, the provider reported uncertain, the
+  provider is unreachable, or no operation identity was recorded.
+
+The host never reports a scan as stopped without the provider's confirmation.
+The affected subject-check pairs (the whole scan, since the operation is
+cancelled whole) carry a `ScanRevoked` limitation, so coverage is incomplete
+and never a pass. Evidence the run accepted before the revocation and its
+attribution are kept. A late successful operation never restores
+authorization or completes the revoked scan: its result is neither read nor
+acknowledged and expires at its handoff deadline. A cancellation that
+completes after the run closed updates only run status, never the closed
+capture or published package. Timeouts and run termination use the same
+cancellation states with their own cause.
+
+Reauthorization never resumes a revoked operation: the run stays revoked, and
+only a new run, under its own freeze, re-check and reservation, scans again.
+Revocation is asynchronous: it cannot undo source access or scanning that
+already happened before the provider stopped, and the documentation says so.
+
+#### 4I. API compatibility
+
+All fields are additive and optional in v1alpha1: `spec.assessment.scan`,
+`status.scan` on runs, and the binding status reservation and `ScanReady`.
+After an upgrade no existing binding scans. A controller rolled back to one
+without scan support ignores the block and runs collect-only, failing closed;
+operations already started end at their frozen deadline or through provider
+draining (task 4.3). A rolled-back CRD schema prunes the fields from responses
+but leaves them in etcd until the object is rewritten, so they can reappear on
+re-upgrade; release notes state this.
+
+Open question (record the owner's answer before task 4.1.2 implements it):
+
+- With the default `interval` and `minInterval` both 24h, a scheduled run
+  that reserves with less delay after its due time than the previous scan's
+  run did is refused `MinIntervalNotElapsed`. Options: keep strict wall-clock
+  reservations and document a `minInterval` below `interval`, or measure
+  scheduled runs from their due times.
 
 ### 5. Frozen results, evaluation and C2P
 
@@ -180,7 +474,8 @@ old operations explicitly. An incompatible release uses a separate registration/
 endpoint; no in-flight migration by silently changing versions.
 
 Disabling registration blocks new starts but permits bounded reconciliation,
-cancellation and result handoff for existing work. Drain before removing the
+cancellation and result handoff for existing work. In-flight scans of a
+disabled provider are cancelled (Decision 4H); Cancel and Get still reach it. Drain before removing the
 provider chart. Lost services yield explicit incomplete/unavailable evidence;
 Konstapel does not recreate the service. Retained packages survive uninstall.
 Rollback must preserve required capture readers and compatible evaluators.
@@ -517,7 +812,15 @@ evidence.
 - Provider compromise -> separate identities, source scope, transport authorization
   and output validation; signatures establish publisher identity, not correctness.
 - In-flight upgrades -> immutable operation identities and compatible draining.
-- Scanner creep -> optional bounded request capability; no general command runner.
+- Scanner creep -> binding-authorized, run-frozen scans with a canonical input
+  that has no free-form member and no provider parameters (Decisions 4F, 4G);
+  no general command runner.
+- Revocation is asynchronous -> dispatch re-checks, cancellation with
+  requested/confirmed/unconfirmed states and documentation that work already
+  done cannot be undone (Decision 4H).
+- Unknown fields under non-strict field validation are pruned with a warning,
+  not rejected -> documented commands use strict validation; nothing pruned
+  is stored or honored (Decision 4G).
 - Premature cloud abstraction -> synthetic scan example; real cloud scope deferred.
 - Replay depends on retained evaluator support -> documented compatibility matrix
   and explicit unavailable results, never silent reinterpretation.
