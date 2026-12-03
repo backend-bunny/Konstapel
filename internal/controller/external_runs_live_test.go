@@ -297,6 +297,10 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	// attests both Deployments.
 	registration("ref-runs", refWorker, workerDNS, "ref-runs-ca", release, true)
 	ready("ref-runs")
+	// One failed stage keeps the run Publishing for a reconcile, so the
+	// test reads the recorded result from staging; acknowledgement then
+	// follows the retried, durable publish.
+	pub.Fail(fake.OpStage, publication.ErrUnavailable)
 	r := run("through the reference chart")
 	want("reference chart", r, 2, 0, 0, "2 of 2 expected observations attributable from registration ref-runs", "capture sha256:")
 	l.refPublished(r, pub, dialer, lastPlan, lastClosure)
