@@ -60,3 +60,15 @@ JSON error.
   repository content, not the published static pages. Track them through
   dependency updates rather than `npm audit fix --force`, which would downgrade
   Docusaurus.
+
+## Base path
+
+The site is served at `https://backend-bunny.github.io/Konstapel/`, so
+`site/docusaurus.config.js` sets `baseUrl: '/Konstapel/'`; a project repository's
+GitHub Pages site always lives under its repository name. This is kept for now.
+
+**Improvement once a custom domain exists:** the site would be served from the
+root, so change `baseUrl` to `/`, set `url` to the new origin, and configure the
+domain in the repository's Pages settings. Consider reading `baseUrl` from an
+environment variable at that point so preview and deployment can differ.
+Nothing else in the model or documents depends on the base path.
