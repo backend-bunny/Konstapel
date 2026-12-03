@@ -379,6 +379,9 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	inFlight := start("in flight across the upgrade")
 	enable("ref-runs", false)
 	enable("fault", true)
+	// As in step 1: one failed stage keeps the run Publishing for a
+	// reconcile, so its frozen plan and closure are read from staging.
+	pub.Fail(fake.OpStage, publication.ErrUnavailable)
 	r = drive("in flight across the upgrade", inFlight)
 	want("in flight across the upgrade", r, 2, 0, 0, "from registration ref-runs", "capture sha256:")
 	if lastPlan.Frozen.UID != refFrozen.UID || lastPlan.Frozen.ReleaseDigest != release || len(st.sent()) != 0 {
