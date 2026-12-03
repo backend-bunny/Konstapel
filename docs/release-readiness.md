@@ -1,6 +1,6 @@
-# v0.4.0 readiness
+# v0.5.0 readiness
 
-This page covers release 0.4.0: what it ships, the test behind each claim, and
+This page covers release 0.5.0: what it ships, the test behind each claim, and
 what it leaves out. It is meant to be read on its own; you don't need the
 OpenSpec task history to interpret it.
 
@@ -20,8 +20,10 @@ Each feature falls into one of three states:
   turned on through the chart, or turning it on does nothing a user can use yet.
 
 For the previous checklist, see the
+[v0.4.0 tag's copy](https://github.com/backend-bunny/Konstapel/blob/v0.4.0/docs/release-readiness.md);
+the one before it is the
 [v0.3.0 tag's copy](https://github.com/backend-bunny/Konstapel/blob/v0.3.0/docs/release-readiness.md);
-the checklist before it, written for 0.1.0 and still current at 0.2.0, is
+the checklist before that, written for 0.1.0 and still current at 0.2.0, is
 the [v0.2.0 tag's copy](https://github.com/backend-bunny/Konstapel/blob/v0.2.0/docs/release-readiness.md).
 Every claim from them that still applies is carried forward below.
 
@@ -30,10 +32,10 @@ Every claim from them that still applies is carried forward below.
 | Artifact | Reference | Contents |
 | --- | --- | --- |
 | Controller image | `ghcr.io/backend-bunny/konstapel@sha256:…` (digest in the release notes) | `konstapel controller`, `konstapel download-server`, `konstapel evidence` and `konstapel preview`, the C2P provider and vendored content; signed, with SPDX SBOMs, source/notice attestations and build provenance ([Images](images.md)) |
-| CRD chart | `oci://ghcr.io/backend-bunny/charts/konstapel-crds@sha256:…` | the nine `compliance.erenius.io/v1alpha1` CRDs (0.3.0's seven plus `AssessmentProvider` and `EvidenceSigningRequest`), kept on uninstall |
+| CRD chart | `oci://ghcr.io/backend-bunny/charts/konstapel-crds@sha256:…` | the nine `compliance.erenius.io/v1alpha1` CRDs (unchanged from 0.4.0), kept on uninstall |
 | Runtime chart | `oci://ghcr.io/backend-bunny/charts/konstapel@sha256:…` | controller and download server (two replicas each), RBAC, admission policies, TLS (cert-manager or operator Secret), optional metrics, ServiceMonitor and PrometheusRule, and opt-in exception webhooks and external provider client; defaults to the released image digest |
 
-Both charts carry version `0.4.0`, the same as `VERSION` and the image. Each
+Both charts carry version `0.5.0`, the same as `VERSION` and the image. Each
 chart subject is signed, with a chart-inputs attestation and GitHub
 provenance. The digests exist only after publication; until then this page
 describes a candidate.
@@ -44,7 +46,7 @@ Konstapel chart refers to), and policy bundles. Bundles are released
 separately from a dispatch-only workflow
 ([Release a bundle](policy-bundles.md#release-a-bundle)). The vendored
 bundle ships in the image; `konstapel-linux-hardening` 0.2.0 exists as a
-definition in the repository but is not published.
+definition in the repository but is not published, and 0.5.0 does not publish it.
 
 ## Feature status
 
@@ -65,15 +67,15 @@ definition in the repository but is not published.
 | Verified OCI policy bundles | Supported | off (`bundles.sourcesConfigMap`) | [Policy bundles](policy-bundles.md) |
 | Policy-change preview (`konstapel preview`) | Partial | client command | Read-only, using the caller's kubeconfig. It does not analyze exception consequences: a change that could affect an observed exception makes the report incomplete (exit 1) ([policy preview](policy-preview.md)) |
 | Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | Selection validates provider contracts: the targeting resolver judges registered contracts on every binding resolution (reporting-only bindings report `EngineReady=ReportingOnly`). Installed providers are in-tree only; external ones are not usable by runs ([assessment providers](assessment-providers.md), [requirements](../openspec/specs/assessment-providers/spec.md)) |
-| Frozen evaluation inputs (Kyverno capture payload 3) | Partial: readers only | readers on; writer off | 0.4.0 reads payload 3 and has the writer, but the installed descriptor still writes payload 2. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback)) |
-| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Registrations are probed and report conditions. **No assessment run can use an external provider yet**: run wiring is `add-external-assessment-providers` group 3 and later; reporting-only check content can be selected, but no run consumes it from an external provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
-| Reference external provider chart and image, signing fixtures | Supported as a test/demo artifact only | not installed by any Konstapel chart | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
+| Frozen evaluation inputs (Kyverno capture payload 3) | Supported, with limits | on: new runs write payload 3 | Packages need 0.4.0 or later to read; 0.3.0 refuses them explicitly. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback), [upgrading](#upgrading-from-040)) |
+| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, evaluation and publication | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | With the client enabled, a run whose binding resolves to a registered reporting-only contract collects from the provider (3.1), transfers its result durably (3.2), is evaluated by the provider's separate evaluator endpoint, exported through C2P and published, and only then acknowledged (3.3). **Not supported: scans (group 4, blocked on a scan-configuration design awaiting owner approval), the remaining docs (3.4), 5.3 and group 6.** Not complete provider support; no Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
+| Reference external provider chart and image, signing fixtures | Supported as a test/demo artifact only; follows collection, transfer and evaluation | not installed by any Konstapel chart | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
 | Self-service exceptions: `ComplianceException` admission webhooks | Partial | off (`exceptions.webhooks.enabled`) | Opt-in. While on, every exception create and update fails closed unless a ready replica admits it ([charts](charts.md#exception-admission-webhooks)) |
 | Exception revocation processing (revocation records, finalizer release) | Partial | off (`exceptions.revocationProcessing.enabled`) | Needs the webhooks; the render refuses it alone ([charts](charts.md#exception-revocation-processing)) |
 | Native Kyverno exception grants (`PolicyException`) | Disabled | off; the chart can't enable them | Waiting for an upstream Kyverno release ([policy exceptions](integration/policy-exceptions.md)) |
-| Linux hardening bundle (vendored, 0.1.0 content) | Supported for admission and background assessment | profile-selected | Unchanged in 0.4.0. Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
-| Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition and fixtures exist; its live Kyverno matrix is pending and bundles publish separately ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
-| Trivy vulnerability assessment | Not in 0.4.0 | | [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md) |
+| Linux hardening bundle (vendored, 0.1.0 content) | Supported for admission and background assessment | profile-selected | Unchanged in 0.5.0. Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
+| Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition version `0.2.0`; content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` is pinned by the release rehearsal. Migration, live outcome matrix, C2P export, rehearsal and exception compatibility are verified; exception re-acceptance (2.2, #430) is now verified, but the change's final validation and archive (4.1, #437) are not merged and publication needs separate authorization, so it stays unreleased. Bundles publish separately from the dispatch-only `bundle-release` workflow ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
+| Scan dispatch and Trivy vulnerability assessment | Not in 0.5.0 (4.1 blocked on a design decision) | | [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md) |
 
 ## Checklist
 
@@ -172,6 +174,43 @@ These claims cover transport, registration and the client. None of them makes an
 | **Hardening is split but not released.** The vendored bundle's content and digest are byte-unchanged. The 0.2.0 OCI revision maps each old check to its new ones and round-trips through the bundle stack | `TestHardeningRevisionLeavesVendoredContentUnchanged`, `TestHardeningReleasedContentIsUnchanged`, `TestHardeningIdentityMappingIsDocumented`, `TestHardeningBundleRoundTrip`, `TestLinuxHardeningRevisionExample`, `TestSplitRevisionCoverage` |
 | **Cosign verification needs the signature payload.** An attestation alone is not accepted as a signature, and verification requires the subject digest, for images, charts and bundles (the Go bundle verifier was already strict) | `test_image_signature_payload.py`, `test_chart_publish.py`; `TestSignatureRequiresTheCosignSignStatement`, `TestAttestationOnlyIsNotASignature`, `TestKeylessAttestationIsNotASignature`; release: image publish and `charts` workflows |
 
+### New in 0.5.0: Kyverno capture payload 3 writer
+
+| Claim | Evidence |
+| --- | --- |
+| **Writer.** The installed Kyverno descriptor writes payload 3 (`capture.write` is 3) and a run freezes its evaluation inputs at closure. A closure staged without inputs is not completed from current state | `TestRunWritesPayload3WithFrozenInputs`, `TestClosureWithoutInputsIsNotCompletedFromCurrentState`, `TestExportWritesPayload3OnlyWithInputs`; `TestLiveHelmInstall` (`charts`) asserts the installed controller writes payload 3 with frozen inputs |
+| **0.4.0 reads it.** Payload 3 is validated and re-evaluated from its frozen inputs; payload 2 packages read unchanged | `TestCaptureV3ReevaluatesFromItsFrozenInputs`, `TestPayload3IsReadOnlyByItsReaders` (it is read through the provider readers); 0.4.0 shipped these readers |
+| **0.3.0 refuses it, explicitly.** A reader with the 0.3.0 read list (1, 2) rejects payload 3 with `ErrUnsupportedCapture` ("not 3"), never re-evaluates it with other inputs | `TestVersion030ReadersRefusePayload3`, `TestEarlierReadersRefuseEvaluationInputs`, `TestEarlierReadersRefuseRegisteredCaptures` |
+| **Earlier packages.** Packages written before the upgrade are never rewritten and report re-evaluation `Unavailable` | `TestEarlierPackagesReevaluationUnavailable`, `TestEarlierCapturesReevaluationUnavailable` |
+| **Rollback matrix.** The [rollback section](assessment-providers.md#rollback) states the same: 0.4.0 is a supported rollback target, 0.3.0 and earlier fail explicitly on new packages. This page's [rollback list](#upgrading-from-040) agrees with it | `TestVersion030ReadersRefusePayload3` (the doc's own cited test) |
+
+### New in 0.5.0: split hardening verification (bundle 0.2.0 stays unreleased)
+
+| Claim | Evidence |
+| --- | --- |
+| **Staged migration (#422).** A profile moves from the 0.1.0 pin to the 0.2.0 pin through a second binding; an abandoned migration and an in-place pin edit are covered | `TestHardeningStagedMigration`, `TestHardeningMigrationAbandonedBeforeCutover`, `TestHardeningPinEditInPlace`; `TestLiveBundlesHardeningMigration` (`bundles`) |
+| **Live outcome matrix (#425).** The seven split policies deliver and report each validation independently under real Kyverno admission and background scan | `TestLiveBundlesHardeningSplitMatrix` (`bundles`) |
+| **C2P export (#426).** Mixed and incomplete outcomes from a frozen 0.2.0 member export through C2P | `TestExportSplitHardeningMixedOutcomes`, `TestExportSplitHardeningIncompleteEvidence` |
+| **Release rehearsal (#429).** The `bundle-release` steps for 0.1.0 and then 0.2.0 run against a disposable registry with a per-run key; nothing is published. The release must report content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` | `TestReleaseRehearsalLinuxHardening` (`cmd/bundlerelease`) |
+| **Docs reconcile (#427).** Original hardening tasks are mapped to the versioned policy families | documentation only; no test |
+| **Exception compatibility (2.2, #430).** Eligibility of the split checks matches the original, and acceptances do not transfer across renamed check IDs: there is no implicit inheritance, and the documented warnings apply (owner decision 2026-12-03). `Forbidden` precedence holds, and the staged restriction order (0.2.0 restrictions before any permissive 0.2.0 binding, old restrictions retired last) is covered, including removal too early | `TestSplitHardeningEligibilityMatchesTheOriginal`, `TestSplitHardeningAcceptancesDoNotTransfer`, `TestSplitHardeningForbiddenPrecedence`, `TestSplitHardeningStagedRestrictionOrder`, `TestSplitHardeningRestrictionRemovedTooEarly`, `TestSplitChecksKeepTheirExceptionHooks`, `TestSplitExceptionSuites` |
+| **Not released.** Final validation and archive of the change (4.1, #437) are open, and bundle publication needs separate authorization. 0.2.0 stays Disabled and unreleased | none |
+
+### New in 0.5.0: external providers evaluate and publish (Partial)
+
+| Claim | Evidence |
+| --- | --- |
+| **Run collection (3.1).** A run whose binding resolves to a registered reporting-only contract freezes the selected registration and an inventory from targeting, then collects remotely and read-only. Missing subjects and provider failures make the run incomplete, never a pass | `TestExternalRunCollectsAgainstTheFrozenInventory`, `TestExternalRunCompletenessAndMissingSubjects`, `TestExternalRunFailuresAreIncomplete` |
+| **Off by default.** Without `externalProviders.enabled`, such a run takes the built-in path, no provider is contacted, and built-in bindings are unchanged with it on | `TestExternalCollectionIsOffByDefault` |
+| **Durable transfer and acknowledgement (3.2).** The result streams in resumable, checksummed chunks, survives a host restart, expires, and the provider releases staging only after the host acknowledges a captured result. Staging lost is `CaptureLost` | `TestTransferResumesAnInterruptedStream`, `TestTransferResumesAfterHostRestart`, `TestTransferChecksumMismatch`, `TestTransferResultExpiry`, `TestAcknowledgeReleasesOnlyACapturedResult`, `TestExternalRunResumesItsTransferAcrossRestart`, `TestExternalRunWithoutItsStagingIsCaptureLost`, `TestStagingReleasesOnAcknowledgementAndExpiresOtherwise` |
+| **Evaluate, publish, acknowledge (3.3).** A clean capture is evaluated by the frozen registration's evaluator endpoint, packaged with its provider record and stored evaluation, exported through C2P, published as an Assessment of the frozen selected content, and only then acknowledged. The provider's limitation is kept as the missing expectation's reason | `TestExternalRunEvaluatesPublishesAndAcknowledges`, `TestExternalRunExportsOnlyTheSelectedContent`, `TestAssessAndProject` |
+| **Namespace runs.** An external namespace run packages its own namespace | `TestExternalNamespaceRunPackagesItsNamespace` |
+| **No capture.** A run without a capture completes, publishes a Diagnostic package with reason `CollectionIncomplete`, evidence `Incomplete`, nothing evaluated or acknowledged | `TestExternalNamespaceRunWithoutACaptureIsADiagnostic`; `TestLiveReferenceProviderChart` (`providers`) |
+| **No subjects.** A zero-subject run publishes an Assessment whose evidence is `NoTargets`, as built-in runs do; the provider is not contacted | `TestExternalRunWithoutSubjectsIsNoTargets` |
+| **Replay.** Without source access, replay reports `Unavailable` unless an operator evaluator recomputes equivalently; an incompatible evaluator is refused without a call and a changed stored evaluation is refused | `TestExternalPackageReplaysWithoutSourceAccess`; `TestLiveReferenceProviderChart` (`providers`) |
+| **Never widened.** Evaluation never widens the collection; a result with withheld items is packaged as the host's projection, evaluated, and not acknowledged | `TestExternalEvaluationNeverWidensTheCollection` |
+| **Evaluator unavailable.** `EvaluationUnavailable` is now only for an unavailable, disallowed or incompatible evaluator: the run ends `Failed`, nothing is published or acknowledged | `TestExternalRunUnavailableEvaluatorFailsExplicitly`; `TestLiveReferenceProviderChart` (`providers`, mixed-scope payload) |
+
 ### Recovery
 
 | Claim | Evidence |
@@ -224,7 +263,43 @@ Other versions are untested, not known to be broken.
 | S3 | RustFS 1.0.3, all three versioning modes. AWS S3 and other services are untested ([S3 evidence](integration/s3-evidence.md#tested-compatibility)) |
 | OCI registries (bundles) | distribution `registry` 3.1.2 (tag-schema fallback) and zot v2.1.23 (referrers API); official bundles are published to ghcr.io |
 
+## Upgrading from 0.4.0
+
+No CRD or chart change ships in 0.5.0 (the charts differ only by version and
+image digest), so there is no CRD step beyond the usual order: CRD chart
+first, then the runtime chart. No operator action is required. This upgrade
+has not been probed by hand on a cluster; the automated tests above cover it.
+
+Behavior changes to expect:
+
+- **New packages are payload 3.** Every run closed after the upgrade writes
+  Kyverno capture payload 3. Packages written earlier stay payload 2 and are
+  not rewritten.
+- **External providers.** Nothing changes unless `externalProviders.enabled`
+  is on (and `--external-provider-client-cert-dir` is set). If it is, runs for
+  registered reporting-only bindings now evaluate through the provider's
+  evaluator endpoint, export through C2P, publish, and acknowledge after
+  publish; 0.4.0 ended them `Failed` with `EvaluationUnavailable`. A run with
+  no capture publishes a Diagnostic package (`CollectionIncomplete`) and a
+  zero-subject run publishes `NoTargets`. `EvaluationUnavailable` now means
+  only an unavailable or incompatible evaluator. Replay of these packages
+  reports `Unavailable` without source access.
+- **Dependencies.** AWS SDK modules (#424, #435). Nothing else.
+
+**Rollback constraints:**
+
+- **To 0.4.0.** Supported. 0.4.0 reads payload 3 and payload 2.
+- **To 0.3.0 or earlier.** Not supported for packages written by 0.5.0. They
+  are unreadable there, but rejected explicitly with an unsupported-capture
+  error, never silently re-evaluated or dropped
+  (`TestVersion030ReadersRefusePayload3`). Packages written before the
+  upgrade still read. Roll forward to 0.4.0 or later to read the rest.
+- 0.4.0's constraints (signing recovery, the CRD chart, exception webhooks)
+  still apply.
+
 ## Upgrading from 0.3.0
+
+Carried forward from the 0.4.0 page.
 
 Upgrade the CRD chart first, then the runtime chart
 ([Helm charts](charts.md#crd-chart)). The CRD chart gains two CRDs
@@ -263,19 +338,13 @@ Behavior changes to expect:
   check stays as defense in depth for older Cosign versions. None of the
   others changes documented behavior.
 
-**Packages.** 0.4.0 writes packages in the formats 0.3.0 reads. It reads
-Kyverno capture payload 3 (frozen evaluation inputs) but still writes
-payload 2: the writer is gated off and a later release switches it on, after
-a release with the readers has shipped. Packages written by 0.3.0 and earlier
+**Packages.** 0.4.0 wrote packages in the formats 0.3.0 reads. It reads
+Kyverno capture payload 3; 0.5.0 is the first release that writes it. Packages written by 0.3.0 and earlier
 report re-evaluation `Unavailable`; nothing rewrites them.
 
 **Rollback constraints:**
 
-- **To 0.3.0.** Rolling back is safe for packages written by 0.4.0, because
-  they are payload 2 (verified against
-  [compatibility and rollback](assessment-providers.md#rollback)). A release
-  that writes payload 3 can be rolled back only to one that reads it, and
-  0.3.0 does not.
+- **To 0.3.0.** Safe for packages written by 0.4.0 (payload 2). Packages written by 0.5.0 are payload 3 and 0.3.0 refuses them explicitly ([upgrading from 0.4.0](#upgrading-from-040)).
 - **Signing recovery.** Don't roll back while recovered publications are
   retained: 0.3.0 reads a recovered commit as an unsupported record and can't
   serve or retire it. Wait until no request is `Pending` or `Running`
@@ -355,22 +424,18 @@ and status.
 
 ## Known limitations
 
-- **No assessment run can use an external provider.** Protocol, registration,
-  selection and the client ship, off by default. Run wiring, bundle check
-  content and the later groups of `add-external-assessment-providers` are not
-  in this release. Enabling `externalProviders.enabled` only probes
-  registrations and reports their conditions. The reference provider is a
-  demo artifact. No Trivy or other provider is supported.
-- **Reporting-only content is selectable but unused by runs.** Selection
-  validates registered provider contracts, but external providers still
-  cannot take part in runs until group 3 of
-  `add-external-assessment-providers` lands.
-- **Payload 3 is not written.** Packages carry no frozen evaluation inputs,
-  so only packages from a later release can be re-evaluated from the package
-  alone.
+- **External providers are Partial and off by default.** Runs evaluate,
+  publish and acknowledge only when `externalProviders.enabled` is set and
+  the controller has `--external-provider-client-cert-dir`. Scans (group 4,
+  blocked on a scan-configuration design awaiting owner approval, draft #432),
+  the remaining docs (3.4), 5.3 and group 6 are not in this release. The
+  reference provider is a demo artifact. No Trivy or other provider is
+  supported. This is not complete provider support.
+- **Payload 3 packages need 0.4.0 or later.** See
+  [upgrading from 0.4.0](#upgrading-from-040).
 - **Linux hardening 0.2.0 is not released.** The vendored bundle still has
-  the Kyverno first-failure gap below. The live Kyverno matrix for the
-  split policies is pending, and publication needs separate authorization
+  the Kyverno first-failure gap below. The live Kyverno matrix, migration, C2P export and rehearsal pass, but
+  exception compatibility (2.2) is verified, but the change's final validation (4.1, #437) is open, and publication needs separate authorization
   from the dispatch-only bundle workflow.
 - **Native exceptions are disabled.** The exception webhooks and revocation
   processing are opt-in, but native Kyverno `PolicyException` grants wait for
@@ -414,16 +479,19 @@ and status.
 - **Dependency updates.** None is deferred: the Renovate updates listed under
   [upgrading](#upgrading-from-030) are merged, pinned in `devbox.json` and
   the lock, and exercised by the gates above.
-- **Upgrade not hand-probed.** The 0.3.0 to 0.4.0 upgrade has not been run by
+- **Upgrade not hand-probed.** The 0.4.0 to 0.5.0 upgrade has not been run by
   hand on a cluster; only the automated tests cover it.
-- **Changelog wording.** The changelog entry for the signing recovery gauge
-  (#374) says "gauge and events", but no Kubernetes Events are emitted. The
-  page's statement is the correct one.
+- **Changelog wording.** The 0.4.0 changelog entry for the signing recovery
+  gauge (#374) says "gauge and events", but no Kubernetes Events are
+  emitted. This page is correct.
+- **CI hygiene, not product limits.** Intermittent HTTP 618 download
+  failures in live acceptance and `TestConcurrentCapacity` have caused CI
+  reruns. They are test-infrastructure flakes, not behavior of the release.
 
 ## Publication-time gates
 
 These checks can only pass during the real publication, after the
-release-please PR is merged. 0.4.0 must not be announced until each one has
+release-please PR is merged. 0.5.0 must not be announced until each one has
 succeeded:
 
 1. Image publication waits for full main-branch acceptance of the tagged
@@ -451,5 +519,6 @@ production. v0.1.0's chart signing failed after both charts were pushed
 reused the frozen inputs, kept the existing subjects, and only then signed,
 verified and recorded them.
 
-All four gates passed for 0.4.0 in release-please run 46474970986
+0.5.0's gates have not run: they run only after release-please PR #428 is
+merged. The 0.4.0 gates passed in release-please run 46474970986
 (`add-helm-oci-distribution` 5.4 and 6.3 record the evidence).
