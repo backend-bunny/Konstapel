@@ -44,7 +44,7 @@ func InputFromSet(root string, set ContentSet, rules []string) (*actions.InputCo
 	var merged *oscal.ComponentDefinition
 	byKey := map[string]int{}
 	for i, rel := range set.Definitions {
-		def, _, err := ValidateDefinition(root, rel, set.Policies)
+		def, _, err := ValidateDefinitionFor(root, rel, set.Policies, set.ProviderName())
 		if err != nil {
 			return nil, nil, err
 		}
@@ -118,7 +118,7 @@ func InputFromSet(root string, set ContentSet, rules []string) (*actions.InputCo
 		return nil, nil, err
 	}
 	input.Settings = selected.AllSettings()
-	if _, err = input.ProviderTitle(plugin.ID(ProviderID)); err != nil {
+	if _, err = input.ProviderTitle(plugin.ID(set.ProviderName())); err != nil {
 		return nil, nil, fmt.Errorf("required validation provider absent: %w", err)
 	}
 	plan.ImportSsp.Href = "system-security-plan.json"

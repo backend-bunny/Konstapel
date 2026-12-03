@@ -276,6 +276,19 @@ type ContentSet struct {
 	// Policies maps every rule the definitions may reference to its policy
 	// manifest.
 	Policies map[string]string
+	// Provider is the provider name of the content's contract: the title of
+	// the validation component every rule's Check_Id must be in and the C2P
+	// provider its results are dispatched to. Empty is ProviderID, the
+	// engine provider (vendored and engine bundle content).
+	Provider string
+}
+
+// ProviderName is the set's validation provider: Provider, or ProviderID.
+func (s ContentSet) ProviderName() string {
+	if s.Provider == "" {
+		return ProviderID
+	}
+	return s.Provider
 }
 
 // Shipped is the vendored content set.
@@ -295,7 +308,7 @@ func MappingsOf(root string, set ContentSet) (map[string][]Mapping, error) {
 	out := map[string][]Mapping{}
 	owner := map[string]string{}
 	for _, rel := range set.Definitions {
-		_, ms, err := validateDefinition(root, rel, set.Policies, nist, ProviderID)
+		_, ms, err := validateDefinition(root, rel, set.Policies, nist, set.ProviderName())
 		if err != nil {
 			return nil, err
 		}

@@ -785,18 +785,82 @@ Kyverno path. Without the flag every run takes that path unchanged.
 - **Acknowledgement** means durable capture: the host acknowledges a result
   only once its capture is durably recorded in the evidence destination,
   never while it is only in per-Pod staging. The closure records the
-  result's identity, size, digest and expiry for that.
-- **Interim, until evaluation (task 3.3)**: registered captures are not
-  evaluated or exported yet. A closed run
-  ends `Failed` with `Published=False` (`EvaluationUnavailable`), its
-  staged capture is discarded with its staging, and its result is never
-  acknowledged, so the provider keeps it until `expires_at`; the
-  `Published` message states that time.
+  result's identity, size, digest and expiry for that (see below).
+- **Evaluation (task 3.3)**: a closure with a capture is evaluated by the
+  frozen registration's evaluator endpoint only, at the closure as its
+  explicit `evaluation_time`, with the frozen scope, the run's frozen
+  content reference (bundle and manifest digest) and the verified check
+  definitions. The payload evaluated and packaged is the captured result
+  when attribution withheld nothing, otherwise the host's projection of
+  it to the accepted items (`external.Project`), so withheld data is never
+  evaluated or packaged. A run reads an observation's `subject` as an
+  inventory subject UID and its `check` as an expected check. The host
+  assesses observations against the frozen inventory and the payload's
+  attribution (`external.Assess`): an observation outside the inventory
+  is a diagnostic (`ObservationOutOfScope`); an attributable observation
+  of an expectation without accepted evidence is missing
+  (`UnacceptedEvidence`); evidence evaluated after the evaluation time is
+  rejected; an expectation without an observation is missing, with the
+  provider's limitation as its reason. The host's limitations and the
+  evaluator's stale scopes are stale scopes, so evidence with any of them
+  is `Incomplete`. A registration that allows no evaluation, or an
+  evaluator that is unavailable, incompatible or answers malformed, ends
+  the run `Failed` with `Published=False` (`EvaluationUnavailable`):
+  nothing is published or acknowledged, and the provider keeps its result
+  until `expires_at`. An inventory without subjects is not collected and
+  is packaged exactly as a built-in run without targets: an `Assessment`
+  whose evidence is `NoTargets` (`Incomplete` with host limitations),
+  `EvidenceComplete=False`, never a pass; its provider record is
+  `uncaptured` (`NoSubjects`), its OSCAL links the record, and no capture
+  is retained. An incomplete collection closes without a capture and
+  follows the built-in incomplete/diagnostic
+  package contract: nothing is evaluated, every expected observation is
+  missing, and the run publishes a `Diagnostic` package (reason
+  `CollectionIncomplete`, `assessment-results` missing) that records the
+  stop reason and the limitations, retains the provider record
+  (`uncaptured`) and no capture, and ends `Completed` with
+  `Published=True`, `EvidenceComplete=False` and export `Diagnostic`.
+  Successful publication never makes the assessment complete, compliant
+  or evaluated; nothing is acknowledged. A namespace package records only
+  the reason's fixed text.
+- **Package**: the run is exported through the shared C2P bridge
+  (`collector.Export`, the C2P provider named by the bundle's contract) from
+  the run's frozen reporting-only selection: the desired bundle, never
+  applied content (a content record with applied content is a
+  `ContentMismatch` Diagnostic). `capture.json` is the registered capture
+  document, `evaluation.json` the stored evaluation (each attributable
+  observation keeps the provider's `raw` outcome beside the normalized one,
+  and OSCAL subjects carry it as `source-raw-outcome`), and
+  `provider-record.json` the provider record: the frozen registration
+  identity, inventory and scope view, the evaluation inputs, the
+  evaluator's observations as received and the host's assessment of them,
+  whether the capture is a projection, the result's size and digest, the
+  limitations, and (binding packages only) the attribution diagnostics. A
+  namespace package's inventory, view and payload name only its namespace
+  (`projection.Check`) and record no withheld counts. The publisher
+  validates the package before staging (`s3store.ValidatePackage`).
+- **Acknowledgement**: once the package is durably published, the result is
+  acknowledged and the `Published` condition says so. A package that
+  retains a projection did not capture the result's bytes, so its result
+  is not acknowledged and expires; a failed acknowledgement is logged and
+  the result expires too. Neither ever names the result identifier.
+- **Replay** (`c2p.ReplayPackage`, `c2p.ReplayRegistered`): reads the
+  package's files only. The stored evaluation is retrieved and checked: it
+  must be one evaluation of the recorded view and exactly the host's
+  assessment of the recorded observations. Without an evaluator the replay
+  status is `Unavailable` and nothing is recomputed. With an
+  operator-installed evaluator (`external.Replayer`: a registration's
+  evaluator endpoint, possibly of an upgraded release, of the same contract
+  and evaluator version, reading the capture's payload version) the
+  retained payload is evaluated again at the recorded evaluation time and
+  must assess to the stored evaluation (`Recomputed`). An incompatible or
+  unavailable evaluator, or results that differ, are errors. No source,
+  scan, registry or executable is reached.
 
 ## What is not specified here
 
 - Permissions, chart configuration of the controller's client certificate
   and Helm installation of providers, which are later tasks of the change.
-- Evaluation, export and replay of registered captures, and with them
-  their acknowledgement, scan dispatch and the reference scan worker.
+- Scan dispatch and the reference scan worker, and the `konstapel replay`
+  flags that connect an operator-installed evaluator (task 3.4).
 - Any real producer. No external provider is supported yet.

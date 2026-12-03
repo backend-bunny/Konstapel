@@ -348,12 +348,17 @@ func (p *Provider) Staged() int {
 // has nothing to read but its input.
 type Evaluator struct{}
 
-// Evaluate evaluates every RequiredLabel check for every scope namespace
-// and for every workload the payload attributes evidence to, reading only
-// the start and the payload: the CollectionResult the host captured. A
-// workload's observation subject is "<resource> <namespace>/<name>". The
-// payload cannot name a workload it has no evidence for; the host's frozen
-// inventory is the denominator of workload observations.
+// Evaluate evaluates every RequiredLabel check, reading only the start and
+// the payload: the CollectionResult the host captured. A check requires
+// the label its definition names: its "label" member (the quickstart's
+// literal definition), otherwise its metadata.name (a bundle's check
+// definition, which carries no other data). A definition that declares
+// spec.resources expects workload evidence only; one that does not
+// expects every scope namespace, as the quickstart's does. A workload's
+// observation subject is the inventory UID its evidence is attributed to,
+// the key the host assesses observations by; a namespace's is its name.
+// The payload cannot name a workload it has no evidence for; the host's
+// frozen inventory is the denominator of workload observations.
 func (Evaluator) Evaluate(_ context.Context, start *providerv1.EvaluateStart, data []byte) (*providerkit.Evaluation, error) {
 	res, err := providerkit.ParseCollectionResult(data, nil)
 	if err != nil {
@@ -381,7 +386,7 @@ func (Evaluator) Evaluate(_ context.Context, start *providerv1.EvaluateStart, da
 		for _, a := range e.GetAttributions() {
 			byPair[[2]string{a.GetSubject(), a.GetCheck()}] = found{labels: d.Labels, observed: e.GetObserved().AsTime()}
 			if d.Resource != "" {
-				workloads = append(workloads, workload{key: d.Resource + " " + d.Namespace + "/" + d.Name, uid: a.GetSubject(), check: a.GetCheck()})
+				workloads = append(workloads, workload{key: a.GetSubject(), uid: a.GetSubject(), check: a.GetCheck()})
 			}
 		}
 	}
@@ -389,14 +394,28 @@ func (Evaluator) Evaluate(_ context.Context, start *providerv1.EvaluateStart, da
 	var obs []*providerv1.Observation
 	for _, check := range start.GetChecks() {
 		var def struct {
-			Label string `json:"label"`
+			Label    string `json:"label"`
+			Metadata struct {
+				Name string `json:"name"`
+			} `json:"metadata"`
+			Spec struct {
+				Resources []json.RawMessage `json:"resources"`
+			} `json:"spec"`
 		}
-		if err := json.Unmarshal(check.GetDefinition(), &def); err != nil || def.Label == "" {
+		if err := json.Unmarshal(check.GetDefinition(), &def); err != nil {
+			return nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST, "check %s definition is not a JSON object", check.GetName())
+		}
+		if def.Label == "" {
+			def.Label = def.Metadata.Name
+		}
+		if def.Label == "" {
 			return nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST, "check %s definition needs a label", check.GetName())
 		}
 		subjects := []workload{}
-		for _, ns := range start.GetScope().GetNamespaces() {
-			subjects = append(subjects, workload{key: ns.GetName(), uid: ns.GetUid(), check: check.GetName()})
+		if len(def.Spec.Resources) == 0 {
+			for _, ns := range start.GetScope().GetNamespaces() {
+				subjects = append(subjects, workload{key: ns.GetName(), uid: ns.GetUid(), check: check.GetName()})
+			}
 		}
 		for _, w := range workloads {
 			if w.check == check.GetName() {

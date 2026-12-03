@@ -1168,6 +1168,9 @@ func (r *AssessmentRunReconciler) commit(ctx context.Context, run *v1alpha1.Asse
 	if err != nil {
 		return r.retry(ctx, run, now, err)
 	}
+	// The package is durably published: a registered provider's result
+	// it captured may now be released (design Decision 13).
+	ack := r.acknowledgeExternal(ctx, run)
 	st := publication.Committed(receipt)
 	pub := publication.ToAPI(st)
 	run.Status.Publication = &pub
@@ -1183,7 +1186,7 @@ func (r *AssessmentRunReconciler) commit(ctx context.Context, run *v1alpha1.Asse
 		}
 	}
 	run.Status.Phase = v1alpha1.RunCompleted
-	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionPublished, Status: metav1.ConditionTrue, Reason: "Committed", Message: "published as " + receipt.PublicationID})
+	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionPublished, Status: metav1.ConditionTrue, Reason: "Committed", Message: "published as " + receipt.PublicationID + ack})
 	if err := r.Client.Status().Update(ctx, run); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -1476,7 +1479,7 @@ var requestMessages = map[string]string{
 	"RequestNotFound":                  "the request was deleted or recreated",
 	"ExportFailed":                     "the evidence package could not be produced",
 	v1alpha1.ReasonSigningFailed:       "the evidence package could not be signed as its destination requires; it was not published unsigned and is retained until its retention expiry",
-	ReasonEvaluationUnavailable:        "the registered provider's evidence was collected, but its evaluation is not available yet; nothing was published",
+	ReasonEvaluationUnavailable:        "the registered provider's evidence was collected, but its evaluator is unavailable or incompatible; nothing was published",
 	ReasonProviderUnavailable:          "the registered provider of the binding's content is not available",
 }
 

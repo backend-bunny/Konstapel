@@ -164,12 +164,19 @@ func validateNamespaceV2(c CaptureV2, ns projection.Scope) error {
 // subjects and wraps raw registry, engine and schema errors, so it stays on
 // the platform-scoped run and its binding package.
 var namespaceDiagnostics = map[string]string{
-	ReasonContentUnavailable:  "the run's assessment content was unavailable, so no assessment results were produced",
-	ReasonContentLost:         "the run's frozen assessment content was lost before export, so no assessment results were produced",
-	ReasonContentIncompatible: "the run's assessment content cannot be exported by this controller, so no assessment results were produced",
-	ReasonContentMismatch:     "the run's assessment content does not match its evidence, so no assessment results were produced",
-	ReasonExportFailed:        "the evidence package could not be produced",
+	ReasonContentUnavailable:   "the run's assessment content was unavailable, so no assessment results were produced",
+	ReasonContentLost:          "the run's frozen assessment content was lost before export, so no assessment results were produced",
+	ReasonContentIncompatible:  "the run's assessment content cannot be exported by this controller, so no assessment results were produced",
+	ReasonContentMismatch:      "the run's assessment content does not match its evidence, so no assessment results were produced",
+	ReasonExportFailed:         "the evidence package could not be produced",
+	ReasonCollectionIncomplete: "the registered provider's collection closed without a capture, so its evidence is missing and no assessment results were produced",
 }
+
+// ReasonCollectionIncomplete is the diagnostic reason of a registered
+// provider run whose collection closed without a capture: nothing was
+// evaluated, every expected observation is missing, and the package is a
+// Diagnostic (owner decision 2026-12-03).
+const ReasonCollectionIncomplete = "CollectionIncomplete"
 
 // ReasonExportFailed is the diagnostic reason of an export that failed for
 // any reason but content.

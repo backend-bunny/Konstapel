@@ -27,9 +27,11 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
+	"github.com/backend-bunny/Konstapel/internal/publication"
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
 )
@@ -44,6 +46,9 @@ type extStager struct {
 	collect  func(context.Context) error
 	result   func(context.Context) error
 	releases int
+	// evaluate is the evaluator; nil refuses to evaluate.
+	evaluate func(*providerv1.EvaluateStart, []byte) (*providerkit.Evaluation, error)
+	starts   []*providerv1.EvaluateStart
 }
 
 func (s *extStager) Collect(ctx context.Context, req *providerv1.CollectRequest) (*providerv1.ResultReference, error) {
@@ -91,8 +96,15 @@ func (s *extStager) released() int {
 	return s.releases
 }
 
-func (s *extStager) Evaluate(context.Context, *providerv1.EvaluateStart, []byte) (*providerkit.Evaluation, error) {
-	return nil, errors.New("collection never evaluates")
+func (s *extStager) Evaluate(_ context.Context, start *providerv1.EvaluateStart, payload []byte) (*providerkit.Evaluation, error) {
+	s.mu.Lock()
+	s.starts = append(s.starts, proto.CloneOf(start))
+	f := s.evaluate
+	s.mu.Unlock()
+	if f == nil {
+		return nil, errors.New("this provider does not evaluate")
+	}
+	return f(start, payload)
 }
 
 func (s *extStager) sent() []*providerv1.CollectRequest {
@@ -125,13 +137,14 @@ func extDeployment(ns, name, uid string, labels map[string]string) *appsv1.Deplo
 
 func newExtEnv(t *testing.T, doc func(*providerv1.CollectRequest) string, mutate ...func(*externaltest.ServerOptions)) *extEnv {
 	t.Helper()
-	ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
+	src := newFrozenReporting(t)
+	ref := src.ref
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
 		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
 	b := bindingObj("rep", "rep", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"})
 	b.Spec.EnforcementEpoch = 1
 	b.Spec.Assessment = &v1alpha1.BindingAssessment{CollectionTimeout: "5m"}
-	e := &extEnv{runEnv: newRunEnv(t, b), st: &extStager{doc: doc}, ap: readyRegistration()}
+	e := &extEnv{runEnv: newRunEnv(t, b), st: &extStager{doc: doc, evaluate: attest}, ap: readyRegistration()}
 	for _, o := range []client.Object{nsObj("team-a", "team", "yes"), nsObj("team-b", "team", "yes"), nsObj("other", "team", "no"), p, e.ap,
 		extDeployment("team-a", "web", extDepA, map[string]string{"owner": "alice"}), extDeployment("team-b", "web", extDepB, nil),
 		extDeployment("other", "web", "uid-dep-other", nil)} {
@@ -141,7 +154,7 @@ func newExtEnv(t *testing.T, doc func(*providerv1.CollectRequest) string, mutate
 	}
 	// Collection deadlines are real time.
 	e.now = time.Now().UTC().Truncate(time.Second)
-	e.ar.Content = &reportingSource{ref: ref}
+	e.ar.Content = src
 	ca := externaltest.NewCA(t)
 	o := externaltest.ServerOptions{CA: ca, Handlers: &providerkit.Handlers{Collector: e.st, Results: e.st, Evaluator: e.st}}
 	for _, m := range mutate {
@@ -212,8 +225,9 @@ func workloadState(t *testing.T, d *appsv1.Deployment) string {
 // and an inventory derived from targeting, the listed workloads and the
 // check definition's resources before dispatch, collects once, and closes
 // with the attributed capture: mixed-scope and unexpected items are
-// diagnostics, an unattributed expectation is missing, and nothing is
-// published while evaluation (3.3) is not available.
+// diagnostics, an unattributed expectation is missing. The evaluated
+// package retains the host's projection of the result, so the result is
+// not acknowledged (3.3).
 func TestExternalRunCollectsAgainstTheFrozenInventory(t *testing.T) {
 	var doc string
 	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return doc })
@@ -271,15 +285,15 @@ func TestExternalRunCollectsAgainstTheFrozenInventory(t *testing.T) {
 	ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
 	s := r.Status.Summary
 	switch {
-	case r.Status.Phase != v1alpha1.RunFailed || pub == nil || pub.Reason != ReasonEvaluationUnavailable:
+	case r.Status.Phase != v1alpha1.RunCompleted || pub == nil || pub.Reason != "Committed" || !strings.Contains(pub.Message, "not acknowledged"):
 		t.Fatalf("closure %s %+v", r.Status.Phase, pub)
-	case s == nil || s.Evidence.Expected != 2 || s.Evidence.Attributable != 1 || s.Evidence.Missing != 1 || s.Evidence.Rejected != 2 ||
-		s.Evidence.Completeness != "Incomplete" || s.Export != "Diagnostic" || s.Outcomes.Unknown != 2 || s.Outcomes.Pass != 0:
+	case s == nil || s.Evidence.Expected != 2 || s.Evidence.Attributable != 1 || s.Evidence.Missing != 1 ||
+		s.Evidence.Completeness != "Incomplete" || s.Export != "Assessment" || s.Outcomes.Pass != 1:
 		t.Fatalf("summary %+v", s)
 	case ev == nil || ev.Status != metav1.ConditionFalse || !strings.Contains(ev.Message, "OutOfScope evidence[1]") ||
 		!strings.Contains(ev.Message, "UnexpectedCheck evidence[2]") || strings.Contains(ev.Message, extSecret) || strings.Contains(ev.Message, extOutside):
 		t.Fatalf("EvidenceComplete %+v", ev)
-	case r.Status.Window == nil || r.Status.Window.Closed == nil || e.pub.Commits() != 0:
+	case r.Status.Window == nil || r.Status.Window.Closed == nil || e.pub.Commits() != 1:
 		t.Fatalf("window %+v, %d commits", r.Status.Window, e.pub.Commits())
 	}
 	// The capture is the staged document under the frozen registration.
@@ -336,7 +350,12 @@ func TestExternalRunCompletenessAndMissingSubjects(t *testing.T) {
 
 // Malformed results, the deadline and a provider that goes away while
 // collecting close the run explicitly incomplete: no evidence, every
-// expectation missing, one bounded limitation.
+// expectation missing, one bounded limitation. Without a capture there is
+// nothing to evaluate, so the run follows the built-in incomplete/
+// diagnostic package contract (owner decision 2026-12-03): a Diagnostic
+// package (CollectionIncomplete) that records the missing capture is
+// published, the assessment stays Incomplete, the evaluator is never
+// called and nothing is acknowledged.
 func TestExternalRunFailuresAreIncomplete(t *testing.T) {
 	good := `{"evidence":[{"id":"a","attributions":[{"subject":"` + extDepA + `","check":"posture"}],"observed":"2026-11-29T10:00:00Z"}]}`
 	for name, tc := range map[string]struct {
@@ -383,29 +402,101 @@ func TestExternalRunFailuresAreIncomplete(t *testing.T) {
 				e.afterStart()
 			}
 			start := time.Now()
-			e.step(run)
+			r, dir := e.published(run)
 			if time.Since(start) > 20*time.Second {
 				t.Fatal("collection was not bounded")
 			}
-			r := e.run(run)
 			ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
+			pub := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
 			s := r.Status.Summary
 			switch {
-			case r.Status.Phase != v1alpha1.RunFailed || s == nil || s.Evidence.Attributable != 0 || s.Evidence.Missing != 2 || s.Evidence.Completeness != "Incomplete":
-				t.Fatalf("%s %+v", r.Status.Phase, s)
-			case ev == nil || !strings.Contains(ev.Message, "incomplete ("+string(tc.reason)+")") || !strings.Contains(ev.Message, "evidence is not used") ||
+			case r.Status.Phase != v1alpha1.RunCompleted || dir == "" || pub == nil || pub.Status != metav1.ConditionTrue:
+				t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
+			case s == nil || s.Evidence.Attributable != 0 || s.Evidence.Missing != 2 || s.Evidence.Completeness != "Incomplete" || s.Export != "Diagnostic" ||
+				s.Outcomes.Pass != 0 || s.Outcomes.Fail != 0:
+				t.Fatalf("summary %+v", s)
+			case ev == nil || ev.Status != metav1.ConditionFalse || !strings.Contains(ev.Message, "incomplete ("+string(tc.reason)+")") ||
+				!strings.Contains(ev.Message, "evidence is not used") || !strings.Contains(ev.Message, "no capture, so nothing was evaluated (CollectionIncomplete)") ||
 				strings.Contains(ev.Message, "capture sha256"):
 				t.Fatalf("EvidenceComplete %+v", ev)
+			case len(e.st.starts) != 0 || e.st.released() != 0:
+				t.Fatalf("%d evaluations, %d acknowledgements without a capture", len(e.st.starts), e.st.released())
+			}
+			d, err := publication.LoadDescriptor(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.PackageKind != publication.KindDiagnostic || d.Diagnostic == nil || d.Diagnostic.Reason != ReasonCollectionIncomplete ||
+				!strings.Contains(d.Diagnostic.Message, "closed without a capture ("+string(tc.reason)+")") || !strings.Contains(d.Diagnostic.Message, "limitation:") {
+				t.Fatalf("package %s %+v", d.PackageKind, d.Diagnostic)
+			}
+			if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("a package without a capture retains %s: %v", collector.CaptureFile, err)
+			}
+			var rec external.Record
+			readJSON(t, filepath.Join(dir, collector.RegisteredRecordFile), &rec)
+			if rec.Uncaptured == nil || rec.Uncaptured.Reason != string(tc.reason) || len(rec.Evaluation.Observations) != 0 || rec.ResultSHA256 != "" || len(rec.Limitations) == 0 {
+				t.Fatalf("record %+v", rec)
+			}
+			rp, err := c2p.ReplayPackage(dir)
+			if err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil || rp.Stored.Evidence.Completeness != publication.Incomplete {
+				t.Fatalf("replay %+v: %v", rp, err)
 			}
 		})
 	}
 }
 
+// A run whose inventory has no subjects has nothing to collect and no
+// capture. It mirrors a built-in run without targets exactly: an
+// Assessment package whose evidence is NoTargets (EvidenceComplete=False,
+// reason NoTargets), no diagnostic, never a pass; the provider is not
+// asked to collect or evaluate, and nothing is acknowledged.
+func TestExternalRunWithoutSubjectsIsNoTargets(t *testing.T) {
+	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return `{"evidence":[]}` })
+	collected := 0
+	e.st.collect = func(context.Context) error { collected++; return errors.New("an empty scope was dispatched") }
+	for _, ns := range []string{"team-a", "team-b"} {
+		if err := e.c.Delete(context.Background(), &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, dir := e.published(e.started())
+	ev := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete)
+	s := r.Status.Summary
+	switch {
+	case r.Status.Phase != v1alpha1.RunCompleted || dir == "":
+		t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
+	case s.Export != "Assessment" || s.Evidence != (v1alpha1.EvidenceSummary{Completeness: "NoTargets"}) || s.Outcomes != (v1alpha1.OutcomeCounts{}):
+		t.Fatalf("summary %+v", s)
+	case ev == nil || ev.Status != metav1.ConditionFalse || ev.Reason != "NoTargets" || ev.Message != "0 of 0 expected observations attributable; 0 stale scopes":
+		t.Fatalf("EvidenceComplete %+v", ev)
+	case collected != 0 || len(e.st.starts) != 0 || e.st.released() != 0:
+		t.Fatalf("%d collections, %d evaluations, %d acknowledgements for an empty scope", collected, len(e.st.starts), e.st.released())
+	}
+	d, err := publication.LoadDescriptor(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.PackageKind != publication.KindAssessment || d.Diagnostic != nil || d.Evidence.Completeness != publication.NoTargets {
+		t.Fatalf("package %s %+v %+v", d.PackageKind, d.Diagnostic, d.Evidence)
+	}
+	if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an empty scope's package retains %s: %v", collector.CaptureFile, err)
+	}
+	var rec external.Record
+	readJSON(t, filepath.Join(dir, collector.RegisteredRecordFile), &rec)
+	if rec.Uncaptured == nil || rec.Uncaptured.Reason != external.ReasonNoSubjects || len(rec.Inventory.Subjects) != 0 {
+		t.Fatalf("record %+v", rec)
+	}
+	rp, err := c2p.ReplayPackage(dir)
+	if err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil || rp.Stored.Evidence.Completeness != publication.NoTargets {
+		t.Fatalf("replay %+v: %v", rp, err)
+	}
+}
+
 // A controller that restarts mid-transfer resumes the recorded result with
-// its staging instead of collecting again. The closed run records the
-// result for its acknowledgement but, its capture being discarded until
-// evaluation and export (3.3), never acknowledges it: the provider keeps it
-// until it expires.
+// its staging instead of collecting again. The result is acknowledged
+// once, after the package that captures it is published (3.3).
 func TestExternalRunResumesItsTransferAcrossRestart(t *testing.T) {
 	good := `{"evidence":[{"id":"a","attributions":[{"subject":"` + extDepA + `","check":"posture"}],"observed":"2026-11-29T10:00:00Z"}]}`
 	e := newExtEnv(t, func(*providerv1.CollectRequest) string { return good })
@@ -438,13 +529,13 @@ func TestExternalRunResumesItsTransferAcrossRestart(t *testing.T) {
 	switch {
 	case len(e.st.sent()) != 1:
 		t.Fatalf("collected %d times across the restart", len(e.st.sent()))
-	case r.Status.Phase != v1alpha1.RunFailed || pub == nil || pub.Reason != ReasonEvaluationUnavailable ||
-		!strings.Contains(pub.Message, "releases its result when it expires at") || strings.Contains(pub.Message, "result-1"):
+	case r.Status.Phase != v1alpha1.RunCompleted || pub == nil || !strings.Contains(pub.Message, "the provider's result is acknowledged") ||
+		strings.Contains(pub.Message, "result-1"):
 		t.Fatalf("closure %s %+v", r.Status.Phase, pub)
 	case r.Status.Summary == nil || r.Status.Summary.Evidence.Attributable != 1:
 		t.Fatalf("summary %+v", r.Status.Summary)
-	case e.st.released() != 0:
-		t.Fatal("a discarded capture was acknowledged")
+	case e.st.released() != 1 || e.pub.Commits() != 1:
+		t.Fatalf("acknowledged %d times after %d commits", e.st.released(), e.pub.Commits())
 	}
 }
 

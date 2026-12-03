@@ -195,18 +195,24 @@ func (p *SnapshotProvider) GetResults(_ context.Context, pl policy.Policy) (poli
 // convert dispatches the conversion of s through the C2P framework for
 // input, exactly as for the plugin, and returns its one result.
 func convert(ctx context.Context, input *actions.InputContext, s Snapshot) ([]policy.PVPResult, error) {
+	return convertFor(ctx, input, s, assessment.ProviderID)
+}
+
+// convertFor is convert for the validation provider id the content names:
+// the engine's, or a registered reporting-only provider's.
+func convertFor(ctx context.Context, input *actions.InputContext, s Snapshot, id string) ([]policy.PVPResult, error) {
 	p := &SnapshotProvider{Snapshot: s}
 	if err := p.Configure(ctx, nil); err != nil {
 		return nil, err
 	}
-	results, err := actions.AggregateResults(ctx, input, map[plugin.ID]policy.Provider{plugin.ID(assessment.ProviderID): p})
+	results, err := actions.AggregateResults(ctx, input, map[plugin.ID]policy.Provider{plugin.ID(id): p})
 	if err != nil {
 		return nil, err
 	}
 	// The framework skips a provider its input has no validation
 	// component for; that is no conversion, not an empty one.
 	if len(results) != 1 {
-		return nil, fmt.Errorf("the C2P dispatch returned %d results for %s, want one", len(results), assessment.ProviderID)
+		return nil, fmt.Errorf("the C2P dispatch returned %d results for %s, want one", len(results), id)
 	}
 	return results, nil
 }

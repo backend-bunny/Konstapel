@@ -1,6 +1,7 @@
 package c2p
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 )
@@ -64,7 +66,14 @@ type Replay struct {
 // A payload 2 records no inputs: the replay returns its stored evaluation
 // with status Unavailable, never a recomputation with inputs from
 // elsewhere.
+//
+// A registered provider's package (one with a provider record) is replayed
+// by ReplayRegistered without an evaluator: its stored evaluation, status
+// Unavailable.
 func ReplayPackage(dir string) (Replay, error) {
+	if _, err := os.Stat(filepath.Join(dir, collector.RegisteredRecordFile)); err == nil {
+		return ReplayRegistered(context.Background(), dir, nil)
+	}
 	d, err := publication.LoadDescriptor(dir)
 	if err != nil {
 		return Replay{}, err
@@ -111,6 +120,26 @@ func ReplayPackage(dir string) (Replay, error) {
 	return out, nil
 }
 
+// ReplayRegistered replays a registered provider's package
+// (add-external-assessment-providers 3.3) with external.ReplayPackage:
+// the stored evaluation is retrieved and checked against the capture and
+// the provider record, and is recomputed only when rp, an
+// operator-installed compatible evaluator, is given. Without one the
+// status is Unavailable; an incompatible or unavailable evaluator, or
+// results that are not equivalent, are errors. Nothing reaches a source,
+// a scan or a registry, and no executable is fetched.
+func ReplayRegistered(ctx context.Context, dir string, rp *external.Replayer) (Replay, error) {
+	r, err := external.ReplayPackage(ctx, dir, rp)
+	if err != nil {
+		return Replay{}, err
+	}
+	out := Replay{Capture: r.Header, Stored: r.Stored, EvaluatedAt: r.EvaluatedAt, Status: Unavailable, Reason: r.Reason}
+	if r.Recomputed != nil {
+		out.Status, out.Recomputed, out.Reason = Recomputed, r.Recomputed, nil
+	}
+	return out, nil
+}
+
 // ReplayReport is the JSON form of a Replay that `konstapel replay`
 // prints: the stored evaluation and the re-evaluation in separate fields,
 // so a stored result is never presented as a recomputed one.
@@ -153,6 +182,11 @@ func (r Replay) Report() ReplayReport {
 		Stored:       StoredReport{Source: collector.EvaluationFile, Evidence: r.Stored.Evidence, Outcomes: r.Stored.Outcomes},
 		Reevaluation: ReevaluationReport{Status: r.Status}}
 	switch {
+	case r.Status == Recomputed && r.Recomputed != nil && r.Inputs == nil:
+		// A registered capture recomputed by its evaluator.
+		same := collector.SameEvaluation(*r.Recomputed, r.Stored)
+		ev, oc := r.Recomputed.Evidence, r.Recomputed.Outcomes
+		out.Reevaluation.Equivalent, out.Reevaluation.Evidence, out.Reevaluation.Outcomes = &same, &ev, &oc
 	case r.Status == Recomputed && r.Recomputed != nil && r.Inputs != nil:
 		n, same := len(r.Inputs.Boundaries), collector.SameEvaluation(*r.Recomputed, r.Stored)
 		ev, oc := r.Recomputed.Evidence, r.Recomputed.Outcomes

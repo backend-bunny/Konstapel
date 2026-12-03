@@ -449,9 +449,17 @@ func TestLiveReferenceProviderChart(t *testing.T) {
 	}
 	l.record("rotations without restart", map[string]any{"pods": before})
 
-	// Registered provider runs through the rotated worker (3.1): the host
-	// identity of the rotated CA, the worker's serving certificate of the
-	// first.
+	// The runs evaluate too (3.3): the host has one identity, so the
+	// evaluator's host trust moves to the rotated CA as the worker's did.
+	l.refSecret(refEvaluator+"-tls", evaluatorRotated, ca2.pem)
+	l.eventually("the evaluator trusts the rotated host CA", func() (bool, string) {
+		err := l.refCall(evaluator, evaluatorDNS, host2, func(conn *grpc.ClientConn) error { _, err := refDescribe(conn, evaluateOnly); return err })
+		return err == nil, fmt.Sprint(err)
+	})
+
+	// Registered provider runs through the rotated worker (3.1) and
+	// evaluator (3.3): the host identity of the rotated CA, the serving
+	// certificates of the first.
 	l.refRuns(release, workerDNS, host2Leaf, ca2, ca, uids)
 }
 

@@ -158,6 +158,20 @@ Never download historical executables from a package. Keep compatible evaluator
 deployments available for retained formats or return explicit replay-unavailable.
 Previously published packages remain immutable.
 
+**Implemented in 3.3.** A run evaluates the payload its package retains:
+the captured result when attribution withheld nothing, otherwise the
+host's projection of it to the accepted items, which is then not
+acknowledged (its bytes were not captured) and expires. A run reads an
+observation's subject as an inventory subject UID. Observations are
+assessed against the frozen inventory and the payload's attribution and
+never widen it. The package keeps the registered capture, the stored
+evaluation and a provider record (frozen identity, inventory, scope view,
+evaluation inputs, the evaluator's observations as received and their
+assessment). Replay retrieves and checks the stored evaluation without an
+evaluator (`Unavailable`) and recomputes only through an operator-installed
+evaluator of the same contract and evaluator version, possibly of another
+release (`Recomputed`); anything else is an explicit error.
+
 ### 6. Upgrade, disable and uninstallation
 
 Freeze registration UID, configuration revision and implementation identity per
@@ -399,7 +413,27 @@ and reason `EvaluationUnavailable`, keeping its evidence summary and
 conditions. Its staged capture is discarded with the staging and its result is
 never acknowledged, so the provider keeps it until `expires_at` (durable
 capture is 3.2). No new phase, condition or diagnostic-only package is added
-for this; 3.3 replaces the end with evaluation and publication.
+for this; 3.3 replaces the end with evaluation and publication
+(done: an evaluator that is not allowed, unavailable or incompatible keeps
+`EvaluationUnavailable`).
+
+**Runs without a capture** (owner decision 2026-12-03, option a). An
+inventory without subjects has nothing to collect: it mirrors a built-in run
+without targets exactly, an `Assessment` whose evidence is `NoTargets` (or
+`Incomplete` with host limitations as stale scopes), with the provider record
+(`uncaptured`, `NoSubjects`) and no capture. An incomplete collection
+(malformed, deadline, provider gone, registration removed, incompatible)
+closes without a capture and follows the incomplete/diagnostic package contract built-in runs use when
+their evidence cannot be evaluated (as for unavailable content): the run is
+packaged as a `Diagnostic` with reason `CollectionIncomplete`, every expected
+observation missing, the stop reason and limitations recorded, and the
+provider record kept with `uncaptured` set and no capture. It publishes like
+any run and ends `Completed`, `Published=True`, `EvidenceComplete=False`,
+export `Diagnostic`: publication succeeds while the assessment stays
+`Incomplete`, never complete, compliant or evaluated. No evaluator is called
+and nothing is acknowledged. Replay returns the stored evaluation
+(`Unavailable`). `Failed` remains only for what fails built-in runs too
+(`CaptureLost` staging loss, export failures).
 
 **Reference provider subjects** (owner decision 2026-12-02). The reference
 provider attests workload subjects: its worker reads each workload of the

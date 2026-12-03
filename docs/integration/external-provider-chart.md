@@ -64,6 +64,17 @@ The worker never evaluates, and forwards nothing: it serves only
 `CAPABILITY_COLLECT` (with ReadResult and Acknowledge) and has no client
 identity for the evaluator.
 
+The evaluator evaluates `RequiredLabel` checks over the captured payload
+only. A check requires the label its definition names: the definition's
+`label` member (the quickstart's literal definition), otherwise its
+`metadata.name` (a bundle's check definition carries no other data, and
+registered checks accept no parameters). A definition that declares
+`spec.resources` expects workload evidence only, and each workload
+observation's subject is the inventory UID its evidence is attributed to,
+the key the host assesses observations by. A definition without
+`spec.resources` expects every scope namespace, by name, as the quickstart
+does.
+
 The evaluator is a separate endpoint with its own authenticated identity
 (design Decision 11). The host calls it directly at the registration's
 `spec.evaluatorEndpoint`, never through the worker, so evaluator isolation

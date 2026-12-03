@@ -355,6 +355,13 @@ func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 				if name != "Evaluate" && name != "EvaluateAt" {
 					continue
 				}
+				// A registered provider's evaluator is a remote endpoint the
+				// host sends an explicit evaluation time to (the kit refuses
+				// none); only its transport call may name Evaluate.
+				if rel == filepath.Join("internal", "provider", "external", "evaluate.go") && call == "?.Evaluate" {
+					found++
+					continue
+				}
 				if pkg != "kyverno" || name != "Evaluate" {
 					t.Errorf("%s calls %s; route Kyverno evaluation through kyverno.Evaluate with an explicit time", rel, call)
 				}

@@ -138,6 +138,9 @@ func memberContent(m ContentMember, trustedRoot string) (assessment.ContentSet, 
 func FrozenContentSet(f *bundle.Frozen) (assessment.ContentSet, error) {
 	d := f.Descriptor
 	set := assessment.ContentSet{Policies: map[string]string{}}
+	// The validation provider is the contract's provider: the engine's for
+	// engine content, the registered provider's for reporting-only checks.
+	set.Provider, _, _ = strings.Cut(d.Compatibility.Provider, "/")
 	for _, o := range d.OSCAL {
 		raw, err := fs.ReadFile(f.Payload, o.Path)
 		if err != nil {
