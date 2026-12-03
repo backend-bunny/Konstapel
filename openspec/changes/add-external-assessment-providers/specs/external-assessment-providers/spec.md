@@ -186,34 +186,309 @@ no source network access.
 
 ### Requirement: Fresh evidence requests are optional and explicit
 
-Scan initiation SHALL require a declared provider capability and administrator
-authorization. Read-only collection and evaluation SHALL NOT initiate scans.
-Providers SHALL own scanner execution; Konstapel SHALL own assessment scheduling,
-scope, deadlines and evidence lifecycle. Unsupported scan requests SHALL fail
-explicitly without changing enforcement.
+Scan initiation SHALL require a registration that allows Scan, whose endpoint
+describes it, and a ComplianceBinding scan block that authorizes the run.
+Collection and evaluation SHALL NOT initiate scans. Providers SHALL own scanner execution; Konstapel SHALL own
+scheduling, scope, deadlines and evidence lifecycle. A scan that is authorized
+but cannot be honored SHALL be refused explicitly, the run SHALL collect
+existing evidence only, and enforcement SHALL NOT change.
 
 #### Scenario: Collect reports from a reporting provider
 
 - **WHEN** a run uses an existing-evidence provider without scan capability
 - **THEN** collection reads existing evidence without creating a scanner Job
 
-#### Scenario: Request fresh evidence
+#### Scenario: The registration does not allow Scan
 
-- **WHEN** an authorized run requests a scan-capable provider
-- **THEN** the provider executes only the approved target and frozen check configuration
+- **WHEN** the binding authorizes scans but the selected registration lacks Scan, is not Ready or has new requests disabled
+- **THEN** the run records `Refused` with the reason, collects existing evidence with a limitation naming it, and enforcement is unchanged
+- **AND** the binding reports `ScanReady=False`
+
+### Requirement: Only the binding authorizes scans
+
+Only a ComplianceBinding's `spec.assessment.scan` block, which only compliance
+administrators can write, SHALL authorize scans. An omitted or `Disabled`
+block SHALL mean no scan. AssessmentRequest, AssessmentRun spec, bundle or
+profile content and the registration SHALL NOT enable, broaden or
+parameterize a scan. Triggers SHALL default to `Scheduled`; manual and request
+runs SHALL scan only when the binding lists `Manual` or `Request`.
+
+#### Scenario: The binding authorizes a scan
+
+- **WHEN** a binding enables scans for its contract and a scheduled run freezes against a Ready registration that allows Scan
+- **THEN** the provider executes only the run's frozen target and check configuration
+
+#### Scenario: A request cannot enable a scan
+
+- **WHEN** a namespace user submits an AssessmentRequest carrying a scan field, or the binding does not list `Request`
+- **THEN** the field is rejected or never stored, and the request run collects existing evidence only
+
+### Requirement: Scans pin the exact registration and contract
+
+The binding's contract pin (`<name>/v<version>`) SHALL NOT be a pin by name
+alone. At freeze Konstapel SHALL resolve it to the exact registration identity
+(name, UID, configuration revision, release digest, protocol revision) and
+contract version and freeze both with the run. It SHALL refuse the scan when
+the binding's frozen content selects another contract or version, or when no
+Ready, compatible registration allows Scan with new requests enabled.
+
+#### Scenario: The contract pin does not match the content
+
+- **WHEN** the binding's pin names another contract or contract version than its frozen content selects
+- **THEN** the scan is refused `ContractMismatch` and no scan starts on any provider
+
+#### Scenario: A registration is replaced after freeze
+
+- **WHEN** the registration's UID or revision changes after the run froze it
+- **THEN** no Start is sent under the new identity
+
+### Requirement: Scan scope is frozen within the binding's targets
+
+The authorized scan scope SHALL be the binding's targets intersected with the
+scan namespace selector, where an explicit empty selector means every
+namespace within the targets; a request run SHALL be further limited to its
+namespace. Konstapel SHALL freeze the resolved namespace UIDs and the
+applicable workload identities, not only the selector. Namespace or workload
+authorization SHALL NOT imply any cloud account, region or other
+non-Kubernetes scope.
+
+#### Scenario: A namespace outside the approved targets
+
+- **WHEN** a request run's namespace is selected by the binding but not by its scan selector
+- **THEN** the run records the scan as not authorized and collects existing evidence only
+
+#### Scenario: Namespace selection never implies cloud scope
+
+- **WHEN** a binding authorizes scans of its namespaces
+- **THEN** the scan input carries no cloud account, region or ARN, and no cloud scan is authorized by it
+
+### Requirement: Scan checks are a validated subset
+
+Omitted checks SHALL mean every scan-capable check the binding's frozen
+content selects for the pinned contract. An explicit check list SHALL be a
+subset of those checks; an unknown or unauthorized check SHALL refuse the
+scan, never be dropped silently.
+
+#### Scenario: An explicit check is not authorized
+
+- **WHEN** the binding lists a check its content does not select for that contract or that is not scan-capable
+- **THEN** the scan is refused `UnknownCheck` and no subset scan is started
+
+### Requirement: Dispatch re-checks authorization
+
+Freezing SHALL NOT bypass later revocation or provider disablement. Before
+every Start, Konstapel SHALL re-check that the binding still authorizes the
+frozen trigger, contract and every frozen subject-check pair, and that the
+frozen registration is still Ready, allows Scan and accepts new requests.
+Otherwise it SHALL send no Start.
+
+#### Scenario: Authorization is revoked before dispatch
+
+- **WHEN** an administrator disables the binding's scan or the provider's new requests after the run froze but before Start
+- **THEN** no Start is sent and the run records `ScanRevoked` without an operation
+
+### Requirement: Minimum scan interval holds across runs and replicas
+
+`minInterval` SHALL be enforced between scan starts of a binding across runs,
+triggers and controller replicas through a durable reservation recorded with
+optimistic concurrency before the first Start. A reservation SHALL count even
+when the scan later fails, times out or is revoked. A run refused by the
+interval SHALL collect existing evidence only.
+
+#### Scenario: Two replicas race for one binding
+
+- **WHEN** two controller replicas try to start scans for the same binding within `minInterval`
+- **THEN** exactly one reservation succeeds and the other run records `MinIntervalNotElapsed` and collects existing evidence only
+
+#### Scenario: Requests cannot raise scan frequency
+
+- **WHEN** a request run or a revoke-and-reenable arrives within `minInterval` of the previous scan start
+- **THEN** no scan starts
+
+### Requirement: Scan timeout is a total budget and retries are bounded
+
+`timeout` SHALL be the total budget of the scan operation, including every
+attempt and retry, fixed as a deadline at reservation and separate from the
+collection timeout. Retries SHALL use the same ScanKey, input and deadline,
+SHALL NOT take a new reservation and SHALL NOT exceed the frozen
+`maxAttempts`. A run SHALL have at most one ScanKey.
+
+#### Scenario: Retries exhaust the budget
+
+- **WHEN** start responses are lost and attempts retry until the frozen deadline
+- **THEN** every retry carries the same key, input and deadline, no second reservation or operation is created, and at the deadline the scan is cancelled as `ScanTimedOut`
+
+#### Scenario: The provider exceeds the attempt bound
+
+- **WHEN** an operation reports more attempts than the frozen `maxAttempts`
+- **THEN** Konstapel treats it as a protocol violation and cancels the operation
+
+### Requirement: Scan input is canonical and digest-bound
+
+`StartRequest.input` SHALL be the RFC 8785 canonical JSON serialization, in
+UTF-8, of a host-defined scan input version 1 with no free-form member.
+`inputDigest` SHALL be `sha256:` and the lowercase hex SHA-256 of exactly
+those bytes, and SHALL be the ScanKey's input digest. Providers SHALL reject
+unknown members and other input versions. An input exceeding host or
+negotiated bounds SHALL refuse the scan, never be truncated.
+
+#### Scenario: Equal frozen inputs produce equal digests
+
+- **WHEN** the same frozen scan input is serialized by two controller builds or after a restart with its staging
+- **THEN** the bytes and `inputDigest` are identical
+
+### Requirement: The input digest covers the frozen scan exactly
+
+Scan input version 1 SHALL contain exactly: `version`; `provider` (contract
+name and version); `content` (sorted unique manifest digests of the frozen
+content bundles contributing scan checks); `checks` (sorted unique names);
+`cluster`; `subjects` (frozen namespace and workload subjects sorted by UID,
+each with UID, namespace UID, resource, name, state revision and sorted
+checks); and `limits` (`maxAttempts`, `timeoutSeconds`).
+
+#### Scenario: A changed workload revision changes the digest
+
+- **WHEN** two runs freeze the same configuration but a workload's state revision differs
+- **THEN** their inputs and digests differ
+
+### Requirement: The input digest excludes only key and transport members
+
+The input digest SHALL NOT cover the request header, the ScanKey's run and
+registration members, the payload version, the deadline or the Start scope.
+Every Start for a key SHALL carry the frozen deadline. The Start scope SHALL
+equal the input's namespace subjects, and a provider SHALL reject a Start
+whose scope differs from them.
+
+#### Scenario: The scope disagrees with the input
+
+- **WHEN** a Start's scope names a namespace that is not a namespace subject of its input
+- **THEN** the provider rejects the request as invalid
+
+### Requirement: Scans carry no provider parameters in v1
+
+The scan block and scan input SHALL carry no provider-specific parameters,
+images, commands, arguments, environment, credentials, role ARNs, service
+accounts, cloud accounts or regions. Unknown fields SHALL be rejected under
+strict field validation and never stored or honored. Provider operational
+settings SHALL come from the provider's administrator-managed deployment
+configuration.
+
+#### Scenario: An administrator adds a scanner flag
+
+- **WHEN** a binding's scan block carries an unknown field such as an image, region or scanner flag
+- **THEN** strict field validation rejects it and no stored object or scan input contains it
+
+### Requirement: Scan outcomes come from versioned content
+
+Outcome-determining settings such as severity thresholds SHALL come from
+versioned assessment or check content frozen with the run for replay, never
+from hidden scanner flags. Anything that changes scan scope SHALL stay within
+the binding's explicit authorization. Future scan parameters SHALL require a
+separately reviewed typed and bounded schema, and cloud targets their own
+scope contract.
+
+#### Scenario: A provider needs a severity threshold
+
+- **WHEN** a scan's outcome depends on a severity threshold
+- **THEN** the threshold comes from the run's frozen check content and is replayed with it
+
+### Requirement: Revocation and narrowing cancel in-flight scans
+
+Konstapel SHALL cancel an in-flight scan when its binding authorization is
+disabled or removed, its contract pin or frozen trigger is removed, its
+provider is disabled, loses Scan or is removed, or the binding's effective
+authorized scope, not its selector text, no longer covers a frozen
+subject-check pair. Unrelated edits, limit changes, expansion and deleted
+subjects SHALL NOT cancel and SHALL NOT widen the frozen scope.
+
+#### Scenario: Scan authorization is disabled during a scan
+
+- **WHEN** an administrator sets the binding's scan mode to Disabled while its operation runs
+- **THEN** `ScanRevoked` is recorded and Cancel is requested with the recorded operation identity
+
+#### Scenario: Effective scope narrows
+
+- **WHEN** a frozen namespace's labels change so the scan selector no longer selects it while the operation runs
+- **THEN** the scan is revoked and cancelled
+
+#### Scenario: Selector text changes without narrowing
+
+- **WHEN** an administrator rewrites the scan selector, widens it or edits unrelated settings, and every frozen pair stays authorized
+- **THEN** the operation continues with its frozen scope and no namespace is added to it
+
+### Requirement: Revocation stops dispatch and cancels the whole operation
+
+On observing revocation Konstapel SHALL immediately stop further dispatch and
+retries, record `ScanRevoked`, and request cancellation at the next reconcile
+with the existing operation identity and a bounded number of attempts, also
+against a disabled provider. When the provider cannot cancel only the
+excluded part, the whole operation SHALL be cancelled.
+
+#### Scenario: Revocation during retries
+
+- **WHEN** revocation is observed while a Start retry is pending
+- **THEN** no further Start is sent and cancellation is requested
+
+#### Scenario: The provider is disabled mid-scan
+
+- **WHEN** the registration's new requests are disabled while an operation runs
+- **THEN** Konstapel still sends Cancel and Get to it and records the cancellation state
+
+#### Scenario: Narrowing excludes part of an operation
+
+- **WHEN** narrowing excludes one frozen namespace of a running operation
+- **THEN** the whole operation is cancelled
+
+### Requirement: Cancellation states are never overstated
+
+Cancellation SHALL be recorded as requested, confirmed or unconfirmed.
+Confirmed SHALL require the provider to report a terminal state for the
+operation. Unreachable providers, uncertain states, exhausted attempts and an
+unrecorded operation identity SHALL be unconfirmed. Konstapel SHALL NOT report
+a scan as stopped without the provider's confirmation.
+
+#### Scenario: Cancellation is not confirmed
+
+- **WHEN** the provider is unreachable, reports uncertain, or the bounded cancel attempts are exhausted
+- **THEN** the cancellation is recorded as unconfirmed and the scan is never reported as stopped
+
+### Requirement: Revoked scans leave coverage incomplete
+
+A revoked scan's affected coverage SHALL be incomplete with a `ScanRevoked`
+limitation; evidence accepted earlier and its attribution SHALL be kept. A
+late successful response SHALL NOT restore authorization or complete the
+revoked scan. Reauthorization SHALL take effect only in a new run, never by
+resuming the revoked operation. Documentation SHALL state that revocation is
+asynchronous and cannot undo access or scanning already done.
+
+#### Scenario: A late success after revocation
+
+- **WHEN** the provider reports success after Konstapel observed the revocation
+- **THEN** its result is neither read nor acknowledged, the scan stays revoked, and coverage stays incomplete
+
+#### Scenario: Authorization is restored
+
+- **WHEN** an administrator re-enables scanning after a revocation
+- **THEN** the revoked run never resumes its operation and only a new run, subject to its own re-check and reservation, scans again
 
 ### Requirement: Scan requests survive retries without duplicate logical work
 
-Scan operations SHALL bind a durable idempotency identity to immutable request
-inputs. Retries and leader changes SHALL resume that operation; conflicting
-inputs SHALL be rejected. Attempts SHALL remain attributable and bounded.
-Cancellation SHALL be idempotent, and uncertainty about running work SHALL
-remain explicit rather than trigger an untracked replacement.
+Scan operations SHALL bind the ScanKey (run UID, registration UID and
+revision, `inputDigest`) to immutable inputs. Retries and leader changes SHALL
+resume that operation; conflicting inputs SHALL be rejected. Attempts SHALL
+remain attributable and bounded, cancellation idempotent, and uncertainty
+explicit rather than an untracked replacement. A successor SHALL NOT send
+Start without the frozen input.
 
 #### Scenario: The start response is lost
 
 - **WHEN** the provider accepted a scan but Konstapel retries after a timeout
 - **THEN** the same identity returns the original operation instead of a second logical scan
+
+#### Scenario: A successor lacks the staged input
+
+- **WHEN** a successor replica takes over a run whose staged scan input it does not have
+- **THEN** it sends no Start, continues Get and Cancel through a recorded operation identity, and otherwise records the scan lost and any cancellation unconfirmed
 
 ### Requirement: Scan completion does not imply complete evidence
 
