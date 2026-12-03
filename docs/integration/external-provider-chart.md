@@ -22,7 +22,8 @@ bundle check content are `add-external-assessment-providers` group 3. How a prov
 how operators verify it before installing is in
 [Release proofs](#release-proofs) and [Verify and install](#verify-and-install);
 the reference image and chart are signed only in disposable local
-registries. Upgrade, drain and uninstall are 5.3.
+registries. How to upgrade, drain and uninstall it, and what a rollback
+can and cannot undo, is in [Upgrade, drain and uninstall](#upgrade-drain-and-uninstall).
 
 ## Layout
 
@@ -176,6 +177,113 @@ cluster-specific.
    The registration is a claim checked against what the endpoint reports.
    Verifying and installing the digest-pinned image is the installation
    boundary, not proof from the endpoint.
+
+## Upgrade, drain and uninstall
+
+Every run freezes, at its start, the one registration it selected: its
+name, UID, configuration revision and release digest, with that revision's
+endpoints ([frozen registration identity](external-provider-protocol.md#frozen-registration-identity)).
+The capture and the package record the same identity. Nothing below moves
+frozen work to another registration or release.
+
+**Upgrade to another image.** `releaseDigest` is immutable, so a new
+image is a new release and needs a new registration. Install the new
+release as a second chart release (another release name gives it its own
+Services and server names). Then:
+
+1. Create its `AssessmentProvider` with `newRequests: Disabled`.
+2. Wait until it reports `Available=True` and `Compatible=True` for its
+   generation. While it is Disabled, `Ready` stays `False`
+   (`NewRequestsDisabled`).
+3. Set the old registration to `newRequests: Disabled`, then the new one to
+   `Enabled`.
+
+Runs that started before step 3 keep their frozen registration. They
+collect from the old worker, are evaluated by the old evaluator,
+acknowledge the old worker's result, and record the old release. Runs that
+start after step 3 use only the new release. If both registrations are
+Enabled at once, new runs fail `ProviderUnavailable` (`AmbiguousProvider`)
+and contact neither release. No registration is picked by order, age or
+health.
+
+Do not `helm upgrade` the old release to another image in place. Its
+endpoints would report an implementation that its registration does not
+name. Frozen runs that have not collected yet would then close incomplete
+(`incompatible`) and publish a Diagnostic, and the registration would
+become `Compatible=False`. The same applies if a registration is deleted
+and created again under the same name (another UID): frozen work never
+adopts it (`registration`).
+
+**Drain.** `newRequests: Disabled` stops new runs (`ProviderDisabled`, and
+nothing is dispatched). Runs already started continue, within their
+binding's collection timeout. Each one collects, resumes an interrupted
+result transfer, is evaluated, publishes, and acknowledges its result once.
+Before you remove a chart, disable its registration and wait until no
+`AssessmentRun` that started on it is still `Collecting` or `Publishing`.
+A result that is never acknowledged is released when its handoff window
+(`expires_at`) ends.
+
+**Uninstall.** Run `helm uninstall` after draining, then delete the
+registration. Konstapel never recreates a provider. If the chart goes away
+while a run that started on it is still in flight, the run never passes:
+
+| When the chart is lost | The run |
+| --- | --- |
+| before or during collection | closes incomplete (`unavailable`, `deadline`, or `registration` if the registration was deleted). It publishes a Diagnostic (`CollectionIncomplete`) with every expected observation missing. |
+| after capture, before evaluation | fails `EvaluationUnavailable`. Nothing is published or acknowledged, and the provider's result expires. A registration deleted or replaced at this point has the same effect (`registration`): no Evaluate is sent. |
+| after publication, before acknowledgement | the package stays published. The result is not acknowledged and expires: the endpoint is gone, or the registration was deleted or replaced. |
+
+Retained packages survive the uninstall, because they need no provider.
+They validate, and replay returns their stored evaluation (`Unavailable`:
+not recomputed). Only an evaluator the operator installs can recompute a
+package. It must serve the same contract and evaluator version, read the
+capture's payload version, and report its registration's release. That
+evaluator may belong to another release, such as the upgrade. Any other
+evaluator fails explicitly, without fetching or running code from the
+package:
+
+- an evaluator that is gone (`replay unavailable: evaluation unavailable`);
+- another evaluator version, which is refused before any call;
+- a release that stopped reading the payload version
+  (`UNSUPPORTED_PAYLOAD_VERSION`, refused before Evaluate is sent);
+- a registration without Evaluate;
+- an endpoint that reports another release (`ReleaseMismatch`).
+
+To keep the ability to recompute retained packages, keep a compatible
+evaluator installed, for example as an Evaluate-only registration
+([separate evaluator endpoint](external-provider-protocol.md#registration-selection-and-status)).
+
+### Rollback limits
+
+- **Provider release.** To roll back, use the upgrade recipe in reverse:
+  re-enable the old registration and disable the new one. This works only
+  while the old release's chart is still installed at its digest. Runs
+  frozen to the new release stay on it. If you remove the new chart before
+  they drain, they end as described in the uninstall table. If you
+  reinstall the old image under the old registration, it is accepted
+  because the digest matches. If you reinstall it under a new registration,
+  that is a new identity: earlier captures still name the old one.
+  `helm rollback` of a chart to another image in place is the in-place
+  upgrade above and ends frozen work as incompatible.
+- **Evaluator compatibility.** Rolling back to a release with another
+  evaluator version, or one that no longer reads a payload version that
+  retained packages use, removes recomputation for those packages. Their
+  stored evaluations still replay. Keep a compatible evaluator for as long
+  as you must be able to recompute retained packages.
+- **Controller.** Registered runs (`add-external-assessment-providers`
+  3.1–3.3) are not in 0.4.0. Before you roll the controller back to 0.4.0
+  or earlier, drain every registered run: disable the registrations and
+  wait for their runs to end. Runs in flight during a rollback are not
+  supported. An earlier controller does not read a registered run's
+  staging and does not resume its transfer. 0.4.0's built-in capture
+  readers refuse a capture that carries a registration
+  ([captures](../assessment-providers.md#captures)), so they do not
+  validate or replay packages with a registered capture. They never
+  reinterpret them as built-in captures. Roll forward to read them again.
+  Running without `--external-provider-client-cert-dir` turns the extension
+  off but keeps the readers: in-flight runs fail `ProviderUnavailable` (if
+  not yet collected) or `EvaluationUnavailable` (if collected), and
+  retained packages still replay.
 
 ## Release proofs
 
@@ -407,3 +515,25 @@ Cosign's documented keyless verification.
   restart, a rotated worker serving certificate, host trust rotated to
   another CA (the old identity and its established connection refused, the
   new one accepted) and a rotated evaluator certificate served to the host.
+  Registered runs then go through the chart. One run is in flight across the
+  upgrade recipe (a second registration created Disabled, probed
+  Compatible, then flipped): it completes, publishes and acknowledges at
+  the reference chart under its frozen registration, and the next runs use
+  the new registration. A run is in flight across `helm uninstall`: it ends
+  as a Diagnostic. The step 1 package is retained: it still replays its
+  stored evaluation, and recomputing it with the uninstalled evaluator
+  fails explicitly.
+- `internal/controller/assessment_external_lifecycle_test.go` (`task test`)
+  covers the same lifecycle over mutual TLS with two releases served
+  behind separate Services:
+  - the upgrade recipe with a run in flight;
+  - ambiguous registrations refused;
+  - disable with an interrupted transfer that resumes and drains;
+  - uninstall before collection, uninstall together with the registration,
+    an in-place image upgrade, a recreated registration, and an evaluator
+    lost after capture;
+  - a registration deleted or replaced after capture (no Evaluate), deleted
+    after evaluation (no acknowledgement), or disabled after capture (still
+    completes);
+  - retained replay after uninstall, with a compatible evaluator and with
+    each incompatible or removed one.

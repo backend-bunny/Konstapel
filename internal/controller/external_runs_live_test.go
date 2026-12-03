@@ -20,6 +20,12 @@ package controller
 //   - the reference worker scaled away: the provider is gone and the run
 //     is explicitly incomplete (unavailable or, when the forwarded
 //     connection hangs, deadline).
+//   - lifecycle (5.3): a reference chart run in flight across the upgrade
+//     recipe (the in-test provider registered Disabled, probed Compatible,
+//     then flipped) completes under its frozen registration; a run in
+//     flight across `helm uninstall` is a Diagnostic; the retained package
+//     replays its stored evaluation and recomputing it with the removed
+//     evaluator fails explicitly.
 // The reference chart's run is evaluated by its evaluator endpoint at the
 // closure, published as an Assessment of the frozen reporting-only bundle,
 // downloaded and validated, and its result acknowledged: the worker no
@@ -139,7 +145,7 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		}}
 	catalog := &ProviderCatalog{Reader: l.c, BuiltIn: installed.Registry(), External: true}
 	probe := &AssessmentProviderReconciler{Client: l.c, Catalog: catalog, Dialer: dialer, Interval: time.Minute, Timeout: 20 * time.Second}
-	registration := func(name, service, serverName, trustName, digest string, evaluate bool) *v1alpha1.AssessmentProvider {
+	registration := func(name, service, serverName, trustName, digest string, evaluate bool, requests ...v1alpha1.ProviderNewRequests) *v1alpha1.AssessmentProvider {
 		ap := &v1alpha1.AssessmentProvider{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: v1alpha1.AssessmentProviderSpec{
 			Provider: v1alpha1.ExpectedProvider{Name: "example-reporting", ReleaseDigest: digest},
 			Endpoint: &v1alpha1.ProviderEndpoint{Service: v1alpha1.ProviderServiceReference{Namespace: refNS, Name: service, Port: 8443}, ServerName: serverName,
@@ -148,6 +154,9 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 			Capabilities:  []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityCollect},
 			NewRequests:   v1alpha1.ProviderNewRequestsEnabled,
 		}}
+		if len(requests) > 0 {
+			ap.Spec.NewRequests = requests[0]
+		}
 		if evaluate {
 			// The reference chart's evaluator: its own Service, identity
 			// and the same serving CA.
@@ -171,6 +180,23 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 			_ = l.c.Get(l.ctx, client.ObjectKey{Name: name}, ap)
 			c := meta.FindStatusCondition(ap.Status.Conditions, v1alpha1.ProviderConditionReady)
 			return c != nil && c.Status == metav1.ConditionTrue, toJSON(ap.Status)
+		})
+	}
+	// compatible waits until a registration, possibly Disabled, is probed
+	// Available and Compatible for its revision.
+	compatible := func(name string) {
+		l.eventually("registration "+name+" Available and Compatible", func() (bool, string) {
+			if _, err := probe.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); err != nil {
+				return false, err.Error()
+			}
+			ap := &v1alpha1.AssessmentProvider{}
+			_ = l.c.Get(l.ctx, client.ObjectKey{Name: name}, ap)
+			ok := ap.Status.ObservedGeneration == ap.Generation
+			for _, typ := range []string{v1alpha1.ProviderConditionAvailable, v1alpha1.ProviderConditionCompatible} {
+				c := meta.FindStatusCondition(ap.Status.Conditions, typ)
+				ok = ok && c != nil && c.Status == metav1.ConditionTrue
+			}
+			return ok, toJSON(ap.Status)
 		})
 	}
 	enable := func(name string, on bool) {
@@ -213,7 +239,7 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	// run binds the teams under a new binding, admits its first run and
 	// drives it to its end.
 	n := 0
-	run := func(step string) *v1alpha1.AssessmentRun {
+	admit := func(step string) string {
 		t.Helper()
 		n++
 		b := &v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("erl-runs-%d", n)}, Spec: v1alpha1.ComplianceBindingSpec{
@@ -237,6 +263,10 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 			}
 			return false, toJSON(got.Status)
 		})
+		return name
+	}
+	drive := func(step, name string) *v1alpha1.AssessmentRun {
+		t.Helper()
 		r := &v1alpha1.AssessmentRun{}
 		lastPlan, lastClosure = externalPlan{}, externalClosure{}
 		for i := 0; i < 10; i++ {
@@ -269,6 +299,24 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		l.record("registered run "+step, map[string]any{"run": name, "phase": r.Status.Phase, "published": pubc.Message,
 			"evidence": r.Status.Summary.Evidence, "outcomes": r.Status.Summary.Outcomes, "message": ev.Message})
 		return r
+	}
+	run := func(step string) *v1alpha1.AssessmentRun {
+		t.Helper()
+		return drive(step, admit(step))
+	}
+	// start admits a run and starts it: its registration is frozen and
+	// staged, nothing is dispatched yet.
+	start := func(step string) string {
+		t.Helper()
+		name := admit(step)
+		if _, err := runs.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		r := &v1alpha1.AssessmentRun{}
+		if err := l.c.Get(l.ctx, client.ObjectKey{Name: name}, r); err != nil || r.Status.Phase != v1alpha1.RunCollecting {
+			t.Fatalf("%s: run %s not collecting: %v", step, r.Status.Phase, err)
+		}
+		return name
 	}
 	// failed checks a run ended unpublished with reason.
 	failed := func(step string, r *v1alpha1.AssessmentRun, reason string) {
@@ -307,7 +355,8 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	pub.Fail(fake.OpStage, publication.ErrUnavailable)
 	r := run("through the reference chart")
 	want("reference chart", r, 2, 0, 0, "2 of 2 expected observations attributable from registration ref-runs", "capture sha256:")
-	l.refPublished(r, pub, dialer, lastPlan, lastClosure)
+	retained := l.refPublished(r, pub, dialer, lastPlan, lastClosure)
+	refFrozen := lastPlan.Frozen
 
 	// 2. An in-test provider of the same contract, selected instead.
 	st := &extStager{}
@@ -320,9 +369,27 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 		}(),
 		Handlers: &providerkit.Handlers{Collector: st, Results: st, Evaluator: st}})
 	addrs["fault-provider"] = srv.Addr
-	registration("fault", "fault-provider", externaltest.ServerName, "fault-ca", externaltest.Release, false)
+	// It is installed as a release upgrade is (5.3): a separate
+	// registration created Disabled and probed Compatible, then the flip,
+	// with a reference chart run in flight. That run keeps its frozen
+	// registration and release and completes at the reference chart; the
+	// next runs are frozen to the new registration.
+	registration("fault", "fault-provider", externaltest.ServerName, "fault-ca", externaltest.Release, false, v1alpha1.ProviderNewRequestsDisabled)
+	compatible("fault")
+	inFlight := start("in flight across the upgrade")
 	enable("ref-runs", false)
-	ready("fault")
+	enable("fault", true)
+	// As in step 1: one failed stage keeps the run Publishing for a
+	// reconcile, so its frozen plan and closure are read from staging.
+	pub.Fail(fake.OpStage, publication.ErrUnavailable)
+	r = drive("in flight across the upgrade", inFlight)
+	want("in flight across the upgrade", r, 2, 0, 0, "from registration ref-runs", "capture sha256:")
+	if lastPlan.Frozen.UID != refFrozen.UID || lastPlan.Frozen.ReleaseDigest != release || len(st.sent()) != 0 {
+		t.Errorf("in-flight run frozen to %+v; %d collections reached the new registration", lastPlan.Frozen, len(st.sent()))
+	}
+	l.refPublished(r, pub, dialer, lastPlan, lastClosure)
+	l.record("in-flight run kept its frozen registration across the upgrade", map[string]any{"run": r.Name, "registration": lastPlan.Frozen.Registration,
+		"uid": lastPlan.Frozen.UID, "revision": lastPlan.Frozen.Revision, "release": lastPlan.Frozen.ReleaseDigest})
 	a, b := deployments["erl-team-a"], deployments["erl-team-b"]
 	evidence := func(id, subject string) string {
 		return `{"id":"` + id + `","attributions":[{"subject":"` + subject + `","check":"workload-owner"}],"observed":"2026-11-30T10:00:00Z","details":{"note":"` + uids["erl-team-b"] + `"}}`
@@ -333,6 +400,9 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	}
 	r = run("mixed-scope payload")
 	want("mixed-scope payload", r, 1, 1, 1, "OutOfScope evidence[1]", "capture sha256:")
+	if lastPlan.Frozen.Registration != "fault" {
+		t.Errorf("a run after the upgrade was frozen to %s", lastPlan.Frozen.Registration)
+	}
 	failed("mixed-scope payload", r, ReasonEvaluationUnavailable)
 	if msg := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionEvidenceComplete).Message; strings.Contains(msg, "sibling-workload") {
 		t.Errorf("a provider-supplied identifier reached status: %s", msg)
@@ -371,7 +441,33 @@ func (l *live) refRuns(release, workerDNS string, host refLeaf, hostCA, serverCA
 	r = run("reference worker gone")
 	want("reference worker gone", r, 0, 2, 0, "incomplete (unavailable)|incomplete (deadline)")
 	l.refDiagnostic("reference worker gone", r, pub)
+
+	// 4. Uninstall (5.3): a run frozen to the reference chart is in flight
+	// when the chart is removed. It ends an explicit Diagnostic, never a
+	// pass; Konstapel recreates nothing. The retained package of step 1
+	// still validates and replays its stored evaluation; recomputing it
+	// with the removed evaluator fails explicitly.
+	l.scaleDeployment(refNS, refWorker, 1)
+	enable("ref-runs", true)
+	inFlight = start("in flight across the uninstall")
+	if out, err := l.helm("uninstall", refRelease, "--namespace", refNS, "--wait", "--timeout", "2m"); err != nil {
+		t.Fatalf("helm uninstall: %v\n%s", err, out)
+	}
+	r = drive("in flight across the uninstall", inFlight)
+	want("in flight across the uninstall", r, 0, 2, 0, "incomplete (unavailable)|incomplete (deadline)")
+	l.refDiagnostic("in flight across the uninstall", r, pub)
 	assess.CollectionLimits.Timeout = 0
+	stored, err := c2p.ReplayPackage(retained)
+	if err != nil || stored.Status != c2p.Unavailable || stored.Stored.Outcomes.Pass != 1 || stored.Stored.Outcomes.Fail != 1 {
+		t.Fatalf("retained package after uninstall %+v: %v", stored, err)
+	}
+	rp := &external.Replayer{Dialer: dialer, Frozen: refFrozen, Timeout: 15 * time.Second}
+	_, rerr := c2p.ReplayRegistered(l.ctx, retained, rp)
+	if rerr == nil || !strings.Contains(rerr.Error(), "replay unavailable") {
+		t.Fatalf("recomputation with the uninstalled evaluator: %v", rerr)
+	}
+	l.record("uninstall: in-flight run diagnostic, retained package replays stored", map[string]any{"run": r.Name, "evidence": r.Status.Summary.Evidence,
+		"retainedReplay": stored.Status, "recompute": rerr.Error()})
 }
 
 // refDiagnostic checks a run whose collection closed without a capture:
@@ -421,7 +517,7 @@ func (l *live) refDiagnostic(step string, r *v1alpha1.AssessmentRun, pub *fake.P
 // required label, team-b's does not), replay without source access
 // returning the stored evaluation, and the result acknowledged: the
 // worker no longer serves it.
-func (l *live) refPublished(r *v1alpha1.AssessmentRun, pub *fake.Publisher, dialer *external.Dialer, p externalPlan, c externalClosure) {
+func (l *live) refPublished(r *v1alpha1.AssessmentRun, pub *fake.Publisher, dialer *external.Dialer, p externalPlan, c externalClosure) string {
 	t := l.t
 	t.Helper()
 	pubc := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
@@ -469,4 +565,5 @@ func (l *live) refPublished(r *v1alpha1.AssessmentRun, pub *fake.Publisher, dial
 	}
 	l.record("registered run published and acknowledged", map[string]any{"run": r.Name, "descriptor": d.Digest(), "outcomes": r.Status.Summary.Outcomes,
 		"replay": rp.Status, "readAfterAck": providerkit.ReasonOf(err).String()})
+	return dir
 }
