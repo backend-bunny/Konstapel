@@ -1,0 +1,214 @@
+{
+  "apiVersion": "compliance.erenius.io/v1alpha1",
+  "kind": "PackageDescriptor",
+  "run": {
+    "clusterID": "kube-system:test",
+    "bindingUID": "uid-rep",
+    "runUID": "uid-rep-s-a8e159041e23ab4c"
+  },
+  "packageKind": "Assessment",
+  "scope": {
+    "kind": "Binding",
+    "clusterID": "kube-system:test",
+    "bindingUID": "uid-rep",
+    "namespaceUIDs": [
+      "uid-team-a",
+      "uid-team-b"
+    ],
+    "revision": "frozen-2026-12-03T13:02:17Z"
+  },
+  "scopeSha256": "18bc079b2e26f7f5446cbda512c6dc44dac360b8b1469a6dedbb577c8dc9dd69",
+  "revisions": {
+    "bindingConfiguration": "generation-1/epoch-1",
+    "enforcement": [
+      "sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20"
+    ],
+    "mappingSha256": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+    "content": {
+      "applied": [],
+      "desired": {
+        "bundle": "reporting-checks",
+        "manifestDigest": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+        "frozen": true,
+        "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+        "version": "0.1.0",
+        "contentDigest": "sha256:93e2ca2e733efbf46beed3c825ae8d7cf34d66a6d22c62ba8ad83c9c5198ec3b",
+        "archiveDigest": "sha256:7b58981d0d78fb424b582a21316e5d21e3a929892cb309dbc2707cf66fa8e458",
+        "sourceRevision": "ffffffffffffffffffffffffffffffffffffffff"
+      },
+      "differences": [
+        {
+          "kind": "DesiredNotApplied",
+          "bundle": "reporting-checks",
+          "manifestDigest": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8"
+        }
+      ]
+    }
+  },
+  "window": {
+    "started": "2026-12-03T14:02:17+01:00",
+    "closed": "2026-12-03T13:02:17Z"
+  },
+  "evidence": {
+    "completeness": "Complete",
+    "expected": 2,
+    "attributable": 2,
+    "missing": 0,
+    "rejected": 0,
+    "unresolved": 0
+  },
+  "outcomes": {
+    "pass": 2,
+    "fail": 0,
+    "error": 0,
+    "skip": 0,
+    "acceptedRisk": 0,
+    "notApplicable": 0,
+    "unknown": 0
+  },
+  "producer": {
+    "name": "konstapel-controller",
+    "version": "collector-export/v1",
+    "validatedAt": "2026-12-03T13:02:20Z",
+    "checks": [
+      "capture-inventory",
+      "oscal-schema-1.1.3",
+      "reference-closure",
+      "frozen-bundle-content"
+    ]
+  },
+  "files": [
+    {
+      "path": "assessment-plan.json",
+      "role": "oscal-assessment-plan",
+      "sha256": "6409d127239085a0c3e834a568042d942719337b6a2bd37d37e8738b70f8b48a",
+      "size": 6135
+    },
+    {
+      "path": "assessment-results.json",
+      "role": "oscal-assessment-results",
+      "sha256": "1879b3e07fbbf4fa6c32def9935a5f8b26fa27ad16d6d55db53856eb115ef645",
+      "size": 16787
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/bundle.json",
+      "role": "provenance",
+      "sha256": "fa3e39ae0172d37fd13445cfe53eb0e853008b3af52e5baec89f078e6b4d7662",
+      "size": 3233
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/identity.json",
+      "role": "provenance",
+      "sha256": "ebaeab5cd3b87bb2835bbb30bfc0b0c9b55fa4c0789c53d8fe426391dd633612",
+      "size": 1405
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/layer.tar.gz",
+      "role": "provenance",
+      "sha256": "7b58981d0d78fb424b582a21316e5d21e3a929892cb309dbc2707cf66fa8e458",
+      "size": 783499
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/manifest.json",
+      "role": "provenance",
+      "sha256": "f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+      "size": 460
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/SHA256SUMS",
+      "role": "content",
+      "sha256": "2dd670346c9df4f167d16710b8e9456245f4894cbb5a918cb82a37442f289c3c",
+      "size": 897
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/checks/posture.yaml",
+      "role": "content",
+      "sha256": "4117ba702a5bcc621a26623bc41ad76cd60707334037b9181b29a8f2927edc2a",
+      "size": 153
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/component-definition.json",
+      "role": "content",
+      "sha256": "4ed482d1b23628fab1c8b75fa2dcefa77d45309a6b11c2bbb6cf413d5f678138",
+      "size": 3689
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/provenance.json",
+      "role": "content",
+      "sha256": "a27b118dc6fe269dee867fb338f3a43f03cc092602a03c20a2a9a2eacd3ba033",
+      "size": 298
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/schemas/oscal-1.1.3.json",
+      "role": "content",
+      "sha256": "7e8fb0820e72254e024b8ca9adc9adf70f71665d66248aa963ec267a9ed7ff26",
+      "size": 228078
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/schemas/oscal-1.2.3.json",
+      "role": "content",
+      "sha256": "384324105c7a817af0f65b120a963146caa0e0d55d969cf0daf60e063b87a206",
+      "size": 267764
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/LICENSE.md",
+      "role": "content",
+      "sha256": "9f0ddd1ed71f691bb483965a7c46e1315ab6cc28dac0426d4c3d27108aafde13",
+      "size": 2106
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "role": "content",
+      "sha256": "e3a0f11237cfaac24dfcf1586e07683f17423757fd84208deb33196b12e8f590",
+      "size": 10498
+    },
+    {
+      "path": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "role": "content",
+      "sha256": "64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb",
+      "size": 10448237
+    },
+    {
+      "path": "capture.json",
+      "role": "capture",
+      "sha256": "c25fd96b17cd36beb064bf859a3959d3f3eebed741dcd72e1a34ce8b932840b1",
+      "size": 633
+    },
+    {
+      "path": "content/schemas/oscal-1.1.3.json",
+      "role": "content",
+      "sha256": "7e8fb0820e72254e024b8ca9adc9adf70f71665d66248aa963ec267a9ed7ff26",
+      "size": 228078
+    },
+    {
+      "path": "content/schemas/oscal-1.2.3.json",
+      "role": "content",
+      "sha256": "384324105c7a817af0f65b120a963146caa0e0d55d969cf0daf60e063b87a206",
+      "size": 267764
+    },
+    {
+      "path": "evaluation.json",
+      "role": "evidence-extract",
+      "sha256": "0cc3d297a7f3c5225cf0e537213e4ab9c16fc36ec73a7a3247555a36f1e06607",
+      "size": 1683
+    },
+    {
+      "path": "provider-record.json",
+      "role": "evidence-extract",
+      "sha256": "aeb42ddc3c2a45940bb3cd3e2284b3d1e7402d04cb4ab6f081ee60df0c1401fe",
+      "size": 8598
+    },
+    {
+      "path": "summary.json",
+      "role": "summary",
+      "sha256": "1ebe4e34fe010a0876fca9f1c4ddc451bd11235c6e8fc529567f7fc13f35b2e1",
+      "size": 349
+    },
+    {
+      "path": "system-security-plan.json",
+      "role": "oscal-system-security-plan",
+      "sha256": "3091e7d732643945d93b6ed9b0cc64930b0ab3658b697aba8039811edb769167",
+      "size": 3040
+    }
+  ]
+}

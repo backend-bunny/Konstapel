@@ -64,3 +64,29 @@ if "$work/reporting-host" -tls-dir "$work/tls/host" -server-name other.provider.
   exit 1
 fi
 echo "external provider quickstart: ok"
+
+# Replay walkthrough (docs/integration/external-provider-protocol.md): the
+# retained package is replayed with source access denied, and the recompute
+# path and unsupported versions are checked. Commands are quoted verbatim.
+cd "$root"
+protocol="$root/docs/integration/external-provider-protocol.md"
+replay_documented=(
+  'go build -mod=readonly -o "$work/konstapel" ./cmd/konstapel'
+  'KUBECONFIG=/nonexistent HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 "$work/konstapel" replay --package testdata/providers/replay/package'
+  "go test -mod=readonly -count=1 ./internal/controller -run 'TestExternalReplayFixture|TestExternalReplayRefusesUnsupportedVersions'"
+)
+for line in "${replay_documented[@]}"; do
+  if ! grep -qF -- "$line" "$protocol"; then
+    echo "replay walkthrough no longer documents: $line" >&2
+    exit 1
+  fi
+done
+go build -mod=readonly -o "$work/konstapel" ./cmd/konstapel
+status=0
+out=$(KUBECONFIG=/nonexistent HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 "$work/konstapel" replay --package testdata/providers/replay/package) || status=$?
+if [ "$status" -ne 2 ] || ! grep -q '"status": "Unavailable"' <<<"$out"; then
+  echo "stored replay did not report Unavailable with exit 2 (exit $status)" >&2
+  exit 1
+fi
+go test -mod=readonly -count=1 ./internal/controller -run 'TestExternalReplayFixture|TestExternalReplayRefusesUnsupportedVersions'
+echo "external provider replay walkthrough: ok"

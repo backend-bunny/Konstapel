@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "registration": {
+    "registration": "reporting",
+    "uid": "uid-reporting",
+    "revision": 1,
+    "provider": "example-reporting",
+    "contractVersion": 1,
+    "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "protocol": "konstapel.provider.v1",
+    "protocolRevision": 2,
+    "evaluatorVersion": 1,
+    "payloadVersion": 1,
+    "capabilities": []
+  },
+  "inventory": {
+    "scope": {
+      "cluster": "kube-system:test",
+      "namespaces": [
+        {
+          "name": "team-a",
+          "uid": "uid-team-a"
+        },
+        {
+          "name": "team-b",
+          "uid": "uid-team-b"
+        }
+      ]
+    },
+    "subjects": [
+      {
+        "uid": "uid-dep-a",
+        "namespaceUID": "uid-team-a",
+        "resource": "apps/v1/deployments",
+        "name": "web",
+        "revision": "ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933",
+        "checks": [
+          "posture"
+        ]
+      },
+      {
+        "uid": "uid-dep-b",
+        "namespaceUID": "uid-team-b",
+        "resource": "apps/v1/deployments",
+        "name": "web",
+        "revision": "8a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162",
+        "checks": [
+          "posture"
+        ]
+      }
+    ],
+    "supplements": false,
+    "checkKinds": [
+      "reporting.example.io/v1/Posture"
+    ]
+  },
+  "view": {
+    "version": 2,
+    "cluster": "kube-system:test",
+    "window": {
+      "started": "2026-12-03T14:02:17+01:00",
+      "closed": "2026-12-03T13:02:17Z"
+    },
+    "mappingSha256": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+    "subjects": [
+      {
+        "cluster": "kube-system:test",
+        "namespace": "team-a",
+        "namespaceUID": "uid-team-a",
+        "bindingName": "rep",
+        "bindingUID": "uid-rep",
+        "revision": "sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20",
+        "enginePolicy": "konstapel-posture-fa94b1211f834b88",
+        "logicalPolicy": "posture",
+        "mode": "Audit",
+        "checks": [],
+        "resources": [
+          "apps/v1/deployments"
+        ],
+        "profileName": "rep",
+        "profileUID": "uid-rep",
+        "profileGeneration": 1,
+        "bundleName": "reporting-checks",
+        "bundleDigest": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+        "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "sourceDigest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      {
+        "cluster": "kube-system:test",
+        "namespace": "team-b",
+        "namespaceUID": "uid-team-b",
+        "bindingName": "rep",
+        "bindingUID": "uid-rep",
+        "revision": "sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20",
+        "enginePolicy": "konstapel-posture-fa94b1211f834b88",
+        "logicalPolicy": "posture",
+        "mode": "Audit",
+        "checks": [],
+        "resources": [
+          "apps/v1/deployments"
+        ],
+        "profileName": "rep",
+        "profileUID": "uid-rep",
+        "profileGeneration": 1,
+        "bundleName": "reporting-checks",
+        "bundleDigest": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+        "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "sourceDigest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      }
+    ],
+    "stale": [],
+    "checks": [
+      {
+        "enginePolicy": "konstapel-posture-fa94b1211f834b88",
+        "validationIndex": 0,
+        "name": "posture",
+        "sha256": "9d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af"
+      }
+    ],
+    "workloads": [
+      {
+        "resource": "apps/v1/deployments",
+        "namespace": "team-a",
+        "namespaceUID": "uid-team-a",
+        "name": "web",
+        "uid": "uid-dep-a",
+        "stateSha256": "ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933"
+      },
+      {
+        "resource": "apps/v1/deployments",
+        "namespace": "team-b",
+        "namespaceUID": "uid-team-b",
+        "name": "web",
+        "uid": "uid-dep-b",
+        "stateSha256": "8a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162"
+      }
+    ],
+    "expected": [
+      {
+        "cluster": "kube-system:test",
+        "namespaceUID": "uid-team-a",
+        "workload": {
+          "resource": "apps/v1/deployments",
+          "namespace": "team-a",
+          "namespaceUID": "uid-team-a",
+          "name": "web",
+          "uid": "uid-dep-a",
+          "stateSha256": "ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933"
+        },
+        "check": {
+          "enginePolicy": "konstapel-posture-fa94b1211f834b88",
+          "validationIndex": 0,
+          "name": "posture",
+          "sha256": "9d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af"
+        },
+        "contribution": {
+          "bindingUID": "uid-rep",
+          "revision": "sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20",
+          "enginePolicy": "konstapel-posture-fa94b1211f834b88",
+          "logicalPolicy": "posture",
+          "mode": "Audit"
+        },
+        "sourceSha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "mappingSha256": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8"
+      },
+      {
+        "cluster": "kube-system:test",
+        "namespaceUID": "uid-team-b",
+        "workload": {
+          "resource": "apps/v1/deployments",
+          "namespace": "team-b",
+          "namespaceUID": "uid-team-b",
+          "name": "web",
+          "uid": "uid-dep-b",
+          "stateSha256": "8a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162"
+        },
+        "check": {
+          "enginePolicy": "konstapel-posture-fa94b1211f834b88",
+          "validationIndex": 0,
+          "name": "posture",
+          "sha256": "9d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af"
+        },
+        "contribution": {
+          "bindingUID": "uid-rep",
+          "revision": "sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20",
+          "enginePolicy": "konstapel-posture-fa94b1211f834b88",
+          "logicalPolicy": "posture",
+          "mode": "Audit"
+        },
+        "sourceSha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "mappingSha256": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8"
+      }
+    ],
+    "reports": []
+  },
+  "evaluatedAt": "2026-12-03T13:02:17Z",
+  "content": [
+    {
+      "bundle": "reporting-checks",
+      "manifestDigest": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8"
+    }
+  ],
+  "checks": [
+    {
+      "kind": "reporting.example.io/v1/Posture",
+      "name": "posture",
+      "definition": {
+        "apiVersion": "reporting.example.io/v1",
+        "kind": "Posture",
+        "metadata": {
+          "name": "posture"
+        },
+        "spec": {
+          "resources": [
+            {
+              "group": "apps",
+              "resource": "deployments",
+              "version": "v1"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "evaluation": {
+    "implementation": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "observations": [
+      {
+        "subject": "uid-dep-a",
+        "check": "posture",
+        "state": "EVIDENCE_STATE_ATTRIBUTABLE",
+        "raw": "present",
+        "outcome": "OUTCOME_PASS",
+        "evaluated": "2026-11-29T10:00:00Z"
+      },
+      {
+        "subject": "uid-dep-b",
+        "check": "posture",
+        "state": "EVIDENCE_STATE_ATTRIBUTABLE",
+        "raw": "present",
+        "outcome": "OUTCOME_PASS",
+        "evaluated": "2026-11-29T10:00:00Z"
+      }
+    ],
+    "staleScopes": 0
+  },
+  "assessed": {
+    "results": [
+      {
+        "subject": "uid-dep-a",
+        "check": "posture",
+        "state": "Attributable",
+        "outcome": "pass",
+        "raw": "present",
+        "evaluated": "2026-11-29T10:00:00Z"
+      },
+      {
+        "subject": "uid-dep-b",
+        "check": "posture",
+        "state": "Attributable",
+        "outcome": "pass",
+        "raw": "present",
+        "evaluated": "2026-11-29T10:00:00Z"
+      }
+    ],
+    "staleScopes": 0
+  },
+  "projected": false,
+  "resultSizeBytes": 318,
+  "resultSha256": "sha256:acd3c9a91fa0f064e6c3bd73aeee239d15a044d168dcba77d148b370fea878c8"
+}

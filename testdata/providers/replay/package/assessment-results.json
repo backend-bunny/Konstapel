@@ -1,0 +1,413 @@
+{
+  "assessment-results": {
+    "import-ap": {
+      "href": "assessment-plan.json"
+    },
+    "metadata": {
+      "last-modified": "2026-12-03T14:02:19.823416618+01:00",
+      "links": [
+        {
+          "href": "capture.json",
+          "rel": "related",
+          "text": "Frozen scope, expected inventory, and raw reports"
+        },
+        {
+          "href": "evaluation.json",
+          "rel": "related",
+          "text": "Per-observation evidence states and reasons"
+        },
+        {
+          "href": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/identity.json",
+          "rel": "related",
+          "text": "Applied bundle identity and verification context, frozen with its content"
+        },
+        {
+          "href": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/component-definition.json",
+          "rel": "related",
+          "text": "Authored partial mapping"
+        }
+      ],
+      "oscal-version": "1.1.3",
+      "props": [
+        {
+          "name": "evidence-completeness",
+          "ns": "https://konstapel.dev/ns",
+          "value": "Complete"
+        },
+        {
+          "name": "expected-observations",
+          "ns": "https://konstapel.dev/ns",
+          "value": "2"
+        },
+        {
+          "name": "attributable-observations",
+          "ns": "https://konstapel.dev/ns",
+          "value": "2"
+        },
+        {
+          "name": "stale-scopes",
+          "ns": "https://konstapel.dev/ns",
+          "value": "0"
+        },
+        {
+          "name": "cluster-id",
+          "ns": "https://konstapel.dev/ns",
+          "value": "kube-system:test"
+        },
+        {
+          "name": "run-uid",
+          "ns": "https://konstapel.dev/ns",
+          "value": "uid-rep-s-a8e159041e23ab4c"
+        },
+        {
+          "name": "mapping-sha256",
+          "ns": "https://konstapel.dev/ns",
+          "value": "4ed482d1b23628fab1c8b75fa2dcefa77d45309a6b11c2bbb6cf413d5f678138"
+        },
+        {
+          "name": "bundle-name",
+          "ns": "https://konstapel.dev/ns",
+          "value": "reporting-checks"
+        },
+        {
+          "name": "bundle-version",
+          "ns": "https://konstapel.dev/ns",
+          "value": "0.1.0"
+        },
+        {
+          "name": "bundle-digest",
+          "ns": "https://konstapel.dev/ns",
+          "value": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8"
+        },
+        {
+          "name": "bundle-content-digest",
+          "ns": "https://konstapel.dev/ns",
+          "value": "sha256:93e2ca2e733efbf46beed3c825ae8d7cf34d66a6d22c62ba8ad83c9c5198ec3b"
+        }
+      ],
+      "title": "Konstapel continuous assessment results (partial technical evidence)",
+      "version": "0.1.0"
+    },
+    "results": [
+      {
+        "description": "Contributions applied from reporting-checks@sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8: 2 expected observations. Evidence Complete: 2 of 2 expected observations attributable, 0 stale scopes. Partial technical evidence only. posture (ac-6_smt): Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction.",
+        "local-definitions": {
+          "inventory-items": [
+            {
+              "description": "apps/v1/deployments team-a/web (binding uid-rep, check 0)",
+              "uuid": "41da2598-6f1d-430d-bea7-136a5309707e"
+            },
+            {
+              "description": "apps/v1/deployments team-b/web (binding uid-rep, check 0)",
+              "uuid": "6b7f23a1-9cc5-4d82-b9cc-3856344f3ad1"
+            }
+          ]
+        },
+        "observations": [
+          {
+            "collected": "2026-12-03T13:02:17Z",
+            "description": "Konstapel controller observations for posture; see evaluation.json",
+            "methods": [
+              "TEST",
+              "TEST"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "actor-uuid": "e3e0eb21-c1a5-44d8-b87a-aa983fe703ac",
+                    "type": "tool"
+                  }
+                ],
+                "related-tasks": [
+                  {
+                    "subjects": [
+                      {
+                        "include-subjects": [
+                          {
+                            "subject-uuid": "04d90c66-6249-42d2-ad12-e94f2ecbeaed",
+                            "type": "component"
+                          }
+                        ],
+                        "type": "component"
+                      }
+                    ],
+                    "task-uuid": "bc7e7c32-b2ae-4ca8-92b8-258873be0a35"
+                  }
+                ]
+              }
+            ],
+            "props": [
+              {
+                "name": "assessment-rule-id",
+                "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                "value": "posture"
+              },
+              {
+                "name": "assessment-check-id",
+                "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                "value": "posture"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Frozen scope, expected inventory, and raw reports",
+                "href": "capture.json"
+              }
+            ],
+            "subjects": [
+              {
+                "props": [
+                  {
+                    "name": "resource-id",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "konstapel:8596f512dc9f6ac295d18a4f0bbc6b6f"
+                  },
+                  {
+                    "name": "result",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "pass"
+                  },
+                  {
+                    "name": "evaluated-on",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "2026-11-29 10:00:00 +0000 UTC"
+                  },
+                  {
+                    "name": "reason",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "source outcome pass (raw \"present\")"
+                  },
+                  {
+                    "name": "evidence-state",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "Attributable"
+                  },
+                  {
+                    "name": "cluster-id",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "kube-system:test"
+                  },
+                  {
+                    "name": "namespace-uid",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "uid-team-a"
+                  },
+                  {
+                    "name": "resource-uid",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "uid-dep-a"
+                  },
+                  {
+                    "name": "workload-state-sha256",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933"
+                  },
+                  {
+                    "name": "engine-policy",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "konstapel-posture-fa94b1211f834b88"
+                  },
+                  {
+                    "name": "validation-index",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "0"
+                  },
+                  {
+                    "name": "check-sha256",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "9d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af"
+                  },
+                  {
+                    "name": "binding-uid",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "uid-rep"
+                  },
+                  {
+                    "name": "enforcement-revision",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20"
+                  },
+                  {
+                    "name": "mode",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "Audit"
+                  },
+                  {
+                    "name": "source-sha256",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+                  },
+                  {
+                    "name": "source-outcome",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "pass"
+                  },
+                  {
+                    "name": "source-result-index",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "0"
+                  },
+                  {
+                    "name": "source-raw-outcome",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "present"
+                  }
+                ],
+                "subject-uuid": "41da2598-6f1d-430d-bea7-136a5309707e",
+                "title": "apps/v1/deployments team-a/web (binding uid-rep, check 0)",
+                "type": "inventory-item"
+              },
+              {
+                "props": [
+                  {
+                    "name": "resource-id",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "konstapel:35f0f47423ec67cfb3a5d5c97206887a"
+                  },
+                  {
+                    "name": "result",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "pass"
+                  },
+                  {
+                    "name": "evaluated-on",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "2026-11-29 10:00:00 +0000 UTC"
+                  },
+                  {
+                    "name": "reason",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "source outcome pass (raw \"present\")"
+                  },
+                  {
+                    "name": "evidence-state",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "Attributable"
+                  },
+                  {
+                    "name": "cluster-id",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "kube-system:test"
+                  },
+                  {
+                    "name": "namespace-uid",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "uid-team-b"
+                  },
+                  {
+                    "name": "resource-uid",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "uid-dep-b"
+                  },
+                  {
+                    "name": "workload-state-sha256",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "8a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162"
+                  },
+                  {
+                    "name": "engine-policy",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "konstapel-posture-fa94b1211f834b88"
+                  },
+                  {
+                    "name": "validation-index",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "0"
+                  },
+                  {
+                    "name": "check-sha256",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "9d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af"
+                  },
+                  {
+                    "name": "binding-uid",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "uid-rep"
+                  },
+                  {
+                    "name": "enforcement-revision",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20"
+                  },
+                  {
+                    "name": "mode",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "Audit"
+                  },
+                  {
+                    "name": "source-sha256",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+                  },
+                  {
+                    "name": "source-outcome",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "pass"
+                  },
+                  {
+                    "name": "source-result-index",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "0"
+                  },
+                  {
+                    "name": "source-raw-outcome",
+                    "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                    "value": "present"
+                  }
+                ],
+                "subject-uuid": "6b7f23a1-9cc5-4d82-b9cc-3856344f3ad1",
+                "title": "apps/v1/deployments team-b/web (binding uid-rep, check 0)",
+                "type": "inventory-item"
+              }
+            ],
+            "title": "posture",
+            "uuid": "98aab3b7-c6ac-4127-b67b-3a7150c0979d"
+          }
+        ],
+        "props": [
+          {
+            "name": "mapping-sha256",
+            "ns": "https://konstapel.dev/ns",
+            "value": "4ed482d1b23628fab1c8b75fa2dcefa77d45309a6b11c2bbb6cf413d5f678138"
+          },
+          {
+            "name": "bundle-name",
+            "ns": "https://konstapel.dev/ns",
+            "value": "reporting-checks"
+          },
+          {
+            "name": "bundle-version",
+            "ns": "https://konstapel.dev/ns",
+            "value": "0.1.0"
+          },
+          {
+            "name": "bundle-digest",
+            "ns": "https://konstapel.dev/ns",
+            "value": "sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8"
+          },
+          {
+            "name": "bundle-content-digest",
+            "ns": "https://konstapel.dev/ns",
+            "value": "sha256:93e2ca2e733efbf46beed3c825ae8d7cf34d66a6d22c62ba8ad83c9c5198ec3b"
+          }
+        ],
+        "reviewed-controls": {
+          "control-selections": [
+            {
+              "include-controls": [
+                {
+                  "control-id": "ac-6"
+                }
+              ]
+            }
+          ]
+        },
+        "start": "2026-12-03T14:02:19.823427424+01:00",
+        "title": "Konstapel continuous assessment of reporting-checks@sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+        "uuid": "bf06aaa0-461b-4282-a615-f9e038aaf79d"
+      }
+    ],
+    "uuid": "d5f050cf-6ab0-4b97-8911-25479fe55c76"
+  }
+}

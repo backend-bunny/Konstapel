@@ -1,0 +1,115 @@
+{
+  "format": "konstapel.policy.bundle/v1",
+  "name": "reporting-checks",
+  "version": "0.1.0",
+  "source": {
+    "repository": "https://github.com/backend-bunny/Konstapel",
+    "revision": "ffffffffffffffffffffffffffffffffffffffff"
+  },
+  "policies": [
+    {
+      "name": "posture",
+      "path": "content/checks/posture.yaml",
+      "checks": [
+        {
+          "ruleID": "posture",
+          "checkID": "posture"
+        }
+      ]
+    }
+  ],
+  "scope": {
+    "workloads": [
+      "Deployment"
+    ],
+    "os": [
+      "linux"
+    ]
+  },
+  "compatibility": {
+    "provider": "example-reporting/v1",
+    "konstapel": "0.1.0"
+  },
+  "oscal": [
+    {
+      "path": "content/component-definition.json",
+      "version": "1.1.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "version": "1.2.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "version": "1.2.3"
+    }
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "role": "license",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "content/SHA256SUMS",
+      "role": "checksums",
+      "size": 897,
+      "sha256": "2dd670346c9df4f167d16710b8e9456245f4894cbb5a918cb82a37442f289c3c"
+    },
+    {
+      "path": "content/checks/posture.yaml",
+      "role": "policy",
+      "size": 153,
+      "sha256": "4117ba702a5bcc621a26623bc41ad76cd60707334037b9181b29a8f2927edc2a"
+    },
+    {
+      "path": "content/component-definition.json",
+      "role": "component-definition",
+      "size": 3689,
+      "sha256": "4ed482d1b23628fab1c8b75fa2dcefa77d45309a6b11c2bbb6cf413d5f678138"
+    },
+    {
+      "path": "content/provenance.json",
+      "role": "provenance",
+      "size": 298,
+      "sha256": "a27b118dc6fe269dee867fb338f3a43f03cc092602a03c20a2a9a2eacd3ba033"
+    },
+    {
+      "path": "content/schemas/oscal-1.1.3.json",
+      "role": "schema",
+      "size": 228078,
+      "sha256": "7e8fb0820e72254e024b8ca9adc9adf70f71665d66248aa963ec267a9ed7ff26"
+    },
+    {
+      "path": "content/schemas/oscal-1.2.3.json",
+      "role": "schema",
+      "size": 267764,
+      "sha256": "384324105c7a817af0f65b120a963146caa0e0d55d969cf0daf60e063b87a206"
+    },
+    {
+      "path": "content/upstream/nist/LICENSE.md",
+      "role": "license",
+      "size": 2106,
+      "sha256": "9f0ddd1ed71f691bb483965a7c46e1315ab6cc28dac0426d4c3d27108aafde13"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "role": "upstream",
+      "size": 10498,
+      "sha256": "e3a0f11237cfaac24dfcf1586e07683f17423757fd84208deb33196b12e8f590"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "role": "upstream",
+      "size": 10448237,
+      "sha256": "64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb"
+    },
+    {
+      "path": "tests/posture/fixture.yaml",
+      "role": "test",
+      "size": 28,
+      "sha256": "969de3a5508532e9831f401e6877e12b04f99961f6c98fb2a49a616fd286062f"
+    }
+  ]
+}
