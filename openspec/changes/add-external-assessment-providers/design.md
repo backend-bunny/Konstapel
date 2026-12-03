@@ -308,8 +308,19 @@ exactly those bytes. Every member is required and no other member exists:
 | `content` | sorted unique `sha256:` manifest digests of the run's frozen content bundles that contribute the scan checks |
 | `checks` | sorted unique names of the frozen scan checks |
 | `cluster` | the frozen cluster ID |
-| `subjects` | frozen scan subjects sorted by `uid`, each `{"uid", "namespaceUID", "resource", "name", "revision", "checks"}` as in `InventorySubject`, `checks` sorted; namespace subjects included |
+| `subjects` | frozen scan subjects sorted by `uid`, each `{"uid", "namespaceUID", "resource", "name", "revision", "checks"}` as in `InventorySubject`, `checks` sorted; every frozen namespace is a namespace subject (below) |
 | `limits` | `{"maxAttempts", "timeoutSeconds"}` from the frozen limits |
+
+**Namespace subjects** (clarified 2026-12-03 for task 4.2, pending owner
+review). Every frozen namespace is a subject with resource `/v1/namespaces`,
+its own UID as `namespaceUID`, its name and its revision. Its `checks` are
+the namespace-level checks expected for it and may be empty: a namespace in
+a workload-only scan is scope, not an expectation. Every other subject
+expects at least one check, each one of the input's `checks`, and is in a
+namespace that is a namespace subject. An input with no subject-check pair
+at all is an empty scope and is never sent (4C). Unlike the collection
+inventory (Decision 9), whose scope travels beside its subjects, the scan
+input carries its namespaces as subjects so the digest covers them.
 
 The digest therefore covers the contract, content, checks, cluster, every
 frozen namespace and workload identity with its state revision, and the

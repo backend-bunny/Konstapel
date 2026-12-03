@@ -40,6 +40,13 @@ spec:
             - -health-listen=:{{ .Values.ports.health }}
             - -tls-dir=/etc/example-reporting/tls
             - -authorized-hosts={{ join "," .Values.worker.authorizedHosts }}
+            {{- if .Values.scan.enabled }}
+            - -scan
+            - -scan-namespace={{ .Release.Namespace }}
+            - -scan-image={{ include "reporting.image" . }}
+            - -scan-service-account={{ include "reporting.scan" . }}
+            - -scan-pod-labels={{ include "reporting.scanPodLabels" . }}
+            {{- end }}
           ports:
             - {name: protocol, containerPort: {{ .Values.ports.protocol }}, protocol: TCP}
             - {name: health, containerPort: {{ .Values.ports.health }}, protocol: TCP}

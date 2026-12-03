@@ -188,18 +188,46 @@ func (p *Provider) Handlers() providerkit.Handlers {
 // source may not read. A source that cannot be read otherwise fails the
 // collection: nothing is staged.
 func (p *Provider) Collect(ctx context.Context, req *providerv1.CollectRequest) (*providerv1.ResultReference, error) {
+	data, err := p.CollectResult(ctx, req.GetScope(), req.GetInventory())
+	if err != nil {
+		return nil, err
+	}
+	now := p.now().UTC().Truncate(time.Second)
+	id := make([]byte, 8)
+	if _, err := rand.Read(id); err != nil {
+		return nil, err
+	}
+	ref := &providerv1.ResultReference{
+		ResultId:       "result-" + hex.EncodeToString(id),
+		Provider:       &providerv1.ProviderContract{Name: Name, Version: ContractVersion},
+		PayloadVersion: PayloadVersion,
+		SizeBytes:      uint64(len(data)),
+		Sha256:         providerkit.Digest(data),
+		ExpiresAt:      timestamppb.New(now.Add(Handoff)),
+	}
+	p.mu.Lock()
+	p.expire()
+	p.staged[ref.GetResultId()] = staged{ref: ref, data: data}
+	p.mu.Unlock()
+	return ref, nil
+}
+
+// CollectResult reads the source for every subject of inv within scope
+// and returns the CollectionResult's staged bytes, as Collect describes.
+// The scan Job (RunScanJob) reads the same way.
+func (p *Provider) CollectResult(ctx context.Context, scope *providerv1.Scope, inv *providerv1.Inventory) ([]byte, error) {
 	now := p.now().UTC().Truncate(time.Second)
 	out := &providerv1.CollectionResult{}
 	limit := func(subject, message string) {
 		out.Limitations = append(out.Limitations, &providerv1.SubjectLimitation{Subject: subject, Message: message})
 	}
-	scope := map[string]string{}
-	for _, ns := range req.GetScope().GetNamespaces() {
-		scope[ns.GetUid()] = ns.GetName()
+	names := map[string]string{}
+	for _, ns := range scope.GetNamespaces() {
+		names[ns.GetUid()] = ns.GetName()
 	}
-	for _, s := range req.GetInventory().GetSubjects() {
+	for _, s := range inv.GetSubjects() {
 		if s.GetResource() != providerkit.NamespaceResource {
-			e, msg, err := p.workload(ctx, s, scope[s.GetNamespaceUid()], now)
+			e, msg, err := p.workload(ctx, s, names[s.GetNamespaceUid()], now)
 			switch {
 			case err != nil:
 				return nil, err
@@ -227,27 +255,7 @@ func (p *Provider) Collect(ctx context.Context, req *providerv1.CollectRequest) 
 		}
 		out.Evidence = append(out.Evidence, e)
 	}
-	data, err := protojson.Marshal(out)
-	if err != nil {
-		return nil, err
-	}
-	id := make([]byte, 8)
-	if _, err := rand.Read(id); err != nil {
-		return nil, err
-	}
-	ref := &providerv1.ResultReference{
-		ResultId:       "result-" + hex.EncodeToString(id),
-		Provider:       &providerv1.ProviderContract{Name: Name, Version: ContractVersion},
-		PayloadVersion: PayloadVersion,
-		SizeBytes:      uint64(len(data)),
-		Sha256:         providerkit.Digest(data),
-		ExpiresAt:      timestamppb.New(now.Add(Handoff)),
-	}
-	p.mu.Lock()
-	p.expire()
-	p.staged[ref.GetResultId()] = staged{ref: ref, data: data}
-	p.mu.Unlock()
-	return ref, nil
+	return protojson.Marshal(out)
 }
 
 // expire drops every staged result whose handoff window ended. The caller

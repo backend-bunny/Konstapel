@@ -29,6 +29,12 @@ app.kubernetes.io/component: {{ .component }}
 
 {{- define "reporting.worker" -}}{{ include "reporting.fullname" . }}-worker{{- end }}
 {{- define "reporting.evaluator" -}}{{ include "reporting.fullname" . }}-evaluator{{- end }}
+{{- define "reporting.scan" -}}{{ include "reporting.fullname" . }}-scan{{- end }}
+
+{{/* The labels the worker gives every scan Pod, for their NetworkPolicy. */}}
+{{- define "reporting.scanPodLabels" -}}
+app.kubernetes.io/name=example-reporting-provider,app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=scan
+{{- end }}
 
 {{- define "reporting.evaluatorServerName" -}}
 {{- .Values.evaluator.serverName | default (printf "%s.%s.svc" (include "reporting.evaluator" .) .Release.Namespace) -}}

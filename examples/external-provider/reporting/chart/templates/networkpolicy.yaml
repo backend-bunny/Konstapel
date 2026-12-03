@@ -54,3 +54,22 @@ spec:
       ports:
         - {port: {{ .Values.ports.protocol }}, protocol: TCP}
     {{- end }}
+{{- if .Values.scan.enabled }}
+---
+# Scan Pods serve nothing: no connection reaches them. Their egress (the
+# API server and DNS) is not restricted here, as the worker's is not.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "reporting.scan" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "reporting.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scan
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "reporting.selector" (dict "root" . "component" "scan") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress: []
+{{- end }}
