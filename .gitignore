@@ -13,3 +13,7 @@ __pycache__/
 /packages/
 /out/
 /melange-out/
+/site/node_modules/
+/site/build/
+/site/.docusaurus/
+/site/src/generated/

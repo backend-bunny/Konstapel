@@ -1,0 +1,27 @@
+specification {
+  color brand-navy #172D45
+  color brand-gold #D8AB59
+  color brand-slate #29435E
+  element person { style { color brand-gold } }
+  element system { style { color brand-navy } }
+  element container { style { color brand-slate } }
+}
+model {
+  admin = person 'Platform admin' 'Configures targeting and reads assessment evidence.'
+  konstapel = system 'Konstapel' 'Kubernetes compliance assessment platform.' {
+    controller = container 'Controller' 'Reconciles targeting and assessment APIs.'
+    c2p = container 'C2P plugin' 'Converts policy results to OSCAL.'
+    controller -> c2p 'invokes'
+  }
+  kyverno = system 'Kyverno' 'Policy engine.'
+  admin -> konstapel.controller 'creates profiles and requests'
+  konstapel.controller -> kyverno 'delivers policies, reads reports'
+}
+views {
+  view index {
+    include *
+  }
+  view containers of konstapel {
+    include *
+  }
+}

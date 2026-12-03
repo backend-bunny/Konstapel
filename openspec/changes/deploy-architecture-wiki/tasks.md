@@ -2,7 +2,7 @@
 
 ## 1. Feasibility and pinned tooling
 
-- [ ] 1.1 In a spike, render a LikeC4 view inside a minimal Docusaurus page using both React and web-component embedding; verify interactive navigation and assets under base URL `/Konstapel/` served as static files, choose one form and record versions, commands and limits in the PR. Stop adoption and report if neither works.
+- [x] 1.1 In a spike, render a LikeC4 view inside a minimal Docusaurus page using both React and web-component embedding; verify interactive navigation and assets under base URL `/Konstapel/` served as static files, choose one form and record versions, commands and limits in the PR. Stop adoption and report if neither works.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 1.2 Create the site directory with a locked `package.json`/lockfile on the Devbox Node pin, ignore generated output, and verify `npm ci` plus the build succeed from a clean checkout without touching runtime image inputs.
   <!-- agent: tier=standard risk=medium -->

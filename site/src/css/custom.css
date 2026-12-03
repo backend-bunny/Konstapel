@@ -1,0 +1,28 @@
+/* Brand palette from docs/assets/branding/README.md: navy #172D45, gold #D8AB59, warm white #FFF9EF. */
+:root {
+  --ifm-color-primary: #172d45;
+  --ifm-color-primary-dark: #14293e;
+  --ifm-color-primary-darker: #132739;
+  --ifm-color-primary-darkest: #0e2034;
+  --ifm-color-primary-light: #29435e;
+  --ifm-color-primary-lighter: #2f4d6b;
+  --ifm-color-primary-lightest: #3b6086;
+  --ifm-background-color: #fff9ef;
+  --ifm-navbar-background-color: #fff9ef;
+  --ifm-footer-background-color: #172d45;
+  --ifm-link-color: #29435e;
+}
+:root[data-theme='dark'] {
+  --ifm-color-primary: #d8ab59;
+  --ifm-color-primary-dark: #d1a044;
+  --ifm-color-primary-darker: #cc9a3a;
+  --ifm-color-primary-darkest: #a97e2b;
+  --ifm-color-primary-light: #deb86f;
+  --ifm-color-primary-lighter: #e2bf7d;
+  --ifm-color-primary-lightest: #ecd3a6;
+  --ifm-background-color: #0e2034;
+  --ifm-background-surface-color: #172d45;
+  --ifm-navbar-background-color: #172d45;
+  --ifm-font-color-base: #fff9ef;
+  --ifm-link-color: #d8ab59;
+}
