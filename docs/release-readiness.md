@@ -68,13 +68,13 @@ definition in the repository but is not published, and 0.5.0 does not publish it
 | Policy-change preview (`konstapel preview`) | Partial | client command | Read-only, using the caller's kubeconfig. It does not analyze exception consequences: a change that could affect an observed exception makes the report incomplete (exit 1) ([policy preview](policy-preview.md)) |
 | Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | Selection validates provider contracts: the targeting resolver judges registered contracts on every binding resolution (reporting-only bindings report `EngineReady=ReportingOnly`). Installed providers are in-tree only; external ones are not usable by runs ([assessment providers](assessment-providers.md), [requirements](../openspec/specs/assessment-providers/spec.md)) |
 | Frozen evaluation inputs (Kyverno capture payload 3) | Supported, with limits | on: new runs write payload 3 | Packages need 0.4.0 or later to read; 0.3.0 refuses them explicitly. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback), [upgrading](#upgrading-from-040)) |
-| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Collection only. With the client enabled, a run whose binding resolves to a registered reporting-only contract collects from the provider (3.1) and transfers its result durably with a capture acknowledgement (3.2). **Such a run is not evaluated or published**: it ends `Failed` with reason `EvaluationUnavailable` until evaluation and publication land (`add-external-assessment-providers` 3.3, not merged). No scans, no external-provider packages ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
-| Reference external provider chart and image, signing fixtures | Supported as a test/demo artifact only; follows collection and transfer | not installed by any Konstapel chart | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
+| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, evaluation and publication | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | With the client enabled, a run whose binding resolves to a registered reporting-only contract collects from the provider (3.1), transfers its result durably (3.2), is evaluated by the provider's separate evaluator endpoint, exported through C2P and published, and only then acknowledged (3.3). **Not supported: scans (group 4, blocked on a scan-configuration design awaiting owner approval), the remaining docs (3.4), 5.3 and group 6.** Not complete provider support; no Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
+| Reference external provider chart and image, signing fixtures | Supported as a test/demo artifact only; follows collection, transfer and evaluation | not installed by any Konstapel chart | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
 | Self-service exceptions: `ComplianceException` admission webhooks | Partial | off (`exceptions.webhooks.enabled`) | Opt-in. While on, every exception create and update fails closed unless a ready replica admits it ([charts](charts.md#exception-admission-webhooks)) |
 | Exception revocation processing (revocation records, finalizer release) | Partial | off (`exceptions.revocationProcessing.enabled`) | Needs the webhooks; the render refuses it alone ([charts](charts.md#exception-revocation-processing)) |
 | Native Kyverno exception grants (`PolicyException`) | Disabled | off; the chart can't enable them | Waiting for an upstream Kyverno release ([policy exceptions](integration/policy-exceptions.md)) |
 | Linux hardening bundle (vendored, 0.1.0 content) | Supported for admission and background assessment | profile-selected | Unchanged in 0.5.0. Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
-| Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition version `0.2.0`; content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` is pinned by the release rehearsal. Migration, live outcome matrix, C2P export and rehearsal are verified; exception re-acceptance (2.2, #430) is not, so it is not releasable. Bundles publish separately from the dispatch-only `bundle-release` workflow ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
+| Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition version `0.2.0`; content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` is pinned by the release rehearsal. Migration, live outcome matrix, C2P export, rehearsal and exception compatibility are verified; exception re-acceptance (2.2, #430) is now verified, but the change's final validation and archive (4.1, #437) are not merged and publication needs separate authorization, so it stays unreleased. Bundles publish separately from the dispatch-only `bundle-release` workflow ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
 | Scan dispatch and Trivy vulnerability assessment | Not in 0.5.0 (4.1 blocked on a design decision) | | [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md) |
 
 ## Checklist
@@ -193,16 +193,23 @@ These claims cover transport, registration and the client. None of them makes an
 | **C2P export (#426).** Mixed and incomplete outcomes from a frozen 0.2.0 member export through C2P | `TestExportSplitHardeningMixedOutcomes`, `TestExportSplitHardeningIncompleteEvidence` |
 | **Release rehearsal (#429).** The `bundle-release` steps for 0.1.0 and then 0.2.0 run against a disposable registry with a per-run key; nothing is published. The release must report content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` | `TestReleaseRehearsalLinuxHardening` (`cmd/bundlerelease`) |
 | **Docs reconcile (#427).** Original hardening tasks are mapped to the versioned policy families | documentation only; no test |
-| **Not verified.** Exception re-acceptance for the split policies (2.2, #430) is not merged. 0.2.0 is therefore not releasable and is Disabled | none |
+| **Exception compatibility (2.2, #430).** Eligibility of the split checks matches the original, and acceptances do not transfer across renamed check IDs: there is no implicit inheritance, and the documented warnings apply (owner decision 2026-12-03). `Forbidden` precedence holds, and the staged restriction order (0.2.0 restrictions before any permissive 0.2.0 binding, old restrictions retired last) is covered, including removal too early | `TestSplitHardeningEligibilityMatchesTheOriginal`, `TestSplitHardeningAcceptancesDoNotTransfer`, `TestSplitHardeningForbiddenPrecedence`, `TestSplitHardeningStagedRestrictionOrder`, `TestSplitHardeningRestrictionRemovedTooEarly`, `TestSplitChecksKeepTheirExceptionHooks`, `TestSplitExceptionSuites` |
+| **Not released.** Final validation and archive of the change (4.1, #437) are open, and bundle publication needs separate authorization. 0.2.0 stays Disabled and unreleased | none |
 
-### New in 0.5.0: external providers collect, but do not evaluate (Partial)
+### New in 0.5.0: external providers evaluate and publish (Partial)
 
 | Claim | Evidence |
 | --- | --- |
 | **Run collection (3.1).** A run whose binding resolves to a registered reporting-only contract freezes the selected registration and an inventory from targeting, then collects remotely and read-only. Missing subjects and provider failures make the run incomplete, never a pass | `TestExternalRunCollectsAgainstTheFrozenInventory`, `TestExternalRunCompletenessAndMissingSubjects`, `TestExternalRunFailuresAreIncomplete` |
 | **Off by default.** Without `externalProviders.enabled`, such a run takes the built-in path, no provider is contacted, and built-in bindings are unchanged with it on | `TestExternalCollectionIsOffByDefault` |
 | **Durable transfer and acknowledgement (3.2).** The result streams in resumable, checksummed chunks, survives a host restart, expires, and the provider releases staging only after the host acknowledges a captured result. Staging lost is `CaptureLost` | `TestTransferResumesAnInterruptedStream`, `TestTransferResumesAfterHostRestart`, `TestTransferChecksumMismatch`, `TestTransferResultExpiry`, `TestAcknowledgeReleasesOnlyACapturedResult`, `TestExternalRunResumesItsTransferAcrossRestart`, `TestExternalRunWithoutItsStagingIsCaptureLost`, `TestStagingReleasesOnAcknowledgementAndExpiresOtherwise` |
-| **End state is `Failed`.** A closed external run ends `Failed` with `EvaluationUnavailable`; nothing is evaluated, published or reported as compliant. Checked live against the reference provider over mutual TLS | `TestLiveReferenceProviderChart` (`providers`; asserts `RunFailed`, `EvaluationUnavailable`) |
+| **Evaluate, publish, acknowledge (3.3).** A clean capture is evaluated by the frozen registration's evaluator endpoint, packaged with its provider record and stored evaluation, exported through C2P, published as an Assessment of the frozen selected content, and only then acknowledged. The provider's limitation is kept as the missing expectation's reason | `TestExternalRunEvaluatesPublishesAndAcknowledges`, `TestExternalRunExportsOnlyTheSelectedContent`, `TestAssessAndProject` |
+| **Namespace runs.** An external namespace run packages its own namespace | `TestExternalNamespaceRunPackagesItsNamespace` |
+| **No capture.** A run without a capture completes, publishes a Diagnostic package with reason `CollectionIncomplete`, evidence `Incomplete`, nothing evaluated or acknowledged | `TestExternalNamespaceRunWithoutACaptureIsADiagnostic`; `TestLiveReferenceProviderChart` (`providers`) |
+| **No subjects.** A zero-subject run publishes an Assessment whose evidence is `NoTargets`, as built-in runs do; the provider is not contacted | `TestExternalRunWithoutSubjectsIsNoTargets` |
+| **Replay.** Without source access, replay reports `Unavailable` unless an operator evaluator recomputes equivalently; an incompatible evaluator is refused without a call and a changed stored evaluation is refused | `TestExternalPackageReplaysWithoutSourceAccess`; `TestLiveReferenceProviderChart` (`providers`) |
+| **Never widened.** Evaluation never widens the collection; a result with withheld items is packaged as the host's projection, evaluated, and not acknowledged | `TestExternalEvaluationNeverWidensTheCollection` |
+| **Evaluator unavailable.** `EvaluationUnavailable` is now only for an unavailable, disallowed or incompatible evaluator: the run ends `Failed`, nothing is published or acknowledged | `TestExternalRunUnavailableEvaluatorFailsExplicitly`; `TestLiveReferenceProviderChart` (`providers`, mixed-scope payload) |
 
 ### Recovery
 
@@ -269,8 +276,14 @@ Behavior changes to expect:
   Kyverno capture payload 3. Packages written earlier stay payload 2 and are
   not rewritten.
 - **External providers.** Nothing changes unless `externalProviders.enabled`
-  is on. If it is, runs for registered reporting-only bindings now contact
-  the provider and end `Failed` with `EvaluationUnavailable`.
+  is on (and `--external-provider-client-cert-dir` is set). If it is, runs for
+  registered reporting-only bindings now evaluate through the provider's
+  evaluator endpoint, export through C2P, publish, and acknowledge after
+  publish; 0.4.0 ended them `Failed` with `EvaluationUnavailable`. A run with
+  no capture publishes a Diagnostic package (`CollectionIncomplete`) and a
+  zero-subject run publishes `NoTargets`. `EvaluationUnavailable` now means
+  only an unavailable or incompatible evaluator. Replay of these packages
+  reports `Unavailable` without source access.
 - **Dependencies.** AWS SDK modules (#424, #435). Nothing else.
 
 **Rollback constraints:**
@@ -411,18 +424,18 @@ and status.
 
 ## Known limitations
 
-- **External-provider runs collect but never evaluate or publish.** Protocol,
-  registration, selection, the client, run collection and durable transfer
-  ship, off by default. A run for a registered reporting-only binding ends
-  `Failed` with `EvaluationUnavailable`. Evaluation, publication and
-  acknowledgement (3.3, #434), scans (group 4, blocked on a design
-  decision), and the later groups are not in this release. The reference
-  provider is a demo artifact. No Trivy or other provider is supported.
+- **External providers are Partial and off by default.** Runs evaluate,
+  publish and acknowledge only when `externalProviders.enabled` is set and
+  the controller has `--external-provider-client-cert-dir`. Scans (group 4,
+  blocked on a scan-configuration design awaiting owner approval, draft #432),
+  the remaining docs (3.4), 5.3 and group 6 are not in this release. The
+  reference provider is a demo artifact. No Trivy or other provider is
+  supported. This is not complete provider support.
 - **Payload 3 packages need 0.4.0 or later.** See
   [upgrading from 0.4.0](#upgrading-from-040).
 - **Linux hardening 0.2.0 is not released.** The vendored bundle still has
   the Kyverno first-failure gap below. The live Kyverno matrix, migration, C2P export and rehearsal pass, but
-  exception re-acceptance (2.2) is not merged, and publication needs separate authorization
+  exception compatibility (2.2) is verified, but the change's final validation (4.1, #437) is open, and publication needs separate authorization
   from the dispatch-only bundle workflow.
 - **Native exceptions are disabled.** The exception webhooks and revocation
   processing are opt-in, but native Kyverno `PolicyException` grants wait for
