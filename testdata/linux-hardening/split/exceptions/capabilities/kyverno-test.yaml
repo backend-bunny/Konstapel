@@ -1,0 +1,22 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go. The original
+# check with its exceptions beside both replacements with the rewritten ones:
+# each original result is the conjunction of its pair.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: linux-hardening-split-exceptions-capabilities}
+policies:
+- ../../../../../content/linux-hardening/variants/disallow-capabilities-strict.yaml
+- ../../../../../content/linux-hardening/variants/require-drop-all-capabilities.yaml
+- ../../../../../content/linux-hardening/variants/restrict-added-capabilities.yaml
+resources: [resources.yaml]
+exceptions: [exceptions-original.yaml, exceptions-split.yaml]
+results:
+- {isValidatingPolicy: true, kind: Pod, policy: disallow-capabilities-strict, resources: [cap-values-ok, cap-image-ok], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: disallow-capabilities-strict, resources: [cap-values-wrong, cap-values-sibling, cap-image-sibling, cap-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: disallow-capabilities-strict, resources: [cap-whole], result: skip}
+- {isValidatingPolicy: true, kind: Pod, policy: require-drop-all-capabilities, resources: [cap-values-ok, cap-values-wrong, cap-image-ok], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: require-drop-all-capabilities, resources: [cap-values-sibling, cap-image-sibling, cap-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: require-drop-all-capabilities, resources: [cap-whole], result: skip}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-added-capabilities, resources: [cap-values-ok, cap-values-sibling, cap-image-ok, cap-image-sibling], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-added-capabilities, resources: [cap-values-wrong, cap-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-added-capabilities, resources: [cap-whole], result: skip}

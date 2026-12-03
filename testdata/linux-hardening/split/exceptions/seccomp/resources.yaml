@@ -1,0 +1,40 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go.
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-ctr-values-ok, namespace: default}
+spec: {containers: [{name: app, image: nginx:1.27, securityContext: {seccompProfile: {type: Unconfined}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-ctr-values-wrong, namespace: default}
+spec: {containers: [{name: app, image: nginx:1.27, securityContext: {seccompProfile: {type: Invalid}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-pod-values-ok, namespace: default}
+spec: {securityContext: {seccompProfile: {type: Unconfined}}, containers: [{name: app, image: nginx:1.27}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-pod-values-sibling, namespace: default}
+spec: {securityContext: {seccompProfile: {type: Unconfined}}, containers: [{name: app, image: nginx:1.27, securityContext: {seccompProfile: {type: Invalid}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-image-ok, namespace: default}
+spec: {containers: [{name: app, image: exempt.example/app:1, securityContext: {seccompProfile: {type: Unconfined}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-image-sibling, namespace: default}
+spec: {securityContext: {seccompProfile: {type: Unconfined}}, containers: [{name: app, image: exempt.example/app:1, securityContext: {seccompProfile: {type: Unconfined}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-whole, namespace: default}
+spec: {securityContext: {seccompProfile: {type: Unconfined}}, containers: [{name: app, image: nginx:1.27, securityContext: {seccompProfile: {type: Unconfined}}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sec-unexcepted, namespace: default}
+spec: {securityContext: {seccompProfile: {type: Unconfined}}, containers: [{name: app, image: exempt.example/app:1}]}

@@ -1,0 +1,22 @@
+# Hand-written; see internal/hardening/split_exceptions_test.go. The original
+# check with its exceptions beside both replacements with the rewritten ones:
+# each original result is the conjunction of its pair.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata: {name: linux-hardening-split-exceptions-seccomp}
+policies:
+- ../../../../../content/linux-hardening/variants/restrict-seccomp-strict.yaml
+- ../../../../../content/linux-hardening/variants/restrict-pod-seccomp-profile.yaml
+- ../../../../../content/linux-hardening/variants/require-container-seccomp-profile.yaml
+resources: [resources.yaml]
+exceptions: [exceptions-original.yaml, exceptions-split.yaml]
+results:
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-seccomp-strict, resources: [sec-ctr-values-ok, sec-pod-values-ok, sec-image-ok], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-seccomp-strict, resources: [sec-ctr-values-wrong, sec-pod-values-sibling, sec-image-sibling, sec-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-seccomp-strict, resources: [sec-whole], result: skip}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-pod-seccomp-profile, resources: [sec-ctr-values-ok, sec-ctr-values-wrong, sec-pod-values-ok, sec-pod-values-sibling, sec-image-ok], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-pod-seccomp-profile, resources: [sec-image-sibling, sec-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: restrict-pod-seccomp-profile, resources: [sec-whole], result: skip}
+- {isValidatingPolicy: true, kind: Pod, policy: require-container-seccomp-profile, resources: [sec-ctr-values-ok, sec-pod-values-ok, sec-image-ok, sec-image-sibling], result: pass}
+- {isValidatingPolicy: true, kind: Pod, policy: require-container-seccomp-profile, resources: [sec-ctr-values-wrong, sec-pod-values-sibling, sec-unexcepted], result: fail}
+- {isValidatingPolicy: true, kind: Pod, policy: require-container-seccomp-profile, resources: [sec-whole], result: skip}
