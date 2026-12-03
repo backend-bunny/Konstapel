@@ -201,6 +201,16 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 		if d.Registration == nil {
 			d.Registration = x.registration
 		}
+		// Frozen work continues only on its registration (design section
+		// 6): removed or replaced after capture, nothing is sent to the
+		// evaluator. Disabled still lets the run hand off.
+		if cerr, err := frozenContinues(ctx, &d, p.Frozen); err != nil {
+			return ctrl.Result{}, err
+		} else if cerr != nil {
+			log.FromContext(ctx).Info("registered provider evaluation unavailable", "run", run.Name, "registration", p.Frozen.Registration, "reason", external.StopRegistration)
+			return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonEvaluationUnavailable,
+				fmt.Sprintf("the %s capture could not be evaluated (%s): %s; nothing is published or acknowledged%s", p.Contract, external.StopRegistration, cerr.Error(), expires))
+		}
 		timeout := r.Assess.CollectionLimits.Timeout
 		if timeout <= 0 {
 			timeout = externalEvaluateTimeout
@@ -400,6 +410,18 @@ func (r *AssessmentRunReconciler) acknowledgeExternal(ctx context.Context, run *
 		return "; the provider's result could not be acknowledged" + expires
 	}
 	d := *x.Dialer
+	if d.Registration == nil {
+		d.Registration = x.registration
+	}
+	// A registration removed or replaced since the run started is not the
+	// frozen work's: its result is not acknowledged and expires.
+	if cerr, err := frozenContinues(ctx, &d, p.Frozen); err != nil || cerr != nil {
+		if err == nil {
+			err = cerr
+		}
+		log.FromContext(ctx).Info("registered provider result not acknowledged", "run", run.Name, "registration", p.Frozen.Registration, "reason", err.Error())
+		return "; the provider's result is not acknowledged: " + truncateMsg(err.Error()) + expires
+	}
 	ref := &providerv1.ResultReference{ResultId: c.Result.ID, SizeBytes: c.Result.SizeBytes, Sha256: c.Result.SHA256, ExpiresAt: timestamppb.New(c.Result.ExpiresAt)}
 	if err := external.Acknowledge(ctx, &d, p.Frozen, ref, doc.Payload, externalAckTimeout); err != nil {
 		log.FromContext(ctx).Error(err, "acknowledging a published registered capture failed", "run", run.Name, "registration", p.Frozen.Registration)
@@ -407,4 +429,15 @@ func (r *AssessmentRunReconciler) acknowledgeExternal(ctx context.Context, run *
 	}
 	log.FromContext(ctx).Info("registered provider result acknowledged", "run", run.Name, "registration", p.Frozen.Registration)
 	return "; the provider's result is acknowledged"
+}
+
+// frozenContinues reads f's registration as it is now and reports, as
+// cerr, why work frozen to it may not continue (Frozen.Continue: removed,
+// replaced or changed); err is a failed read.
+func frozenContinues(ctx context.Context, d *external.Dialer, f external.Frozen) (cerr, err error) {
+	current, err := d.Registration(ctx, f.Registration)
+	if err != nil {
+		return nil, err
+	}
+	return f.Continue(current, ""), nil
 }

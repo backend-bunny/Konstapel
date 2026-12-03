@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 
@@ -460,4 +461,92 @@ func TestExternalRetainedPackagesAfterUninstall(t *testing.T) {
 	if again, err := c2p.ReplayPackage(dir); err != nil || !collector.SameEvaluation(again.Stored, rp.Stored) {
 		t.Fatalf("the retained package changed: %v", err)
 	}
+}
+
+// A captured result's evaluation and acknowledgement re-check the frozen
+// registration (Frozen.Continue): removed or replaced after capture, no
+// Evaluate is sent and the run fails EvaluationUnavailable (registration)
+// with nothing published or acknowledged; removed after evaluation, the
+// package is published but the result is not acknowledged and expires.
+// Disabled after capture still hands off: evaluated, published and
+// acknowledged.
+func TestExternalRegistrationIsRecheckedAfterCapture(t *testing.T) {
+	remove := func(e *lifecycleEnv) error {
+		return e.c.Delete(context.Background(), &v1alpha1.AssessmentProvider{ObjectMeta: metav1.ObjectMeta{Name: e.ap.Name}})
+	}
+	replace := func(e *lifecycleEnv) error {
+		if err := remove(e); err != nil {
+			return err
+		}
+		return e.c.Create(context.Background(), readyRegistration(func(ap *v1alpha1.AssessmentProvider) { ap.UID = "uid-reporting-recreated" }))
+	}
+	for name, tc := range map[string]struct {
+		afterCapture, afterEvaluation func(*lifecycleEnv) error
+		want                          string
+	}{
+		"deleted after capture":  {afterCapture: remove, want: "RegistrationRemoved"},
+		"replaced after capture": {afterCapture: replace, want: "RegistrationReplaced"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newLifecycleEnv(t)
+			run := e.started()
+			var herr error
+			e.st.collect = func(context.Context) error { herr = tc.afterCapture(e); return nil }
+			r, dir := e.published(run)
+			if herr != nil {
+				t.Fatal(herr)
+			}
+			pub := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+			switch {
+			case dir != "" || r.Status.Phase != v1alpha1.RunFailed || pub == nil || pub.Reason != ReasonEvaluationUnavailable:
+				t.Fatalf("%s %+v", r.Status.Phase, pub)
+			case !strings.Contains(pub.Message, "(registration)") || !strings.Contains(pub.Message, tc.want) || !strings.Contains(pub.Message, "nothing is published or acknowledged"):
+				t.Fatalf("message %q", pub.Message)
+			case len(e.st.starts) != 0 || e.pub.Commits() != 0 || e.st.released() != 0:
+				t.Fatalf("%d evaluations, %d commits, %d acknowledgements", len(e.st.starts), e.pub.Commits(), e.st.released())
+			}
+		})
+	}
+
+	t.Run("deleted after evaluation", func(t *testing.T) {
+		e := newLifecycleEnv(t)
+		run := e.started()
+		var herr error
+		e.st.evaluate = func(start *providerv1.EvaluateStart, payload []byte) (*providerkit.Evaluation, error) {
+			herr = remove(e)
+			return attest(start, payload)
+		}
+		r, dir := e.published(run)
+		if herr != nil {
+			t.Fatal(herr)
+		}
+		wantEvaluated(t, "deleted after evaluation", r, dir, e.ap.Name, externaltest.Release, 1)
+		pub := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+		if !strings.Contains(pub.Message, "the provider's result is not acknowledged: RegistrationRemoved") || strings.Contains(pub.Message, "result-1") || e.st.released() != 0 {
+			t.Fatalf("%q, %d acknowledgements", pub.Message, e.st.released())
+		}
+	})
+
+	t.Run("disabled after capture", func(t *testing.T) {
+		e := newLifecycleEnv(t)
+		run := e.started()
+		var herr error
+		e.st.collect = func(context.Context) error {
+			ap := &v1alpha1.AssessmentProvider{}
+			if herr = e.c.Get(context.Background(), clientKey(e.ap.Name), ap); herr == nil {
+				ap.Spec.NewRequests = v1alpha1.ProviderNewRequestsDisabled
+				ap.Generation++
+				herr = e.c.Update(context.Background(), ap)
+			}
+			return nil
+		}
+		r, dir := e.published(run)
+		if herr != nil {
+			t.Fatal(herr)
+		}
+		wantEvaluated(t, "disabled after capture", r, dir, e.ap.Name, externaltest.Release, 1)
+		if pub := meta.FindStatusCondition(r.Status.Conditions, v1alpha1.ConditionPublished); !strings.Contains(pub.Message, "the provider's result is acknowledged") || e.st.released() != 1 {
+			t.Fatalf("%q, %d acknowledgements", pub.Message, e.st.released())
+		}
+	})
 }

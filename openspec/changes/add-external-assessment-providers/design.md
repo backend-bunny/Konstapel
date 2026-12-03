@@ -191,9 +191,11 @@ ambiguous registrations, drain after a disable, uninstall at each stage, and
 retained replay against compatible and removed evaluators. Operator steps
 and rollback limits are in `docs/integration/external-provider-chart.md`
 (Upgrade, drain and uninstall). Evaluation and acknowledgement of a captured
-result use the frozen endpoints, and the endpoint must report the frozen
-release. They do not re-read the registration, so deleting the registration
-after capture does not stop them; only the loss of the endpoint does.
+result re-check the registration (`Frozen.Continue`), as collection does.
+If it is removed or replaced after capture, no Evaluate is sent and the run
+fails `EvaluationUnavailable` (`registration`) with nothing published or
+acknowledged. If that happens after publication, the result is not
+acknowledged and expires. Disabled still hands off.
 
 ### 7. Reference providers and future Prowler shape
 

@@ -844,7 +844,10 @@ Kyverno path. Without the flag every run takes that path unchanged.
   acknowledged and the `Published` condition says so. A package that
   retains a projection did not capture the result's bytes, so its result
   is not acknowledged and expires; a failed acknowledgement is logged and
-  the result expires too. Neither ever names the result identifier.
+  the result expires too. Evaluation and acknowledgement first re-check the
+  frozen registration: if it was removed or replaced after capture, nothing
+  is evaluated (`EvaluationUnavailable`), or, after publication, nothing is
+  acknowledged. Neither ever names the result identifier.
 - **Replay** (`c2p.ReplayPackage`, `c2p.ReplayRegistered`): reads the
   package's files only. The stored evaluation is retrieved and checked: it
   must be one evaluation of the recorded view and exactly the host's

@@ -230,7 +230,8 @@ while a run that started on it is still in flight, the run never passes:
 | When the chart is lost | The run |
 | --- | --- |
 | before or during collection | closes incomplete (`unavailable`, `deadline`, or `registration` if the registration was deleted). It publishes a Diagnostic (`CollectionIncomplete`) with every expected observation missing. |
-| after capture, before evaluation | fails `EvaluationUnavailable`. Nothing is published or acknowledged, and the provider's result expires. |
+| after capture, before evaluation | fails `EvaluationUnavailable`. Nothing is published or acknowledged, and the provider's result expires. A registration deleted or replaced at this point has the same effect (`registration`): no Evaluate is sent. |
+| after publication, before acknowledgement | the package stays published. The result is not acknowledged and expires: the endpoint is gone, or the registration was deleted or replaced. |
 
 Retained packages survive the uninstall, because they need no provider.
 They validate, and replay returns their stored evaluation (`Unavailable`:
@@ -531,5 +532,8 @@ Cosign's documented keyless verification.
   - uninstall before collection, uninstall together with the registration,
     an in-place image upgrade, a recreated registration, and an evaluator
     lost after capture;
+  - a registration deleted or replaced after capture (no Evaluate), deleted
+    after evaluation (no acknowledgement), or disabled after capture (still
+    completes);
   - retained replay after uninstall, with a compatible evaluator and with
     each incompatible or removed one.
