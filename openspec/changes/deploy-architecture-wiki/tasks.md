@@ -13,7 +13,7 @@
   <!-- agent: tier=standard risk=medium -->
 - [x] 2.2 Embed the architecture views from the shared model (coordinated with `add-architecture-diagrams`) on an architecture page; verify the views render and navigate in the built site and that GitHub-readable prose remains in ARCHITECTURE.md.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 2.3 Prepare the review package for the maintainer's approval: a locally reviewable build or downloadable CI artifact, the exact publication allowlist and the post-transformation link-check results, after reviewing published pages and the model for sensitive or unreviewed internal content and verifying that the C4 views distinguish implemented, partial and planned capabilities; record the review in the PR and stop for the maintainer's approval. Do not enable deployment.
+- [x] 2.3 Prepare the review package for the maintainer's approval: a locally reviewable build or downloadable CI artifact, the exact publication allowlist and the post-transformation link-check results, after reviewing published pages and the model for sensitive or unreviewed internal content and verifying that the C4 views distinguish implemented, partial and planned capabilities; record the review in the PR and stop for the maintainer's approval. Do not enable deployment.
   <!-- agent: tier=deep risk=medium reason="Public exposure of repository documentation" -->
 - [x] 2.4 Make the build copy `docs/assets/branding` logos into ignored site static inputs, remove the committed `site/static/img` copies, keep the navbar alt text, and verify a clean-clone build shows both logos in light and dark with no tracked duplicates or symlinks.
   <!-- agent: tier=standard risk=low -->
@@ -35,7 +35,7 @@
   <!-- agent: tier=standard risk=low -->
 - [x] 4.2 Update `add-architecture-diagrams` artifacts to remove the SVG export and stale-output requirements and record the 1.61.1 finding; verify `openspec validate add-architecture-diagrams` passes.
   <!-- agent: tier=standard risk=low -->
-- [ ] 4.3 After the maintainer reviews the package from 2.3 and sets `DOCS_DEPLOY_APPROVED`, verify the live URL serves the allowlisted pages and interactive views and that ordinary documentation updates deploy automatically; record evidence against the acceptance criteria. This task is the maintainer's to start; automation must not enable the gate.
+- [x] 4.3 After the maintainer reviews the package from 2.3 and sets `DOCS_DEPLOY_APPROVED`, verify the live URL serves the allowlisted pages and interactive views and that ordinary documentation updates deploy automatically; record evidence against the acceptance criteria. This task is the maintainer's to start; automation must not enable the gate.
   <!-- agent: tier=standard risk=low -->
 
 ## Workflow follow-up
