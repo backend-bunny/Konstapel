@@ -27,11 +27,10 @@ test inputs, and a conservative default of running everything.
   `.go` files and an explicit path-to-package map for non-Go test inputs. A CI
   drift test fails when a test reads a repository path that the map does not
   cover, so the map cannot silently go stale.
-- Keep live acceptance binary (prose-only skips it, anything else runs every
-  group) while enforcement is introduced. Once shadow data supports it, narrow
-  the non-release groups (which install no chart or image) to those whose
-  `goTests` live in affected packages, keeping `scripts/acceptance-groups.json`
-  as the single mapping. Release groups never narrow.
+- Keep live acceptance all-or-nothing per PR: it is skipped only when no live
+  test or acceptance script reads anything the PR changed. Narrowing the
+  non-release groups to those whose `goTests` live in affected packages is
+  deferred to a follow-up change; release groups never narrow.
 - Gate the `checks` steps and `image.yml` on the classifier. The required
   checks `checks` and `acceptance` keep their names and always report; skipping
   happens inside jobs, never through workflow-level `paths:` on a required
