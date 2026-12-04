@@ -326,7 +326,8 @@ host accepts an operation whose `max_attempts` and `attempt` are within the
 frozen `maxAttempts`; anything else is a protocol violation handled as a
 cancellation (4H). At the deadline the host stops retries and cancels
 (`ScanTimedOut`). The scan budget is separate from `collectionTimeout`;
-collection starts after the scan ends or its deadline passes.
+collection starts after the scan ends or its deadline passes. 4K defines the
+phases and their deadlines (owner decision 2026-12-04).
 
 **Dispatch gate (owner decision 2026-12-04, 4J).** Until task 4.3 exists,
 the controller dispatches only with the experimental
@@ -347,7 +348,9 @@ are both ahead; otherwise the scan ends `TimedOut` (`ScanTimedOut`) and no
 further Start is sent. A refusal is never retried. Until task 4.3 adds
 polling, a dispatched operation is not polled, cancelled or read: the run
 collects existing evidence right after Start, and the scan's result expires
-unacknowledged at the provider.
+unacknowledged at the provider. Task 4.3 replaces the two bounds of Start
+retries with the scan deadline alone, the budget that dispatch, retries,
+polling and result retrieval share (4K).
 
 **Operation identity.** The provider's operation ID is recorded in
 `status.scan.operation` (bounded, pattern-checked, never copied into
@@ -450,8 +453,8 @@ handoff still proceeds.
 On observing revocation the controller immediately stops further dispatch,
 Start retries and polling-driven reads of the scan's result, and records
 `ScanRevoked` with the cause. It requests Cancel at the next reconcile with
-the recorded operation identity, with a bounded number of attempts (a
-documented constant fixed in task 4.3). The protocol cannot cancel part of an
+the recorded operation identity, with a bounded number of attempts (the
+documented constant of 4K: at most 5 Cancel or Get exchanges). The protocol cannot cancel part of an
 operation, so narrowing cancels the whole operation. Cancel and Get are sent
 even when the registration is disabled. `status.scan.cancellation` records:
 
@@ -515,7 +518,10 @@ refused):
 collection deadline, the only deadline a run has before its scan is
 reserved, and waiting never extends it (owner decision 2026-12-04, 4J). A
 run whose earliest permitted dispatch is not before that deadline records
-the scan not performed (minimum interval) at once.
+the scan not performed (minimum interval) at once. With the phased deadlines
+of 4K that deadline is the eligibility deadline, `start + collectionTimeout`
+frozen at the run's freeze: the same instant, no longer read from the
+binding as it is now.
 
 #### 4J. Release boundary, deadline and package disposition
 
@@ -536,7 +542,8 @@ Owner decisions 2026-12-04, on the 4.1.2 pull request:
   contract, and never extend it. The 5m default `collectionTimeout` and the
   separate scan budget (`limits.timeout`, default 2h) must be reconciled in
   task 4.3, which defines which deadline bounds waiting, external execution
-  and result retrieval, before it completes.
+  and result retrieval, before it completes. Reconciled by the owner on
+  2026-12-04 as phased deadlines (4K, task 4.3.b).
 - **Minimum interval.** When the earliest permitted dispatch is not before
   the frozen deadline the scan is recorded not performed (minimum interval)
   at once. Authorization stays distinct from eligibility.
@@ -575,6 +582,191 @@ strictly and refuses an unknown version, member or disposition (fail
 closed); a later shape needs a new version, which these readers refuse.
 The disposition set and the reason grammar are open enough for 4.3's
 `Completed` and its reasons without one.
+
+#### 4K. Phased deadlines, polling, result retrieval and cancellation
+
+Owner decision 2026-12-04 (task 4.3.b), reconciling the 5m default
+`collectionTimeout` with the scan budget (`limits.timeout`, default 2h).
+Task 4.3 implements this subsection; 4E's dispatch rules are unchanged
+except where it says so.
+
+**Phases.** Let `start` be the run's freeze (`status.window.started`),
+`ct` the binding's `collectionTimeout` and `st` the scan's frozen
+`limits.timeout`. An `Authorized` scan's run passes through up to three
+phases, each with its own deadline:
+
+1. **Eligibility**, from the freeze until the minInterval reservation, at
+   most until `start + ct`. A run whose scan cannot become eligible before
+   that boundary records the scan not performed (`MinIntervalNotElapsed`),
+   as 4E describes. The eligibility deadline is the run's original
+   collection deadline.
+2. **Scan**, from the persisted reservation (`status.scan.dispatch`
+   `reservedAt`) until the scan deadline `dispatch.deadline = min(reservedAt
+   + st, maximum)`. Dispatch (Start and its retries), the provider's
+   execution and attempts, polling (Get) and result retrieval (ReadResult)
+   share this one budget. No retry, poll, restart, leader change or
+   re-check resets it, and nothing takes a second reservation.
+3. **Collection**, one `ct` window from the end of the scan phase:
+   `collection = min(scanEnded + ct, maximum)`. In it the run collects and
+   freezes its assessment inputs and closes (below).
+
+A run that never dispatches (no reservation was recorded: not authorized,
+refused, not eligible in time, revoked or lost before its reservation, or
+dispatch off) keeps its original collection deadline, `start + ct`, and
+gets no second window. Runs of a binding without a scan block are
+unchanged.
+
+**Persisted deadlines.** When the run freezes an `Authorized` scan it writes
+`status.scan.deadlines` once: `collectionTimeout` (the frozen `ct`, so a
+later binding edit changes no running scan's deadlines), `eligibility`
+(`start + ct`) and `maximum` (`start + ct + st + ct`), the absolute end of
+the run's scan and collection phases. Each later phase deadline is written
+once, when the run enters that phase, and capped by `maximum`: the scan
+deadline as `dispatch.deadline` (4E), `scanEnded` (the scan phase's end)
+and `collection` (the collection deadline; for a run that never dispatches,
+its original deadline). Reconciliation delays never extend a deadline. A
+timeout transition uses its deadline as the phase-end time, not the time
+the controller notices it: a scan that times out ends at
+`dispatch.deadline`, so its collection deadline is `dispatch.deadline +
+ct` however late the controller observes it. Any other transition ends the
+phase when the controller records it, which is never after the phase
+deadline: a terminal state first observed after the deadline is a timeout.
+The CRD keeps every persisted deadline written once.
+
+**Polling.** After Start returns an operation, the controller re-checks
+authorization (below) and sends Get at most every 15 seconds (a documented
+constant) until the operation is terminal or the scan deadline passes. Get
+reaches a disabled provider: it uses `Frozen.Continue`, which only needs
+the frozen registration UID and release, not new requests. An unreachable
+provider is asked again within the deadline. An operation whose key is not
+the run's, or whose `attempt` or `max_attempts` exceeds the frozen
+`maxAttempts`, is a protocol violation (4E) and is cancelled.
+
+**Result retrieval.** When the operation reports `SUCCEEDED`, its result
+reference is checked (contract, payload version, size bound) and recorded
+in the run's staging before a byte is read, and the result is read through
+the durable transfer of Decision 13 (`scan/transfer`: resumable at the
+recorded offset, at most three reads, verified size, SHA-256, a well-formed
+`CollectionResult` and a capture that reads back for the frozen
+registration), all before the scan deadline. Only then is the scan
+`Retrieved`: verified bytes in staging, the end of the scan phase. Provider
+completion alone is not success. A result that expired, is gone, fails
+verification or is not read by the deadline ends the scan without one
+(`ResultLost`, or `ScanTimedOut` at the deadline). `FAILED`, `CANCELED`
+without a host request and `UNCERTAIN` end it too: they are execution
+errors, never findings.
+
+**Collection.** In the collection window a `Retrieved` result is the run's
+collection result: no Collect is sent, and the result is attributed
+against the run's frozen inventory exactly as a Collect result is
+(Decision 9), captured in the version 3 envelope and evaluated (Decision 5).
+The run's denominator never changes. Every other run collects existing
+evidence with Collect, bounded by its collection deadline, and assesses it
+under the normal freshness rules. That evidence is never attributed to the
+scan: the scan disposition says what became of the scan beside it.
+
+**Successful completion.** A scan is complete only when its result was
+retrieved and durably captured, not when the provider reports completion.
+Durable capture is the published package that retains it (Decision 13): the
+package's disposition (frozen with the closure, before publication) says
+`Completed` (`ResultAssessed`) exactly when the closure's capture is the
+scan's result, so a package that says so exists only once that capture is
+durable and assessed. The run's `status.scan.state` moves from `Retrieved`
+to `Completed` when that package is published, and the result is then
+acknowledged like any captured result. A run that fails before publication
+keeps `Retrieved`, publishes nothing and acknowledges nothing; the result
+expires at the provider.
+
+**Revocation after dispatch.** Every reconcile of the scan phase re-reads the
+binding and the registration before it sends Get or reads a result. The 4H
+causes revoke an in-flight scan: the binding's authorization disabled,
+removed, re-pinned or without the frozen trigger, the binding deleted, the
+effective scope narrowed, or the registration with new requests disabled,
+without Scan, deleted or replaced. A registration that is only not Ready,
+or at a new revision that keeps the frozen release, does not revoke an
+operation that is already running (Get and Cancel still reach it). The scan
+ends `Revoked` at once, its result is never read, and the collection phase
+begins. A result already `Retrieved` was accepted before the revocation and
+is kept (4H): the scan phase is over and nothing is in flight. A scan
+revoked after its reservation (Start was or may have been sent) adds the
+`ScanRevoked` limitation, so the run's coverage is incomplete and never a
+pass while the existing evidence it collects and its attribution are kept.
+A scan revoked before its reservation was not performed and adds none
+(4J).
+
+**Cancellation.** A scan phase that ends while the operation may still run
+(revoked, timed out, a protocol violation, an operation the provider no
+longer finds or reports uncertain, the run ended, or dispatch turned off on
+the controller that continues the run) records `status.scan.cancellation`
+once with `state: Requested`, its `cause` and `requestedAt`, and sends
+Cancel at the next reconcile, then Get until the operation is terminal: at
+most 5 exchanges in all (the bounded constant of 4H), at least 10 seconds
+apart, also to a disabled provider. The states are:
+
+- `Requested`: Cancel sent or being retried, no terminal answer yet;
+- `Confirmed`: the provider reported a terminal state (`CANCELED`, `FAILED`
+  or `SUCCEEDED`), recorded in `operationState`. A late success confirms
+  that work stopped; its result is never read or acknowledged and expires;
+- `Unconfirmed`, with its reason: the attempts are exhausted
+  (`AttemptsExhausted`), the provider reports `UNCERTAIN` (`Uncertain`) or
+  does not know the operation (`NotFound`), the registration is gone or
+  replaced so nothing can be sent (`Unreachable`), or no operation identity
+  was recorded (`NoOperation`, at once, without a Cancel).
+
+The host never reports a scan stopped without confirmation. The run does not
+wait for cancellation: the collection phase starts when the scan phase
+ends, and cancellation continues beside it and after the run closes. A
+cancellation that completes after closure changes only run status, never
+the closed capture or the published package, and an unconfirmed one stays
+explicit in status without keeping the run open. A run deleted during its
+scan phase sends one best-effort Cancel before its finalizer is released.
+A successor without the run's staging fails the run `CaptureLost` (Decision
+13) and cancels a recorded operation the same way (`RunEnded`).
+
+**Dispositions.** `status.scan.state` adds `Retrieved` and `Completed` to
+4E's states, and an unsuccessful end after dispatch reuses `Revoked`,
+`TimedOut`, `Failed` or `Lost` with a reason in the new `ScanCompleted`
+run condition (`Unknown` while the operation runs, `True` with
+`ResultRetrieved`, `False` with the reason); the `ScanCanceled` condition
+reports the cancellation (`Unknown` while requested, `True` confirmed,
+`False` unconfirmed). The package disposition
+(`konstapel.io/scan-disposition/v1`, unchanged in shape) maps them:
+`Completed` (`ResultAssessed`) as above; `Started` for a confirmed
+operation whose result was not used, with the reason `ScanFailed`,
+`ScanCanceled`, `OperationUncertain`, `ScanTimedOut`, `ScanRevoked`,
+`ProtocolViolation`, `ResultLost`, `ScanLost`, `RunEnded` or
+`DispatchUnavailable`; `Requested` and `NotPerformed` as in 4J. The
+cancellation state stays in run status only, because it can change after
+the package is frozen.
+
+**Scheduling.** A binding has one active run, so a long scan run holds the
+binding's slot until it closes, at the latest by `maximum`. Scheduled times
+that pass meanwhile coalesce into one later run (no catch-up burst), and
+that run's scan is held by minInterval from the previous reservation. So
+that no two scans of a binding can run at once, even when a cancellation is
+unconfirmed, a reservation also waits for the previous reservation's scan
+deadline, which the provider enforces (Start carries it): the binding's
+`scanReservation` records `deadline` with `reservedAt`, and the next scan
+becomes eligible at the later of `reservedAt + minInterval` and that
+deadline. With the defaults (minInterval 24h, timeout 2h) only minInterval
+matters.
+
+**Open question (owner, 4.3.c): a scan narrower than the run.** A scan's
+effective scope is the binding's targets AND the scan selector, with the
+scan checks (4C); the run's inventory is the binding's targets with every
+check. With `{}` and no `checks` list they are equal, and the retrieved
+result covers every expectation. When the scan is narrower, the
+expectations outside it have no evidence in the scan's result. Options:
+(a) recommended: the retrieved result stays the run's only capture, the
+expectations outside the scan are missing and the run is incomplete, and
+the documentation advises `{}` without `checks` (or a separate binding) for
+full coverage; fail closed, one payload as today. (b) A narrower scan's run
+Collects existing evidence for the whole inventory after the scan, and its
+own result is read and acknowledged but never assessed, so the disposition
+stays `Started`. (c) Refuse a narrower scan at freeze with a new refusal
+reason (an additive enum value). (d) Two captures, the scan's result and
+existing evidence for the rest: a new package capture shape, so readers
+before writers; outside task 4.3.
 
 ### 5. Frozen results, evaluation and C2P
 
