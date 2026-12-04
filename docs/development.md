@@ -151,19 +151,52 @@ acceptance is required.
 
 The classifier fails closed: it never skips something it cannot prove unaffected.
 
-Tests read files that are not Go code. `scripts/ci/scope-inputs.json` records
-which test packages, build-tagged live tests and scripts read each path. A scan
-generates it; do not edit it. After you add a test that reads a new path, run:
+Tests read files that are not Go code, so the classifier must know which tests
+read which paths. It derives that map at run time from the Git revisions of the
+PR. Nothing stores the map, so it cannot go stale. The derivation reads Git
+objects only (`git ls-tree` and `git cat-file`): it needs no network, does not
+change your checkout, and gives the same answer for the same revisions. It reads
+three revisions and uses the union of their maps:
+
+| Revision | Why it is read |
+| --- | --- |
+| The merge base of the PR | A deleted, moved or renamed input, and a deleted test, are visible only here |
+| The PR head | A new reader, and a new input, that the PR adds |
+| The tested checkout (`HEAD`; the merge result in Actions) | A reader that reached `main` after the PR branched |
+
+The scan finds `../` paths, `filepath.Join` calls, string constants joined to the
+repository root, and repository paths in shell scripts. If a test builds a path
+from the repository root at run time and the scan cannot resolve it, the package
+becomes a wildcard reader. A wildcard package runs for every change except
+prose, and the `checks` summary names the file and line. Make the path a
+literal or a package-level constant to remove the warning. Eight packages are
+wildcard readers today. Together they take about 30 seconds.
+
+If the classifier cannot read a revision (a shallow clone, a missing object) or
+cannot compute the Go package closure, it runs everything and prints the cause.
+Both PR workflows check out the full history (`fetch-depth: 0`) for this reason.
+`go list` runs offline.
+
+To see the map, run:
 
 ```sh
-devbox run -- python3 scripts/ci/scope_inputs.py --write
+devbox run -- python3 scripts/ci/classify.py --print-map [--rev REV | --worktree]
 ```
 
-`scripts/ci/test_scope.py` fails when the file is out of date. It also checks
-that every path a test reads selects the package that reads it. The scan finds
-`../` paths, `filepath.Join` calls and repository paths in shell scripts. It does
-not find paths a test builds at run time. Keep such reads visible in the test as
-literal paths, or add a rule.
+The default revision is `HEAD`. `--worktree` shows tests you have not committed
+yet and is for local inspection only: CI always reads revisions.
+`scripts/ci/test_scope.py` checks that every path a test reads selects the
+package that reads it, and that every path read by a live test or an acceptance
+script requires acceptance.
+
+In CI the `checks` job summary shows the selection. A "Selection reasons" table has
+one row per changed path: the rule that matched, what it runs, and the packages
+selected, each with the revision that named it. A "Diagnostics" list says why a
+run was widened and how to fix it. The `image` job summary shows the same
+diagnostics. The classifier writes these as the job outputs `reasons`,
+`diagnostics` and `acceptance-groups`, kept on one line each and capped at 50
+paths and 20 diagnostics, with a count of what was left out. The acceptance
+groups are all of them or none, because acceptance is not narrowed per group.
 
 `SCOPE_ENFORCE` is a repository variable that only the maintainer sets. While it
 is not `true` (shadow mode), the whole suite runs as before and live acceptance

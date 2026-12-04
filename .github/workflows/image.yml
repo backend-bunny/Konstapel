@@ -30,11 +30,17 @@ jobs:
           IMAGE: ${{ steps.scope.outputs.image }}
           ENFORCE: ${{ steps.scope.outputs.enforce }}
           SCOPED_STEPS: ${{ steps.scope.outputs.scoped-steps }}
+          DIAGNOSTICS: ${{ steps.scope.outputs.diagnostics }}
         run: |
           {
             echo '## Image scope'
             echo "Build: $IMAGE (mode: $([[ $ENFORCE == true ]] && echo enforced || echo shadow))"
             echo "Selection would build: $(jq -r '.image' <<<"$SCOPED_STEPS")"
+            if [[ $(jq 'length' <<<"${DIAGNOSTICS:-[]}") -gt 0 ]]; then
+              echo
+              echo '### Diagnostics'
+              jq -r '.[] | "- " + .' <<<"$DIAGNOSTICS"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/setup-tools
         if: steps.scope.outputs.image == 'true'

@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-maintained PR scope rules. First matching rule wins. Anything that matches no rule and is not a Go package file is unknown and selects the full run. 'go: inputs' adds the packages whose tests read the path (scope-inputs.json, generated); 'acceptance: inputs' requires live acceptance only if a live-tagged test or an acceptance script reads the path. See docs/development.md.",
+  "_comment": "Hand-maintained PR scope rules. First matching rule wins. Anything that matches no rule and is not a Go package file is unknown and selects the full run. 'go: inputs' adds the packages whose tests read the path (derived at run time from Git revisions; see classify.py --print-map); 'acceptance: inputs' requires live acceptance only if a live-tagged test or an acceptance script reads the path. See docs/development.md.",
   "legacy-inert": [
     "README.md", "VISION.md", "vision.md", "ARCHITECTURE.md", "AGENTS.md", "CHANGELOG.md", "LICENSE", "NOTICE",
     "openspec/**.md", "openspec/config.yaml", "docs/research/**.md",
