@@ -1,0 +1,44 @@
+# Exact list of repository files published on the documentation site.
+# One repo-relative path per line; blank lines and # comments are ignored.
+# Anything not listed is not published: relative links to it become GitHub links.
+# Excluded on purpose (initially): docs/research, historical validation records
+# (docs/integration/validation-results.md), docs/release-readiness.md,
+# docs/agent-task-routing.md and CHANGELOG.md.
+# Review changes to this file as a publication decision.
+
+# Root documents
+ARCHITECTURE.md
+vision.md
+
+# Documentation index and guides
+docs/README.md
+docs/architecture/README.md
+docs/assessment-providers.md
+docs/charts.md
+docs/control-coverage.md
+docs/development.md
+docs/images.md
+docs/policy-bundles.md
+docs/policy-preview.md
+docs/releases.md
+docs/supporting-evidence.md
+
+# Operator and integration guides, provider authoring and protocol
+docs/integration/alert-runbooks.md
+docs/integration/assessment-contract.md
+docs/integration/assessment-loop.md
+docs/integration/assessment-workflows.md
+docs/integration/availability.md
+docs/integration/bundle-audit-walkthrough.md
+docs/integration/evidence-signing.md
+docs/integration/external-provider-authoring.md
+docs/integration/external-provider-chart.md
+docs/integration/external-provider-protocol.md
+docs/integration/external-provider-quickstart.md
+docs/integration/kyverno-rbac.md
+docs/integration/linux-hardening.md
+docs/integration/metrics.md
+docs/integration/policy-exceptions.md
+docs/integration/reconciliation.md
+docs/integration/s3-evidence.md
+docs/integration/targeting-api.md

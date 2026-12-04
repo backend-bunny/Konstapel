@@ -9,7 +9,7 @@
 
 ## 2. Site content
 
-- [ ] 2.1 Configure the docs plugin to read `docs/` in place with the explicit publish allowlist (operator and integration guides, architecture, provider authoring and protocol documentation, development, charts, images, releases, plus ARCHITECTURE.md and vision.md; research, historical validation records and release-readiness excluded from navigation), rewrite OpenSpec links to GitHub pinned to the source revision where practical, keep implementation-status notices visible, and enable strict link checking after transformation; verify a deliberately broken link fails the build, excluded pages are absent from navigation and allowlisted pages render.
+- [x] 2.1 Configure the docs plugin to read `docs/` in place with the explicit publish allowlist (operator and integration guides, architecture, provider authoring and protocol documentation, development, charts, images, releases, plus ARCHITECTURE.md and vision.md; research, historical validation records and release-readiness excluded from navigation), rewrite OpenSpec links to GitHub pinned to the source revision where practical, keep implementation-status notices visible, and enable strict link checking after transformation; verify a deliberately broken link fails the build, excluded pages are absent from navigation and allowlisted pages render.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 2.2 Embed the architecture views from the shared model (coordinated with `add-architecture-diagrams`) on an architecture page; verify the views render and navigate in the built site and that GitHub-readable prose remains in ARCHITECTURE.md.
   <!-- agent: tier=standard risk=medium -->
