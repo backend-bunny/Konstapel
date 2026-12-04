@@ -928,6 +928,70 @@ class PrintMapTests(unittest.TestCase):
                 self.assertNotIn("scope_inputs.py --check", text)
 
 
+class GoToolchainTests(unittest.TestCase):
+    """The go on a hosted runner is older than the pinned Go; selection must not
+    fail closed to a full run when Devbox can provide the right one."""
+
+    def fake_go(self, version, directory):
+        script = Path(directory) / "go"
+        script.write_text(f'#!/usr/bin/env bash\n[[ $1 == env && $2 == GOVERSION ]] && echo {version} && exit 0\nexit 1\n')
+        script.chmod(0o755)
+
+    def usable(self, gomod, version):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "go.mod").write_text(gomod)
+            bin_dir = Path(tempfile.mkdtemp())
+            self.addCleanup(__import__("shutil").rmtree, bin_dir, True)
+            self.fake_go(version, bin_dir)
+            with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ['PATH']}"}):
+                return classify.go_satisfies_module(Path(directory))
+
+    def test_an_older_go_is_not_usable_and_says_why(self):
+        usable, note = self.usable("module m\n\ngo 1.27.3\n", "go1.26.11")
+        self.assertFalse(usable)
+        self.assertIn("go1.26.11", note)
+        self.assertIn("go1.27.3", note)
+
+    def test_a_go_that_meets_go_mod_is_usable(self):
+        for gomod, version in (("go 1.27.3", "go1.27.3"), ("go 1.27.3", "go1.28.0"), ("go 1.27", "go1.27.0"),
+                               ("go 1.22\n\ntoolchain go1.22.5", "go1.22.5")):
+            with self.subTest(gomod=gomod, version=version):
+                self.assertEqual(self.usable(f"module m\n\n{gomod}\n", version), (True, ""))
+
+    def test_the_toolchain_directive_counts(self):
+        self.assertFalse(self.usable("module m\n\ngo 1.22\n\ntoolchain go1.23.1\n", "go1.22.5")[0])
+
+    def test_a_go_that_reports_no_version_or_is_missing_is_not_usable(self):
+        self.assertFalse(self.usable("module m\n\ngo 1.22\n", "devel-abc")[0])
+        with mock.patch.object(classify.shutil, "which", return_value=None):
+            self.assertEqual(classify.go_satisfies_module(Path("."))[0], False)
+
+    def test_a_runner_go_older_than_go_mod_keeps_the_scoping_and_asks_for_devbox(self):
+        repo = Repo(self)
+        repo.write("go.mod", "module example.test/m\n\ngo 1.22\n")
+        repo.write("internal/x/x.go", "package x\n")
+        repo.write("internal/x/x_test.go", 'package x\n\nvar _ = "../../docs/a.md"\n')
+        repo.write("docs/a.md")
+        base = repo.commit()
+        repo.write("docs/a.md", "changed\n")
+        repo.commit()
+        bin_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, bin_dir, True)
+        self.fake_go("go1.20.0", bin_dir)
+        env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", GITHUB_EVENT_NAME="pull_request",
+                   PR_BASE_SHA=base, PR_HEAD_SHA=repo.git("rev-parse", "HEAD"), SCOPE_ENFORCE="true")
+        out = subprocess.run(["python3", "-I", str(HERE / "classify.py"), "--root", str(repo.path)], env=env,
+                             text=True, capture_output=True, check=True).stdout
+        lines = dict(line.split("=", 1) for line in out.splitlines())
+        steps = json.loads(lines["steps"])
+        self.assertEqual(lines["needs-go"], "true")
+        self.assertEqual(lines["go-packages"], "./...")
+        # Only the Go steps widen: a docs change still skips build, lint, image and the rest.
+        self.assertTrue(steps["go"] and steps["python"])
+        self.assertFalse(any(steps[k] for k in ("deps", "content", "build", "lint", "promtool", "policies", "image")))
+        self.assertTrue(any("pinned Devbox" in note and "go1.20.0" in note for note in json.loads(lines["diagnostics"])))
+
+
 class DriftTests(unittest.TestCase):
     def test_every_path_a_test_reads_selects_the_package_that_reads_it(self):
         scanned = scope_inputs.scan()["go"]

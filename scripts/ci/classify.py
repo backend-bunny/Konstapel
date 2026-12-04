@@ -220,6 +220,41 @@ def go_closure(closure, direct, root, example_roots):
     return selected_dirs, example
 
 
+def version_tuple(text):
+    """(1, 27, 3) from "1.27.3" or "go1.27"; None if it is not a plain version."""
+    match = re.fullmatch(r"(?:go)?(\d+(?:\.\d+)*)", text.strip())
+    if not match:
+        return None
+    parts = [int(part) for part in match.group(1).split(".")]
+    return tuple(parts + [0] * (3 - len(parts)))
+
+
+def go_satisfies_module(root):
+    """Whether the `go` on PATH can read this module's go.mod without fetching a
+    toolchain. Hosted runners ship their own, older Go and the pinned Go comes
+    from Devbox, so "a go exists" is not enough. Returns (usable, note)."""
+    if shutil.which("go") is None:
+        return False, "No go is on the PATH."
+    try:
+        gomod = (root / "go.mod").read_text()
+    except OSError:
+        return True, ""  # let go list report a missing or unreadable go.mod
+    needed = [version_tuple(m) for m in re.findall(r"(?m)^(?:go|toolchain)\s+(?:go)?(\d[\d.]*)", gomod)]
+    needed = max((v for v in needed if v), default=None)
+    try:
+        done = subprocess.run(["go", "env", "GOVERSION"], cwd=root, capture_output=True, text=True, timeout=60,
+                              env=dict(os.environ, GOTOOLCHAIN="local", GOFLAGS=""))
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, f"go could not run ({error})."
+    have = version_tuple(done.stdout) if done.returncode == 0 else None
+    if have is None:
+        return False, f"The go on the PATH reports no usable version ({done.stdout.strip() or done.stderr.strip()!r})."
+    if needed and have < needed:
+        return False, (f"The go on the PATH is {done.stdout.strip()}, older than go.mod requires "
+                       f"(go{'.'.join(map(str, needed))}); it would need to download a toolchain.")
+    return True, ""
+
+
 def changed_paths(base, head, root):
     listing = subprocess.run(["git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z",
                               f"{base}...{head}", "--"], cwd=root, capture_output=True)
@@ -323,12 +358,15 @@ def decide(root, env):
         return scoped, legacy, False
     steps, packages = dict(result.steps), "./..."
     if result.closure or result.direct:
-        if shutil.which("go") is None:
-            # Only the Go tests need the closure; the other flags stand.
+        usable, go_note = go_satisfies_module(root)
+        if not usable:
+            # Only the Go tests need the closure; the other flags stand. The workflow reruns this
+            # classifier in the pinned Devbox environment when needs-go is true.
             steps["go"] = steps["example"] = needs_go = True
-            return {"required": result.acceptance, "reason": "Go is not available to select packages; run all Go tests.",
+            note = f"{go_note} Run all Go tests here; run the classifier in the pinned Devbox environment to select packages."
+            return {"required": result.acceptance, "reason": "No usable Go to select packages; run all Go tests.",
                     "steps": steps, "packages": "./...", "reasons": result.reasons,
-                    "diagnostics": diagnostics}, legacy, needs_go
+                    "diagnostics": [*diagnostics, note]}, legacy, needs_go
         try:
             selected, example = go_closure(result.closure, result.direct, root, rules["code"]["example-when-selected"])
         except (RuntimeError, subprocess.TimeoutExpired, OSError) as error:
