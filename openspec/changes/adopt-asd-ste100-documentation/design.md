@@ -22,7 +22,9 @@ Several things depend on the text of these documents:
 
 ### 1. The official specification is the authority
 
-The project uses the current issue of the ASD-STE100 specification and dictionary from ASD. Task 1.1 records the issue. The summary in `AGENTS.md` is a short reminder and never replaces the specification. A reviewer uses the specification and the dictionary for every document. The lint cannot replace this review.
+The project uses the current issue of the ASD-STE100 specification and dictionary from ASD. Task 1.1 records the issue. The summary in `AGENTS.md` is a short reminder and never replaces the specification.
+
+**Recorded issue.** The project works with ASD-STE100 Issue 9 (January 2025). The source is third-party documentation that describes Issue 9 as the current issue. I could not check this against the official document. **The maintainer must confirm the issue number against the official specification** and correct this line if needed. The glossary (`docs/glossary.md`) does not depend on the issue number. A reviewer uses the specification and the dictionary for every document. The lint cannot replace this review.
 
 ### 2. A report-only lint: a vendored linter and a thin wrapper
 
@@ -106,4 +108,4 @@ Create the glossary and the lint, record the baseline, run the pilot, then merge
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? ASD does not allow redistribution of the dictionary, so the repository cannot contain one. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
-2. Should the glossary be a published page on the documentation site? The default is yes, as a short reference for readers. The decision can wait until task 1.1.
+2. ~~Should the glossary be a published page on the documentation site?~~ Decided in task 1.1: yes. `docs/glossary.md` is in `site/publish-allowlist.txt` and is linked from `docs/README.md` and the architecture guide. Adding it to the allowlist is a publication decision. The pull request says so.

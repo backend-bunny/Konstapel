@@ -23,7 +23,7 @@ Renovate keeps `site/package.json` and the lockfile in step. It uses three group
 
 Follow these rules when you write or change a document:
 
-1. Write in ASD-STE100 Simplified Technical English. The section "Documentation style" in [AGENTS.md](../../AGENTS.md) has the rule.
+1. Write in ASD-STE100 Simplified Technical English. The section "Documentation style" in [AGENTS.md](../../AGENTS.md) has the rule. Use the terms of the [glossary](../glossary.md).
 2. Keep the files in the repository. The site reads the Markdown files in place. Do not copy them.
 3. Use relative links between documents. They work on GitHub and on the site.
 4. Do not rename a heading without a reason. Other documents and the site link to heading anchors. If you rename a heading, change all links to it in the same pull request.

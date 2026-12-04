@@ -2,7 +2,7 @@
 
 ## 1. Vocabulary, lint and baseline
 
-- [ ] 1.1 Record the ASD-STE100 issue that the project uses, create the glossary of technical names and preferred terms (one term for one thing, and words to avoid), and decide whether the glossary is a published page; verify that every technical name in the pilot documents is in the glossary and that a reviewer confirms the glossary terms are consistent with the documents.
+- [x] 1.1 Record the ASD-STE100 issue that the project uses, create the glossary of technical names and preferred terms (one term for one thing, and words to avoid), and decide whether the glossary is a published page; verify that every technical name in the pilot documents is in the glossary and that a reviewer confirms the glossary terms are consistent with the documents.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 1.2 Review the pinned upstream `ste-lint.py` (commit `c5026c9e262e62bf8c500a46a195a92b2469765f`) for side effects and for the rules in design decision 2, then vendor it unchanged with its header, the MIT licence text and the source commit, and add one line to `NOTICE`; verify that the vendored file is byte-identical to the pinned blob (`5e33b0e04a403be82e9c42004cd1c5bd1c4a539d`), that its self-test passes in the Devbox environment, and that the review is recorded in the pull request.
   <!-- agent: tier=standard risk=medium -->
