@@ -4,9 +4,11 @@
 
 - [ ] 1.1 Record the ASD-STE100 issue that the project uses, create the glossary of technical names and preferred terms (one term for one thing, and words to avoid), and decide whether the glossary is a published page; verify that every technical name in the pilot documents is in the glossary and that a reviewer confirms the glossary terms are consistent with the documents.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 1.2 Write the documentation lint in Python (sentence length 20/25 words, paragraph length, contractions, passive and `-ing` patterns; skip code, tables, headings, link targets, comments and generated blocks; text and JSON report; optional local word list from an environment variable; ratchet mode) with unit tests and documented limits; verify that the tests cover each rule, each skipped construct and the ratchet, and that the lint never fails a run in report mode.
+- [ ] 1.2 Review the pinned upstream `ste-lint.py` (commit `c5026c9e262e62bf8c500a46a195a92b2469765f`) for side effects and for the rules in design decision 2, then vendor it unchanged with its header, the MIT licence text and the source commit, and add one line to `NOTICE`; verify that the vendored file is byte-identical to the pinned blob (`5e33b0e04a403be82e9c42004cd1c5bd1c4a539d`), that its self-test passes in the Devbox environment, and that the review is recorded in the pull request.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 1.3 Run the lint on all in-scope documents and record the baseline (warnings for each file, with the word counts); verify that two runs give the same numbers and that the file list equals `README.md`, `vision.md`, `ARCHITECTURE.md` and `site/publish-allowlist.txt`.
+- [ ] 1.3 Write the wrapper with unit tests: in-scope file list, removal of generated blocks and front matter, a 20-word limit for ordered-list items and imperative sentences, a six-sentence paragraph limit, a contraction check, a merged text and JSON report, an optional local word list from an environment variable, and ratchet mode; document the limits of both scripts; verify that the tests cover each rule, each skipped construct and the ratchet, and that report mode never fails a run.
+  <!-- agent: tier=standard risk=medium -->
+- [ ] 1.4 Run the lint on all in-scope documents and record the baseline (warnings for each file and rule, with the word counts); verify that two runs give the same numbers and that the file list equals `README.md`, `vision.md`, `ARCHITECTURE.md` and `site/publish-allowlist.txt`.
   <!-- agent: tier=standard risk=low -->
 
 ## 2. Pilot

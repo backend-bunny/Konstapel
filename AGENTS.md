@@ -81,6 +81,14 @@ merge workflow above. Report the PR URL and merge result.
   25 words in a descriptive sentence. Use at most six sentences in a paragraph.
 - Use articles. Do not write noun clusters of more than three nouns. Use the
   passive voice as little as possible.
+- Use only the simple verb forms: the infinitive, the imperative, and the simple
+  present, past and future. Do not use the present perfect ("has run"). Do not use
+  an `-ing` form as a verb.
+- Do not use the semicolon. Write two sentences.
+- Do not use phrasal verbs. Write "remove the panel", not "take off the panel".
+- Use a verb for an action. Write "analyze", not "perform an analysis of".
+- Keep the strength of a statement. "May have failed" stays "may have failed".
+  Do not delete a word from a sentence to make it shorter.
 - A rewrite must not change the technical meaning. Keep commands, code, field and
   API names, quoted output, implementation-status notices (implemented, partial,
   planned) and generated blocks (`<!-- BEGIN GENERATED -->`) as they are. Headings

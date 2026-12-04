@@ -4,6 +4,8 @@
 
 See proposal.md for the reason and the scope. `AGENTS.md` has the writing rule. The documents in scope are `README.md`, `vision.md`, `ARCHITECTURE.md` and 31 Markdown files in `site/publish-allowlist.txt`. They contain about 181,000 words. The five largest files are `docs/policy-bundles.md` (35,600 words), `docs/assessment-providers.md` (15,800), `docs/charts.md` (14,200), `docs/integration/s3-evidence.md` (9,500) and `docs/integration/availability.md` (9,100).
 
+A rough count shows about 1,160 semicolons in the prose of these documents (about 385 in `docs/policy-bundles.md`). STE does not allow the semicolon, so this rule alone creates much of the work.
+
 Several things depend on the text of these documents:
 - Go tests and scripts read some documents, for example `internal/controller/attachment_docs_test.go`.
 - `docs/integration/external-provider-protocol.md` has generated blocks (`<!-- BEGIN GENERATED: ... -->`) that `scripts/generate.sh --check` verifies.
@@ -22,18 +24,30 @@ Several things depend on the text of these documents:
 
 The project uses the current issue of the ASD-STE100 specification and dictionary from ASD. Task 1.1 records the issue. The summary in `AGENTS.md` is a short reminder and never replaces the specification. A reviewer uses the specification and the dictionary for every document. The lint cannot replace this review.
 
-### 2. A report-only lint for the measurable rules
+### 2. A report-only lint: a vendored linter and a thin wrapper
 
-A Python script (Python is in the Devbox environment) checks these rules:
-- A procedural sentence has at most 20 words, and a descriptive sentence has at most 25 words.
-- A paragraph has at most six sentences.
-- Contractions, and common passive-voice and `-ing` patterns, are reported as possible problems.
+The project does not write a new linter. It vendors `scripts/ste-lint.py` of the MIT-licensed project `danyuchn/asd-ste100-skill`. The pinned source is commit `c5026c9e262e62bf8c500a46a195a92b2469765f` (file blob `5e33b0e04a403be82e9c42004cd1c5bd1c4a539d`, about 3,700 lines). It uses only the Python standard library. It already handles Markdown constructs (fences, HTML blocks, lists, tables) and reports these rules: semicolons, soft phrasal verbs, nominalizations, marketing adjectives, passive voice, present-perfect forms, long sentences, synonym rotation and dangling conjunctions. It has a JSON report, a rule-disable option and a self-test.
 
-The script skips code blocks, inline code, link targets, headings, tables, HTML comments and generated blocks. It treats an ordered-list item as procedural. It treats other text as descriptive. These are heuristics, and the script says so in its output. Passive-voice and word-class checks give false positives and false negatives. Each finding is a warning for a reviewer, never a verdict.
+The vendored file is not edited. Its header, the MIT licence text and the source commit are kept next to it. `NOTICE` gets one line. Before the first commit, a reviewer reads the file for side effects (the script writes files only in its self-test). A later update of the vendored file is a new reviewed change. Renovate does not track it.
 
-The script prints a text report and a JSON report. It has a ratchet mode for CI: for each changed in-scope file, the number of warnings must not be higher than the number in the baseline. The script has unit tests. It does not become a public Task command. CI and contributors call it directly, in the same way as `scripts/docs-site.sh`.
+The upstream linter does not check some of our rules. Its limits, from its own documentation and code:
+- It applies one 25-word limit to all sentences, because it cannot tell an instruction from a description.
+- It has no noun-cluster check and no six-sentence paragraph check.
+- Its `--baseline` option is one number for all files, not a number for each file.
+- It does not know the generated blocks of this repository.
 
-Alternative: a dedicated STE checker. Such tools exist, often with a licence cost, and they need their own evaluation. The user chose the lint with human review. A dedicated checker can be evaluated later without a change to this design.
+A wrapper script in this repository closes these gaps. The wrapper:
+- builds the list of in-scope files (`README.md`, `vision.md`, `ARCHITECTURE.md` and `site/publish-allowlist.txt`);
+- removes generated blocks and front matter before the check;
+- adds a 20-word limit for ordered-list items and for sentences that start with an imperative verb, a six-sentence limit for a paragraph, and a contraction check;
+- calls the vendored linter and merges the findings in one report (text and JSON);
+- has a ratchet mode: for each changed in-scope file, the number of warnings must not be higher than the number in the baseline.
+
+Both scripts report heuristics. The reports say so. A finding is a warning for a reviewer, never a verdict. The wrapper has unit tests. It is not a public Task command. CI and contributors call it directly, in the same way as `scripts/docs-site.sh`.
+
+Alternatives: write a new linter (it solves again the Markdown cases that the vendored linter solves); a dedicated commercial STE checker (a licence cost, and an evaluation task). A dedicated checker can be evaluated later without a change to this design.
+
+**Strictness.** The automatic checks cover the structural rules only. The lexical rules (approved words, one meaning for each word) need the official dictionary and a reviewer.
 
 ### 3. Dictionary words are reviewed, not committed
 
@@ -70,6 +84,7 @@ After the lint and the baseline exist, a step in the `checks` job runs the lint 
 
 - A rewrite changes technical meaning → structure and number rules, diff review for meaning, tier `deep` for security documents, independent review of a sample at the end.
 - A rewrite breaks a test, a generated block or an anchor → the search for readers of the document, `scripts/generate.sh --check`, the site build with strict link and anchor checks.
+- The vendored linter has bugs or false results that the project does not own → the pin, a review before the first commit, the wrapper tests, and the rule that findings are warnings.
 - The lint gives a false sense of compliance → the output states that it is a heuristic, and the final review uses the official specification.
 - Long documents take much review time → batches, with the pilot to calibrate the effort. Reviewing a rewrite is faster than writing one, but it is not free.
 - Rewritten text becomes longer when one long sentence becomes four short sentences → accepted. Prefer clear text to short text.
@@ -90,5 +105,5 @@ Create the glossary and the lint, record the baseline, run the pilot, then merge
 
 ## Open Questions
 
-1. Does the maintainer have a machine-readable approved-word list for local use? If not, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
+1. Does the maintainer have a machine-readable approved-word list for local use? ASD does not allow redistribution of the dictionary, so the repository cannot contain one. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
 2. Should the glossary be a published page on the documentation site? The default is yes, as a short reference for readers. The decision can wait until task 1.1.
