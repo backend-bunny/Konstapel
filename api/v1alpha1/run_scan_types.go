@@ -44,8 +44,12 @@ const (
 	ScanNotAuthorizedNamespace RunScanReason = "NamespaceNotAuthorized"
 )
 
-// RunScanState is the dispatch progress of an authorized scan.
-// +kubebuilder:validation:Enum=Pending;Dispatched;NotPerformed;Revoked;Lost;Failed;TimedOut
+// RunScanState is the progress of an authorized scan (design 4E, 4K):
+// Pending until dispatch ends; Dispatched while the operation runs and is
+// polled; Retrieved once its result is read and verified; Completed once
+// the package that captures and assesses that result is published. Every
+// other state ends the scan without a usable result.
+// +kubebuilder:validation:Enum=Pending;Dispatched;Retrieved;Completed;NotPerformed;Revoked;Lost;Failed;TimedOut
 type RunScanState string
 
 const (
@@ -55,26 +59,36 @@ const (
 	// holds it back.
 	RunScanPending RunScanState = "Pending"
 	// RunScanDispatched: Start returned an operation, recorded in
-	// operation.
+	// operation. The controller polls it within the scan deadline.
 	RunScanDispatched RunScanState = "Dispatched"
+	// RunScanRetrieved: the operation succeeded and its result was read
+	// and verified before the scan deadline; the run's collection uses it.
+	// Provider completion alone never makes a scan Retrieved.
+	RunScanRetrieved RunScanState = "Retrieved"
+	// RunScanCompleted: the package that captures and assesses the
+	// retrieved result was published.
+	RunScanCompleted RunScanState = "Completed"
 	// RunScanNotPerformed: the scan was never dispatched: this controller's
-	// scan dispatch is disabled (DispatchUnavailable, the default until
-	// scan completion exists), the run's collection deadline came before
+	// scan dispatch is disabled (DispatchUnavailable, the default until the
+	// owner accepts task 4.3), the run's eligibility deadline came before
 	// minInterval allowed it, or the run ended before dispatch. Existing
 	// evidence is assessed under the normal freshness rules.
 	RunScanNotPerformed RunScanState = "NotPerformed"
-	// RunScanRevoked: the dispatch re-check found the authorization revoked
-	// or the provider disabled; no further Start is sent.
+	// RunScanRevoked: a re-check found the authorization revoked or the
+	// provider disabled; no further Start, Get or result read is sent, and
+	// a recorded operation is cancelled.
 	RunScanRevoked RunScanState = "Revoked"
 	// RunScanLost: the staged scan input is gone (a successor without the
-	// run's staging); no Start is sent.
+	// run's staging), the provider no longer knows the operation, or the
+	// run ended while it ran; no Start is sent.
 	RunScanLost RunScanState = "Lost"
 	// RunScanFailed: the provider refused Start (for example
-	// OPERATION_CONFLICT) or returned an operation outside the frozen
-	// bounds; no further Start is sent.
+	// OPERATION_CONFLICT), returned an operation outside the frozen
+	// bounds, or the operation ended failed, cancelled by the provider or
+	// uncertain, or its result was lost; nothing more is sent but Cancel.
 	RunScanFailed RunScanState = "Failed"
-	// RunScanTimedOut: no Start was answered before the run's collection
-	// deadline; no further Start is sent.
+	// RunScanTimedOut: the scan deadline passed before Start was answered
+	// or the result was retrieved; a recorded operation is cancelled.
 	RunScanTimedOut RunScanState = "TimedOut"
 )
 
@@ -88,6 +102,15 @@ const (
 	// once Start returned an operation, Unknown while it is pending, False
 	// when it ended without one.
 	ConditionScanDispatched = "ScanDispatched"
+	// ConditionScanCompleted reports a dispatched scan's operation: Unknown
+	// while it runs, True (ResultRetrieved) once its result is retrieved
+	// and verified, False with the reason it ended without one.
+	ConditionScanCompleted = "ScanCompleted"
+	// ConditionScanCanceled reports a cancellation (status.scan.cancellation):
+	// Unknown while requested, True only when the provider confirmed a
+	// terminal state, False when it stays unconfirmed. Never True without
+	// the provider's confirmation.
+	ConditionScanCanceled = "ScanCanceled"
 
 	// ReasonScanAuthorized is ScanAuthorized=True.
 	ReasonScanAuthorized = "Authorized"
@@ -100,14 +123,14 @@ const (
 	ReasonMinIntervalNotElapsed = "MinIntervalNotElapsed"
 	// ReasonScanDispatchUnavailable: this controller does not dispatch
 	// scans. Scan dispatch is off unless the controller runs with the
-	// experimental --experimental-scan-dispatch flag, because polling,
-	// cancellation and result retrieval (task 4.3) are unfinished. The
+	// experimental --experimental-scan-dispatch flag, until the owner
+	// accepts polling, cancellation and result retrieval (task 4.3). The
 	// authorization is recorded unchanged: ScanDispatched=False on a run
 	// whose scan is NotPerformed, and the binding's ScanReady=False.
 	ReasonScanDispatchUnavailable = "DispatchUnavailable"
 	// ReasonScanDispatched is ScanDispatched=True: Start returned an
-	// operation. The scan is started, never completed: its result is not
-	// retrieved, and the run assesses existing evidence.
+	// operation. The scan is started; it is complete only once its result
+	// is retrieved and captured (ScanCompleted).
 	ReasonScanDispatched = "Dispatched"
 	// ReasonScanRevoked: authorization was revoked or the provider
 	// disabled after the run froze.
@@ -122,8 +145,33 @@ const (
 	// ReasonScanProtocolViolation: Start returned an operation outside the
 	// frozen bounds (attempts above maxAttempts, an unusable identity).
 	ReasonScanProtocolViolation = "ProtocolViolation"
-	// ReasonScanRunEnded: the run ended before dispatch.
+	// ReasonScanRunEnded: the run ended before dispatch, or while its
+	// operation ran.
 	ReasonScanRunEnded = "RunEnded"
+	// ReasonScanRunning is ScanCompleted=Unknown while the operation runs.
+	ReasonScanRunning = "Running"
+	// ReasonScanResultRetrieved is ScanCompleted=True.
+	ReasonScanResultRetrieved = "ResultRetrieved"
+	// ReasonScanFailed: the operation ended failed at the provider, an
+	// execution error and never a finding.
+	ReasonScanFailed = "ScanFailed"
+	// ReasonScanCanceledByProvider: the operation ended cancelled without
+	// a request from this run.
+	ReasonScanCanceledByProvider = "ScanCanceled"
+	// ReasonOperationUncertain: the provider cannot establish whether the
+	// operation still runs.
+	ReasonOperationUncertain = "OperationUncertain"
+	// ReasonResultLost: the result expired, is gone or failed verification.
+	ReasonResultLost = "ResultLost"
+	// ReasonScanScopeNarrower: the retrieved result covers only the scan's
+	// authorized scope, which is narrower than the run's inventory; the
+	// expectations outside it have no evidence in this run (interim
+	// limitation, owner decision 2026-12-04).
+	ReasonScanScopeNarrower = "ScanScopeNarrower"
+
+	// ScanCanceled condition reasons.
+	ReasonCancelRequested = "CancelRequested"
+	ReasonCancelConfirmed = "CancelConfirmed"
 
 	// ReasonScanReady is the binding's ScanReady=True: its enabled scan
 	// authorization can currently be honored, as far as the controller can
@@ -227,6 +275,86 @@ type ScanOperationReference struct {
 	ID string `json:"id"`
 }
 
+// ScanDeadlines are an authorized scan's phase deadlines (owner decision
+// 2026-12-04, design 4K). collectionTimeout, eligibility and maximum are
+// written at the freeze; scanEnded and collection once, when the run
+// enters its collection phase. None is ever extended; the scan deadline
+// is status.scan.dispatch.deadline.
+// +kubebuilder:validation:XValidation:rule="timestamp(self.eligibility) <= timestamp(self.maximum)",message="eligibility is not after maximum"
+// +kubebuilder:validation:XValidation:rule="!has(self.collection) || timestamp(self.collection) <= timestamp(self.maximum)",message="collection is capped by maximum"
+type ScanDeadlines struct {
+	// collectionTimeout is the binding's collectionTimeout, frozen.
+	// +required
+	CollectionTimeout Duration `json:"collectionTimeout"`
+	// eligibility is the run's start plus collectionTimeout: the latest
+	// reservation, and the collection deadline of a run that never
+	// dispatches.
+	// +required
+	Eligibility metav1.Time `json:"eligibility"`
+	// maximum is start + collectionTimeout + limits.timeout +
+	// collectionTimeout, the absolute end of the scan and collection
+	// phases.
+	// +required
+	Maximum metav1.Time `json:"maximum"`
+	// scanEnded is when the scan phase ended: its deadline for a timeout,
+	// otherwise when the controller recorded the end.
+	// +optional
+	ScanEnded *metav1.Time `json:"scanEnded,omitempty"`
+	// collection is the collection deadline: scanEnded + collectionTimeout
+	// capped by maximum, or eligibility for a run that never dispatched.
+	// +optional
+	Collection *metav1.Time `json:"collection,omitempty"`
+}
+
+// ScanCancellationState is a cancellation's state (design 4H).
+// +kubebuilder:validation:Enum=Requested;Confirmed;Unconfirmed
+type ScanCancellationState string
+
+const (
+	// ScanCancelRequested: Cancel sent or being retried, no terminal answer.
+	ScanCancelRequested ScanCancellationState = "Requested"
+	// ScanCancelConfirmed: the provider reported a terminal state.
+	ScanCancelConfirmed ScanCancellationState = "Confirmed"
+	// ScanCancelUnconfirmed: the attempts are exhausted, the provider
+	// reports uncertain or does not know the operation, it cannot be
+	// reached, or no operation identity was recorded.
+	ScanCancelUnconfirmed ScanCancellationState = "Unconfirmed"
+)
+
+// ScanCancellation records the cancellation of a scan that ended while its
+// operation may still run. It changes only run status, also after the run
+// closed, and never keeps the run open.
+// +kubebuilder:validation:XValidation:rule="self.state != 'Unconfirmed' || has(self.reason)",message="an unconfirmed cancellation has a reason"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Confirmed' || has(self.operationState)",message="a confirmed cancellation records the terminal state"
+type ScanCancellation struct {
+	// +required
+	State ScanCancellationState `json:"state"`
+	// cause is why the scan was cancelled.
+	// +required
+	// +kubebuilder:validation:Enum=ScanRevoked;ScanTimedOut;ProtocolViolation;ScanLost;OperationUncertain;RunEnded;DispatchUnavailable
+	Cause string `json:"cause"`
+	// requestedAt is when the cancellation was requested.
+	// +required
+	RequestedAt metav1.Time `json:"requestedAt"`
+	// attempts counts the Cancel and Get exchanges sent, at most 5.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=5
+	Attempts int32 `json:"attempts"`
+	// lastAttemptAt is when the last exchange was sent.
+	// +optional
+	LastAttemptAt *metav1.Time `json:"lastAttemptAt,omitempty"`
+	// operationState is the last state the provider reported: the
+	// terminal one when Confirmed.
+	// +optional
+	// +kubebuilder:validation:Enum=Pending;Running;Succeeded;Failed;Canceling;Canceled;Uncertain
+	OperationState string `json:"operationState,omitempty"`
+	// reason is why an Unconfirmed cancellation is not confirmed.
+	// +optional
+	// +kubebuilder:validation:Enum=AttemptsExhausted;Uncertain;NotFound;Unreachable;NoOperation
+	Reason string `json:"reason,omitempty"`
+}
+
 // RunScanStatus is a run's scan. Its settings (authorization through
 // inputDigest) are written once, when the run freezes; dispatch and
 // operation are written once each; state and nextEligibleAt report
@@ -240,6 +368,11 @@ type ScanOperationReference struct {
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.operation) || (has(self.operation) && self.operation == oldSelf.operation)",message="status.scan.operation is written once"
 // +kubebuilder:validation:XValidation:rule="self.authorization == 'Authorized' ? !has(self.reason) && has(self.contract) && has(self.registration) && has(self.checks) && has(self.limits) && has(self.scope) && has(self.inputDigest) : has(self.reason) && !has(self.state) && !has(self.dispatch)",message="an Authorized scan has its frozen settings and no reason; any other has a reason and no dispatch"
 // +kubebuilder:validation:XValidation:rule="!has(self.operation) || has(self.dispatch)",message="an operation is recorded only after dispatch"
+// +kubebuilder:validation:XValidation:rule="!has(self.deadlines) || self.authorization == 'Authorized'",message="only an Authorized scan has phase deadlines"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.deadlines) || (has(self.deadlines) && self.deadlines.collectionTimeout == oldSelf.deadlines.collectionTimeout && self.deadlines.eligibility == oldSelf.deadlines.eligibility && self.deadlines.maximum == oldSelf.deadlines.maximum)",message="the frozen deadlines are written once"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.deadlines) || !has(oldSelf.deadlines.scanEnded) || (has(self.deadlines.scanEnded) && self.deadlines.scanEnded == oldSelf.deadlines.scanEnded)",message="deadlines.scanEnded is written once"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.deadlines) || !has(oldSelf.deadlines.collection) || (has(self.deadlines.collection) && self.deadlines.collection == oldSelf.deadlines.collection)",message="deadlines.collection is written once"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.cancellation) || (has(self.cancellation) && self.cancellation.cause == oldSelf.cancellation.cause && self.cancellation.requestedAt == oldSelf.cancellation.requestedAt && (oldSelf.cancellation.state == 'Requested' || self.cancellation.state == oldSelf.cancellation.state))",message="a cancellation is requested once and its final state is kept"
 type RunScanStatus struct {
 	// authorization is the frozen authorization result.
 	// +required
@@ -294,4 +427,11 @@ type RunScanStatus struct {
 	// Start returns.
 	// +optional
 	Operation *ScanOperationReference `json:"operation,omitempty"`
+	// deadlines are the phase deadlines of an Authorized scan.
+	// +optional
+	Deadlines *ScanDeadlines `json:"deadlines,omitempty"`
+	// cancellation records the cancellation of a scan that ended while its
+	// operation may still run.
+	// +optional
+	Cancellation *ScanCancellation `json:"cancellation,omitempty"`
 }

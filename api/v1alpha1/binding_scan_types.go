@@ -132,7 +132,8 @@ type ScanLimits struct {
 }
 
 // ScanReservation is the binding's minInterval reservation: the run that
-// last reserved a scan start and when. Only the controller writes it, with
+// last reserved a scan start, when, and that scan's deadline. Only the
+// controller writes it, with
 // an optimistic-concurrency update, so replicas cannot both reserve. A
 // reservation counts even when the scan it reserved failed, was revoked or
 // timed out.
@@ -145,6 +146,14 @@ type ScanReservation struct {
 	// reservedAt is when the reservation was taken.
 	// +required
 	ReservedAt metav1.Time `json:"reservedAt"`
+	// deadline is the reserved scan's deadline (reservedAt plus the run's
+	// frozen timeout, at most its maximum deadline), which the provider
+	// enforces. A later scan of the binding becomes eligible only after it
+	// and after minInterval, so two scans never run at once even when a
+	// cancellation is unconfirmed. Absent on reservations taken before it
+	// was recorded.
+	// +optional
+	Deadline *metav1.Time `json:"deadline,omitempty"`
 }
 
 // ConditionScanReady is a ComplianceBinding condition. It is False, with a

@@ -751,22 +751,53 @@ becomes eligible at the later of `reservedAt + minInterval` and that
 deadline. With the defaults (minInterval 24h, timeout 2h) only minInterval
 matters.
 
-**Open question (owner, 4.3.c): a scan narrower than the run.** A scan's
-effective scope is the binding's targets AND the scan selector, with the
-scan checks (4C); the run's inventory is the binding's targets with every
-check. With `{}` and no `checks` list they are equal, and the retrieved
-result covers every expectation. When the scan is narrower, the
-expectations outside it have no evidence in the scan's result. Options:
-(a) recommended: the retrieved result stays the run's only capture, the
-expectations outside the scan are missing and the run is incomplete, and
-the documentation advises `{}` without `checks` (or a separate binding) for
-full coverage; fail closed, one payload as today. (b) A narrower scan's run
-Collects existing evidence for the whole inventory after the scan, and its
-own result is read and acknowledged but never assessed, so the disposition
-stays `Started`. (c) Refuse a narrower scan at freeze with a new refusal
-reason (an additive enum value). (d) Two captures, the scan's result and
-existing evidence for the rest: a new package capture shape, so readers
-before writers; outside task 4.3.
+**A scan narrower than the run (owner decision 2026-12-04, on 4.3.c).** A
+scan's effective scope is the binding's targets AND the scan selector, with
+the scan checks (4C); the run's inventory is the binding's targets with
+every check. With `{}` and no `checks` list they are equal, and the
+retrieved result covers every expectation. When the scan is narrower, the
+expectations outside it have no evidence in the scan's result.
+
+- **Target** (separately tracked, task 4.5, not part of 4.3): keep the full
+  frozen run inventory as the denominator; assess the retrieved result for
+  the namespaces and checks it was authorized to scan; collect existing
+  evidence for the expectations outside that scope under the normal
+  attribution and freshness rules; keep provenance so newly scanned and
+  previously available evidence stay distinguishable; missing, stale or
+  unattributable evidence stays incomplete; neither source may erase
+  expectations or override revocation; overlapping observations need a
+  deterministic rule (no silent overwrite, no double count). First
+  establish whether the current capture envelope can represent both
+  sources safely (two collection operations do not necessarily need two
+  top-level payloads); a package-contract revision, if needed, is a
+  separately tracked change with readers before writers.
+- **Interim, for 4.3** (option (a)): the retrieved result is the run's only
+  capture and the expectations outside the scan stay missing, so the run is
+  incomplete. This is an explicit, documented limitation, never a quiet
+  redefinition of the scope contract: status and package name it with the
+  stable code `ScanScopeNarrower` (the closure's limitation, a package
+  stale scope, and the disposition reason of the `Completed` scan), and the
+  documentation says so. It is not the narrow-scan target, which stays
+  open.
+- **Rejected**: (b) reading and acknowledging the result without assessing
+  it, leaving the disposition `Started`.
+
+**As implemented (task 4.3, except 4.3.a).** `status.scan.deadlines`
+(`collectionTimeout`, `eligibility`, `maximum`, then `scanEnded` and
+`collection`) and `status.scan.cancellation` (`state`, `cause`,
+`requestedAt`, `attempts`, `lastAttemptAt`, `operationState`, `reason`) with
+CEL rules that keep each written once and a final cancellation state
+unchanged; `Retrieved` and `Completed` states; the `ScanCompleted` and
+`ScanCanceled` conditions; the binding's `scanReservation.deadline`. The
+scan phase is `internal/controller/assessment_scan_phase.go` (`pollScan`,
+`retrieveScan`, `advanceCancellation`, `cancelOnDelete`); `Get`, `Cancel`,
+the result transfer and its collection are `external.GetScan`,
+`CancelScan`, `RetrieveScanResult` and `ScanCollection`, and in-flight
+revocation is `Frozen.RevokesScan`. The constants are `scanPollInterval`
+(15s), `scanCancelAttempts` (5) and `scanCancelRetry` (10s). A run whose
+scan collection window passed before collection started closes at once
+with an incomplete collection (`deadline`). The dispatch gate stays
+(4.3.a).
 
 ### 5. Frozen results, evaluation and C2P
 

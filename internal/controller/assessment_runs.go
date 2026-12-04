@@ -669,6 +669,25 @@ func (r *AssessmentRunReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	if err := r.Client.Get(ctx, req.NamespacedName, run); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	// A requested scan cancellation advances in every phase, also after
+	// the run closed, and changes only run status (design 4H, 4K); the run
+	// never waits for it.
+	cancelDue := time.Duration(0)
+	if run.DeletionTimestamp.IsZero() {
+		var err error
+		if cancelDue, err = r.advanceCancellation(ctx, run); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	res, err := r.reconcileRun(ctx, run)
+	if err == nil && cancelDue > 0 && (res.RequeueAfter == 0 || cancelDue < res.RequeueAfter) {
+		res.RequeueAfter = cancelDue
+	}
+	return res, err
+}
+
+// reconcileRun advances a run that Reconcile read.
+func (r *AssessmentRunReconciler) reconcileRun(ctx context.Context, run *v1alpha1.AssessmentRun) (ctrl.Result, error) {
 	// A run whose storage was handed off is never touched again: its
 	// record only releases the retention finalizer it no longer needs.
 	if pin := run.Status.Destination; pin != nil && pin.OrphanedAt != nil {
@@ -707,7 +726,9 @@ func (r *AssessmentRunReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return r.retain(ctx, run)
 	}
 	if !run.DeletionTimestamp.IsZero() && run.Status.Phase != v1alpha1.RunPublishing {
-		// Deleted before closing collection: nothing reached storage.
+		// Deleted before closing collection: nothing reached storage. A
+		// running scan gets one best-effort Cancel first.
+		r.cancelOnDelete(ctx, run)
 		_ = os.RemoveAll(r.staging(run))
 		return ctrl.Result{}, r.release(ctx, run)
 	}
@@ -1197,6 +1218,9 @@ func (r *AssessmentRunReconciler) commit(ctx context.Context, run *v1alpha1.Asse
 		}
 	}
 	run.Status.Phase = v1alpha1.RunCompleted
+	// A retrieved scan result captured in this package is now durable and
+	// assessed: the scan is complete (design 4K).
+	markScanCompleted(run)
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionPublished, Status: metav1.ConditionTrue, Reason: "Committed", Message: "published as " + receipt.PublicationID + ack})
 	if err := r.Client.Status().Update(ctx, run); err != nil {
 		return ctrl.Result{}, err
@@ -1539,7 +1563,7 @@ func finishRequestStatus(ctx context.Context, c client.Client, run *v1alpha1.Ass
 // Evidence already recorded in status is kept.
 func (r *AssessmentRunReconciler) fail(ctx context.Context, run *v1alpha1.AssessmentRun, condition, reason, msg string) error {
 	run.Status.Phase = v1alpha1.RunFailed
-	endScanWithRun(run, reason)
+	endScanWithRun(run, reason, r.now())
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: condition, Status: metav1.ConditionFalse, Reason: reason, Message: truncateMsg(msg)})
 	if reason == v1alpha1.ReasonSigningFailed {
 		retainAfterSigningFailure(run, msg, r.now())

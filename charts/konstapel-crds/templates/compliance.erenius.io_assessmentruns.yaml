@@ -677,6 +677,79 @@ spec:
                     format: int64
                     minimum: 0
                     type: integer
+                  cancellation:
+                    description: |-
+                      cancellation records the cancellation of a scan that ended while its
+                      operation may still run.
+                    properties:
+                      attempts:
+                        description: attempts counts the Cancel and Get exchanges
+                          sent, at most 5.
+                        format: int32
+                        maximum: 5
+                        minimum: 0
+                        type: integer
+                      cause:
+                        description: cause is why the scan was cancelled.
+                        enum:
+                        - ScanRevoked
+                        - ScanTimedOut
+                        - ProtocolViolation
+                        - ScanLost
+                        - OperationUncertain
+                        - RunEnded
+                        - DispatchUnavailable
+                        type: string
+                      lastAttemptAt:
+                        description: lastAttemptAt is when the last exchange was sent.
+                        format: date-time
+                        type: string
+                      operationState:
+                        description: |-
+                          operationState is the last state the provider reported: the
+                          terminal one when Confirmed.
+                        enum:
+                        - Pending
+                        - Running
+                        - Succeeded
+                        - Failed
+                        - Canceling
+                        - Canceled
+                        - Uncertain
+                        type: string
+                      reason:
+                        description: reason is why an Unconfirmed cancellation is
+                          not confirmed.
+                        enum:
+                        - AttemptsExhausted
+                        - Uncertain
+                        - NotFound
+                        - Unreachable
+                        - NoOperation
+                        type: string
+                      requestedAt:
+                        description: requestedAt is when the cancellation was requested.
+                        format: date-time
+                        type: string
+                      state:
+                        description: ScanCancellationState is a cancellation's state
+                          (design 4H).
+                        enum:
+                        - Requested
+                        - Confirmed
+                        - Unconfirmed
+                        type: string
+                    required:
+                    - attempts
+                    - cause
+                    - requestedAt
+                    - state
+                    type: object
+                    x-kubernetes-validations:
+                    - message: an unconfirmed cancellation has a reason
+                      rule: self.state != 'Unconfirmed' || has(self.reason)
+                    - message: a confirmed cancellation records the terminal state
+                      rule: self.state != 'Confirmed' || has(self.operationState)
                   checks:
                     description: checks are the frozen scan checks, sorted.
                     items:
@@ -701,6 +774,60 @@ spec:
                     - name
                     - version
                     type: object
+                  deadlines:
+                    description: deadlines are the phase deadlines of an Authorized
+                      scan.
+                    properties:
+                      collection:
+                        description: |-
+                          collection is the collection deadline: scanEnded + collectionTimeout
+                          capped by maximum, or eligibility for a run that never dispatched.
+                        format: date-time
+                        type: string
+                      collectionTimeout:
+                        description: collectionTimeout is the binding's collectionTimeout,
+                          frozen.
+                        maxLength: 32
+                        minLength: 2
+                        type: string
+                        x-kubernetes-validations:
+                        - message: must be a duration such as 24h, 90m or 2160h; days,
+                            cron expressions and signs are not supported
+                          rule: self.matches('^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$')
+                        - message: must be a positive duration
+                          rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                            || duration(self) > duration(''0s'')'
+                      eligibility:
+                        description: |-
+                          eligibility is the run's start plus collectionTimeout: the latest
+                          reservation, and the collection deadline of a run that never
+                          dispatches.
+                        format: date-time
+                        type: string
+                      maximum:
+                        description: |-
+                          maximum is start + collectionTimeout + limits.timeout +
+                          collectionTimeout, the absolute end of the scan and collection
+                          phases.
+                        format: date-time
+                        type: string
+                      scanEnded:
+                        description: |-
+                          scanEnded is when the scan phase ended: its deadline for a timeout,
+                          otherwise when the controller recorded the end.
+                        format: date-time
+                        type: string
+                    required:
+                    - collectionTimeout
+                    - eligibility
+                    - maximum
+                    type: object
+                    x-kubernetes-validations:
+                    - message: eligibility is not after maximum
+                      rule: timestamp(self.eligibility) <= timestamp(self.maximum)
+                    - message: collection is capped by maximum
+                      rule: '!has(self.collection) || timestamp(self.collection) <=
+                        timestamp(self.maximum)'
                   dispatch:
                     description: |-
                       dispatch is the reservation the run holds, recorded once before its
@@ -869,6 +996,8 @@ spec:
                     enum:
                     - Pending
                     - Dispatched
+                    - Retrieved
+                    - Completed
                     - NotPerformed
                     - Revoked
                     - Lost
@@ -921,6 +1050,27 @@ spec:
                     : has(self.reason) && !has(self.state) && !has(self.dispatch)'
                 - message: an operation is recorded only after dispatch
                   rule: '!has(self.operation) || has(self.dispatch)'
+                - message: only an Authorized scan has phase deadlines
+                  rule: '!has(self.deadlines) || self.authorization == ''Authorized'''
+                - message: the frozen deadlines are written once
+                  rule: '!has(oldSelf.deadlines) || (has(self.deadlines) && self.deadlines.collectionTimeout
+                    == oldSelf.deadlines.collectionTimeout && self.deadlines.eligibility
+                    == oldSelf.deadlines.eligibility && self.deadlines.maximum ==
+                    oldSelf.deadlines.maximum)'
+                - message: deadlines.scanEnded is written once
+                  rule: '!has(oldSelf.deadlines) || !has(oldSelf.deadlines.scanEnded)
+                    || (has(self.deadlines.scanEnded) && self.deadlines.scanEnded
+                    == oldSelf.deadlines.scanEnded)'
+                - message: deadlines.collection is written once
+                  rule: '!has(oldSelf.deadlines) || !has(oldSelf.deadlines.collection)
+                    || (has(self.deadlines.collection) && self.deadlines.collection
+                    == oldSelf.deadlines.collection)'
+                - message: a cancellation is requested once and its final state is
+                    kept
+                  rule: '!has(oldSelf.cancellation) || (has(self.cancellation) &&
+                    self.cancellation.cause == oldSelf.cancellation.cause && self.cancellation.requestedAt
+                    == oldSelf.cancellation.requestedAt && (oldSelf.cancellation.state
+                    == ''Requested'' || self.cancellation.state == oldSelf.cancellation.state))'
               scope:
                 description: |-
                   FrozenScope summarizes the scope frozen at run start. The full inventory

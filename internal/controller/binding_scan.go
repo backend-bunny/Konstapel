@@ -102,7 +102,7 @@ func (r *BindingReconciler) scanReady(ctx context.Context, b *v1alpha1.Complianc
 		// Everything else is ready: only this controller's dispatch is
 		// missing, so the authorization is reported unchanged.
 		c.Reason = v1alpha1.ReasonScanDispatchUnavailable
-		c.Message = truncate(fmt.Sprintf("scans of %s through registration %s (revision %d) are authorized for %d of the binding's %d target namespaces, but this controller does not dispatch scans (scan dispatch is unfinished and off unless it runs with the experimental --experimental-scan-dispatch flag); runs record their scans not performed",
+		c.Message = truncate(fmt.Sprintf("scans of %s through registration %s (revision %d) are authorized for %d of the binding's %d target namespaces, but this controller does not dispatch scans (scan dispatch is off unless it runs with the experimental --experimental-scan-dispatch flag, until scan completion is accepted); runs record their scans not performed",
 			block.Contract, ap.Name, ap.Generation, n, len(br.Targets)))
 		return c, nil
 	}

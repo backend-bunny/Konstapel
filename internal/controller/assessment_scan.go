@@ -119,7 +119,7 @@ type scanFreeze struct {
 
 // dispatchUnavailable is the ScanDispatched message of an Authorized scan
 // that this controller does not dispatch.
-const dispatchUnavailable = "scan not performed: this controller does not dispatch scans (scan dispatch is unfinished and off unless the controller runs with the experimental --experimental-scan-dispatch flag); the authorization is unchanged, nothing was reserved or sent, and existing evidence is assessed under the normal freshness rules"
+const dispatchUnavailable = "scan not performed: this controller does not dispatch scans (scan dispatch is off unless the controller runs with the experimental --experimental-scan-dispatch flag, until scan completion is accepted); the authorization is unchanged, nothing was reserved or sent, and existing evidence is assessed under the normal freshness rules"
 
 // scanDispatchEnabled reports whether the controller dispatches scans.
 func (x *ExternalCollection) scanDispatchEnabled() bool {
@@ -534,65 +534,293 @@ func (r *AssessmentRunReconciler) stagedScanInput(run *v1alpha1.AssessmentRun) (
 	return in, data, nil
 }
 
-// scanEnded reports whether an Authorized scan's dispatch has ended: it
-// was dispatched, or ended without a Start that will be sent.
-func scanEnded(st *v1alpha1.RunScanStatus) bool {
-	return st == nil || st.Authorization != v1alpha1.RunScanAuthorized || (st.State != "" && st.State != v1alpha1.RunScanPending)
+// Scan phases (owner decision 2026-12-04, design 4K, task 4.3).
+const (
+	// scanPollInterval bounds how often Get is sent for a running
+	// operation, within the scan deadline.
+	scanPollInterval = 15 * time.Second
+	// scanCancelAttempts bounds the Cancel and Get exchanges of one
+	// cancellation: the documented constant of design 4H.
+	scanCancelAttempts = 5
+	// scanCancelRetry is the least time between two exchanges of one
+	// cancellation.
+	scanCancelRetry = 10 * time.Second
+	// scanTransferDir holds the durable transfer of a succeeded scan's
+	// result (design Decision 13).
+	scanTransferDir = "scan/transfer"
+	// scanResultStaged is the retrieved, verified scan result.
+	scanResultStaged = "scan/result.json"
+)
+
+func scanAuthorized(st *v1alpha1.RunScanStatus) bool {
+	return st != nil && st.Authorization == v1alpha1.RunScanAuthorized
 }
 
-// endScan records an Authorized scan's dispatch outcome.
-func (r *AssessmentRunReconciler) endScan(ctx context.Context, run *v1alpha1.AssessmentRun, state v1alpha1.RunScanState, reason, msg string) error {
-	st := run.Status.Scan
-	st.State, st.NextEligibleAt = state, nil
-	status := metav1.ConditionFalse
-	if state == v1alpha1.RunScanDispatched {
-		status = metav1.ConditionTrue
+// scanPending reports whether an Authorized scan's dispatch has not ended.
+func scanPending(st *v1alpha1.RunScanStatus) bool {
+	return scanAuthorized(st) && (st.State == "" || st.State == v1alpha1.RunScanPending)
+}
+
+// scanRunning reports whether an Authorized scan's operation runs: Start
+// returned it and the scan phase has not ended.
+func scanRunning(st *v1alpha1.RunScanStatus) bool {
+	return scanAuthorized(st) && st.State == v1alpha1.RunScanDispatched
+}
+
+// freezeScanDeadlines records an Authorized scan's frozen deadlines at the
+// run's freeze (design 4K): the binding's collectionTimeout, the
+// eligibility deadline (start + collectionTimeout, the run's original
+// collection deadline) and the maximum (start + collectionTimeout +
+// timeout + collectionTimeout). A scan that is not performed at the freeze
+// enters its collection phase at once, with the original deadline.
+func freezeScanDeadlines(st *v1alpha1.RunScanStatus, start time.Time, collectionTimeout time.Duration) {
+	if !scanAuthorized(st) {
+		return
 	}
-	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: status, Reason: reason, Message: truncateMsg(msg)})
-	log.FromContext(ctx).Info("scan dispatch ended", "run", run.Name, "state", state, "reason", reason)
+	timeout, _, err := frozenDurations(st)
+	if err != nil {
+		return
+	}
+	start = start.Truncate(time.Second)
+	st.Deadlines = &v1alpha1.ScanDeadlines{CollectionTimeout: v1alpha1.Duration(collectionTimeout.String()),
+		Eligibility: metav1.NewTime(start.Add(collectionTimeout)), Maximum: metav1.NewTime(start.Add(collectionTimeout + timeout + collectionTimeout))}
+	if st.State == v1alpha1.RunScanNotPerformed {
+		c := st.Deadlines.Eligibility
+		st.Deadlines.Collection = &c
+	}
+}
+
+// eligibilityDeadline is the latest time the run's scan may be reserved:
+// its frozen eligibility deadline, or legacy (window.started plus the
+// binding's collectionTimeout) for a scan frozen without deadlines.
+func eligibilityDeadline(st *v1alpha1.RunScanStatus, legacy time.Time) time.Time {
+	if st != nil && st.Deadlines != nil {
+		return st.Deadlines.Eligibility.Time
+	}
+	return legacy
+}
+
+// collectionDeadline is the deadline of the run's collection phase: the
+// one its scan recorded on entering it, or legacy.
+func collectionDeadline(st *v1alpha1.RunScanStatus, legacy time.Time) time.Time {
+	if st != nil && st.Deadlines != nil && st.Deadlines.Collection != nil {
+		return st.Deadlines.Collection.Time
+	}
+	return legacy
+}
+
+// scanDeadline is the deadline of a scan reserved at reservedAt: the frozen
+// timeout from then, capped by the run's maximum deadline.
+func scanDeadline(st *v1alpha1.RunScanStatus, reservedAt time.Time) (time.Time, error) {
+	timeout, _, err := frozenDurations(st)
+	if err != nil {
+		return time.Time{}, err
+	}
+	d := reservedAt.Add(timeout)
+	if st.Deadlines != nil && d.After(st.Deadlines.Maximum.Time) {
+		d = st.Deadlines.Maximum.Time
+	}
+	return d, nil
+}
+
+// enterCollection records, once, the end of the scan phase and the
+// collection deadline (design 4K). A scan that was never reserved keeps the
+// run's original deadline and gets no second window. Otherwise the phase
+// ends at `at`, never after the scan deadline (a timeout ends at its
+// deadline however late it is observed), and the collection window is one
+// collectionTimeout from then, capped by the maximum deadline.
+func enterCollection(st *v1alpha1.RunScanStatus, at time.Time) {
+	d := st.Deadlines
+	if d == nil || d.Collection != nil {
+		return
+	}
+	if st.Dispatch == nil {
+		c := d.Eligibility
+		d.Collection = &c
+		return
+	}
+	if dl := st.Dispatch.Deadline.Time; at.After(dl) {
+		at = dl
+	}
+	ct, err := time.ParseDuration(string(d.CollectionTimeout))
+	if err != nil {
+		ct = 0
+	}
+	c := at.Add(ct)
+	if c.After(d.Maximum.Time) {
+		c = d.Maximum.Time
+	}
+	ended, collect := metav1.NewTime(at), metav1.NewTime(c)
+	d.ScanEnded, d.Collection = &ended, &collect
+}
+
+// scanEnd is how an Authorized scan's scan phase ends.
+type scanEnd struct {
+	state  v1alpha1.RunScanState
+	reason string
+	msg    string
+	// at is the end of the phase: when it is recorded, or the scan
+	// deadline for a timeout.
+	at time.Time
+	// cancel is the cancellation cause when the operation may still run;
+	// empty when it is known terminal or no Start was sent.
+	cancel string
+	// notFound: the provider does not know the operation, so its
+	// cancellation cannot be confirmed.
+	notFound bool
+}
+
+// applyScanEnd records the end of the scan phase in run (the caller
+// writes it): the state, the condition of the step that ended it
+// (ScanDispatched before an operation was recorded, ScanCompleted after),
+// the collection deadline and, when the operation may still run, the
+// cancellation request.
+func applyScanEnd(run *v1alpha1.AssessmentRun, e scanEnd, now time.Time) {
+	st := run.Status.Scan
+	st.State, st.NextEligibleAt = e.state, nil
+	if st.Operation == nil {
+		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionFalse,
+			Reason: e.reason, Message: truncateMsg(e.msg)})
+	} else {
+		if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); c == nil || c.Status != metav1.ConditionTrue {
+			meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionTrue,
+				Reason: v1alpha1.ReasonScanDispatched, Message: "Start returned an operation"})
+		}
+		status := metav1.ConditionFalse
+		if e.state == v1alpha1.RunScanRetrieved {
+			status = metav1.ConditionTrue
+		}
+		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanCompleted, Status: status, Reason: e.reason,
+			Message: truncateMsg(e.msg)})
+	}
+	if e.at.IsZero() {
+		e.at = now
+	}
+	enterCollection(st, e.at)
+	if e.cancel != "" {
+		requestScanCancel(run, e.cancel, now, e.notFound)
+	}
+}
+
+// endScanPhase records the end of the scan phase and writes the run.
+func (r *AssessmentRunReconciler) endScanPhase(ctx context.Context, run *v1alpha1.AssessmentRun, e scanEnd) error {
+	applyScanEnd(run, e, r.now())
+	log.FromContext(ctx).Info("scan phase ended", "run", run.Name, "state", e.state, "reason", e.reason, "cancel", e.cancel)
 	return r.Client.Status().Update(ctx, run)
 }
 
-// endScanWithRun records the scan of a run that ends before its scan was
-// dispatched: NotPerformed when nothing was reserved, Lost when Start may
-// have been sent without an answer, so the provider may hold an operation
-// this run cannot track. It changes run only; the caller writes it.
-func endScanWithRun(run *v1alpha1.AssessmentRun, why string) {
+// requestScanCancel records a cancellation request once (design 4H): Cancel
+// is sent at the next reconcile. Without a recorded operation identity, or
+// when the provider does not know the operation, nothing can be
+// cancelled and the cancellation is unconfirmed at once.
+func requestScanCancel(run *v1alpha1.AssessmentRun, cause string, now time.Time, notFound bool) {
 	st := run.Status.Scan
-	if scanEnded(st) {
+	if st.Cancellation != nil {
 		return
 	}
-	state, reason, msg := v1alpha1.RunScanNotPerformed, v1alpha1.ReasonScanRunEnded, "the run ended before its scan was dispatched: "+why
-	switch {
-	case why == v1alpha1.ReasonCaptureLost && st.Dispatch == nil:
-		state, reason, msg = v1alpha1.RunScanLost, v1alpha1.ReasonScanLost,
-			"the run's staging, with its scan input, was lost; a successor never sends Start without it, and no Start was sent"
-	case st.Dispatch != nil:
-		state, reason, msg = v1alpha1.RunScanLost, v1alpha1.ReasonScanLost,
-			"the run ended before Start was answered; an operation the provider may have created is not tracked: "+why
+	c := &v1alpha1.ScanCancellation{State: v1alpha1.ScanCancelRequested, Cause: cause, RequestedAt: metav1.NewTime(now)}
+	msg := fmt.Sprintf("cancellation requested (%s): Cancel is sent at most %d times, also to a disabled provider; the scan is not reported stopped until the provider confirms it",
+		cause, scanCancelAttempts)
+	until := ""
+	if st.Dispatch != nil {
+		until = ", at the latest until its deadline " + st.Dispatch.Deadline.UTC().Format(time.RFC3339)
 	}
-	st.State, st.NextEligibleAt = state, nil
-	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionFalse, Reason: reason, Message: truncateMsg(msg)})
+	switch {
+	case st.Operation == nil:
+		c.State, c.Reason = v1alpha1.ScanCancelUnconfirmed, "NoOperation"
+		msg = fmt.Sprintf("cancellation unconfirmed (%s): Start may have been sent, but no operation identity was recorded, so nothing can be cancelled; the provider may run the scan%s", cause, until)
+	case notFound:
+		c.State, c.Reason = v1alpha1.ScanCancelUnconfirmed, "NotFound"
+		msg = fmt.Sprintf("cancellation unconfirmed (%s): the provider does not know the operation, so it cannot confirm that the scan stopped; it may run%s", cause, until)
+	}
+	st.Cancellation = c
+	setCancelCondition(run, msg)
+}
+
+// setCancelCondition reports the cancellation in the ScanCanceled
+// condition: True only once the provider confirmed a terminal state.
+func setCancelCondition(run *v1alpha1.AssessmentRun, msg string) {
+	c := run.Status.Scan.Cancellation
+	cond := metav1.Condition{Type: v1alpha1.ConditionScanCanceled, Status: metav1.ConditionUnknown, Reason: v1alpha1.ReasonCancelRequested, Message: truncateMsg(msg)}
+	switch c.State {
+	case v1alpha1.ScanCancelConfirmed:
+		cond.Status, cond.Reason = metav1.ConditionTrue, v1alpha1.ReasonCancelConfirmed
+	case v1alpha1.ScanCancelUnconfirmed:
+		cond.Status, cond.Reason = metav1.ConditionFalse, c.Reason
+	}
+	meta.SetStatusCondition(&run.Status.Conditions, cond)
+}
+
+// endScanWithRun records the scan of a run that ends (fails) during its
+// scan phase; the caller writes run. Before its reservation the scan is
+// NotPerformed, or Lost when the run's staging was lost; after it, Start
+// may have been sent and the cancellation is unconfirmed without an
+// operation identity. A running operation is cancelled: as a revocation
+// when the binding is gone (design 4H), otherwise because the run ended.
+func endScanWithRun(run *v1alpha1.AssessmentRun, why string, now time.Time) {
+	st := run.Status.Scan
+	switch {
+	case scanPending(st):
+		e := scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonScanRunEnded, msg: "the run ended before its scan was dispatched: " + why}
+		switch {
+		case why == v1alpha1.ReasonCaptureLost && st.Dispatch == nil:
+			e.state, e.reason, e.msg = v1alpha1.RunScanLost, v1alpha1.ReasonScanLost,
+				"the run's staging, with its scan input, was lost; a successor never sends Start without it, and no Start was sent"
+		case st.Dispatch != nil:
+			e.state, e.reason, e.msg, e.cancel = v1alpha1.RunScanLost, v1alpha1.ReasonScanLost,
+				"the run ended before Start was answered; an operation the provider may have created is not tracked: "+why, v1alpha1.ReasonScanRunEnded
+		}
+		applyScanEnd(run, e, now)
+	case scanRunning(st):
+		e := scanEnd{state: v1alpha1.RunScanLost, reason: v1alpha1.ReasonScanRunEnded, cancel: v1alpha1.ReasonScanRunEnded,
+			msg: "the run ended while its operation ran (" + why + "); its result is never read, and the operation is cancelled"}
+		if why == v1alpha1.ReasonBindingNotFound {
+			e.state, e.reason, e.cancel = v1alpha1.RunScanRevoked, v1alpha1.ReasonScanRevoked, v1alpha1.ReasonScanRevoked
+			e.msg = "the binding was deleted or replaced while the operation ran: the scan is revoked, its result is never read, and the operation is cancelled"
+		}
+		applyScanEnd(run, e, now)
+	}
+}
+
+// advanceScan runs an Authorized scan's eligibility and scan phases before
+// the run collects (design 4E, 4K). It returns wait when the run must be
+// reconciled again before it collects (res says when); otherwise the scan
+// phase has ended (or there is none) and status.scan records the
+// collection deadline.
+func (r *AssessmentRunReconciler) advanceScan(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, x *ExternalCollection, p *externalPlan, legacy time.Time) (ctrl.Result, bool, error) {
+	st := run.Status.Scan
+	switch {
+	case scanPending(st):
+		return r.dispatchScan(ctx, run, x, p, legacy)
+	case scanRunning(st):
+		return r.pollScan(ctx, run, b, x, p)
+	}
+	return ctrl.Result{}, false, nil
 }
 
 // dispatchScan dispatches a registered provider run's Authorized scan
 // before its collection (design 4E). It returns wait when the run must be
 // reconciled again before it collects (res says when); otherwise the scan
-// is dispatched or ended and collection proceeds. deadline is the run's
-// collection deadline, which waiting never extends.
-func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha1.AssessmentRun, x *ExternalCollection, p *externalPlan, deadline time.Time) (ctrl.Result, bool, error) {
+// ended without an operation and collection proceeds. Waiting for
+// eligibility ends at the frozen eligibility deadline (legacy for a scan
+// frozen without deadlines), which waiting never extends; Start and its
+// retries are bounded by the scan deadline alone.
+func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha1.AssessmentRun, x *ExternalCollection, p *externalPlan, legacy time.Time) (ctrl.Result, bool, error) {
 	st := run.Status.Scan
-	if scanEnded(st) {
-		return ctrl.Result{}, false, nil
+	end := func(e scanEnd) (ctrl.Result, bool, error) {
+		if st.Dispatch == nil {
+			e.cancel = ""
+		}
+		return ctrl.Result{}, false, r.endScanPhase(ctx, run, e)
 	}
 	if !x.scanDispatchEnabled() {
 		// A scan frozen by a controller that dispatched scans: this one
 		// sends nothing more.
-		state, msg := v1alpha1.RunScanNotPerformed, dispatchUnavailable
 		if st.Dispatch != nil {
-			state, msg = v1alpha1.RunScanLost, "this controller does not dispatch scans (--experimental-scan-dispatch is off); no further Start is sent, and an operation the provider may have created after the recorded reservation is not tracked by this run"
+			return end(scanEnd{state: v1alpha1.RunScanLost, reason: v1alpha1.ReasonScanDispatchUnavailable, cancel: v1alpha1.ReasonScanDispatchUnavailable,
+				msg: "this controller does not dispatch scans (--experimental-scan-dispatch is off); no further Start is sent, and an operation the provider may have created after the recorded reservation is not tracked by this run"})
 		}
-		return ctrl.Result{}, false, r.endScan(ctx, run, state, v1alpha1.ReasonScanDispatchUnavailable, msg)
+		return end(scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonScanDispatchUnavailable, msg: dispatchUnavailable})
 	}
 	in, input, err := r.stagedScanInput(run)
 	switch {
@@ -604,12 +832,12 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 		if st.Dispatch != nil {
 			why += "; Start may have been sent, and an operation the provider may have created is not tracked by this run"
 		}
-		return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanLost, v1alpha1.ReasonScanLost, why)
+		return end(scanEnd{state: v1alpha1.RunScanLost, reason: v1alpha1.ReasonScanLost, msg: why, cancel: v1alpha1.ReasonScanLost})
 	}
 	// Freezing never bypasses revocation or provider disablement: the
 	// binding and the registration are read again before anything is
 	// reserved or sent.
-	why, err := r.scanRevoked(ctx, run, x, p, in)
+	why, err := r.scanRevoked(ctx, run, x, p, in, false)
 	switch {
 	case err != nil:
 		return ctrl.Result{}, true, err
@@ -618,13 +846,14 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 		if st.Dispatch != nil {
 			msg = "no further Start is sent: " + why
 		}
-		return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanRevoked, v1alpha1.ReasonScanRevoked, msg)
+		return end(scanEnd{state: v1alpha1.RunScanRevoked, reason: v1alpha1.ReasonScanRevoked, msg: msg, cancel: v1alpha1.ReasonScanRevoked})
 	}
 	now := r.now()
 	if st.Dispatch == nil {
+		deadline := eligibilityDeadline(st, legacy)
 		if !now.Before(deadline) {
-			return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanNotPerformed, v1alpha1.ReasonScanRunEnded,
-				fmt.Sprintf("the run's collection deadline %s passed before the scan was reserved; existing evidence is assessed", deadline.UTC().Format(time.RFC3339)))
+			return end(scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonScanRunEnded,
+				msg: fmt.Sprintf("the run's eligibility deadline %s passed before the scan was reserved; existing evidence is assessed", deadline.UTC().Format(time.RFC3339))})
 		}
 		reservedAt, next, err := r.reserveScan(ctx, run, now)
 		switch {
@@ -634,14 +863,14 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 		case err != nil:
 			return ctrl.Result{}, true, err
 		case reservedAt.IsZero() && !next.Before(deadline):
-			return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanNotPerformed, v1alpha1.ReasonMinIntervalNotElapsed,
-				fmt.Sprintf("scan not performed: the binding's previous scan reservation allows the next scan at %s (minInterval %s), after this run's collection deadline %s; existing evidence is assessed under the normal freshness rules",
-					next.UTC().Format(time.RFC3339), st.Limits.MinInterval, deadline.UTC().Format(time.RFC3339)))
+			return end(scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonMinIntervalNotElapsed,
+				msg: fmt.Sprintf("scan not performed: the binding's previous scan reservation allows the next scan at %s (minInterval %s, and not before the previous scan's deadline), after this run's eligibility deadline %s; existing evidence is assessed under the normal freshness rules",
+					next.UTC().Format(time.RFC3339), st.Limits.MinInterval, deadline.UTC().Format(time.RFC3339))})
 		case reservedAt.IsZero():
 			// Authorized but too early: wait, within the run's deadline.
 			// Rate limiting never changes the authorization.
 			at := metav1.NewTime(next)
-			msg := fmt.Sprintf("waiting until %s for the binding's minInterval %s since its previous scan reservation; the run's collection deadline %s is not extended",
+			msg := fmt.Sprintf("waiting until %s for the binding's minInterval %s since its previous scan reservation (and the previous scan's deadline); the run's eligibility deadline %s is not extended",
 				next.UTC().Format(time.RFC3339), st.Limits.MinInterval, deadline.UTC().Format(time.RFC3339))
 			if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); st.NextEligibleAt == nil || !st.NextEligibleAt.Equal(&at) ||
 				c == nil || c.Reason != v1alpha1.ReasonMinIntervalNotElapsed {
@@ -654,14 +883,16 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 			}
 			return ctrl.Result{RequeueAfter: next.Sub(now) + time.Second}, true, nil
 		}
-		timeout, _, err := frozenDurations(st)
+		dl, err := scanDeadline(st, reservedAt)
 		if err != nil {
 			return ctrl.Result{}, true, err
 		}
 		// The reservation is recorded once, before the first Start: a
 		// successor that finds the reservation on the binding records the
-		// same reservedAt, and every Start carries this deadline.
-		st.Dispatch = &v1alpha1.ScanDispatch{ReservedAt: metav1.NewTime(reservedAt), Deadline: metav1.NewTime(reservedAt.Add(timeout))}
+		// same reservedAt and deadline, and every Start carries it. It
+		// starts the scan phase, whose deadline bounds dispatch, retries,
+		// polling and result retrieval.
+		st.Dispatch = &v1alpha1.ScanDispatch{ReservedAt: metav1.NewTime(reservedAt), Deadline: metav1.NewTime(dl)}
 		st.NextEligibleAt = nil
 		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionUnknown,
 			Reason: v1alpha1.ReasonScanDispatchPending, Message: fmt.Sprintf("reserved at %s; Start is sent with deadline %s",
@@ -670,34 +901,34 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 			return ctrl.Result{}, true, err
 		}
 	}
-	return r.startScan(ctx, run, x, p, input, deadline)
+	return r.startScan(ctx, run, x, p, input)
 }
 
 // startScan sends Start for a reserved scan and records the operation.
-func (r *AssessmentRunReconciler) startScan(ctx context.Context, run *v1alpha1.AssessmentRun, x *ExternalCollection, p *externalPlan, input []byte, deadline time.Time) (ctrl.Result, bool, error) {
+// Start is retried after a lost response or an unreachable provider, with
+// the same key, input and deadline, until the scan deadline.
+func (r *AssessmentRunReconciler) startScan(ctx context.Context, run *v1alpha1.AssessmentRun, x *ExternalCollection, p *externalPlan, input []byte) (ctrl.Result, bool, error) {
 	st := run.Status.Scan
 	now := r.now()
-	scanDeadline := st.Dispatch.Deadline.Time
-	end := deadline
-	if scanDeadline.Before(end) {
-		end = scanDeadline
+	deadline := st.Dispatch.Deadline.Time
+	end := func(e scanEnd) (ctrl.Result, bool, error) {
+		return ctrl.Result{}, false, r.endScanPhase(ctx, run, e)
 	}
-	if !now.Before(end) {
-		return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanTimedOut, v1alpha1.ReasonScanTimedOut,
-			fmt.Sprintf("no Start was answered before %s (the run's collection deadline or the scan deadline); no further Start is sent, and an operation the provider may have created is not tracked by this run",
-				end.UTC().Format(time.RFC3339)))
+	if !now.Before(deadline) {
+		return end(scanEnd{state: v1alpha1.RunScanTimedOut, reason: v1alpha1.ReasonScanTimedOut, at: deadline, cancel: v1alpha1.ReasonScanTimedOut,
+			msg: fmt.Sprintf("no Start was answered before the scan deadline %s; no further Start is sent, and an operation the provider may have created is not tracked by this run",
+				deadline.UTC().Format(time.RFC3339))})
 	}
 	key := &providerv1.ScanKey{RunUid: string(run.UID), RegistrationUid: st.Registration.UID, RegistrationRevision: st.Registration.Revision, InputDigest: st.InputDigest}
-	cctx, cancel := context.WithTimeout(ctx, scanCallTimeout)
-	op, err := external.StartScan(cctx, x.dialer(), p.Frozen, key, input, scanDeadline)
+	cctx, cancel := context.WithTimeout(ctx, min(scanCallTimeout, deadline.Sub(now)))
+	op, err := external.StartScan(cctx, x.dialer(), p.Frozen, key, input, deadline)
 	cancel()
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctrl.Result{}, true, ctx.Err()
 		}
 		if !scanRetryable(err) {
-			return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanFailed, v1alpha1.ReasonScanStartFailed,
-				"the provider refused Start; no further Start is sent: "+truncate(err.Error()))
+			return end(scanEnd{state: v1alpha1.RunScanFailed, reason: v1alpha1.ReasonScanStartFailed, msg: "the provider refused Start; no further Start is sent: " + truncate(err.Error())})
 		}
 		msg := "Start was not answered (" + truncate(err.Error()) + "); it is sent again with the same key, input and deadline"
 		if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); c == nil || c.Message != truncateMsg(msg) {
@@ -707,23 +938,31 @@ func (r *AssessmentRunReconciler) startScan(ctx context.Context, run *v1alpha1.A
 				return ctrl.Result{}, true, err
 			}
 		}
-		return ctrl.Result{RequeueAfter: min(scanStartRetry, max(end.Sub(now), time.Second))}, true, nil
+		return ctrl.Result{RequeueAfter: min(scanStartRetry, max(deadline.Sub(now), time.Second))}, true, nil
 	}
 	id := op.GetOperationId()
 	if len(id) > 253 || !operationID.MatchString(id) {
-		return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanFailed, v1alpha1.ReasonScanProtocolViolation,
-			"Start returned an operation identity that cannot be recorded; no further Start is sent")
+		return end(scanEnd{state: v1alpha1.RunScanFailed, reason: v1alpha1.ReasonScanProtocolViolation, cancel: v1alpha1.ReasonScanProtocolViolation,
+			msg: "Start returned an operation identity that cannot be recorded; no further Start is sent"})
 	}
 	st.Operation = &v1alpha1.ScanOperationReference{ID: id}
 	if limit := uint32(st.Limits.MaxAttempts); op.GetMaxAttempts() > limit || op.GetAttempt() > limit {
 		// A protocol violation, handled as a cancellation of the recorded
-		// operation (task 4.3).
-		return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanFailed, v1alpha1.ReasonScanProtocolViolation,
-			fmt.Sprintf("the operation reports attempt %d of %d, above the frozen maxAttempts %d; no further Start is sent", op.GetAttempt(), op.GetMaxAttempts(), limit))
+		// operation (design 4E).
+		return end(scanEnd{state: v1alpha1.RunScanFailed, reason: v1alpha1.ReasonScanProtocolViolation, cancel: v1alpha1.ReasonScanProtocolViolation,
+			msg: fmt.Sprintf("the operation reports attempt %d of %d, above the frozen maxAttempts %d; no further Start is sent and it is cancelled", op.GetAttempt(), op.GetMaxAttempts(), limit)})
 	}
-	return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanDispatched, v1alpha1.ReasonScanDispatched,
-		fmt.Sprintf("scan started, not completed: Start returned an operation in state %s, attempt %d of %d, with deadline %s; this controller does not poll it or read its result, and the run assesses existing evidence",
-			strings.TrimPrefix(op.GetState().String(), "OPERATION_STATE_"), op.GetAttempt(), op.GetMaxAttempts(), scanDeadline.UTC().Format(time.RFC3339)))
+	st.State = v1alpha1.RunScanDispatched
+	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionTrue, Reason: v1alpha1.ReasonScanDispatched,
+		Message: fmt.Sprintf("Start returned an operation in state %s, attempt %d of %d, with deadline %s",
+			strings.TrimPrefix(op.GetState().String(), "OPERATION_STATE_"), op.GetAttempt(), op.GetMaxAttempts(), deadline.UTC().Format(time.RFC3339))})
+	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanCompleted, Status: metav1.ConditionUnknown, Reason: v1alpha1.ReasonScanRunning,
+		Message: "the operation is polled until it ends or the scan deadline " + deadline.UTC().Format(time.RFC3339) + " passes; the scan is complete only once its result is retrieved and captured"})
+	log.FromContext(ctx).Info("scan dispatched", "run", run.Name, "deadline", deadline)
+	if err := r.Client.Status().Update(ctx, run); err != nil {
+		return ctrl.Result{}, true, err
+	}
+	return ctrl.Result{RequeueAfter: time.Second}, true, nil
 }
 
 // scanRetryable reports whether a failed Start may be sent again with the
@@ -745,13 +984,25 @@ func scanRetryable(err error) bool {
 	return false
 }
 
+// scanIncompatible reports whether a failed call shows that the endpoint
+// no longer serves the frozen identity.
+func scanIncompatible(err error) bool {
+	var p *external.Problem
+	if errors.As(err, &p) {
+		return p.Condition == v1alpha1.ProviderConditionCompatible
+	}
+	var fe *external.FrozenError
+	return errors.As(err, &fe)
+}
+
 // reserveScan takes, or finds, the run's minInterval reservation on its
 // binding (design 4E): the binding is read uncached, and the reservation
 // is written with its resourceVersion as a precondition, so of two
 // replicas only one succeeds and the other reads again. A reservation of
-// another run within the frozen minInterval of now holds the scan back
-// until next. The reservation is never released: a failed, revoked or
-// timed-out scan still counts.
+// another run holds the scan back until next: minInterval after it, and
+// not before that scan's deadline, so two scans of a binding never run at
+// once (design 4K). The reservation is never released: a failed, revoked
+// or timed-out scan still counts.
 func (r *AssessmentRunReconciler) reserveScan(ctx context.Context, run *v1alpha1.AssessmentRun, now time.Time) (reservedAt, next time.Time, err error) {
 	_, interval, err := frozenDurations(run.Status.Scan)
 	if err != nil {
@@ -772,29 +1023,44 @@ func (r *AssessmentRunReconciler) reserveScan(ctx context.Context, run *v1alpha1
 	switch {
 	case held != nil && held.RunUID == string(run.UID):
 		return held.ReservedAt.Time, time.Time{}, nil
-	case held != nil && now.Before(held.ReservedAt.Add(interval)):
-		return time.Time{}, held.ReservedAt.Add(interval), nil
+	case held != nil:
+		next := held.ReservedAt.Add(interval)
+		if held.Deadline != nil && held.Deadline.After(next) {
+			next = held.Deadline.Time
+		}
+		if now.Before(next) {
+			return time.Time{}, next, nil
+		}
+	}
+	dl, err := scanDeadline(run.Status.Scan, now)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
 	}
 	if b.Status.Assessment == nil {
 		b.Status.Assessment = &v1alpha1.BindingAssessmentStatus{}
 	}
-	b.Status.Assessment.ScanReservation = &v1alpha1.ScanReservation{RunUID: string(run.UID), ReservedAt: metav1.NewTime(now)}
+	deadline := metav1.NewTime(dl)
+	b.Status.Assessment.ScanReservation = &v1alpha1.ScanReservation{RunUID: string(run.UID), ReservedAt: metav1.NewTime(now), Deadline: &deadline}
 	if err := r.Client.Status().Update(ctx, b); err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	log.FromContext(ctx).Info("scan reserved", "run", run.Name, "binding", b.Name, "reservedAt", now)
+	log.FromContext(ctx).Info("scan reserved", "run", run.Name, "binding", b.Name, "reservedAt", now, "deadline", dl)
 	return now, time.Time{}, nil
 }
 
 // scanRevoked re-reads the binding and the registration and explains why
-// the frozen scan may no longer be dispatched, or returns "" (design 4E,
-// 4H): the binding must still be the frozen one with mode Enabled, the
-// frozen contract pin and trigger, and an effective scope (4C) that covers
-// every frozen namespace that still exists and every frozen check; the
+// the frozen scan may no longer be dispatched (inFlight false) or may no
+// longer run (inFlight true), or returns "" (design 4E, 4H): the binding
+// must still be the frozen one with mode Enabled, the frozen contract pin
+// and trigger, and an effective scope (4C) that covers every frozen
+// namespace that still exists and every frozen check. Before Start the
 // registration must still have the frozen UID and revision, newRequests
-// Enabled, Scan allowed and be Ready. Comparison uses the effective scope,
-// never selector text; expansion and deleted namespaces never revoke.
-func (r *AssessmentRunReconciler) scanRevoked(ctx context.Context, run *v1alpha1.AssessmentRun, x *ExternalCollection, p *externalPlan, in *providerkit.ScanInput) (string, error) {
+// Enabled, Scan allowed and be Ready (Frozen.Dispatchable); a running
+// operation is revoked only when the registration is removed, replaced,
+// disabled or loses Scan (Frozen.RevokesScan). Comparison uses the
+// effective scope, never selector text; expansion and deleted namespaces
+// never revoke.
+func (r *AssessmentRunReconciler) scanRevoked(ctx context.Context, run *v1alpha1.AssessmentRun, x *ExternalCollection, p *externalPlan, in *providerkit.ScanInput, inFlight bool) (string, error) {
 	st := run.Status.Scan
 	b := &v1alpha1.ComplianceBinding{}
 	switch err := r.reader().Get(ctx, client.ObjectKey{Name: run.Spec.BindingRef.Name}, b); {
@@ -886,6 +1152,12 @@ func (r *AssessmentRunReconciler) scanRevoked(ctx context.Context, run *v1alpha1
 	case err != nil:
 		return "", err
 	}
+	if inFlight {
+		if err := p.Frozen.RevokesScan(ap); err != nil {
+			return "the provider no longer accepts the scan: " + err.Error(), nil
+		}
+		return "", nil
+	}
 	if err := p.Frozen.Dispatchable(ap, x.Catalog.BuiltIn, x.Catalog.now(), x.Catalog.maxStatusAge()); err != nil {
 		var de *external.DispatchError
 		if errors.As(err, &de) {
@@ -899,8 +1171,9 @@ func (r *AssessmentRunReconciler) scanRevoked(ctx context.Context, run *v1alpha1
 // scanDisposition is the informational scan disposition a run's package
 // records (owner decision 2026-12-04; publication.ScanDisposition), derived
 // from its status.scan when the run closes: nil when the binding has no
-// scan block. A started scan is never reported completed: this controller
-// does not read a scan's result (task 4.3). Built-in and registered
+// scan block. A scan is Completed only when its result was retrieved and
+// the closure captures it (design 4K); a confirmed operation whose result
+// is not used is Started with the reason it ended. Built-in and registered
 // provider runs map the same way; built-in runs are never Authorized.
 func scanDisposition(run *v1alpha1.AssessmentRun) *publication.ScanDisposition {
 	st := run.Status.Scan
@@ -916,8 +1189,13 @@ func scanDisposition(run *v1alpha1.AssessmentRun) *publication.ScanDisposition {
 		at, deadline := st.Dispatch.ReservedAt.UTC(), st.Dispatch.Deadline.UTC()
 		d.ReservedAt, d.Deadline = &at, &deadline
 	}
+	// The reason the scan ended: on ScanDispatched before an operation was
+	// recorded, on ScanCompleted after.
 	reason := v1alpha1.ReasonScanRunEnded
-	if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); c != nil && c.Reason != v1alpha1.ReasonScanDispatchPending {
+	if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); c != nil && c.Status == metav1.ConditionFalse {
+		reason = c.Reason
+	}
+	if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanCompleted); st.Operation != nil && c != nil && c.Status == metav1.ConditionFalse {
 		reason = c.Reason
 	}
 	// Start was, or may have been, sent once the reservation is recorded.
@@ -925,28 +1203,26 @@ func scanDisposition(run *v1alpha1.AssessmentRun) *publication.ScanDisposition {
 	if st.Dispatch != nil {
 		sent = publication.ScanRequested
 	}
-	switch st.State {
-	case v1alpha1.RunScanDispatched:
+	switch {
+	case st.State == v1alpha1.RunScanRetrieved || st.State == v1alpha1.RunScanCompleted:
+		d.Disposition, d.Reason = publication.ScanCompleted, publication.ScanReasonResultAssessed
+	case st.State == v1alpha1.RunScanDispatched:
+		// Not reached at closure: the collection phase begins only once
+		// the scan phase ended.
 		d.Disposition, d.Reason = publication.ScanStarted, publication.ScanReasonResultNotRetrieved
-	case v1alpha1.RunScanFailed:
-		switch {
-		case st.Operation != nil:
-			// The provider started an operation outside the frozen bounds.
-			d.Disposition, d.Reason = publication.ScanStarted, reason
-		case reason == v1alpha1.ReasonScanProtocolViolation:
-			// Start was answered with an operation that cannot be tracked.
-			d.Disposition, d.Reason = sent, reason
-		default:
-			// The provider refused Start.
-			d.Disposition, d.Reason = publication.ScanNotPerformed, reason
-		}
+	case st.Operation != nil:
+		// The provider confirmed an operation whose result is not used.
+		d.Disposition, d.Reason = publication.ScanStarted, reason
+	case st.State == v1alpha1.RunScanFailed && reason == v1alpha1.ReasonScanStartFailed:
+		// The provider refused Start.
+		d.Disposition, d.Reason = publication.ScanNotPerformed, reason
 	default:
-		// Revoked, Lost, TimedOut and NotPerformed: requested when Start
-		// may have been sent, otherwise not performed. A run that closed
-		// before its scan ended is reported the same way (RunEnded).
+		// Revoked, Lost, TimedOut, NotPerformed and ProtocolViolation
+		// without a usable identity: requested when Start may have been
+		// sent, otherwise not performed.
 		d.Disposition, d.Reason = sent, reason
 	}
-	if st.Operation != nil && d.Disposition == publication.ScanStarted {
+	if st.Operation != nil && (d.Disposition == publication.ScanStarted || d.Disposition == publication.ScanCompleted) {
 		d.OperationID = st.Operation.ID
 	}
 	return d

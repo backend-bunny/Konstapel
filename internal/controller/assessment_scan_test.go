@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -47,18 +48,110 @@ import (
 
 // extScanner is a registered provider's Scanner, keyed like the reference
 // worker: one operation per run UID, a repeated key returns it, another
-// input digest under the same run is OPERATION_CONFLICT.
+// input digest under the same run is OPERATION_CONFLICT. By default Get
+// completes a pending or running operation with a result that has
+// evidence for every subject-check pair of its input, and Cancel cancels
+// an operation that is not terminal; progress replaces both.
 type extScanner struct {
 	mu     sync.Mutex
 	starts []*providerv1.StartRequest
 	ops    map[string]*providerv1.Operation
+	inputs map[string][]byte
+	// results are staged scan results by result ID.
+	results map[string][]byte
 	// answer, when set, may fail a Start after its operation is recorded
 	// (a lost response); n counts Starts from 1.
 	answer func(n int) error
 	// shape adjusts an operation when it is created.
 	shape func(*providerv1.Operation)
+	// progress, when set, decides a Get ("get") or Cancel ("cancel"): it
+	// may change op or fail the call.
+	progress func(s *extScanner, op *providerv1.Operation, call string) error
+	// expires is the handoff window of results; an hour by default.
+	expires time.Duration
+	// readErr, when set, fails every read of a scan result.
+	readErr error
 	// log records the call order shared with the collector.
-	log func(string)
+	log            func(string)
+	gets, cancels  int
+	resultReads    int
+	scanReleases   int
+	cancelRequests []string
+}
+
+// succeed completes op with a result attributing evidence to every
+// subject-check pair of its input. The caller holds s.mu.
+func (s *extScanner) succeed(op *providerv1.Operation) {
+	in, err := providerkit.ParseScanInput(s.inputs[op.GetKey().GetRunUid()], 0)
+	if err != nil {
+		panic(err)
+	}
+	var evidence []any
+	for _, sub := range in.Subjects {
+		var at [][2]string
+		for _, c := range sub.Checks {
+			at = append(at, [2]string{sub.UID, c})
+		}
+		if len(at) > 0 {
+			evidence = append(evidence, extEvidence("scanned-"+sub.UID, at...))
+		}
+	}
+	data, err := json.Marshal(map[string]any{"evidence": evidence})
+	if err != nil {
+		panic(err)
+	}
+	s.stage(op, data)
+}
+
+// stage completes op with data as its result. The caller holds s.mu.
+func (s *extScanner) stage(op *providerv1.Operation, data []byte) {
+	id := "scan-result-" + op.GetKey().GetRunUid()
+	if s.results == nil {
+		s.results = map[string][]byte{}
+	}
+	s.results[id] = data
+	expires := s.expires
+	if expires == 0 {
+		expires = time.Hour
+	}
+	op.State = providerv1.OperationState_OPERATION_STATE_SUCCEEDED
+	op.Result = &providerv1.ResultReference{ResultId: id, Provider: &providerv1.ProviderContract{Name: externaltest.Provider, Version: 1}, PayloadVersion: 1,
+		SizeBytes: uint64(len(data)), Sha256: providerkit.Digest(data), ExpiresAt: timestamppb.New(time.Now().Add(expires))}
+}
+
+// result serves a staged scan result.
+func (s *extScanner) result(id string) (*providerv1.ResultReference, []byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.resultReads++
+	if s.readErr != nil {
+		return nil, nil, s.readErr
+	}
+	data, ok := s.results[id]
+	if !ok {
+		return nil, nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_NOT_FOUND, "no result %s", id)
+	}
+	for _, op := range s.ops {
+		if op.GetResult().GetResultId() == id {
+			return proto.CloneOf(op.GetResult()), data, nil
+		}
+	}
+	return nil, nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_NOT_FOUND, "no result %s", id)
+}
+
+func (s *extScanner) release(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.results[id]; ok {
+		s.scanReleases++
+		delete(s.results, id)
+	}
+}
+
+func (s *extScanner) counts() (gets, cancels, reads, releases int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gets, s.cancels, s.resultReads, s.scanReleases
 }
 
 func (s *extScanner) Start(_ context.Context, req *providerv1.StartRequest) (*providerv1.Operation, error) {
@@ -84,9 +177,10 @@ func (s *extScanner) Start(_ context.Context, req *providerv1.StartRequest) (*pr
 			s.shape(op)
 		}
 		if s.ops == nil {
-			s.ops = map[string]*providerv1.Operation{}
+			s.ops, s.inputs = map[string]*providerv1.Operation{}, map[string][]byte{}
 		}
 		s.ops[run] = op
+		s.inputs[run] = slices.Clone(req.GetInput())
 	}
 	if s.answer != nil {
 		if err := s.answer(len(s.starts)); err != nil {
@@ -96,22 +190,65 @@ func (s *extScanner) Start(_ context.Context, req *providerv1.StartRequest) (*pr
 	return proto.CloneOf(op), nil
 }
 
-func (s *extScanner) find(id string) (*providerv1.Operation, error) {
+func opTerminal(op *providerv1.Operation) bool {
+	switch op.GetState() {
+	case providerv1.OperationState_OPERATION_STATE_SUCCEEDED, providerv1.OperationState_OPERATION_STATE_FAILED, providerv1.OperationState_OPERATION_STATE_CANCELED,
+		providerv1.OperationState_OPERATION_STATE_UNCERTAIN:
+		return true
+	}
+	return false
+}
+
+func (s *extScanner) call(id, call string) (*providerv1.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if call == "get" {
+		s.gets++
+	} else {
+		s.cancels++
+		s.cancelRequests = append(s.cancelRequests, id)
+	}
+	if s.log != nil {
+		s.log(call)
+	}
 	for _, op := range s.ops {
-		if op.GetOperationId() == id {
-			return proto.CloneOf(op), nil
+		if op.GetOperationId() != id {
+			continue
 		}
+		switch {
+		case s.progress != nil:
+			if err := s.progress(s, op, call); err != nil {
+				return nil, err
+			}
+		case call == "get" && !opTerminal(op):
+			s.succeed(op)
+		case call == "cancel" && !opTerminal(op):
+			op.State = providerv1.OperationState_OPERATION_STATE_CANCELED
+		}
+		return proto.CloneOf(op), nil
 	}
 	return nil, providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_NOT_FOUND, "no operation %s", id)
 }
 
 func (s *extScanner) Get(_ context.Context, id string) (*providerv1.Operation, error) {
-	return s.find(id)
+	return s.call(id, "get")
 }
 func (s *extScanner) Cancel(_ context.Context, id string) (*providerv1.Operation, error) {
-	return s.find(id)
+	return s.call(id, "cancel")
+}
+
+// op is the recorded operation of a run.
+func (s *extScanner) op(run *v1alpha1.AssessmentRun) *providerv1.Operation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return proto.CloneOf(s.ops[string(run.UID)])
+}
+
+// setProgress replaces how Get and Cancel progress operations.
+func (s *extScanner) setProgress(f func(s *extScanner, op *providerv1.Operation, call string) error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.progress = f
 }
 
 func (s *extScanner) sent() []*providerv1.StartRequest {
@@ -169,6 +306,7 @@ func newScanEnv(t *testing.T, block *v1alpha1.ScanAuthorization, opts ...func(*s
 	})
 	doc = extDoc(t, map[string]any{"evidence": []any{extEvidence("e-a", [2]string{extDepA, "posture"}), extEvidence("e-b", [2]string{extDepB, "posture"})}})
 	e.st.collect = func(context.Context) error { se.record("collect"); return nil }
+	e.st.scanResult, e.st.scanRelease = se.sc.result, se.sc.release
 	// Dispatch is experimental and off by default; these tests exercise it
 	// unless they ask for the default.
 	e.ar.External.Catalog.ScanDispatch = !o.dispatchOff
@@ -281,6 +419,17 @@ func (e *scanEnv) finish(name string) *v1alpha1.AssessmentRun {
 		e.t.Fatalf("run %s did not finish: %s %+v", name, r.Status.Phase, r.Status.Conditions)
 	}
 	return r
+}
+
+// cancelSteps reconciles a run n more times, scanCancelRetry apart, so a
+// requested cancellation advances; it returns the run.
+func (e *scanEnv) cancelSteps(name string, n int) *v1alpha1.AssessmentRun {
+	e.t.Helper()
+	for range n {
+		e.now = e.now.Add(scanCancelRetry)
+		e.step(name)
+	}
+	return e.run(name)
 }
 
 // next plans the binding at e.now and starts the run it admits.
@@ -425,13 +574,13 @@ func TestScanIsFrozenAndDispatchedBeforeCollection(t *testing.T) {
 	case s0.GetPayloadVersion() != 1:
 		t.Fatalf("payload version %d", s0.GetPayloadVersion())
 	}
-	if got := e.calls(); len(got) < 2 || got[0] != "start" || got[1] != "collect" {
-		t.Fatalf("call order %v: Start precedes collection", got)
+	if got := e.calls(); !slices.Equal(got, []string{"start"}) {
+		t.Fatalf("calls %v: Start is the scan phase's first call, and nothing is collected while the scan runs", got)
 	}
 	res := e.reservation()
 	st = r.Status.Scan
 	switch {
-	case res == nil || res.RunUID != string(r.UID) || !res.ReservedAt.Time.Equal(dispatchAt):
+	case res == nil || res.RunUID != string(r.UID) || !res.ReservedAt.Time.Equal(dispatchAt) || res.Deadline == nil || !res.Deadline.Time.Equal(dispatchAt.Add(2*time.Hour)):
 		t.Fatalf("binding reservation %+v", res)
 	case st.Dispatch == nil || !st.Dispatch.ReservedAt.Time.Equal(dispatchAt) || !st.Dispatch.Deadline.Time.Equal(dispatchAt.Add(2*time.Hour)):
 		t.Fatalf("dispatch %+v", st.Dispatch)
@@ -439,23 +588,41 @@ func TestScanIsFrozenAndDispatchedBeforeCollection(t *testing.T) {
 		t.Fatalf("operation %+v state %s", st.Operation, st.State)
 	case condOf(r, v1alpha1.ConditionScanDispatched).Status != metav1.ConditionTrue:
 		t.Fatalf("ScanDispatched %+v", condOf(r, v1alpha1.ConditionScanDispatched))
+	case condOf(r, v1alpha1.ConditionScanCompleted).Status != metav1.ConditionUnknown || condOf(r, v1alpha1.ConditionScanCompleted).Reason != v1alpha1.ReasonScanRunning:
+		t.Fatalf("ScanCompleted %+v: a started scan is never reported completed", condOf(r, v1alpha1.ConditionScanCompleted))
+	case st.Deadlines == nil || st.Deadlines.CollectionTimeout != "5m0s" || !st.Deadlines.Eligibility.Equal(&metav1.Time{Time: r.Status.Window.Started.Add(5 * time.Minute)}) ||
+		!st.Deadlines.Maximum.Equal(&metav1.Time{Time: r.Status.Window.Started.Add(2*time.Hour + 10*time.Minute)}) || st.Deadlines.Collection != nil || st.Deadlines.ScanEnded != nil:
+		t.Fatalf("deadlines %+v", st.Deadlines)
 	}
-	if c := condOf(r, v1alpha1.ConditionScanDispatched); !strings.Contains(c.Message, "started, not completed") {
-		t.Fatalf("ScanDispatched presents the scan as more than started: %s", c.Message)
-	}
+	// The next poll finds the operation succeeded; its result is retrieved,
+	// verified and is the run's collection result: no Collect is sent.
+	retrievedAt := dispatchAt.Add(time.Minute)
+	e.now = retrievedAt
 	r = e.finish(name)
 	if r.Status.Phase != v1alpha1.RunCompleted || r.Status.Summary.Evidence.Completeness != "Complete" {
 		t.Fatalf("closure %s %+v", r.Status.Phase, r.Status.Summary)
 	}
-	if len(e.sc.sent()) != 1 {
-		t.Fatal("collection or evaluation sent another Start")
+	if len(e.sc.sent()) != 1 || len(e.st.sent()) != 0 {
+		t.Fatalf("%d Starts and %d Collects: the retrieved result replaces Collect", len(e.sc.sent()), len(e.st.sent()))
 	}
-	// The package records the scan started, with its operation and
-	// timing, never completed: its result was not read, and the evidence
-	// assessed is the existing evidence collected after Start.
+	if got := e.calls(); !slices.Equal(got, []string{"start", "get"}) {
+		t.Fatalf("calls %v", got)
+	}
+	st = r.Status.Scan
+	switch {
+	case st.State != v1alpha1.RunScanCompleted || condOf(r, v1alpha1.ConditionScanCompleted).Status != metav1.ConditionTrue || st.Cancellation != nil:
+		t.Fatalf("scan %+v %+v", st, condOf(r, v1alpha1.ConditionScanCompleted))
+	case !st.Deadlines.ScanEnded.Time.Equal(retrievedAt) || !st.Deadlines.Collection.Time.Equal(retrievedAt.Add(5*time.Minute)):
+		t.Fatalf("phase deadlines %+v", st.Deadlines)
+	}
+	if _, _, _, released := e.sc.counts(); released != 1 {
+		t.Fatalf("the published capture's scan result was released %d times, want acknowledged once", released)
+	}
+	// The package records the scan completed, with its operation and
+	// timing: its result was retrieved and is the package's capture.
 	reserved, deadline := dispatchAt.UTC(), dispatchAt.Add(2*time.Hour).UTC()
-	packaged := publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanStarted, Authorization: "Authorized",
-		Reason: publication.ScanReasonResultNotRetrieved, ReservedAt: &reserved, Deadline: &deadline, OperationID: "scan-" + string(r.UID)}
+	packaged := publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanCompleted, Authorization: "Authorized",
+		Reason: publication.ScanReasonResultAssessed, ReservedAt: &reserved, Deadline: &deadline, OperationID: "scan-" + string(r.UID)}
 	if got := e.packagedScan(r); got == nil || !reflect.DeepEqual(*got, packaged) {
 		t.Fatalf("packaged scan %+v, want %+v", got, packaged)
 	}
@@ -626,7 +793,7 @@ func TestRequestRunScanScope(t *testing.T) {
 			r := e.finish(name)
 			sent := e.sc.sent()[starts:]
 			// The namespace package records the scan for its namespace,
-			// never with the provider's operation identity.
+			// completed, never with the provider's operation identity.
 			got := e.packagedScan(r)
 			if c.auth != v1alpha1.RunScanAuthorized {
 				if len(sent) != 0 {
@@ -641,7 +808,7 @@ func TestRequestRunScanScope(t *testing.T) {
 				st.Scope.Namespaces != 1 || st.Scope.Workloads != 1 {
 				t.Fatalf("request scan %v, scope %+v", sent, st.Scope)
 			}
-			if r.Status.Scan.Operation == nil || got == nil || got.Disposition != publication.ScanStarted || got.OperationID != "" || got.ReservedAt == nil ||
+			if r.Status.Scan.Operation == nil || got == nil || got.Disposition != publication.ScanCompleted || got.OperationID != "" || got.ReservedAt == nil ||
 				!got.ReservedAt.Equal(r.Status.Scan.Dispatch.ReservedAt.Time) {
 				t.Fatalf("namespace package scan %+v (run %+v)", got, r.Status.Scan)
 			}
@@ -885,7 +1052,7 @@ func TestScanMinIntervalAcrossRunsAndTriggers(t *testing.T) {
 			t.Fatalf("ScanDispatched %+v", dc)
 		case condOf(r, v1alpha1.ConditionScanAuthorized).Status != metav1.ConditionTrue:
 			t.Fatal("rate limiting changed the authorization")
-		case len(e.st.sent()) != 1 || r.Status.Phase != v1alpha1.RunCollecting:
+		case len(e.st.sent()) != 0 || r.Status.Phase != v1alpha1.RunCollecting:
 			t.Fatal("the waiting run collected")
 		}
 		// Reconciled again before it is eligible, it keeps waiting.
@@ -1103,7 +1270,7 @@ func TestConcurrentReplicasDispatchOneScan(t *testing.T) {
 					return
 				}
 				_, wait, err := r.dispatchScan(context.Background(), run, e.ar.External, &p, run.Status.Window.Started.Add(5*time.Minute))
-				if err == nil && !wait {
+				if err == nil && (!wait || run.Status.Scan.State == v1alpha1.RunScanDispatched) {
 					return
 				}
 				if err != nil && !apierrors.IsConflict(err) {
@@ -1224,13 +1391,19 @@ func TestScanStartConflictsAndAttemptBounds(t *testing.T) {
 		name := e.started()
 		e.step(name)
 		r := e.run(name)
-		dc := condOf(r, v1alpha1.ConditionScanDispatched)
-		if r.Status.Scan.State != v1alpha1.RunScanFailed || dc.Reason != v1alpha1.ReasonScanProtocolViolation || r.Status.Scan.Operation == nil {
-			t.Fatalf("attempts %+v %+v", r.Status.Scan, dc)
+		cc := condOf(r, v1alpha1.ConditionScanCompleted)
+		if r.Status.Scan.State != v1alpha1.RunScanFailed || cc == nil || cc.Reason != v1alpha1.ReasonScanProtocolViolation || r.Status.Scan.Operation == nil ||
+			r.Status.Scan.Cancellation == nil || r.Status.Scan.Cancellation.Cause != v1alpha1.ReasonScanProtocolViolation {
+			t.Fatalf("attempts %+v %+v", r.Status.Scan, cc)
 		}
-		r = e.finish(name)
+		e.finish(name)
+		r = e.cancelSteps(name, 1)
 		if len(e.sc.sent()) != 1 {
 			t.Fatal("Start was sent again")
+		}
+		// A protocol violation is handled as a cancellation (design 4E).
+		if _, cancels, reads, _ := e.sc.counts(); cancels != 1 || reads != 0 || r.Status.Scan.Cancellation.State != v1alpha1.ScanCancelConfirmed {
+			t.Fatalf("%d Cancels, %d result reads, cancellation %+v", cancels, reads, r.Status.Scan.Cancellation)
 		}
 		// The provider started an operation outside the frozen bounds:
 		// started, with its identity, never completed.
@@ -1458,28 +1631,47 @@ func TestBindingScanReady(t *testing.T) {
 }
 
 // Start whose responses keep getting lost is retried, with the same key,
-// only while the run's collection deadline is ahead; then the scan ends
-// TimedOut, no further Start is sent, and the run still collects.
-func TestScanStartRetriesEndAtTheRunDeadline(t *testing.T) {
-	e := newScanEnv(t, scanAuth())
+// input and deadline, until the scan deadline: the budget that dispatch,
+// retries, polling and result retrieval share (owner decision 2026-12-04,
+// design 4K), not the run's eligibility deadline. At the scan deadline the
+// scan ends TimedOut, no further Start is sent, and the phase ends at the
+// deadline even when the controller notices it later: the run's one
+// collection window runs from the deadline. No operation identity was
+// recorded, so the cancellation is unconfirmed at once.
+func TestScanStartRetriesEndAtTheScanDeadline(t *testing.T) {
+	e := newScanEnv(t, scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Limits.Timeout = "30m" }))
 	e.sc.answer = func(int) error {
 		return providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_UNAVAILABLE, "the response was lost")
 	}
 	name := e.started()
-	deadline := e.run(name).Status.Window.Started.Add(5 * time.Minute)
+	started := e.run(name).Status.Window.Started.Time
 	e.now = e.now.Add(time.Second)
+	reservedAt := e.now
 	e.step(name)
-	e.now = e.now.Add(2 * time.Minute)
+	// Past the eligibility deadline: the reserved scan keeps retrying.
+	e.now = started.Add(10 * time.Minute)
 	e.step(name)
 	if n := len(e.sc.sent()); n != 2 || e.run(name).Status.Scan.State != v1alpha1.RunScanPending {
 		t.Fatalf("%d starts, scan %+v", n, e.run(name).Status.Scan)
 	}
-	e.now = deadline
+	scanDeadline := reservedAt.Add(30 * time.Minute)
+	if d := e.run(name).Status.Scan.Dispatch; d == nil || !d.Deadline.Time.Equal(scanDeadline) {
+		t.Fatalf("dispatch %+v", d)
+	}
+	// Observed three minutes late: the phase still ends at the deadline.
+	e.now = scanDeadline.Add(3 * time.Minute)
 	e.step(name)
 	r := e.run(name)
+	st := r.Status.Scan
 	dc := condOf(r, v1alpha1.ConditionScanDispatched)
-	if r.Status.Scan.State != v1alpha1.RunScanTimedOut || dc.Reason != v1alpha1.ReasonScanTimedOut || len(e.sc.sent()) != 2 || r.Status.Scan.Operation != nil {
-		t.Fatalf("at the deadline: %d starts, scan %+v %+v", len(e.sc.sent()), r.Status.Scan, dc)
+	switch {
+	case st.State != v1alpha1.RunScanTimedOut || dc.Reason != v1alpha1.ReasonScanTimedOut || len(e.sc.sent()) != 2 || st.Operation != nil:
+		t.Fatalf("at the deadline: %d starts, scan %+v %+v", len(e.sc.sent()), st, dc)
+	case !st.Deadlines.ScanEnded.Time.Equal(scanDeadline) || !st.Deadlines.Collection.Time.Equal(scanDeadline.Add(5*time.Minute)):
+		t.Fatalf("phase deadlines %+v: a timeout ends at its deadline", st.Deadlines)
+	case st.Cancellation == nil || st.Cancellation.State != v1alpha1.ScanCancelUnconfirmed || st.Cancellation.Reason != "NoOperation" ||
+		st.Cancellation.Cause != v1alpha1.ReasonScanTimedOut || condOf(r, v1alpha1.ConditionScanCanceled).Status != metav1.ConditionFalse:
+		t.Fatalf("cancellation %+v", st.Cancellation)
 	}
 	for _, s := range e.sc.sent()[1:] {
 		if !proto.Equal(s, e.sc.sent()[0]) {
@@ -1488,6 +1680,12 @@ func TestScanStartRetriesEndAtTheRunDeadline(t *testing.T) {
 	}
 	if r = e.finish(name); !runDone(r) || len(e.st.sent()) != 1 || len(e.sc.sent()) != 2 {
 		t.Fatalf("closure %s: %d collections, %d starts", r.Status.Phase, len(e.st.sent()), len(e.sc.sent()))
+	}
+	if r.Status.Summary.Evidence.Completeness != "Complete" {
+		t.Fatalf("a scan that timed out before Start was answered made existing evidence %s", r.Status.Summary.Evidence.Completeness)
+	}
+	if gets, cancels, _, _ := e.sc.counts(); gets != 0 || cancels != 0 {
+		t.Fatalf("%d Gets and %d Cancels without an operation identity", gets, cancels)
 	}
 	// Requested: Start was sent, and nothing confirmed an operation.
 	got := e.packagedScan(r)
@@ -1614,9 +1812,9 @@ func TestScanDispatchTurnedOffAfterFreeze(t *testing.T) {
 
 // Every run scan status maps to one informational disposition: requested,
 // started, completed or not performed, with a stable reason, its
-// reservation's timing and its operation identity when they exist. No
-// status this controller writes maps to Completed: it never reads a
-// scan's result.
+// reservation's timing and its operation identity when they exist. Only a
+// retrieved result is Completed (design 4K); a confirmed operation whose
+// result is not the capture is Started with the reason its scan ended.
 func TestScanDispositionOfEachRunScan(t *testing.T) {
 	reserved := metav1.NewTime(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC))
 	dispatch := &v1alpha1.ScanDispatch{ReservedAt: reserved, Deadline: metav1.NewTime(reserved.Add(2 * time.Hour))}
@@ -1624,40 +1822,63 @@ func TestScanDispositionOfEachRunScan(t *testing.T) {
 	authorized := func(state v1alpha1.RunScanState, d *v1alpha1.ScanDispatch, o *v1alpha1.ScanOperationReference) *v1alpha1.RunScanStatus {
 		return &v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanAuthorized, State: state, Dispatch: d, Operation: o}
 	}
+	dispatched := func(reason string) [3]string {
+		return [3]string{v1alpha1.ConditionScanDispatched, string(metav1.ConditionFalse), reason}
+	}
+	completed := func(reason string) [3]string {
+		return [3]string{v1alpha1.ConditionScanCompleted, string(metav1.ConditionFalse), reason}
+	}
 	for name, c := range map[string]struct {
 		st         *v1alpha1.RunScanStatus
-		reason     string // the ScanDispatched reason
+		cond       [3]string // the condition that records how the scan ended
 		want       publication.ScanOutcome
 		wantReason string
 		timing, op bool
 	}{
-		"not authorized": {&v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanNotAuthorized, Reason: v1alpha1.ScanNotAuthorizedTrigger}, "",
+		"not authorized": {&v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanNotAuthorized, Reason: v1alpha1.ScanNotAuthorizedTrigger}, [3]string{},
 			publication.ScanNotPerformed, "TriggerNotAuthorized", false, false},
-		"refused": {&v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanRefused, Reason: v1alpha1.RunScanReason(v1alpha1.ScanRefusedNotAvailable)}, "",
+		"refused": {&v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanRefused, Reason: v1alpha1.RunScanReason(v1alpha1.ScanRefusedNotAvailable)}, [3]string{},
 			publication.ScanNotPerformed, "ScanNotAvailable", false, false},
-		"dispatch off": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), v1alpha1.ReasonScanDispatchUnavailable,
+		"dispatch off": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), dispatched(v1alpha1.ReasonScanDispatchUnavailable),
 			publication.ScanNotPerformed, "DispatchUnavailable", false, false},
-		"min interval": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), v1alpha1.ReasonMinIntervalNotElapsed,
+		"min interval": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), dispatched(v1alpha1.ReasonMinIntervalNotElapsed),
 			publication.ScanNotPerformed, "MinIntervalNotElapsed", false, false},
-		"run ended": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), v1alpha1.ReasonScanRunEnded, publication.ScanNotPerformed, "RunEnded", false, false},
-		"pending at closure": {authorized(v1alpha1.RunScanPending, nil, nil), v1alpha1.ReasonScanDispatchPending,
+		"run ended": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), dispatched(v1alpha1.ReasonScanRunEnded), publication.ScanNotPerformed, "RunEnded", false, false},
+		"pending at closure": {authorized(v1alpha1.RunScanPending, nil, nil), [3]string{v1alpha1.ConditionScanDispatched, string(metav1.ConditionUnknown), v1alpha1.ReasonScanDispatchPending},
 			publication.ScanNotPerformed, "RunEnded", false, false},
-		"revoked before Start": {authorized(v1alpha1.RunScanRevoked, nil, nil), v1alpha1.ReasonScanRevoked, publication.ScanNotPerformed, "ScanRevoked", false, false},
-		"revoked after reservation": {authorized(v1alpha1.RunScanRevoked, dispatch, nil), v1alpha1.ReasonScanRevoked,
+		"revoked before Start": {authorized(v1alpha1.RunScanRevoked, nil, nil), dispatched(v1alpha1.ReasonScanRevoked), publication.ScanNotPerformed, "ScanRevoked", false, false},
+		"revoked after reservation": {authorized(v1alpha1.RunScanRevoked, dispatch, nil), dispatched(v1alpha1.ReasonScanRevoked),
 			publication.ScanRequested, "ScanRevoked", true, false},
-		"input lost":         {authorized(v1alpha1.RunScanLost, nil, nil), v1alpha1.ReasonScanLost, publication.ScanNotPerformed, "ScanLost", false, false},
-		"lost after Start":   {authorized(v1alpha1.RunScanLost, dispatch, nil), v1alpha1.ReasonScanLost, publication.ScanRequested, "ScanLost", true, false},
-		"timed out":          {authorized(v1alpha1.RunScanTimedOut, dispatch, nil), v1alpha1.ReasonScanTimedOut, publication.ScanRequested, "ScanTimedOut", true, false},
-		"refused Start":      {authorized(v1alpha1.RunScanFailed, dispatch, nil), v1alpha1.ReasonScanStartFailed, publication.ScanNotPerformed, "StartFailed", true, false},
-		"unusable operation": {authorized(v1alpha1.RunScanFailed, dispatch, nil), v1alpha1.ReasonScanProtocolViolation, publication.ScanRequested, "ProtocolViolation", true, false},
-		"attempts exceeded":  {authorized(v1alpha1.RunScanFailed, dispatch, op), v1alpha1.ReasonScanProtocolViolation, publication.ScanStarted, "ProtocolViolation", true, true},
-		"dispatched": {authorized(v1alpha1.RunScanDispatched, dispatch, op), v1alpha1.ReasonScanDispatched,
+		"input lost":         {authorized(v1alpha1.RunScanLost, nil, nil), dispatched(v1alpha1.ReasonScanLost), publication.ScanNotPerformed, "ScanLost", false, false},
+		"lost after Start":   {authorized(v1alpha1.RunScanLost, dispatch, nil), dispatched(v1alpha1.ReasonScanLost), publication.ScanRequested, "ScanLost", true, false},
+		"timed out":          {authorized(v1alpha1.RunScanTimedOut, dispatch, nil), dispatched(v1alpha1.ReasonScanTimedOut), publication.ScanRequested, "ScanTimedOut", true, false},
+		"refused Start":      {authorized(v1alpha1.RunScanFailed, dispatch, nil), dispatched(v1alpha1.ReasonScanStartFailed), publication.ScanNotPerformed, "StartFailed", true, false},
+		"unusable operation": {authorized(v1alpha1.RunScanFailed, dispatch, nil), dispatched(v1alpha1.ReasonScanProtocolViolation), publication.ScanRequested, "ProtocolViolation", true, false},
+		"attempts exceeded":  {authorized(v1alpha1.RunScanFailed, dispatch, op), completed(v1alpha1.ReasonScanProtocolViolation), publication.ScanStarted, "ProtocolViolation", true, true},
+		"dispatched": {authorized(v1alpha1.RunScanDispatched, dispatch, op), [3]string{v1alpha1.ConditionScanCompleted, string(metav1.ConditionUnknown), v1alpha1.ReasonScanRunning},
 			publication.ScanStarted, publication.ScanReasonResultNotRetrieved, true, true},
+		"failed at the provider": {authorized(v1alpha1.RunScanFailed, dispatch, op), completed(v1alpha1.ReasonScanFailed), publication.ScanStarted, "ScanFailed", true, true},
+		"cancelled by the provider": {authorized(v1alpha1.RunScanFailed, dispatch, op), completed(v1alpha1.ReasonScanCanceledByProvider),
+			publication.ScanStarted, "ScanCanceled", true, true},
+		"uncertain":            {authorized(v1alpha1.RunScanFailed, dispatch, op), completed(v1alpha1.ReasonOperationUncertain), publication.ScanStarted, "OperationUncertain", true, true},
+		"result lost":          {authorized(v1alpha1.RunScanFailed, dispatch, op), completed(v1alpha1.ReasonResultLost), publication.ScanStarted, "ResultLost", true, true},
+		"timed out running":    {authorized(v1alpha1.RunScanTimedOut, dispatch, op), completed(v1alpha1.ReasonScanTimedOut), publication.ScanStarted, "ScanTimedOut", true, true},
+		"revoked running":      {authorized(v1alpha1.RunScanRevoked, dispatch, op), completed(v1alpha1.ReasonScanRevoked), publication.ScanStarted, "ScanRevoked", true, true},
+		"provider lost it":     {authorized(v1alpha1.RunScanLost, dispatch, op), completed(v1alpha1.ReasonScanLost), publication.ScanStarted, "ScanLost", true, true},
+		"run ended running":    {authorized(v1alpha1.RunScanLost, dispatch, op), completed(v1alpha1.ReasonScanRunEnded), publication.ScanStarted, "RunEnded", true, true},
+		"dispatch off running": {authorized(v1alpha1.RunScanLost, dispatch, op), completed(v1alpha1.ReasonScanDispatchUnavailable), publication.ScanStarted, "DispatchUnavailable", true, true},
+		"retrieved": {authorized(v1alpha1.RunScanRetrieved, dispatch, op), [3]string{v1alpha1.ConditionScanCompleted, string(metav1.ConditionTrue), v1alpha1.ReasonScanResultRetrieved},
+			publication.ScanCompleted, publication.ScanReasonResultAssessed, true, true},
+		"completed": {authorized(v1alpha1.RunScanCompleted, dispatch, op), [3]string{v1alpha1.ConditionScanCompleted, string(metav1.ConditionTrue), v1alpha1.ReasonScanResultRetrieved},
+			publication.ScanCompleted, publication.ScanReasonResultAssessed, true, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := &v1alpha1.AssessmentRun{Status: v1alpha1.AssessmentRunStatus{Scan: c.st}}
-			if c.reason != "" {
-				meta.SetStatusCondition(&r.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionFalse, Reason: c.reason})
+			if c.st.Operation != nil {
+				meta.SetStatusCondition(&r.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionTrue, Reason: v1alpha1.ReasonScanDispatched})
+			}
+			if c.cond[0] != "" {
+				meta.SetStatusCondition(&r.Status.Conditions, metav1.Condition{Type: c.cond[0], Status: metav1.ConditionStatus(c.cond[1]), Reason: c.cond[2]})
 			}
 			d := scanDisposition(r)
 			switch {
@@ -1667,8 +1888,8 @@ func TestScanDispositionOfEachRunScan(t *testing.T) {
 				t.Fatalf("timing %v %v", d.ReservedAt, d.Deadline)
 			case c.op != (d.OperationID == "scan-1"):
 				t.Fatalf("operation %q", d.OperationID)
-			case d.Disposition == publication.ScanCompleted:
-				t.Fatal("a scan whose result was never read is completed")
+			case d.Disposition == publication.ScanCompleted && c.st.State != v1alpha1.RunScanRetrieved && c.st.State != v1alpha1.RunScanCompleted:
+				t.Fatal("a scan whose result was not retrieved is completed")
 			}
 			for _, kind := range []publication.ScopeKind{publication.ScopeBinding, publication.ScopeNamespace} {
 				if err := d.ForScope(kind).Validate(kind); err != nil {

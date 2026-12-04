@@ -859,6 +859,16 @@ spec:
                       scanReservation enforces spec.assessment.scan.limits.minInterval
                       across runs, triggers and controller replicas.
                     properties:
+                      deadline:
+                        description: |-
+                          deadline is the reserved scan's deadline (reservedAt plus the run's
+                          frozen timeout, at most its maximum deadline), which the provider
+                          enforces. A later scan of the binding becomes eligible only after it
+                          and after minInterval, so two scans never run at once even when a
+                          cancellation is unconfirmed. Absent on reservations taken before it
+                          was recorded.
+                        format: date-time
+                        type: string
                       reservedAt:
                         description: reservedAt is when the reservation was taken.
                         format: date-time
