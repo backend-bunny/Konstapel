@@ -26,7 +26,7 @@
   <!-- agent: tier=deep risk=medium reason="CI permissions and publication boundary" -->
 - [x] 3.3 Extend scope classification only as needed so docs/model/site-only changes skip live acceptance; add classifier cases for docs-only and mixed runtime changes and verify they pass.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 3.4 Extend Renovate so `site/package.json` and `site/package-lock.json` update together, and verify with a dry run or representative update PR that the site build and documentation checks run for them; confirm Node major bumps of the Devbox pin also run the site build.
+- [x] 3.4 Extend Renovate so `site/package.json` and `site/package-lock.json` update together, and verify with a dry run or representative update PR that the site build and documentation checks run for them; confirm Node major bumps of the Devbox pin also run the site build.
   <!-- agent: tier=standard risk=medium -->
 
 ## 4. Documentation and rollout

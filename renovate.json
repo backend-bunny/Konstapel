@@ -9,9 +9,11 @@
     "gomod",
     "devbox",
     "github-actions",
+    "npm",
     "custom.regex"
   ],
   "ignorePaths": [
+    "**/node_modules/**",
     "content/**",
     "docs/**",
     "openspec/**"
@@ -310,6 +312,45 @@
       ],
       "description": "Image tags must equal the github.com/google/trillian version in go.sum (task deps:check), but that module is transitive and absent from go.mod so Renovate cannot group it; bump module, both images and run the stack suite manually",
       "enabled": false
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Documentation site",
+      "description": "site/package.json and site/package-lock.json are the documentation site's only npm inputs; Renovate updates the manifest and lockfile together, and every PR runs the site build and link checks in the checks job. Major updates are separate PRs",
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "/^@docusaurus\\//"
+      ],
+      "groupName": "Docusaurus",
+      "description": "All @docusaurus packages must be on the same version",
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "likec4",
+        "react",
+        "react-dom"
+      ],
+      "groupName": "LikeC4 and React",
+      "description": "likec4 peer-depends on a React range, and react and react-dom must match",
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deps"
     },
     {
       "matchManagers": [

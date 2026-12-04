@@ -53,7 +53,7 @@ the configuration. `devbox install` installs the existing locked environment.
 | `task docs:preview [PORT=3000]` | Validate the LikeC4 architecture model, build the Docusaurus documentation site with the pinned Devbox Node runtime and frozen `site/package-lock.json`, and serve it at `http://127.0.0.1:PORT/Konstapel/`. Output stays in ignored directories. |
 | `task content:check` | Verify vendored policy, OSCAL, and schema checksums. |
 | `task policies:test` | Run the vendored Kyverno CLI fixtures and the CLI checks of rendered targeting policies. |
-| `task deps:check` | Validate Renovate configuration, Devbox lock entries, Go version agreement, image digest format, agreement of the isolated Sigstore stack's Trillian images with the go.sum Trillian module, chart checksum, and chart/CLI version agreement. |
+| `task deps:check` | Validate Renovate configuration, Devbox lock entries, the documentation site's manifest/lockfile agreement, Go version agreement, image digest format, agreement of the isolated Sigstore stack's Trillian images with the go.sum Trillian module, chart checksum, and chart/CLI version agreement. |
 | `task check` | Run all the preceding checks and build, in the same order as CI. |
 | `task acceptance OUTPUT=/absolute/fresh/path [GROUP=all]` | Run full acceptance by default, or one named CI group, in a disposable kind cluster and retain evidence. `GROUP=bundles` is the policy-bundle acceptance that the `add-policy-bundle-distribution` change calls `bundles:acceptance` ([bundle acceptance](policy-bundles.md#bundle-acceptance)); it is a group of this task, not a separate task. |
 | `task test:failures OUTPUT=/absolute/fresh/path` | Exercise missing-evidence and unexpected-admission failure paths. |
@@ -275,15 +275,21 @@ toolchain; run `devbox run -- go clean -cache` after such an update.
 | Go modules and required compiler version | `go.mod` and `go.sum`, with matching Devbox Go pin |
 | Kyverno chart version/checksum and test images | `scripts/runtime.env` |
 | GitHub Actions and CI Devbox version | `.github/`, with the matching Devbox schema version |
+| Documentation site (Docusaurus, LikeC4, React) | `site/package.json` exact pins and `site/package-lock.json`, with the Devbox Node pin |
 | Reviewed policy/NIST content and provenance | `content/` and its checksums |
 | Previously observed validation versions | `docs/integration/versions.json` and other historical evidence |
 | Image runtime APKs | `apko.yaml` and `apko.lock.json`, refreshed through reviewed PRs |
 | Application releases | `VERSION`, `melange.yaml` and `CHANGELOG.md`, managed by release-please |
 
-Renovate uses its Go, Devbox, and GitHub Actions managers plus custom extraction
+Renovate uses its Go, Devbox, GitHub Actions and npm managers plus custom extraction
 for the runtime chart/checksum, digest-pinned images, and Devbox installer/schema
 version. It groups Go modules, Go toolchain, development tools, and Actions
-separately. C2P integration, Kyverno runtime, and Kubernetes test-environment
+separately; the npm manager covers only `site/`, updating `package.json` and the lockfile
+together in three groups (Docusaurus packages, which must share a version; LikeC4 with
+React and React DOM, which are coupled by peer dependency; and other minor and patch
+updates) with major updates as separate PRs. Every update PR, like any PR, builds the site
+and checks its links in the `checks` job, and `task deps:check` fails when a manifest pin
+and the lockfile disagree or a pin is a range. C2P integration, Kyverno runtime, and Kubernetes test-environment
 updates require release from the Dependency Dashboard before Renovate opens their
 update PRs. All updates require review; automerge is disabled. Lockfile maintenance
 runs weekly before 06:00 Monday, Europe/Stockholm.

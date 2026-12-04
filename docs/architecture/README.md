@@ -14,6 +14,10 @@ interactively inside a [Docusaurus](https://docusaurus.io) site. Planning:
 | LikeC4 (`likec4`) | 1.61.1 | `site/package-lock.json`, MIT |
 | React / React DOM | 19.3.1 | `site/package-lock.json`, MIT |
 
+Renovate's npm manager keeps `site/package.json` and the lockfile in step (Docusaurus,
+LikeC4 with React, and other updates as separate groups; see
+[development](../development.md#dependency-ownership-and-renovate)).
+
 The lockfile resolves about 1,370 packages; their licences are mostly MIT, ISC,
 BSD and Apache-2.0, with 12 MPL-2.0 packages and single CC-BY-4.0 and
 Python-2.0 packages. They are build tooling and bundled client libraries; none

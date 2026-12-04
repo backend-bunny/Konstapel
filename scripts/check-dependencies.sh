@@ -45,6 +45,17 @@ if [[ v$devbox_protoc_gen_go != "$expected_protobuf" ]]; then
   exit 1
 fi
 
+# The documentation site's exact pins must agree with its lockfile, so a manifest
+# edit without a regenerated lockfile (or the reverse) fails. Renovate updates both
+# together; a range or a stale pin is rejected here.
+if ! jq -e --slurpfile lock site/package-lock.json '
+  ((.dependencies // {}) + (.devDependencies // {})) | to_entries
+  | all(.[]; $lock[0].packages["node_modules/" + .key].version == .value)
+' site/package.json >/dev/null; then
+  echo "site/package.json pins differ from site/package-lock.json; run npm install --save-exact in site/ and commit both" >&2
+  exit 1
+fi
+
 # The chart supplies the engine version; the CLI must evaluate that same version.
 chart=$(scripts/fetch-chart.sh)
 expected_kyverno=$(jq -r '.packages[] | select(startswith("kyverno@")) | ltrimstr("kyverno@")' devbox.json)
