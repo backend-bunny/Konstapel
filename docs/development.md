@@ -189,6 +189,15 @@ yet and is for local inspection only: CI always reads revisions.
 package that reads it, and that every path read by a live test or an acceptance
 script requires acceptance.
 
+In CI the `checks` job summary shows the selection. A "Selection reasons" table has
+one row per changed path: the rule that matched, what it runs, and the packages
+selected, each with the revision that named it. A "Diagnostics" list says why a
+run was widened and how to fix it. The `image` job summary shows the same
+diagnostics. The classifier writes these as the job outputs `reasons`,
+`diagnostics` and `acceptance-groups`, kept on one line each and capped at 50
+paths and 20 diagnostics, with a count of what was left out. The acceptance
+groups are all of them or none, because acceptance is not narrowed per group.
+
 `SCOPE_ENFORCE` is a repository variable that only the maintainer sets. While it
 is not `true` (shadow mode), the whole suite runs as before and live acceptance
 follows the original prose allowlist. The classifier still computes its

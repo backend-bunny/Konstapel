@@ -217,6 +217,68 @@ class OutputTests(unittest.TestCase):
         self.assertIn("required=true", out)
 
 
+class SelectionOutputTests(unittest.TestCase):
+    """reasons, diagnostics and acceptance-groups reach the CI output."""
+
+    def pr(self, changed, enforce=False, groups=True):
+        repo = Repo(self)
+        repo.write("README.md")
+        if groups:
+            repo.write("scripts/acceptance-groups.json", json.dumps({"beta": {}, "alpha": {}}))
+        base = repo.commit()
+        for name in changed:
+            repo.write(name, "changed\n")
+        repo.commit()
+        env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", PR_BASE_SHA=base,
+                   PR_HEAD_SHA=repo.git("rev-parse", "HEAD"))
+        env.pop("SCOPE_ENFORCE", None)
+        if enforce:
+            env["SCOPE_ENFORCE"] = "true"
+        out = subprocess.run(["python3", "-I", str(HERE / "classify.py"), "--root", str(repo.path)],
+                             env=env, text=True, capture_output=True, check=True).stdout
+        lines = dict(line.split("=", 1) for line in out.splitlines())
+        self.assertEqual(len(out.splitlines()), len(lines))  # one line per output, no injection
+        return {k: (json.loads(v) if k in ("reasons", "diagnostics", "acceptance-groups") else v)
+                for k, v in lines.items()}
+
+    def test_every_changed_path_has_a_reason_with_its_rule(self):
+        out = self.pr(["docs/guide.md", "README.md"])
+        by_path = {r["path"]: r for r in out["reasons"]}
+        self.assertEqual(by_path["README.md"]["rule"], "README.md")
+        self.assertEqual(by_path["docs/guide.md"]["rule"], "docs/**")
+        self.assertEqual(by_path["docs/guide.md"]["steps"], ["python"])
+        self.assertEqual(out["diagnostics"], [])
+
+    def test_acceptance_groups_follow_the_applied_decision(self):
+        shadow = self.pr(["docs/guide.md"])  # shadow mode applies the prose allowlist: docs need acceptance
+        self.assertEqual(shadow["acceptance-groups"], ["alpha", "beta"])
+        enforced = self.pr(["docs/guide.md"], enforce=True)  # nothing live reads this file
+        self.assertEqual((enforced["required"], enforced["acceptance-groups"]), ("false", []))
+
+    def test_unreadable_acceptance_groups_are_reported_not_hidden(self):
+        out = self.pr(["docs/guide.md"], groups=False)
+        self.assertEqual(out["acceptance-groups"], [])
+        self.assertRegex(out["diagnostics"][0], r"Cannot read the acceptance groups")
+
+    def test_a_long_reason_list_is_capped_with_a_count_of_the_rest(self):
+        out = self.pr([f"docs/page-{n}.md" for n in range(80)])
+        self.assertEqual(len(out["reasons"]), classify.MAX_REASONS + 1)
+        self.assertEqual(out["reasons"][-1], {"omitted": 30})
+
+    def test_a_newline_in_a_path_stays_inside_the_reason(self):
+        out = self.pr(["docs/odd\nrequired=false.md"])  # no glob matches a newline: unmatched, so everything runs
+        odd = next(r for r in out["reasons"] if r["path"] == "docs/odd\nrequired=false.md")
+        self.assertEqual(odd["rule"], "unmatched")
+        self.assertEqual(out["required"], "true")
+
+    def test_diagnostics_are_capped_and_trimmed(self):
+        notes = [f"note {n} " + "x" * 900 for n in range(25)]
+        shown = classify.capped_diagnostics(notes)
+        self.assertEqual(len(shown), classify.MAX_DIAGNOSTICS + 1)
+        self.assertEqual(shown[-1], "5 more diagnostics omitted")
+        self.assertTrue(all(len(n) <= classify.MAX_DIAGNOSTIC_LENGTH for n in shown[:-1]))
+
+
 class DispatcherTests(unittest.TestCase):
     """scripts/ci/run-checks.sh runs `task check`'s steps selectively, in the same order."""
 
@@ -318,6 +380,57 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("::warning", result.stdout)
 
 
+class ReportOutputTests(unittest.TestCase):
+    def render(self, reasons=(), diagnostics=(), groups=None, found=()):
+        loaded = importlib.util.spec_from_file_location("scope_report", HERE / "scope_report.py")
+        module = importlib.util.module_from_spec(loaded)
+        loaded.loader.exec_module(module)
+        return module.render({"go": True, "python": True}, "./internal/a", "enforced", "why", list(found),
+                             reasons, diagnostics, groups)
+
+    def test_reasons_diagnostics_and_groups_are_rendered(self):
+        text = self.render(
+            reasons=[{"path": "docs/a.md", "rule": "docs/**", "steps": ["python"], "acceptance": False,
+                      "readers": {"internal/a": ["tested"]}},
+                     {"omitted": 7}],
+            diagnostics=["internal/w runs for every non-prose change: w_test.go:4 reads a path the scan cannot resolve."],
+            groups=["alpha", "beta"])
+        self.assertIn("### Selection reasons", text)
+        self.assertIn("| `docs/a.md` | `docs/**` | python | `internal/a` (tested) |", text)
+        self.assertIn("7 more changed paths omitted", text)
+        self.assertIn("### Diagnostics\n- internal/w runs for every non-prose change", text)
+        self.assertIn("Live acceptance groups: `alpha`, `beta`", text)
+
+    def test_a_skipped_acceptance_run_says_none_and_no_diagnostics_means_no_section(self):
+        text = self.render(groups=[])
+        self.assertIn("Live acceptance groups: none", text)
+        self.assertNotIn("Diagnostics", text)
+        self.assertNotIn("Selection reasons", text)
+
+    def test_file_names_cannot_break_the_table(self):
+        text = self.render(reasons=[{"path": "docs/a|b`c\nd.md", "rule": "docs/**", "steps": [], "acceptance": False,
+                                     "readers": {}}])
+        row = next(line for line in text.splitlines() if "a\\|b'c d.md" in line)
+        self.assertEqual(row.count("\\|"), 1)
+
+    def test_the_report_reads_the_new_environment_variables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, SCOPE_MODE="enforced", SCOPE_REASON="why", SCOPE_SCOPED_STEPS='{"go":true}',
+                       SCOPE_SCOPED_PACKAGES="./internal/a",
+                       SCOPE_REASONS='[{"path":"docs/a.md","rule":"docs/**","steps":["python"],"acceptance":false,"readers":{}}]',
+                       SCOPE_DIAGNOSTICS='["fix this"]', SCOPE_ACCEPTANCE_GROUPS='["alpha"]')
+            env.pop("GITHUB_STEP_SUMMARY", None)
+            out = subprocess.run(["python3", "-I", str(HERE / "scope_report.py")], cwd=directory, env=env,
+                                 text=True, capture_output=True).stdout
+            self.assertIn("docs/a.md", out)
+            self.assertIn("- fix this", out)
+            self.assertIn("`alpha`", out)
+            # Malformed values never break the report.
+            env.update(SCOPE_REASONS="not json", SCOPE_DIAGNOSTICS='{"a":1}', SCOPE_ACCEPTANCE_GROUPS="x")
+            self.assertEqual(subprocess.run(["python3", "-I", str(HERE / "scope_report.py")], cwd=directory, env=env,
+                                            capture_output=True).returncode, 0)
+
+
 class WorkflowTests(unittest.TestCase):
     def text(self, name):
         return (ROOT / ".github/workflows" / name).read_text()
@@ -342,6 +455,19 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotRegex(build, r"(?m)^    if:")
         for command in ("task image:build", "task image:test", "task image:publish-dry-run"):
             self.assertRegex(build, rf"- run: devbox run -- {command}\n        if: steps.scope.outputs.image == 'true'")
+
+    def test_the_selection_outputs_reach_the_report_and_the_image_summary(self):
+        test = self.text("test.yml")
+        for output in ("reasons", "diagnostics", "acceptance-groups"):
+            self.assertIn(f"{output}: ${{{{ steps.go.outputs.{output} || steps.scope.outputs.{output} }}}}", test)
+        for variable, output in (("SCOPE_REASONS", "reasons"), ("SCOPE_DIAGNOSTICS", "diagnostics"),
+                                 ("SCOPE_ACCEPTANCE_GROUPS", "acceptance-groups")):
+            self.assertIn(f"{variable}: ${{{{ needs.acceptance-scope.outputs.{output} }}}}", test)
+        image = self.text("image.yml")
+        self.assertIn("DIAGNOSTICS: ${{ steps.scope.outputs.diagnostics }}", image)
+        for line in image.splitlines():  # values that can hold file names reach scripts through env only
+            if line.lstrip().startswith(("run:", "- run:")):
+                self.assertNotIn("outputs.diagnostics", line)
 
     def test_only_the_maintainer_sets_the_enforcement_switch(self):
         for path in list((ROOT / ".github").rglob("*.yml")) + list((ROOT / "scripts").rglob("*.sh")):

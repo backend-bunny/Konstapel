@@ -10,6 +10,9 @@ turn a passing required check red, and the workflow forbids continue-on-error.
   SCOPE_REASON          the classifier's reason
   SCOPE_SCOPED_STEPS    JSON of the selection the rules computed
   SCOPE_SCOPED_PACKAGES the Go packages that selection runs (./... or a list)
+  SCOPE_REASONS         JSON list: why each changed path selected what it did
+  SCOPE_DIAGNOSTICS     JSON list: why the run was widened, and how to fix it
+  SCOPE_ACCEPTANCE_GROUPS JSON list of the live acceptance groups that run
   SCOPE_STEP_LOG        "<step> pass|fail|skipped" lines from run-checks.sh
   SCOPE_TEST_LOG        Go test output of the full run
 """
@@ -57,11 +60,44 @@ def misses(scoped, packages, step_log, test_log, prefix):
     return found
 
 
-def render(scoped, packages, mode, reason, found):
+def cell(text):
+    """One Markdown table cell from text that may hold file names."""
+    return " ".join(str(text).split()).replace("|", "\\|").replace("`", "'")
+
+
+def load_list(name):
+    try:
+        value = json.loads(os.environ.get(name, "[]"))
+    except json.JSONDecodeError:
+        return []
+    return value if isinstance(value, list) else []
+
+
+def render_reasons(reasons):
+    if not reasons:
+        return []
+    lines = ["", "### Selection reasons", "", "| Path | Rule | Runs | Readers |", "| --- | --- | --- | --- |"]
+    for reason in reasons:
+        if "omitted" in reason:
+            lines.append(f"| ... | | | {reason['omitted']} more changed paths omitted |")
+            continue
+        readers = ", ".join(f"`{cell(package)}` ({'+'.join(sources) or 'scan'})"
+                            for package, sources in reason.get("readers", {}).items()) or "none"
+        runs = ", ".join(reason.get("steps", [])) + (" + acceptance" if reason.get("acceptance") else "")
+        lines.append(f"| `{cell(reason.get('path', ''))}` | `{cell(reason.get('rule', ''))}` | {runs or 'nothing'} | {readers} |")
+    return lines
+
+
+def render(scoped, packages, mode, reason, found, reasons=(), diagnostics=(), groups=None):
     lines = ["## PR scope", f"Mode: **{mode}**. {reason}", "", "| Step | Selected |", "| --- | --- |"]
     lines += [f"| {step} | {'run' if scoped.get(step) else 'skip'} |" for step in STEPS if step in scoped]
     shown = packages if packages else "none"
     lines += ["", f"Go packages: `{shown}`"]
+    if groups is not None:
+        lines += [f"Live acceptance groups: {', '.join(f'`{g}`' for g in groups) if groups else 'none'}"]
+    lines += render_reasons(list(reasons))
+    if diagnostics:
+        lines += ["", "### Diagnostics", *[f"- {cell(note)}" for note in diagnostics]]
     if found:
         lines += ["", "### Selection misses", *[f"- {miss}" for miss in found]]
     elif mode == "shadow":
@@ -76,8 +112,10 @@ def main():
         scoped = {}
     packages = os.environ.get("SCOPE_SCOPED_PACKAGES", "")
     found = misses(scoped, packages, read("SCOPE_STEP_LOG"), read("SCOPE_TEST_LOG"), module_prefix())
+    groups = load_list("SCOPE_ACCEPTANCE_GROUPS") if "SCOPE_ACCEPTANCE_GROUPS" in os.environ else None
     report = render(scoped, packages, os.environ.get("SCOPE_MODE", "shadow"),
-                    os.environ.get("SCOPE_REASON", ""), found)
+                    os.environ.get("SCOPE_REASON", ""), found, load_list("SCOPE_REASONS"),
+                    load_list("SCOPE_DIAGNOSTICS"), groups)
     target = os.environ.get("GITHUB_STEP_SUMMARY")
     if target:
         with open(target, "a") as out:

@@ -28,6 +28,9 @@ jobs:
       scoped-go-packages: ${{ steps.go.outputs.scoped-go-packages || steps.scope.outputs.scoped-go-packages }}
       scoped-reason: ${{ steps.go.outputs.scoped-reason || steps.scope.outputs.scoped-reason }}
       legacy-required: ${{ steps.go.outputs.legacy-required || steps.scope.outputs.legacy-required }}
+      reasons: ${{ steps.go.outputs.reasons || steps.scope.outputs.reasons }}
+      diagnostics: ${{ steps.go.outputs.diagnostics || steps.scope.outputs.diagnostics }}
+      acceptance-groups: ${{ steps.go.outputs.acceptance-groups || steps.scope.outputs.acceptance-groups }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,6 +101,9 @@ jobs:
           SCOPE_REASON: ${{ needs.acceptance-scope.outputs.scoped-reason }}
           SCOPE_SCOPED_STEPS: ${{ needs.acceptance-scope.outputs.scoped-steps }}
           SCOPE_SCOPED_PACKAGES: ${{ needs.acceptance-scope.outputs.scoped-go-packages }}
+          SCOPE_REASONS: ${{ needs.acceptance-scope.outputs.reasons }}
+          SCOPE_DIAGNOSTICS: ${{ needs.acceptance-scope.outputs.diagnostics }}
+          SCOPE_ACCEPTANCE_GROUPS: ${{ needs.acceptance-scope.outputs.acceptance-groups }}
           SCOPE_STEP_LOG: ${{ runner.temp }}/scope-steps.log
           SCOPE_TEST_LOG: ${{ runner.temp }}/scope-go-test.log
         run: python3 -I scripts/ci/scope_report.py

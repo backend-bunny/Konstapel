@@ -13,6 +13,10 @@ Writes key=value lines for $GITHUB_OUTPUT:
                     lint, go, python, example, promtool, policies, image)
   go-packages       ./... or the space-separated packages `go test` should run
   image             whether image.yml has work (same as steps.image)
+  reasons           per changed path: the rule that matched, the steps it feeds
+                    and the readers selected (with the revision that named each)
+  diagnostics       why the run was widened, and how to fix it
+  acceptance-groups the live acceptance groups that will run (all, or none)
   scoped-*          the selection the rules computed, whatever the mode
   enforce           true when selection is applied; otherwise (shadow) the
                     legacy decision is applied and everything still runs
@@ -125,6 +129,8 @@ def classify_paths(paths, rules, inputs):
             needs = dict(code["needs"])
         else:
             result.full = f"No scope rule covers {path!r}."
+            result.reasons.append({"path": path, "rule": "unmatched", "steps": list(STEPS), "acceptance": True,
+                                   "readers": {}})
             return result
         for rule in rules["rules"]:
             if rule.get("also") and matches(path, rule["match"]):
@@ -341,7 +347,32 @@ def decide(root, env):
             "reasons": result.reasons, "diagnostics": diagnostics}, legacy, needs_go
 
 
-def emit(scoped, legacy, needs_go, enforce):
+MAX_REASONS, MAX_DIAGNOSTICS, MAX_DIAGNOSTIC_LENGTH = 50, 20, 600
+
+
+def acceptance_groups(root):
+    """The live acceptance groups, from the checkout; a note if they cannot be read."""
+    try:
+        return sorted(json.loads((root / "scripts" / "acceptance-groups.json").read_text())), None
+    except (OSError, ValueError) as error:
+        return [], f"Cannot read the acceptance groups ({error}); the matrix reads the same file."
+
+
+def capped_reasons(reasons):
+    shown = list(reasons[:MAX_REASONS])
+    if len(reasons) > MAX_REASONS:
+        shown.append({"omitted": len(reasons) - MAX_REASONS})
+    return shown
+
+
+def capped_diagnostics(diagnostics):
+    shown = [" ".join(str(note).split())[:MAX_DIAGNOSTIC_LENGTH] for note in diagnostics[:MAX_DIAGNOSTICS]]
+    if len(diagnostics) > MAX_DIAGNOSTICS:
+        shown.append(f"{len(diagnostics) - MAX_DIAGNOSTICS} more diagnostics omitted")
+    return shown
+
+
+def emit(scoped, legacy, needs_go, enforce, groups=(), groups_note=None):
     # In shadow mode everything still runs and acceptance follows the legacy rule.
     effective_steps = scoped["steps"] if enforce else dict.fromkeys(STEPS, True)
     effective_packages = scoped["packages"] if enforce else "./..."
@@ -360,6 +391,11 @@ def emit(scoped, legacy, needs_go, enforce):
         "scoped-steps": json.dumps(scoped["steps"], separators=(",", ":")),
         "scoped-go-packages": scoped["packages"],
         "legacy-required": str(legacy["required"]).lower(),
+        # What the selection decided and why; in shadow mode everything still runs.
+        "reasons": json.dumps(capped_reasons(scoped.get("reasons", [])), separators=(",", ":")),
+        "diagnostics": json.dumps(capped_diagnostics([*scoped.get("diagnostics", []),
+                                                       *([groups_note] if groups_note else [])]), separators=(",", ":")),
+        "acceptance-groups": json.dumps(list(groups) if required else [], separators=(",", ":")),
     }
     for key, value in lines.items():
         # $GITHUB_OUTPUT is line-based and file names may hold newlines: one line per output.
@@ -400,8 +436,10 @@ def main():
         parser.error("--rev and --worktree need --print-map")
     env = os.environ
     enforce = env.get("SCOPE_ENFORCE") == "true" and env.get("GITHUB_EVENT_NAME") == "pull_request"
-    scoped, legacy, needs_go = decide(Path(args.root).resolve(), env)
-    emit(scoped, legacy, needs_go, enforce)
+    root = Path(args.root).resolve()
+    scoped, legacy, needs_go = decide(root, env)
+    groups, groups_note = acceptance_groups(root)
+    emit(scoped, legacy, needs_go, enforce, groups, groups_note)
 
 
 if __name__ == "__main__":
