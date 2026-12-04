@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,8 +43,19 @@ IGNORED_SCRIPTS = {"scripts/docs-site.sh"}
 IGNORED_PREFIXES = ("scripts/ci/",)
 
 
-def top_level_entries(root):
-    return {p.name for p in root.iterdir() if not p.name.startswith(".")}
+def repository_files(root):
+    """Tracked files plus new files Git does not ignore, relative to root.
+
+    Generated directories (bin/, out/, site/node_modules) must not shape the
+    map: it has to be identical on a developer's machine and in CI, where the
+    build has already run. Outside a Git checkout (test fixtures) every file counts."""
+    try:
+        listing = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                                 cwd=root, capture_output=True, check=True).stdout
+        names = [n for n in listing.decode("utf-8", "surrogateescape").split("\0") if n]
+    except (OSError, subprocess.CalledProcessError):
+        names = [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()]
+    return sorted(n for n in names if (root / n).is_file())
 
 
 def clean(value):
@@ -122,26 +134,27 @@ def clean_keep_dots(value):
 
 
 def scan(root=ROOT):
-    tops = top_level_entries(root)
+    files = repository_files(root)
+    tops = {name.split("/", 1)[0] for name in files if not name.startswith(".")}
     go, tagged, scripts = {}, {}, {}
-    for path in sorted(root.rglob("*_test.go")):
-        rel = path.relative_to(root)
-        if rel.parts[0] not in CODE_ROOTS + ("examples",):
+    for name in files:
+        rel = Path(name)
+        if not name.endswith("_test.go") or rel.parts[0] not in CODE_ROOTS + ("examples",):
             continue
+        path = root / rel
         is_tagged = bool(TAGS.search(path.read_text(errors="replace")))
         for read in test_reads(path, rel, tops):
             go.setdefault(read, set()).add(str(rel.parent))
             if is_tagged:
                 tagged.setdefault(read, set()).add(str(rel.parent))
-    files = [*sorted((root / "scripts").rglob("*.sh")), root / "Taskfile.yml"]
-    for path in files:
-        rel = str(path.relative_to(root))
-        if rel in IGNORED_SCRIPTS or rel.startswith(IGNORED_PREFIXES) or not path.exists():
+    for name in files:
+        is_script = name.startswith("scripts/") and name.endswith(".sh")
+        if not (is_script or name == "Taskfile.yml") or name in IGNORED_SCRIPTS or name.startswith(IGNORED_PREFIXES):
             continue
-        for token in SCRIPT_PATH.findall(path.read_text(errors="replace")):
+        for token in SCRIPT_PATH.findall((root / name).read_text(errors="replace")):
             read = clean(token)
             if read and "/" in read or read in tops:
-                scripts.setdefault(read, set()).add(rel)
+                scripts.setdefault(read, set()).add(name)
     return {name: {k: sorted(v) for k, v in sorted(table.items())}
             for name, table in (("go", go), ("tagged", tagged), ("scripts", scripts))}
 

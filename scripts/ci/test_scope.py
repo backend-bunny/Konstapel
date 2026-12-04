@@ -409,6 +409,26 @@ class DriftTests(unittest.TestCase):
                     self.assertTrue(result.full or result.acceptance,
                                     f"{read} is read by {table} but a change would skip live acceptance")
 
+    def test_generated_directories_do_not_shape_the_map(self):
+        # In CI `task build` has created bin/ before the Python tests run. The map must be
+        # identical there and on a clean checkout, so ignored paths cannot count.
+        repo = Repo(self)
+        repo.write(".gitignore", "/bin/\n")
+        repo.write("docs/guide.md")
+        repo.write("internal/p/p_test.go",
+                   'package p\n\nimport "runtime"\n\nvar _ = runtime.Caller\nvar tool = "bin"\nvar doc = "docs/guide.md"\n')
+        repo.commit()
+        clean = scope_inputs.scan(repo.path)
+        repo.write("bin/tool")
+        self.assertEqual(scope_inputs.scan(repo.path), clean)
+        self.assertEqual(clean["go"], {"docs/guide.md": ["internal/p"]})
+
+    def test_a_new_untracked_test_file_still_counts(self):
+        repo = Repo(self)
+        repo.write("docs/guide.md")
+        repo.write("internal/p/p_test.go", 'package p\n\nvar _ = "../../docs/guide.md"\n')
+        self.assertEqual(scope_inputs.scan(repo.path)["go"], {"docs/guide.md": ["internal/p"]})
+
     def test_a_new_test_reading_an_unmapped_path_is_caught(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
