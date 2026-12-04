@@ -78,14 +78,21 @@ flowchart TD
 These are logical responsibilities, not separate services. Provider integration
 reuses the controller manager, scheduling, and publication pipeline.
 
-Installed providers are in-tree code registered by descriptor. Kyverno is the
-only installed provider. The
+Built-in providers are in-tree code registered by descriptor. Kyverno is the
+only built-in provider. The
 [assessment provider guide](docs/assessment-providers.md) describes the
 descriptor, registry, collection, capture, projection and conformance seams,
 the [provider-authoring recipe](docs/assessment-providers.md#authoring-a-provider),
 and which parts are versioned package contracts and which are internal Go
-interfaces. Separately installed provider services are planned in the
-`add-external-assessment-providers` change and do not exist yet; the
+interfaces.
+
+Separately installed provider services are partly implemented. They work for
+reporting-only runs. The Helm chart enables them with `externalProviders.enabled`,
+which is off by default. When enabled, the controller probes the registrations,
+collects evidence at the endpoint of the provider and evaluates it at the
+separate evaluator endpoint. A CI acceptance group tests this with the reference
+provider chart ([external assessment providers](docs/charts.md#external-assessment-providers)).
+Scan requests are not supported yet. The
 [external provider authoring guide](docs/integration/external-provider-authoring.md)
 builds, installs, registers, replays and uninstalls a reporting example.
 

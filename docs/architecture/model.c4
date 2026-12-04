@@ -1,27 +1,258 @@
+// Konstapel architecture model (LikeC4). One shared model, several views.
+//
+// Rules for this file:
+// - A container is an executable or a data store. It is not automatically a Pod.
+// - Every element and relationship has its status in its text: implemented,
+//   partial or planned. The tag and the dashed border repeat it. Never use
+//   color alone.
+// - Source documents are named in the descriptions. This model describes the
+//   contracts of those documents. It does not define new rules.
+// - Do not add Trivy or Prowler as supported. Trivy is planned only.
+
 specification {
   color brand-navy #172D45
   color brand-gold #D8AB59
   color brand-slate #29435E
-  element person { style { color brand-gold } }
-  element system { style { color brand-navy } }
-  element container { style { color brand-slate } }
-}
-model {
-  admin = person 'Platform admin' 'Configures targeting and reads assessment evidence.'
-  konstapel = system 'Konstapel' 'Kubernetes compliance assessment platform.' {
-    controller = container 'Controller' 'Reconciles targeting and assessment APIs.'
-    c2p = container 'C2P plugin' 'Converts policy results to OSCAL.'
-    controller -> c2p 'invokes'
+  color brand-mist #BCC8D3
+
+  tag implemented
+  tag partial
+  tag planned
+
+  element person {
+    style {
+      color brand-gold
+      shape person
+    }
   }
-  kyverno = system 'Kyverno' 'Policy engine.'
-  admin -> konstapel.controller 'creates profiles and requests'
-  konstapel.controller -> kyverno 'delivers policies, reads reports'
+  element system {
+    style {
+      color brand-navy
+    }
+  }
+  element external {
+    style {
+      color brand-mist
+    }
+  }
+  element container {
+    style {
+      color brand-slate
+    }
+  }
+  element component {
+    style {
+      color brand-slate
+      opacity 85%
+    }
+  }
 }
+
+model {
+  // ---- People
+
+  admin = person 'Compliance administrator' {
+    #implemented
+    summary 'Platform team member. Status: implemented.'
+    description 'Platform team member. Sets the compliance scope and the evidence destinations. Reads status and results for all namespaces. Status: implemented.'
+  }
+
+  team = person 'Application team' {
+    #implemented
+    summary 'Works in its own namespaces. Status: implemented.'
+    description 'Works in its own namespaces. Requests assessments, reads the results and downloads the evidence of its namespaces. Creates exceptions where the platform allows it. Source: docs/integration/assessment-workflows.md, docs/integration/policy-exceptions.md. Status: implemented.'
+  }
+
+  auditor = person 'Evidence consumer' {
+    #implemented
+    summary 'Receives evidence packages outside the cluster. Status: implemented.'
+    description 'Receives evidence packages outside the cluster. Checks the signature with a key that the consumer trusts, offline. Source: docs/integration/evidence-signing.md. Status: implemented.'
+  }
+
+  // ---- Konstapel
+
+  konstapel = system 'Konstapel' {
+    #partial
+    summary 'Kubernetes compliance assessment platform. Status: implemented, with parts in progress.'
+    description 'Kubernetes compliance assessment platform. Delivers policies, collects evidence, evaluates it and publishes signed assessment packages. Source: ARCHITECTURE.md. Status: implemented, with parts in progress. The Kubernetes API is alpha.'
+
+    controller = container 'Controller' {
+      #implemented
+      technology 'Go, controller-runtime (konstapel controller), one Deployment with leader election'
+      summary 'Reconciles profiles and bindings. Status: implemented.'
+      description 'Reconciles profiles and bindings. Delivers Kyverno policies. Freezes and evaluates evidence. Exports and signs assessment packages. Serves the optional exception admission webhooks (off by default) and the metrics. Source: ARCHITECTURE.md, docs/charts.md. Status: implemented.'
+
+      c2p_library = component 'C2P-Go library' {
+        #implemented
+        technology 'Go library inside the controller process'
+        summary 'Converts a frozen evidence snapshot to OSCAL assessment results. Status: implemented.'
+        description 'Converts a frozen evidence snapshot to OSCAL assessment results. The controller calls it in its own process. It does not start the C2P plugin. Source: docs/assessment-providers.md, section "C2P conversion". Status: implemented.'
+      }
+    }
+
+    downloader = container 'Evidence download service' {
+      #implemented
+      technology 'Go (konstapel download-server, the same binary as the controller), a separate Deployment and Service with TLS'
+      summary 'Serves authorized downloads of evidence packages. Status: implemented.'
+      description 'Serves authorized downloads of evidence packages. Reads the bearer token of the caller and checks it with the Kubernetes API. Serves a signature only after the package and the signature verify. Source: docs/integration/s3-evidence.md, docs/integration/evidence-signing.md. Status: implemented.'
+    }
+
+    cli = container 'konstapel command-line tool' {
+      #implemented
+      technology 'Go, runs on a workstation or in CI'
+      summary 'Commands: preview, replay, evidence, validate, generate, deliver, convert and acceptance. Status: implemented.'
+      description 'Commands: preview, replay, evidence, validate, generate, deliver, convert and acceptance. Uses the kubeconfig of the caller. Source: cmd/konstapel, docs/policy-preview.md. Status: implemented.'
+    }
+
+    plugin = container 'C2P plugin' {
+      #implemented
+      technology 'konstapel-provider, a go-plugin executable (gRPC)'
+      summary 'Serves the C2P provider contract as a separate process. Status: implemented.'
+      description 'Serves the C2P provider contract as a separate process. The image contains it. The command-line tool and the tests start it. The controller does not start it. Source: docs/assessment-providers.md, cmd/konstapel-provider. Status: implemented.'
+    }
+  }
+
+  // ---- External systems
+
+  k8s = external 'Kubernetes API server' {
+    #implemented
+    summary 'Stores the compliance.erenius.io resources and the cluster state. Status: implemented.'
+    description 'Stores the compliance.erenius.io resources and the cluster state. Authenticates and authorizes every caller. Status: implemented.'
+  }
+
+  kyverno = external 'Kyverno' {
+    #implemented
+    summary 'Policy engine. Status: implemented.'
+    description 'Policy engine. Installed and managed separately. Evaluates the delivered policies, writes reports and enforces Deny policies. The controller serves without it. Source: docs/charts.md. Status: implemented.'
+  }
+
+  certmanager = external 'cert-manager' {
+    #implemented
+    summary 'Issues the TLS certificates of the services. Status: implemented.'
+    description 'Issues the TLS certificates of the services. Optional: an operator-managed Secret also works. The chart does not install it. Source: docs/charts.md. Status: implemented.'
+  }
+
+  registry = external 'OCI registry' {
+    #implemented
+    summary 'Stores signed policy bundles. Status: implemented.'
+    description 'Stores signed policy bundles. Konstapel retrieves a bundle by digest and verifies its signature and provenance. Source: docs/policy-bundles.md. Status: implemented.'
+  }
+
+  s3 = external 'S3-compatible storage' {
+    #implemented
+    summary 'Stores the published evidence packages and their signatures. Status: implemented.'
+    description 'Stores the published evidence packages and their signatures. The platform sets the destination in an EvidenceDestination resource. Source: docs/integration/s3-evidence.md. Status: implemented.'
+  }
+
+  prometheus = external 'Prometheus' {
+    #implemented
+    summary 'Scrapes the controller metrics and evaluates the alert rules. Status: implemented.'
+    description 'Scrapes the controller metrics and evaluates the alert rules. Optional. Source: docs/integration/metrics.md. Status: implemented.'
+  }
+
+  extprov = external 'External assessment providers' {
+    #partial
+    summary 'Separately installed provider services that speak the konstapel.provider.v1 protocol. Status: partial.'
+    description 'Separately installed provider services that speak the konstapel.provider.v1 protocol. Off by default. Collection, evaluation, publication and replay of reporting-only runs are implemented and tested with the reference provider. Scan requests are not supported. Source: docs/integration/external-provider-protocol.md, docs/charts.md. Status: partial.'
+    style {
+      border dashed
+    }
+  }
+
+  trivy = external 'Trivy Operator' {
+    #planned
+    summary 'Planned. Status: planned.'
+    description 'Planned. A separately installed scanner. Konstapel would read its vulnerability reports and would not start scans. Not implemented. No Trivy provider exists. Source: openspec/changes/add-trivy-vulnerability-assessment. Status: planned.'
+    style {
+      border dashed
+      opacity 60%
+    }
+  }
+
+  // ---- Relationships
+  // Labels are short. The details panel of a relationship holds the protocol.
+
+  admin -> k8s 'Creates scope and destinations' {
+    description 'Uses kubectl and the Kubernetes API. Kubernetes RBAC decides what each person may do. Status: implemented.'
+  }
+  team -> k8s 'Requests assessments' {
+    description 'Uses kubectl and the Kubernetes API, in its own namespaces. Status: implemented.'
+  }
+  team -> konstapel.downloader 'Downloads evidence' {
+    description 'HTTPS. The service authorizes the caller for the namespace. Status: implemented.'
+  }
+  admin -> konstapel.cli 'Previews and replays' {
+    description 'Policy change preview and offline replay of packages. Status: implemented.'
+  }
+  admin -> auditor 'Passes signed packages' {
+    description 'Outside the cluster. Konstapel does not take part. Status: not applicable.'
+  }
+  team -> auditor 'Passes signed packages' {
+    description 'Outside the cluster. Konstapel does not take part. Status: not applicable.'
+  }
+
+  konstapel.controller -> k8s 'Watches and updates resources' {
+    description 'The Kubernetes API. Reads workloads and the compliance resources. Writes status. Status: implemented.'
+  }
+  konstapel.controller -> kyverno 'Delivers policies, reads reports' {
+    description 'Through Kubernetes API objects. Kyverno is separate. Status: implemented.'
+  }
+  konstapel.controller -> registry 'Retrieves signed bundles' {
+    description 'OCI over HTTPS, by digest. Verifies signature and provenance. Status: implemented.'
+  }
+  konstapel.controller -> s3 'Publishes signed packages' {
+    description 'S3 API. Signs each package before publication when the destination requires it. Status: implemented.'
+  }
+  konstapel.controller -> extprov 'Collects evidence (opt-in)' {
+    #partial
+    description 'Mutual TLS. Off by default. Reporting-only runs only. Scan requests are not supported. Status: partial.'
+    style {
+      line dashed
+    }
+  }
+  konstapel.controller -> trivy 'Would read reports (planned)' {
+    #planned
+    description 'Planned only. No Trivy provider exists. Status: planned.'
+    style {
+      line dashed
+    }
+  }
+  konstapel.downloader -> k8s 'Authorizes callers' {
+    description 'Reviews the bearer token and checks the access through the Kubernetes API. Status: implemented.'
+  }
+  konstapel.downloader -> s3 'Reads packages' {
+    description 'S3 API. Reads packages and signatures. Status: implemented.'
+  }
+  konstapel.cli -> k8s 'Reads cluster state' {
+    description 'Uses the kubeconfig of the caller. Status: implemented.'
+  }
+  konstapel.cli -> konstapel.plugin 'Starts and calls' {
+    description 'gRPC through go-plugin. Status: implemented.'
+  }
+
+  certmanager -> konstapel.controller 'Issues certificates' {
+    description 'TLS certificates of the webhooks and the metrics. Status: implemented.'
+  }
+  certmanager -> konstapel.downloader 'Issues certificate' {
+    description 'TLS certificate of the download service. Status: implemented.'
+  }
+  prometheus -> konstapel.controller 'Scrapes metrics' {
+    description 'HTTPS. Optional. Status: implemented.'
+  }
+}
+
 views {
   view index {
+    title 'System context'
+    description 'Konstapel, its users and the systems it works with. Dashed boxes are partial or planned.'
     include *
+    autoLayout LeftRight
   }
+
   view containers of konstapel {
+    title 'Containers'
+    description 'The executables of Konstapel and the systems they use. Each box states its status in its text.'
     include *
+    autoLayout LeftRight
   }
 }
