@@ -27,6 +27,11 @@ done
 cd site
 npm ci --ignore-scripts --no-audit --no-fund
 export PATH="$PWD/node_modules/.bin:$PATH"
+# Logos: docs/assets/branding is the source of truth. Copy them into the ignored
+# site static inputs on every build (no committed duplicates, no symlinks).
+mkdir -p static/img
+cp ../docs/assets/branding/konstapel-logo-light.svg static/img/logo-light.svg
+cp ../docs/assets/branding/konstapel-logo-dark.svg static/img/logo-dark.svg
 likec4 validate ../docs/architecture
 mkdir -p src/generated
 likec4 codegen react ../docs/architecture -o src/generated/likec4.jsx

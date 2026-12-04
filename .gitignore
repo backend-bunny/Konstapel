@@ -17,3 +17,4 @@ __pycache__/
 /site/build/
 /site/.docusaurus/
 /site/src/generated/
+/site/static/img/
