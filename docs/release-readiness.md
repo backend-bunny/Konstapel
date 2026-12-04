@@ -68,14 +68,14 @@ definition in the repository but is not published, and 0.5.0 does not publish it
 | Policy-change preview (`konstapel preview`) | Partial | client command | Read-only, using the caller's kubeconfig. It does not analyze exception consequences: a change that could affect an observed exception makes the report incomplete (exit 1) ([policy preview](policy-preview.md)) |
 | Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | Selection validates provider contracts: the targeting resolver judges registered contracts on every binding resolution (reporting-only bindings report `EngineReady=ReportingOnly`). Installed providers are in-tree only; external ones are not usable by runs ([assessment providers](assessment-providers.md), [requirements](../openspec/specs/assessment-providers/spec.md)) |
 | Frozen evaluation inputs (Kyverno capture payload 3) | Supported, with limits | on: new runs write payload 3 | Packages need 0.4.0 or later to read; 0.3.0 refuses them explicitly. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback), [upgrading](#upgrading-from-040)) |
-| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, evaluation and publication | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | With the client enabled, a run whose binding resolves to a registered reporting-only contract collects from the provider (3.1), transfers its result durably (3.2), is evaluated by the provider's separate evaluator endpoint, exported through C2P and published, and only then acknowledged (3.3). **Not supported: scans (group 4: a binding's `spec.assessment.scan` is accepted and validated but authorizes nothing yet, because dispatch is not implemented), the remaining docs (3.4), 5.3 and group 6.** Not complete provider support; no Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
+| External assessment providers: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, evaluation and publication | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | With the client enabled, a run whose binding resolves to a registered reporting-only contract collects from the provider (3.1), transfers its result durably (3.2), is evaluated by the provider's separate evaluator endpoint, exported through C2P and published, and only then acknowledged (3.3). **Not supported: scans (group 4, blocked on a scan-configuration design awaiting owner approval), the remaining docs (3.4), 5.3 and group 6.** Not complete provider support; no Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers)) |
 | Reference external provider chart and image, signing fixtures | Supported as a test/demo artifact only; follows collection, transfer and evaluation | not installed by any Konstapel chart | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
 | Self-service exceptions: `ComplianceException` admission webhooks | Partial | off (`exceptions.webhooks.enabled`) | Opt-in. While on, every exception create and update fails closed unless a ready replica admits it ([charts](charts.md#exception-admission-webhooks)) |
 | Exception revocation processing (revocation records, finalizer release) | Partial | off (`exceptions.revocationProcessing.enabled`) | Needs the webhooks; the render refuses it alone ([charts](charts.md#exception-revocation-processing)) |
 | Native Kyverno exception grants (`PolicyException`) | Disabled | off; the chart can't enable them | Waiting for an upstream Kyverno release ([policy exceptions](integration/policy-exceptions.md)) |
 | Linux hardening bundle (vendored, 0.1.0 content) | Supported for admission and background assessment | profile-selected | Unchanged in 0.5.0. Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
 | Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition version `0.2.0`; content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` is pinned by the release rehearsal. Migration, live outcome matrix, C2P export, rehearsal and exception compatibility are verified; exception re-acceptance (2.2, #430) is now verified, but the change's final validation and archive (4.1, #437) are not merged and publication needs separate authorization, so it stays unreleased. Bundles publish separately from the dispatch-only `bundle-release` workflow ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
-| Scan dispatch and Trivy vulnerability assessment | Not in 0.5.0 (scan design approved; dispatch, 4.1.2, not implemented) | | [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md) |
+| Scan dispatch and Trivy vulnerability assessment | Not in 0.5.0 (4.1 blocked on a design decision) | | [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md) |
 
 ## Checklist
 
@@ -210,6 +210,7 @@ These claims cover transport, registration and the client. None of them makes an
 | **Replay.** Without source access, replay reports `Unavailable` unless an operator evaluator recomputes equivalently; an incompatible evaluator is refused without a call and a changed stored evaluation is refused | `TestExternalPackageReplaysWithoutSourceAccess`; `TestLiveReferenceProviderChart` (`providers`) |
 | **Never widened.** Evaluation never widens the collection; a result with withheld items is packaged as the host's projection, evaluated, and not acknowledged | `TestExternalEvaluationNeverWidensTheCollection` |
 | **Evaluator unavailable.** `EvaluationUnavailable` is now only for an unavailable, disallowed or incompatible evaluator: the run ends `Failed`, nothing is published or acknowledged | `TestExternalRunUnavailableEvaluatorFailsExplicitly`; `TestLiveReferenceProviderChart` (`providers`, mixed-scope payload) |
+| **Installed acceptance (6.2.1).** The Helm-installed controller image, with the documented OCI bundle and external provider values, collects, evaluates, exports, publishes and acknowledges through the Helm-installed reference chart from a signed OCI reporting bundle; the installed download server authorizes the package; controller leader loss, a replaced worker, the evaluator gone and the worker gone end as a completed run or an explicit failure or Diagnostic, never a pass. OCI-delivered reporting content keeps its provider contract on every read (before the fix, every read after the first lost it, so the binding no longer resolved) | `TestLiveHelmExternalProviders` (`external-providers`, release-required), `TestReportingContentThroughTheStack` |
 
 ### Recovery
 
@@ -240,7 +241,7 @@ These claims cover transport, registration and the client. None of them makes an
 | The image is signed and attested, and is verified before release | the image publish workflow ([Images](images.md#verify)) |
 | Chart archives are frozen (source commit, checksums, CRD content, image digest) before acceptance, and only accepted bytes are published, write-once | `test_chart_manifest.py`, `test_chart_publish.py`, `test_chart_release_inputs.py`; release: the `charts` workflow |
 | Each chart subject is signed, with a chart-inputs attestation binding source, image, archive and acceptance. Verification pulls the subject by digest and compares bytes | `test_chart_publish.py` (key pairs); release: keyless verification in the `charts` workflow |
-| Release acceptance runs every release-required group (`charts`, `monitoring`, `availability`) on the frozen archives and the released image digest. A missing, failed, skipped, stale or mismatched record is refused before any registry write | `test_chart_evidence.py`, `test_chart_publish.py`, `test_acceptance.py`; release: `task charts:acceptance` in the `charts` workflow |
+| Release acceptance runs every release-required group (`charts`, `monitoring`, `availability`, `external-providers`) on the frozen archives and the released image digest. A missing, failed, skipped, stale or mismatched record is refused before any registry write | `test_chart_evidence.py`, `test_chart_publish.py`, `test_acceptance.py`; release: `task charts:acceptance` in the `charts` workflow |
 | A partial publication resumes from the frozen release assets without re-packaging, and never overwrites an existing chart version | `test_chart_publish.py`; release: `charts` workflow dispatched with the tag ([Chart publication](releases.md#chart-publication)) |
 | The release notes' install commands install exactly the verified bytes | `test_documented_install_commands_pull_the_frozen_archives` |
 
@@ -428,7 +429,8 @@ and status.
   publish and acknowledge only when `externalProviders.enabled` is set and
   the controller has `--external-provider-client-cert-dir`. Scans (group 4,
   blocked on a scan-configuration design awaiting owner approval, draft #432),
-  the remaining docs (3.4), 5.3 and group 6 are not in this release. The
+  the remaining docs (3.4), 5.3 and group 6 (apart from the installed
+  reporting acceptance, 6.2.1) are not in this release. The
   reference provider is a demo artifact. No Trivy or other provider is
   supported. This is not complete provider support.
 - **Payload 3 packages need 0.4.0 or later.** See
@@ -498,7 +500,7 @@ succeeded:
    commit, then signs and attests the image and verifies its evidence.
 2. The `charts` workflow freezes both archives and the image digest, attaches
    them to the GitHub Release, and runs release acceptance (`charts`,
-   `monitoring`, `availability`) on exactly those inputs.
+   `monitoring`, `availability`, `external-providers`) on exactly those inputs.
 3. Each chart subject gets keyless Cosign signing under the `charts` /
    `release-please` workflow identity, its chart-inputs attestation and
    GitHub provenance, and remote verification by digest with byte comparison,
