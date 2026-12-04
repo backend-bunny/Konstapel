@@ -1,135 +1,134 @@
 # Architecture model and documentation site
 
-`model.c4` is the single [LikeC4](https://likec4.dev) source for Konstapel's
-architecture views. The documentation site under `site/` renders those views
-interactively inside a [Docusaurus](https://docusaurus.io) site. Planning:
-`openspec/changes/deploy-architecture-wiki`.
+This guide explains how the documentation site and the architecture model work. It is for people who write or change documents. The site uses [Docusaurus](https://docusaurus.io). The architecture views use [LikeC4](https://likec4.dev).
 
-## Toolchain (pinned)
+The file `model.c4` in this directory is the single source of the architecture views. The site shows these views as interactive diagrams. The plan for this work is in the OpenSpec change `deploy-architecture-wiki`.
+
+**Status:** the site is built and checked on every relevant pull request. It is not public yet. The maintainer must approve the first publication. See [Publication gate and deployment](#publication-gate-and-deployment).
+
+## Tools and versions
 
 | Component | Version | Owner and licence |
 | --- | --- | --- |
 | Node.js | 24.22.3 (`nodejs@24.22.3` in `devbox.json`, locked in `devbox.lock`) | Devbox |
 | Docusaurus (`@docusaurus/core`, `preset-classic`) | 3.10.2 | `site/package-lock.json`, MIT |
 | LikeC4 (`likec4`) | 1.61.1 | `site/package-lock.json`, MIT |
-| React / React DOM | 19.3.1 | `site/package-lock.json`, MIT |
+| React and React DOM | 19.3.1 | `site/package-lock.json`, MIT |
 
-Renovate's npm manager keeps `site/package.json` and the lockfile in step (Docusaurus,
-LikeC4 with React, and other updates as separate groups; see
-[development](../development.md#dependency-ownership-and-renovate)).
+The lockfile has about 1,370 packages. Most licences are MIT, ISC, BSD or Apache-2.0. Twelve packages use MPL-2.0. One package uses CC-BY-4.0 and one uses Python-2.0. These packages are build tools and client libraries. None of them enter a runtime image or a release artifact.
 
-The lockfile resolves about 1,370 packages; their licences are mostly MIT, ISC,
-BSD and Apache-2.0, with 12 MPL-2.0 packages and single CC-BY-4.0 and
-Python-2.0 packages. They are build tooling and bundled client libraries; none
-enter a runtime image or release artifact.
+Renovate keeps `site/package.json` and the lockfile in step. It uses three groups: Docusaurus, LikeC4 with React, and other updates. The [development guide](../development.md#dependency-ownership-and-renovate) has the details. The command `task deps:check` fails if a pin and the lockfile differ.
 
-## Commands
+## Write and change documents
 
-CI runs `scripts/docs-site.sh build` in the `checks` job of every pull request (not
-inside `task check`, so the release publication job never installs the site's npm
-dependencies); a broken link, broken anchor, invalid model or lockfile drift fails it.
+Follow these rules when you write or change a document:
 
-Run inside Devbox (`devbox run -- ...` or with direnv):
+1. Write in ASD-STE100 Simplified Technical English. The section "Documentation style" in [AGENTS.md](../../AGENTS.md) has the rule.
+2. Keep the files in the repository. The site reads the Markdown files in place. Do not copy them.
+3. Use relative links between documents. They work on GitHub and on the site.
+4. Do not rename a heading without a reason. Other documents and the site link to heading anchors. If you rename a heading, change all links to it in the same pull request.
+5. Keep the implementation-status words, such as "implemented", "partial" and "planned". They show the reader what is real.
+6. Do not edit a generated block by hand. A generated block starts with a comment such as `<!-- BEGIN GENERATED: rpcs -->`.
+7. Change logos only in `docs/assets/branding`. The build copies them to the site. The repository has no copies.
+
+To change the architecture views, edit `model.c4`. Define each element and relationship one time. Use the same name for the same thing in all views. Show the status of a capability (implemented, partial or planned) in the text of the element. Do not use color alone.
+
+## Preview the site
+
+Run the commands in the Devbox environment. Use `devbox run -- ...` or direnv.
 
 ```sh
-task docs:preview            # validate, generate, build and serve http://127.0.0.1:3000/Konstapel/
-PORT=4000 task docs:preview  # another port
-scripts/docs-site.sh build   # build only; output in site/build (ignored)
+task docs:preview            # validate, build and serve http://127.0.0.1:3000/Konstapel/
+PORT=4000 task docs:preview  # use another port
+scripts/docs-site.sh build   # build only, output in site/build (ignored by Git)
 ```
 
-`scripts/docs-site.sh` runs `npm ci` from the lockfile, `likec4 validate`,
-`likec4 codegen react` into `site/src/generated` (ignored), then
-`docusaurus build`. It refuses to run if any parent directory contains an empty
-or invalid `package.json`, because LikeC4's bundler fails on it with an obscure
-JSON error.
+The script `scripts/docs-site.sh` does these steps:
 
-## Published documentation
+1. It runs `npm ci` from the lockfile.
+2. It copies the logos from `docs/assets/branding` to `site/static/img`.
+3. It runs the unit tests of the link plugin.
+4. It copies the published documents to `site/.staged`.
+5. It runs `likec4 validate` on the model.
+6. It runs `likec4 codegen react` to make the view components in `site/src/generated`.
+7. It runs `docusaurus build`.
 
-Only files listed in [`site/publish-allowlist.txt`](../../site/publish-allowlist.txt)
-are published; adding or removing a line is a publication decision and is reviewed
-as one. Research, historical validation records, release-readiness, agent routing
-and the changelog are excluded from navigation. Implementation-status wording in the
-documents themselves stays visible, so planned or partial capabilities are not
-presented as shipped.
+The script stops if a parent directory has an empty or invalid `package.json`. The LikeC4 bundler fails on such a file with an unclear JSON error.
 
-`scripts/docs-site.sh` runs `site/scripts/stage-docs.mjs`, which copies the
-allowlisted files into the ignored `site/.staged` directory with the repository
-layout preserved (so relative links keep working and there are no committed
-copies), then builds the site from that directory. A missing, duplicate or
-non-Markdown allowlist entry fails the build.
+## What the CI checks
 
-`site/plugins/remark-repo-links.js` treats every relative link: a published page is
-left to Docusaurus; any other file or directory that exists in the repository (for
-example `openspec/` specs and changes, scripts, source) becomes a GitHub link pinned
-to the source revision; a link to something that does not exist fails the build with
-the file and link. Docusaurus additionally fails on broken routes and broken anchors.
-The revision is the current commit by default; set `DOCS_SOURCE_REF` to a commit
-that exists on GitHub (CI does this) so previews of unpushed commits do not link to
-missing content. Each decision is written to `site/link-report.json` (ignored), which
-is the link-check result for the review package. The plugin's unit tests run at the
-start of every build (`node --test site/plugins/remark-repo-links.test.js`).
+The `checks` job of every pull request runs `scripts/docs-site.sh build`. The job does not run it inside `task check`. The publish workflow runs `task check` in the job that builds and signs the release image. That job must not install the npm packages of the site.
+
+The build fails for each of these problems:
+
+- a broken link, a broken heading anchor or an unknown route;
+- an invalid model;
+- a link to a file that does not exist;
+- a change to `site/package-lock.json` during the build.
+
+## Which documents are published
+
+Only the files in [`site/publish-allowlist.txt`](../../site/publish-allowlist.txt) are published. A change to this list is a publication decision. A reviewer must approve it. These documents are not in the list: research notes, historical validation records, the release-readiness record, agent routing and the changelog.
+
+The script `site/scripts/stage-docs.mjs` copies the listed files to `site/.staged`. It keeps the layout of the repository, so relative links continue to work. The script stops the build if an entry is missing, appears two times, or is not a Markdown file.
+
+## How links are handled
+
+The plugin `site/plugins/remark-repo-links.js` checks each relative link:
+
+- A link to a published page stays as it is. Docusaurus resolves it.
+- A link to another file or directory in the repository becomes a GitHub link. Examples are OpenSpec specifications, scripts and source code. The link points to a fixed revision of the repository.
+- A link to something that does not exist stops the build. The message names the file and the link.
+
+The revision is the current commit. In CI, the variable `DOCS_SOURCE_REF` holds the commit of the pull request. The commit must exist on GitHub. Without this, a preview of an unpushed commit links to missing content.
+
+The plugin writes each decision to `site/link-report.json`. Git ignores this file. It is the link-check result in the review package.
 
 ## Publication gate and deployment
 
-`.github/workflows/docs.yml` builds the site for every pull request and `main` push
-that touches the documentation, the site, the helper script or the Devbox pins, and
-uploads the `docs-review-package` artifact: the built site (`build/`), the exact
-publication allowlist (`publish-allowlist.txt`) and the link-check report
-(`link-report.json`). It has read-only permissions.
+The workflow `.github/workflows/docs.yml` builds the site for each pull request and each `main` push that changes the documents, the site, the helper script or the Devbox pins. It uploads the artifact `docs-review-package` with three items:
 
-**The site is not deployed until the maintainer approves.** The `deploy` job runs
-only for `main` and only when the repository variable `DOCS_DEPLOY_APPROVED` is
-`true`; otherwise it is skipped, even though the build and artifact upload run. It is
-the only job with `pages: write` and `id-token: write`, uses the `github-pages`
-environment (restricted to `main`), and pull requests can never deploy. Nothing in the
-repository sets the variable, and tests in `scripts/ci/test_acceptance.py` pin the
-gate, the permission scope and that rule.
+- the built site (`build/`);
+- the exact publication list (`publish-allowlist.txt`);
+- the link-check report (`link-report.json`).
 
-To approve the first deployment, review the artifact of a run on `main` (download
-`docs-review-package` from the workflow run), then set the variable under
-*Settings → Secrets and variables → Actions → Variables* to `true` and run the
-workflow (or push a documentation change). After approval, ordinary documentation
-updates on `main` deploy automatically. To stop publishing, set the variable to
-anything else (or delete it); to unpublish the site, also disable Pages in the
-repository settings. The Pages source is *GitHub Actions* and the site is served at
-`https://backend-bunny.github.io/Konstapel/`.
+The build job has read-only permissions.
 
-## Findings from the feasibility spike
+**The site is not deployed until the maintainer approves.** The `deploy` job runs only for `main`. It also needs the repository variable `DOCS_DEPLOY_APPROVED` to be `true`. If the variable has another value or does not exist, the job is skipped. The build and the artifact upload still run.
 
-- **No SVG export.** LikeC4 1.61.1's `likec4 export` supports only png, jpg,
-  json, drawio and markdown, so the original plan of committed SVGs is not
-  possible with the pinned release. The interactive site is the primary output.
-- **React embedding works.** `likec4 codegen react` emits a component whose
-  `LikeC4View` renders inside a Docusaurus page (client-only, via
-  `BrowserOnly`) under the base URL `/Konstapel/`. Pages and assets load as
-  static files; unknown paths return 404. The `browser` prop opens LikeC4's
-  full viewer with view navigation, back/forward, search and diagram/graph
-  toggle, and drilling from the landscape view into the `containers` view works.
-- **Brand colours.** The site theme (`site/src/css/custom.css`) and the model's
-  element colours use the logo palette from
-  [`docs/assets/branding`](../assets/branding/README.md): navy `#172D45`, gold
-  `#D8AB59`, warm white `#FFF9EF`. The navbar swaps the light and dark logo
-  files (copied from `docs/assets/branding` into the ignored `site/static/img` on every
-  build by `scripts/docs-site.sh`; there are no committed copies, so change logos only
-  in `docs/assets/branding`), and the view follows the site's colour mode. Reviewed in light and dark.
-- **Web components not evaluated.** React embedding met the gate, so the
-  web-component form was not compared.
-- **Dependency audit.** `npm audit` reports 23 findings (16 critical), all in
-  build-time or dev-server packages (`tinypool`, `websocket-driver`,
-  `serialize-javascript` and their dependents). They affect the build and
-  `docusaurus serve` on a developer machine or CI runner processing trusted
-  repository content, not the published static pages. Track them through
-  dependency updates rather than `npm audit fix --force`, which would downgrade
-  Docusaurus.
+The `deploy` job is the only job with `pages: write` and `id-token: write`. It uses the `github-pages` environment, which accepts only `main`. A pull request cannot deploy. No file in the repository sets the variable. Tests in `scripts/ci/test_acceptance.py` check the gate, the permission scope and this rule.
+
+To approve the first deployment, follow these steps:
+
+1. Download `docs-review-package` from a workflow run on `main`.
+2. Review the site, the publication list and the link report.
+3. Open *Settings → Secrets and variables → Actions → Variables*. Set `DOCS_DEPLOY_APPROVED` to `true`.
+4. Run the workflow, or push a change to the documents.
+
+After the approval, each change to the documents on `main` deploys without more steps. The Pages source is *GitHub Actions*. The site address is `https://backend-bunny.github.io/Konstapel/`.
+
+## Stop publishing or roll back
+
+- To stop new deployments, set `DOCS_DEPLOY_APPROVED` to any other value, or delete it. The deployed site stays online.
+- To remove the site, also disable Pages in the repository settings.
+- To roll back one change, revert the pull request that made it. The next deployment replaces the site.
 
 ## Base path
 
-The site is served at `https://backend-bunny.github.io/Konstapel/`, so
-`site/docusaurus.config.js` sets `baseUrl: '/Konstapel/'`; a project repository's
-GitHub Pages site always lives under its repository name. This is kept for now.
+GitHub serves a project site under the name of the repository. For this reason, `site/docusaurus.config.js` sets `baseUrl: '/Konstapel/'`. We keep this setting for now.
 
-**Improvement once a custom domain exists:** the site would be served from the
-root, so change `baseUrl` to `/`, set `url` to the new origin, and configure the
-domain in the repository's Pages settings. Consider reading `baseUrl` from an
-environment variable at that point so preview and deployment can differ.
-Nothing else in the model or documents depends on the base path.
+**Planned improvement:** when the project has a custom domain, the site is served from the root. Then make these changes:
+
+1. Set `baseUrl` to `/`.
+2. Set `url` to the new address.
+3. Add the domain in the Pages settings of the repository.
+
+At that time, consider reading `baseUrl` from an environment variable. A preview and a deployment can then use different values. No other part of the model or of the documents depends on the base path.
+
+## Findings from the first feasibility test
+
+- **No SVG export.** The command `likec4 export` in LikeC4 1.61.1 can make PNG, JPEG, JSON, DrawIO and Markdown. It cannot make SVG. The plan for committed SVG files is therefore not possible. The interactive site is the main output.
+- **React embedding works.** The command `likec4 codegen react` makes a component. The component `LikeC4View` renders in a Docusaurus page under `/Konstapel/`. The page loads the component in the browser only (`BrowserOnly`). The `browser` property opens the full LikeC4 viewer. The viewer has navigation, back and forward, search and a diagram or graph switch. The reader can go from the landscape view to the `containers` view.
+- **Brand colors.** The site theme (`site/src/css/custom.css`) and the element colors in the model use the palette of the logo: navy `#172D45`, gold `#D8AB59` and warm white `#FFF9EF`. The navbar shows the light or the dark logo. The view follows the color mode of the site. The test covered both modes.
+- **Web components were not tested.** React met the requirements, so we did not compare the web-component form.
+- **Dependency audit.** The command `npm audit` reports 23 findings, and 16 are critical. All findings are in build-time or development-server packages: `tinypool`, `websocket-driver`, `serialize-javascript` and the packages that use them. They affect the build and `docusaurus serve` on a trusted machine. They do not affect the published static pages. Fix them with normal dependency updates. Do not run `npm audit fix --force`, because it installs an older Docusaurus.

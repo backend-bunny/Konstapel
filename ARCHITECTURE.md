@@ -7,6 +7,8 @@ assessment work; see the [targeting API](docs/integration/targeting-api.md) and
 behavior. Trivy integration described below is planned in
 [add-trivy-vulnerability-assessment](openspec/changes/add-trivy-vulnerability-assessment/proposal.md).
 The project purpose is in [vision.md](vision.md).
+The [architecture model and documentation site guide](docs/architecture/README.md)
+describes the model that will make the interactive architecture views.
 
 ## Direction
 

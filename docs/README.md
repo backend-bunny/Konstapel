@@ -63,6 +63,9 @@ gates. OpenSpec planning completion does not mean a feature has shipped.
 - [v0.4.0 readiness](release-readiness.md): what release 0.4.0 ships, the test
   behind each claim, upgrade and rollback constraints, and known limitations.
 - [Contributor instructions](../AGENTS.md): branch/PR workflow and tooling rules.
+- [Architecture model and documentation site](architecture/README.md): the
+  architecture model, the documentation site, the publication list, the local
+  preview and the approval gate. The site is not public yet.
 
 Current tool pins live in [devbox.json](../devbox.json) and
 [devbox.lock](../devbox.lock); current acceptance runtime inputs live in
