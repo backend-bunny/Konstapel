@@ -2,7 +2,9 @@
 
 This glossary lists the terms of Konstapel. Use one term for one thing in all documents. Write technical names exactly as shown, with the same capital letters.
 
-The documentation follows ASD-STE100 Simplified Technical English. ASD-STE100 allows technical names and terms of a domain. This glossary is the list of these terms for Konstapel. It does not replace the official ASD-STE100 dictionary. The section [Words to avoid](#words-to-avoid) is a list of project preferences. Check each word in the official dictionary.
+This glossary is a project document. It is not part of ASD-STE100, and it is not the official ASD-STE100 dictionary. ASD publishes the official specification and dictionary. The terms, the column "Do not write" and the section [Words to avoid](#words-to-avoid) are conventions of this project. They help the authors to use one term for one thing.
+
+The project writes its documentation in the style of ASD-STE100 Simplified Technical English. A reviewer checks the text against the official specification and dictionary. The project linter checks only some structural rules. A text that uses this glossary is not shown to conform to ASD-STE100.
 
 ## Konstapel API resources
 
@@ -40,7 +42,7 @@ Status and reason codes, such as `ContentUnavailable` and `CaptureLost`, are tec
 | inventory | The list of expected subjects that the host freezes from the scope. | expected list |
 | target | A namespace that the selector of a `ComplianceBinding` matches. The status of the binding counts the targets. | subject (for a namespace of a binding) |
 | subject | A workload, an image or a namespace that a check applies to. | target (for a workload) |
-| check | One test of one requirement for one subject. | control check, test (for a check) |
+| check | One logical test that an assessment evaluates. For Kyverno, a check is one validation inside a delivered policy. | control check, test (for a check) |
 | policy | A policy that the controller delivers to the policy engine, for example a Kyverno `ValidatingPolicy`. | rule (for a policy) |
 | evidence | Data about the state of the workloads. A provider collects it. | proof |
 | capture | The frozen evidence of one run. A package keeps it as `capture.json`. | snapshot (for a capture alone) |
@@ -84,7 +86,7 @@ Write these names as shown.
 
 ## Words to avoid
 
-These are plain-word preferences of this project. They do not replace the ASD-STE100 dictionary.
+These are plain-word preferences of this project. They are not entries of the ASD-STE100 dictionary. Check each word in the official dictionary.
 
 | Avoid | Use |
 | --- | --- |

@@ -70,9 +70,12 @@ merge workflow above. Report the PR URL and merge result.
   The published documentation is `README.md`, `vision.md`, `ARCHITECTURE.md` and
   the Markdown files in `site/publish-allowlist.txt`. The rule applies to every
   new or changed sentence in these files.
-- The official ASD-STE100 specification and dictionary are the authority. This
-  summary does not replace them. Use the current issue, which ASD publishes at
-  asd-ste100.org.
+- The official ASD-STE100 specification and dictionary are the authority. ASD
+  provides them through its website (see the ASD Europe page on Simplified
+  Technical English). This summary does not replace them, and the project has not
+  checked it against the official text. Do not cite it as text of the
+  specification. The project has not verified which issue of the specification
+  applies.
 - Use approved dictionary words with their approved meaning and part of speech.
   Technical names and terms of the domain, such as Kubernetes resource names, are
   allowed. Use one term for one thing in all documents.
