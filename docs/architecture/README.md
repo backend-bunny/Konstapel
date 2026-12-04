@@ -50,7 +50,9 @@ JSON error.
   element colours use the logo palette from
   [`docs/assets/branding`](../assets/branding/README.md): navy `#172D45`, gold
   `#D8AB59`, warm white `#FFF9EF`. The navbar swaps the light and dark logo
-  files, and the view follows the site's colour mode. Reviewed in light and dark.
+  files (copied from `docs/assets/branding` into the ignored `site/static/img` on every
+  build by `scripts/docs-site.sh`; there are no committed copies, so change logos only
+  in `docs/assets/branding`), and the view follows the site's colour mode. Reviewed in light and dark.
 - **Web components not evaluated.** React embedding met the gate, so the
   web-component form was not compared.
 - **Dependency audit.** `npm audit` reports 23 findings (16 critical), all in

@@ -15,7 +15,7 @@
   <!-- agent: tier=standard risk=medium -->
 - [ ] 2.3 Prepare the review package for the maintainer's approval: a locally reviewable build or downloadable CI artifact, the exact publication allowlist and the post-transformation link-check results, after reviewing published pages and the model for sensitive or unreviewed internal content and verifying that the C4 views distinguish implemented, partial and planned capabilities; record the review in the PR and stop for the maintainer's approval. Do not enable deployment.
   <!-- agent: tier=deep risk=medium reason="Public exposure of repository documentation" -->
-- [ ] 2.4 Make the build copy `docs/assets/branding` logos into ignored site static inputs, remove the committed `site/static/img` copies, keep the navbar alt text, and verify a clean-clone build shows both logos in light and dark with no tracked duplicates or symlinks.
+- [x] 2.4 Make the build copy `docs/assets/branding` logos into ignored site static inputs, remove the committed `site/static/img` copies, keep the navbar alt text, and verify a clean-clone build shows both logos in light and dark with no tracked duplicates or symlinks.
   <!-- agent: tier=standard risk=low -->
 
 ## 3. Build, CI and deployment
