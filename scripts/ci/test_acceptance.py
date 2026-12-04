@@ -192,6 +192,76 @@ def job(workflow, name):
     return found.group(1)
 
 
+class DocsWorkflowTests(unittest.TestCase):
+    """docs.yml builds the documentation site for review and deploys it only after the
+    maintainer approves publication (repository variable DOCS_DEPLOY_APPROVED)."""
+
+    def text(self):
+        return (HERE.parents[1] / ".github/workflows/docs.yml").read_text()
+
+    def test_deploy_is_gated_on_approval_and_main_and_never_runs_for_pull_requests(self):
+        deploy = job("docs.yml", "deploy")
+        condition = re.search(r"(?m)^    if: (.*)$", deploy)
+        self.assertIsNotNone(condition, "the deploy job must have an if: gate")
+        gate = condition.group(1)
+        self.assertIn("vars.DOCS_DEPLOY_APPROVED == 'true'", gate)
+        self.assertIn("github.ref == 'refs/heads/main'", gate)
+        self.assertIn("github.event_name != 'pull_request'", gate)
+        self.assertNotIn("||", gate, "an OR could bypass the approval gate")
+        self.assertRegex(deploy, r"(?m)^    needs: build$")
+        self.assertIn("name: github-pages", deploy)
+
+    def test_write_permissions_exist_only_on_the_deploy_job(self):
+        text = self.text()
+        self.assertEqual(text.count("pages: write"), 1)
+        self.assertEqual(text.count("id-token: write"), 1)
+        deploy = job("docs.yml", "deploy")
+        self.assertIn("pages: write", deploy)
+        self.assertIn("id-token: write", deploy)
+        top = text.split("\njobs:", 1)[0]
+        self.assertRegex(top, r"(?ms)^permissions:\n  contents: read\n(?!  )")
+        self.assertNotIn("write", top)
+        build = job("docs.yml", "build")
+        self.assertNotIn("deploy-pages", build)
+        self.assertNotRegex(build, r"(?m)^    permissions:")
+
+    def test_build_runs_for_every_docs_change_and_publishes_the_review_package(self):
+        build = job("docs.yml", "build")
+        self.assertIn("devbox run -- scripts/docs-site.sh build", build)
+        self.assertIn("DOCS_SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}", build)
+        package = re.search(r"- uses: actions/upload-artifact@\S+ # \S+\n(?P<body>(?:        .*\n)+)", build)
+        self.assertIsNotNone(package)
+        body = package.group("body")
+        for needle in ("name: docs-review-package", "site/build", "site/link-report.json",
+                       "site/publish-allowlist.txt", "if-no-files-found: error"):
+            self.assertIn(needle, body)
+        self.assertNotIn("if:", body, "the review package must be produced for pull requests too")
+        pages = re.search(r"- name: Upload the site for deployment\n(?P<body>(?:        .*\n)+)", build)
+        self.assertIsNotNone(pages)
+        self.assertIn("github.event_name != 'pull_request'", pages.group("body"))
+        self.assertIn("github.ref == 'refs/heads/main'", pages.group("body"))
+
+    def test_every_action_is_pinned_to_a_commit_sha(self):
+        uses = re.findall(r"(?m)^\s*(?:- )?uses: (\S+)(?: # (\S+))?$", self.text())
+        self.assertTrue(uses)
+        for action, version in uses:
+            if action.startswith("./"):
+                continue
+            with self.subTest(action=action):
+                self.assertRegex(action, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+                self.assertRegex(version or "", r"^v\d+")
+
+    def test_nothing_in_the_repository_sets_the_approval_variable(self):
+        # Only the maintainer approves publication; no workflow or script may set it.
+        for path in list((HERE.parents[1] / ".github").rglob("*.yml")) + list((HERE.parents[1] / "scripts").rglob("*.sh")):
+            text = path.read_text()
+            with self.subTest(path=str(path.relative_to(HERE.parents[1]))):
+                if path.name != "docs.yml":
+                    self.assertNotIn("DOCS_DEPLOY_APPROVED", text)
+                self.assertNotRegex(text, r"gh\s+(variable|api[^\n]*variables)")
+        self.assertNotRegex(self.text(), r"(?m)^\s*DOCS_DEPLOY_APPROVED\s*:")
+
+
 class AcceptanceBudgetTests(unittest.TestCase):
     """Every group's run is bounded by its "timeoutMinutes" (scripts/acceptance.sh
     KONSTAPEL_ACCEPTANCE_TIMEOUT: watchdog, exit 124, diagnostics, teardown), and
