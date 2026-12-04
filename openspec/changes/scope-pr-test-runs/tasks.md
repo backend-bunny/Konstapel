@@ -31,12 +31,23 @@
 - [x] 3.4 Confirm publication gates are unaffected: `publish.yml` and `charts.yml` still require the full `main` acceptance for the source commit and `scripts/ci/require-acceptance.py` tests still pass. Verify by running its tests and by reading both workflows for any dependency on a PR-run result.
   <!-- agent: tier=deep risk=high reason="Release integrity" -->
 
-## 4. Acceptance narrowing (after a second shadow period)
+## Deferred to a follow-up change
 
-- [ ] 4.1 Narrow non-release live groups: select a group when a package holding its `goTests` is in the affected closure, using `scripts/acceptance-groups.json` as the only mapping and never narrowing release groups. Verify with tests that a change to a package used only by `storage` tests selects `storage` and that any chart, image or tooling change selects every group. Do not start before the maintainer records a clean review period.
-  <!-- agent: tier=deep risk=high reason="Narrowing live acceptance reduces release-relevant coverage" -->
+Narrowing the non-release live acceptance groups (formerly task 4.1) is not part of this change. Live acceptance stays all-or-nothing per PR: a PR runs every group unless no live test or acceptance script reads anything it changed.
+
+Why it is deferred. The review of the 11 PRs merged between the enforcement switch and 2026-12-04 17:20 UTC showed a clean documentation path and no usable evidence for the code path:
+
+- Six docs-only PRs (#473, #475, #476, #477, #479, #481) skipped live acceptance, ran `checks` in 2.7 to 6.4 minutes against 15 to 23 minutes for the others, raised no selection miss, and every completed post-merge run on `main` passed.
+- No code PR exercised the Go package closure. #448 and #469 touched `api/**`, #451 touched `examples/**`, #450 bumped `devbox.json` and #474 changed `scripts/ci/`; each correctly ran everything. Narrowing groups would build on package selection that no real merge has validated, and PRs that change `api/**` (most controller features) would never benefit.
+- Two process findings: #467 and #448 merged concurrently, so the generated input map on `main` was stale and the freshness test failed `checks` on later PRs until #474 regenerated it; and the post-merge run for #448 failed once on the timing-sensitive `TestConcurrentCapacity` in `internal/bundle/cache`, which passed on every later run.
+
+Prerequisites for the follow-up (agent tier `deep`, risk `high`, because narrowing reduces release-relevant coverage):
+
+- Make a stale input map on `main` self-healing or tolerant of concurrent merges, so the freshness test does not turn a merge race into a red `checks` for every PR.
+- Collect real samples of leaf-package PRs passing through enforcement, and decide whether `examples/**` needs a rule.
+- Select a group only when a package holding its `goTests` is in the affected closure, use `scripts/acceptance-groups.json` as the only mapping, never narrow release groups, and ship behind a shadow period with the same miss report.
 
 ## Workflow follow-up
 
 - Open the PR describing the change, the checks that were run and any that were not (live acceptance and image build are exercised by the PR's own CI), and note that the maintainer sets `SCOPE_ENFORCE`.
-- Archive the change after the review period and enforcement decision are recorded.
+- The maintainer enabled enforcement (`SCOPE_ENFORCE=true`) when the change merged on 2026-12-04, without a separate shadow period. The evidence above is the review record. Archive the change once the pull request that records the miss report evidence has merged.

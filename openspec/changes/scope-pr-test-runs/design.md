@@ -134,14 +134,17 @@ that selection would have skipped (a selection miss, reported as a failure of a
 separate non-required step so it is visible without blocking). Enforcement is
 switched on by the maintainer after a review period with no misses.
 
-### 7. Acceptance narrowing is deferred and partial
+### 7. Acceptance narrowing is deferred to a follow-up change
 
-Live acceptance stays binary (inert vs not) at first. Narrowing groups is added
-only for non-release groups, selected by whether any package that holds the
-group's `goTests` is in the affected closure, with `scripts/acceptance-groups.json`
-as the sole mapping. Release groups install the charts and an image built from
-the checkout and therefore never narrow. It ships behind the same shadow
-period.
+Live acceptance stays all-or-nothing per PR: it is skipped only when no live
+test or acceptance script reads anything the PR changed. Narrowing groups
+(non-release groups only, selected by whether a package holding the group's
+`goTests` is in the affected closure, with `scripts/acceptance-groups.json` as
+the sole mapping) is not built here. Release groups install the charts and an
+image built from the checkout and never narrow. The post-enforcement review
+found no code PR that exercised the package closure and a merge race in the
+generated input map, so the prerequisites are listed in tasks.md and the work
+belongs in its own change.
 
 ## Risks / Trade-offs
 
@@ -167,7 +170,11 @@ period.
    continue.
 3. After the maintainer's review period shows no misses, set `SCOPE_ENFORCE` to
    `true`. Rollback is unsetting the variable; no code revert is needed.
-4. Narrow non-release live groups only after a second shadow period.
+4. Narrowing non-release live groups is a follow-up change (see tasks.md).
+
+Outcome: the maintainer enabled enforcement when the change merged (2026-12-04),
+without a separate shadow period; the review of the first merged PRs is recorded
+in tasks.md.
 
 ## Open Questions
 
