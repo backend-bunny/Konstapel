@@ -96,6 +96,18 @@ merge workflow above. Report the PR URL and merge result.
   API names, quoted output, implementation-status notices (implemented, partial,
   planned) and generated blocks (`<!-- BEGIN GENERATED -->`) as they are. Headings
   and table cells can be short phrases.
+- Project convention, not attributed to ASD-STE100: do not use contractions.
+  Write "does not", not "doesn't", and "cannot", not "can't". This applies to
+  authored prose. It does not apply to code, commands, literal output, URLs and
+  quotations that you must keep as they are. The project has not checked this
+  convention against the specification.
+- Use the terms of `docs/glossary.md`. The glossary is a convention of this
+  project. It is not the ASD-STE100 dictionary.
+- The project lint, `scripts/docs-lint/docs_lint.py`, reports some structural
+  rules and the contraction convention. A report with no findings does not show
+  that a text conforms to ASD-STE100. The lint checks words against a list only
+  when the maintainer sets a local word list. Every report says whether that
+  check ran.
 - Existing documents move to this style under the OpenSpec change
   `adopt-asd-ste100-documentation`. Until a document is migrated, apply the rule to
   the text you add or change in it.

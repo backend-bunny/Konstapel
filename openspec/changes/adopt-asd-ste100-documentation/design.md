@@ -40,10 +40,16 @@ The upstream linter does not check some of our rules. Its limits, from its own d
 
 A wrapper script in this repository closes these gaps. The wrapper:
 - builds the list of in-scope files (`README.md`, `vision.md`, `ARCHITECTURE.md` and `site/publish-allowlist.txt`);
-- removes generated blocks and front matter before the check;
+- removes generated blocks before the check (the vendored linter checks front matter and tables with its own rules, and the added rules skip code, headings, tables, comments and front matter);
 - adds a 20-word limit for ordered-list items and for sentences that start with an imperative verb, a six-sentence limit for a paragraph, and a contraction check;
 - calls the vendored linter and merges the findings in one report (text and JSON);
 - has a ratchet mode: for each changed in-scope file, the number of warnings must not be higher than the number in the baseline.
+
+**Hard and advisory findings.** The vendored linter calls passive voice and present-perfect forms advisory, because they are heuristics, and the wrapper keeps that. Hard findings are all the other rules, including the rules that the wrapper adds. Hard findings must reach zero, or have a recorded reason. Advisory findings are reported and reviewed, and they never fail the ratchet: a passive sentence is correct when the actor is unknown. The first full run (task 1.3) found 2,065 passive-voice findings, so a zero target for them is not realistic. The contraction check is a project prose convention, documented in `AGENTS.md`. The project does not attribute it to ASD-STE100, because it could not verify the correspondence. The check reads authored prose only. It skips code, commands, literal output, URLs, text in double quotes and block quotes that are quotations. A block quote that starts with a bold label or an alert is authored text and is checked. It does not flag possessives.
+
+**Contraction review (task 1.3).** The first full run found 156 contractions. They were reviewed before any replacement. All 156 are authored prose: negations such as "doesn't", "can't" and "isn't", and a few forms such as "they're" and "There's". None is in code, in double quotes or in a quotation. One is in a block quote that is a project status note, so it is authored text. The rewrite batches replace them as part of the rewrite of each sentence.
+
+**Dictionary check reporting.** The optional word-list check runs only when the maintainer sets `STE_WORDLIST`. Every report says whether it ran. When it did not run, the report says that the words were not checked. A report never says that the dictionary check passed, and it says that the list is not verified as the official dictionary. A shared baseline never includes this check.
 
 Both scripts report heuristics. The reports say so. A finding is a warning for a reviewer, never a verdict. The wrapper has unit tests. It is not a public Task command. CI and contributors call it directly, in the same way as `scripts/docs-site.sh`.
 
@@ -100,7 +106,7 @@ Create the glossary and the lint, record the baseline, run the pilot, then merge
 
 - The glossary exists. The specification issue is recorded.
 - The lint has unit tests, runs in CI in ratchet mode, and its limits are documented.
-- All in-scope documents have zero lint warnings, or each remaining warning has a recorded reason.
+- All in-scope documents have zero hard lint findings, or each remaining hard finding has a recorded reason. Advisory findings (passive voice, present perfect) are reviewed.
 - The review of every batch confirms that technical meaning, commands, identifiers, numbers, status notices and generated blocks did not change. The site build, link check, `scripts/generate.sh --check` and `task check` pass.
 - An independent reviewer checks a sample of at least 10 percent of the rewritten sections against the official specification and dictionary. The findings are fixed or recorded.
 - `AGENTS.md` and `docs/development.md` describe the rule and the lint.
