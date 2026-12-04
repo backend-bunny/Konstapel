@@ -2,21 +2,29 @@ package external
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
 )
 
-// Scan dispatch (add-external-assessment-providers design 4E, task 4.1.2):
-// the host side of Start. A run's scan is frozen to a registration; before
-// every Start the host checks that the registration still accepts it
-// (Dispatchable), then sends exactly the staged scan input under the run's
-// one ScanKey (StartScan). Get, Cancel and the scan's result are task 4.3.
+// Scan dispatch (add-external-assessment-providers design 4E, task 4.1.2)
+// and completion (design 4K, task 4.3): the host side of Start, Get,
+// Cancel and the scan's result. A run's scan is frozen to a registration;
+// before every Start the host checks that the registration still accepts
+// it (Dispatchable), then sends exactly the staged scan input under the
+// run's one ScanKey (StartScan). Get and Cancel (GetScan, CancelScan) reach
+// a frozen operation also when the registration no longer accepts new
+// requests. A succeeded operation's result is read through the durable
+// transfer of Decision 13 (RetrieveScanResult) and becomes the run's
+// collection result (ScanCollection), attributed against the run's frozen
+// inventory like a Collect result.
 
 // DispatchReason is why a frozen scan may not be dispatched any more.
 type DispatchReason string
@@ -123,4 +131,152 @@ func StartScan(ctx context.Context, d *Dialer, f Frozen, key *providerv1.ScanKey
 	}
 	defer func() { _ = conn.Close() }()
 	return conn.Client.Start(ctx, key, in.Scope(), input, deadline)
+}
+
+// GetScan sends Get for a frozen scan's operation and returns its checked
+// state. It needs no new-request permission: polling a recorded operation
+// continues frozen work (Frozen.Continue is the caller's check).
+func GetScan(ctx context.Context, d *Dialer, f Frozen, operationID string) (*providerv1.Operation, error) {
+	conn, err := d.Connect(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	return conn.Client.Get(ctx, operationID)
+}
+
+// CancelScan sends Cancel for a frozen scan's operation and returns its
+// checked state after the request. Cancel is idempotent and reaches a
+// registration whose new requests are disabled (design 4H).
+func CancelScan(ctx context.Context, d *Dialer, f Frozen, operationID string) (*providerv1.Operation, error) {
+	conn, err := d.Connect(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	return conn.Client.Cancel(ctx, operationID)
+}
+
+// RetrieveScanResult reads a succeeded scan's result (ref, from its checked
+// operation) by deadline, within the stricter of the host's collection
+// limits and the provider's, through the durable transfer st exactly as
+// Collect reads its result: the reference is recorded before a byte is
+// read, an interrupted stream resumes at the recorded offset (at most
+// MaxTransferAttempts reads), and the bytes are returned only once the
+// complete transfer has the reference's size and digest, is a well-formed
+// CollectionResult and reads back as a capture of f. A recorded transfer
+// of another result is not replaced. Every failure other than ctx ending
+// is a Stop: nothing partial or unverified is returned.
+func RetrieveScanResult(ctx context.Context, d *Dialer, f Frozen, ref *providerv1.ResultReference, limits provider.Limits, deadline time.Time, st Transfers) ([]byte, *Stop, error) {
+	if err := limits.Validate(); err != nil {
+		return nil, nil, err
+	}
+	stop := func(reason StopReason, format string, a ...any) ([]byte, *Stop, error) {
+		if ctx.Err() != nil {
+			return nil, nil, fmt.Errorf("external %s scan result: %w", f.Contract(), ctx.Err())
+		}
+		if !time.Now().Before(deadline) || reason == StopDeadline {
+			reason, format, a = StopDeadline, "the scan result was not retrieved by the scan deadline %s (%s)", []any{deadline.UTC().Format(time.RFC3339), fmt.Sprintf(format, a...)}
+		}
+		return nil, &Stop{Reason: reason, Message: bound(fmt.Sprintf(format, a...), 512)}, nil
+	}
+	if ref == nil {
+		return stop(StopMalformed, "the succeeded operation has no result")
+	}
+	cctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	t, err := st.Load()
+	if err != nil {
+		return nil, nil, fmt.Errorf("external %s scan result: recorded transfer: %w", f.Contract(), err)
+	}
+	switch {
+	case t == nil:
+		t = &Transfer{Reference: ref}
+		if err := st.Save(t); err != nil {
+			return nil, nil, fmt.Errorf("external %s scan result: record result %s: %w", f.Contract(), ref.GetResultId(), err)
+		}
+	case t.Reference.GetResultId() != ref.GetResultId() || t.Reference.GetSha256() != ref.GetSha256() || t.Reference.GetSizeBytes() != ref.GetSizeBytes():
+		return stop(StopMalformed, "the operation now reports another result than the recorded one")
+	}
+	dd := *d
+	dd.Limits.Protocol = providerkit.NegotiateLimits(d.Limits.Protocol, collectionLimits(limits))
+	conn, err := dd.Connect(cctx, f)
+	if err != nil {
+		var p *Problem
+		if errors.As(err, &p) && p.Condition == v1alpha1.ProviderConditionCompatible {
+			return stop(StopIncompatible, "%s", p.Error())
+		}
+		return stop(StopUnavailable, "%s", bound(err.Error(), 512))
+	}
+	data, _, conn, err := transfer(ctx, cctx, &dd, f, conn, st, t)
+	defer func() { _ = conn.Close() }()
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, nil, fmt.Errorf("external %s scan result: %w", f.Contract(), ctx.Err())
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return stop(StopDeadline, "ReadResult: %s", bound(err.Error(), 512))
+		}
+		return stop(stopReason(err), "ReadResult: %s", bound(err.Error(), 512))
+	}
+	capture, err := collector.EncodeEnvelope(f.captureHeader(), data)
+	if err == nil {
+		_, err = collector.ReadCapture(capture, f.CaptureReaders())
+	}
+	if err != nil {
+		return stop(StopMalformed, "the scan result does not read back as a capture: %s", bound(err.Error(), 256))
+	}
+	return data, nil, nil
+}
+
+// ScanCollection is the collection of a retrieved scan result (payload,
+// verified by RetrieveScanResult against ref): its capture document for
+// f and its attribution against the run's frozen inventory inv, exactly
+// as Collect attributes a Collect result. The inventory is the
+// denominator: expectations outside the scan's scope stay missing.
+func ScanCollection(f Frozen, inv Inventory, ref *providerv1.ResultReference, payload []byte) (*Collection, error) {
+	if ref == nil || uint64(len(payload)) != ref.GetSizeBytes() || providerkit.Digest(payload) != ref.GetSha256() {
+		return nil, errors.New("the scan result is not the recorded reference's bytes")
+	}
+	res, err := providerkit.ParseCollectionResult(payload, nil)
+	if err != nil {
+		return nil, err
+	}
+	capture, err := collector.EncodeEnvelope(f.captureHeader(), payload)
+	if err == nil {
+		_, err = collector.ReadCapture(capture, f.CaptureReaders())
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := &Collection{Frozen: f, Inventory: inv.clone(), Result: ref, Payload: payload, Capture: capture, Limitations: slices.Clone(ref.GetLimitations())}
+	c.Attribution = Attribute(c.Inventory, res)
+	return c, nil
+}
+
+// RevokesScan reports why the registration as it is now (current, nil when
+// gone) revokes a scan of f whose operation already runs, or nil (design
+// 4H): removed, replaced, new requests disabled or being deleted, Scan
+// removed from its capabilities, or an identity Continue rejects. Unlike
+// Dispatchable, a registration that is only not Ready or at a newer
+// revision that keeps the frozen release does not revoke running work:
+// Get and Cancel still reach it.
+func (f Frozen) RevokesScan(current *v1alpha1.AssessmentProvider) error {
+	fail := func(reason DispatchReason, format string, a ...any) error {
+		return &DispatchError{Reason: reason, Message: fmt.Sprintf(format, a...)}
+	}
+	switch {
+	case current == nil:
+		return fail(DispatchRegistrationRemoved, "registration %s (uid %s) of %s no longer exists", f.Registration, f.UID, f.Contract())
+	case string(current.UID) != f.UID:
+		return fail(DispatchRegistrationReplaced, "registration %s is now uid %s; the scan is frozen to uid %s", f.Registration, current.UID, f.UID)
+	case !enabledForNew(current):
+		return fail(DispatchProviderDisabled, "registration %s has newRequests Disabled or is being deleted", f.Registration)
+	case !slices.Contains(current.Spec.Capabilities, v1alpha1.ProviderCapabilityScan):
+		return fail(DispatchScanNotAllowed, "registration %s no longer allows Scan", f.Registration)
+	}
+	if err := f.Continue(current, v1alpha1.ProviderCapabilityScan); err != nil {
+		return fail(DispatchRegistrationChanged, "%s", err.Error())
+	}
+	return nil
 }

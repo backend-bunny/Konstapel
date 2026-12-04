@@ -596,6 +596,21 @@ scope contract.
 - **WHEN** a scan's outcome depends on a severity threshold
 - **THEN** the threshold comes from the run's frozen check content and is replayed with it
 
+### Requirement: A scan narrower than the run is an explicit limitation
+
+Until narrow-scan evidence exists, a run whose retrieved scan covers only
+part of its frozen inventory SHALL keep the inventory as its denominator,
+SHALL leave the expectations outside the scan missing, and SHALL name this
+limitation with the stable code `ScanScopeNarrower` in run status and in
+its package. It SHALL NOT read and acknowledge a scan result without
+assessing it.
+
+#### Scenario: The scan selector selects fewer namespaces than the targets
+
+- **WHEN** a scan of one of two target namespaces succeeds and its result is retrieved
+- **THEN** the run's other namespace has no evidence, the run is incomplete, and its evidence message and package name `ScanScopeNarrower`
+- **AND** the package records the scan completed with the reason `ScanScopeNarrower`
+
 ### Requirement: Revocation and narrowing cancel in-flight scans
 
 Konstapel SHALL cancel an in-flight scan when its binding authorization is

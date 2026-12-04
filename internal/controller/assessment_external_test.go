@@ -49,6 +49,10 @@ type extStager struct {
 	// evaluate is the evaluator; nil refuses to evaluate.
 	evaluate func(*providerv1.EvaluateStart, []byte) (*providerkit.Evaluation, error)
 	starts   []*providerv1.EvaluateStart
+	// scanResult and scanRelease serve the results of scan operations
+	// (IDs with the "scan-result-" prefix), when set.
+	scanResult  func(id string) (*providerv1.ResultReference, []byte, error)
+	scanRelease func(id string)
 }
 
 func (s *extStager) Collect(ctx context.Context, req *providerv1.CollectRequest) (*providerv1.ResultReference, error) {
@@ -71,7 +75,10 @@ func (s *extStager) ref() *providerv1.ResultReference {
 		PayloadVersion: 1, SizeBytes: uint64(len(s.staged)), Sha256: providerkit.Digest([]byte(s.staged)), ExpiresAt: timestamppb.New(time.Now().Add(time.Hour))}
 }
 
-func (s *extStager) Result(ctx context.Context, _ string) (*providerv1.ResultReference, []byte, error) {
+func (s *extStager) Result(ctx context.Context, id string) (*providerv1.ResultReference, []byte, error) {
+	if s.scanResult != nil && strings.HasPrefix(id, "scan-result-") {
+		return s.scanResult(id)
+	}
 	if s.result != nil {
 		if err := s.result(ctx); err != nil {
 			return nil, nil, err
@@ -83,7 +90,11 @@ func (s *extStager) Result(ctx context.Context, _ string) (*providerv1.ResultRef
 	return ref, []byte(s.staged), nil
 }
 
-func (s *extStager) Release(context.Context, string) error {
+func (s *extStager) Release(_ context.Context, id string) error {
+	if s.scanRelease != nil && strings.HasPrefix(id, "scan-result-") {
+		s.scanRelease(id)
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.releases++

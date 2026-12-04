@@ -102,7 +102,7 @@ func (r *AssessmentRunReconciler) externalScope(run *v1alpha1.AssessmentRun, b *
 // observations they derive, and as stale scopes the resolution errors, the
 // host's limitations and the evaluator's stale scopes. A namespace view
 // is a projection with redacted stale messages.
-func (p *externalPlan) view(run *v1alpha1.AssessmentRun, cluster string, started, closed time.Time, evaluatorStale int) (collector.CaptureV2, error) {
+func (p *externalPlan) view(run *v1alpha1.AssessmentRun, cluster string, started, closed time.Time, evaluatorStale int, scan *scanLimitation) (collector.CaptureV2, error) {
 	c := collector.CaptureV2{Version: collector.CaptureV2Version, Cluster: cluster, Window: collector.CaptureWindow{Started: started, Closed: closed},
 		MappingSHA256: p.Bundle.Digest, Subjects: slices.Clone(p.Subjects), Stale: slices.Clone(p.Stale), Checks: []collector.Check{},
 		Workloads: []collector.Workload{}, Reports: []assessment.Object{}}
@@ -128,6 +128,10 @@ func (p *externalPlan) view(run *v1alpha1.AssessmentRun, cluster string, started
 	}
 	for _, l := range p.Limitations {
 		c.Stale = append(c.Stale, targeting.StaleScope{Binding: p.Binding, Reason: reasonResourceNotListed, Message: l})
+	}
+	if scan != nil {
+		// What the scan leaves incomplete, under its stable reason code.
+		c.Stale = append(c.Stale, targeting.StaleScope{Binding: p.Binding, Reason: targeting.Reason(scan.Reason), Message: scan.Message})
 	}
 	for range evaluatorStale {
 		c.Stale = append(c.Stale, targeting.StaleScope{Binding: p.Binding, Reason: external.ReasonEvaluatorStaleScope,
@@ -232,7 +236,7 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 		return ctrl.Result{}, err
 	}
 
-	view, err := p.view(run, r.Assess.Cluster, started, c.Closed, int(st.Evaluated.StaleScopes))
+	view, err := p.view(run, r.Assess.Cluster, started, c.Closed, int(st.Evaluated.StaleScopes), c.ScanLimitation)
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the frozen scope view is invalid: "+err.Error()+expires)
 	}
@@ -344,7 +348,7 @@ func (r *AssessmentRunReconciler) publishUncaptured(ctx context.Context, run *v1
 	}
 	started := run.Status.Window.Started.Time
 	scope := r.externalScope(run, b, p, started)
-	view, err := p.view(run, r.Assess.Cluster, started, c.Closed, 0)
+	view, err := p.view(run, r.Assess.Cluster, started, c.Closed, 0, c.ScanLimitation)
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the frozen scope view is invalid: "+err.Error())
 	}

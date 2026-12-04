@@ -52,12 +52,14 @@ const (
 	// scan was revoked or lost before it was). The provider may hold an
 	// operation this run does not track; nothing of it is assessed.
 	ScanRequested ScanOutcome = "Requested"
-	// ScanStarted: the provider confirmed an operation. Its result was not
-	// retrieved, so the assessment uses existing evidence only: a started
-	// scan is never presented as completed.
+	// ScanStarted: the provider confirmed an operation whose result is not
+	// the package's capture (it failed, timed out, was revoked, or its
+	// result was lost or not retrieved), so the assessment uses existing
+	// evidence only: a started scan is never presented as completed.
 	ScanStarted ScanOutcome = "Started"
-	// ScanCompleted: the scan's result was retrieved and assessed. No
-	// release writes it until scan result retrieval (task 4.3) exists.
+	// ScanCompleted: the scan's result was retrieved, verified and is the
+	// package's capture, assessed in it (design 4K). Provider completion
+	// alone is never Completed.
 	ScanCompleted ScanOutcome = "Completed"
 	// ScanNotPerformed: no Start was sent. Reason says why: the binding did
 	// not authorize the run's scan (authorization NotAuthorized), the
@@ -70,6 +72,10 @@ const (
 // ScanReasonResultNotRetrieved is the reason of a Started scan whose
 // result this controller does not retrieve.
 const ScanReasonResultNotRetrieved = "ResultNotRetrieved"
+
+// ScanReasonResultAssessed is the reason of a Completed scan whose result
+// covers the run's whole inventory.
+const ScanReasonResultAssessed = "ResultAssessed"
 
 var (
 	scanOutcomes       = []ScanOutcome{ScanRequested, ScanStarted, ScanCompleted, ScanNotPerformed}

@@ -2,31 +2,38 @@
 
 package controller
 
-// Live scan dispatch (add-external-assessment-providers task 4.1.2), at the
-// end of TestLiveReferenceProviderScans, against its Helm-installed
-// reference chart with scan.enabled: the host's assessment and run
-// reconcilers, in process against the disposable cluster, select a probed
-// registration of the scan worker that allows Scan, and a binding whose
-// spec.assessment.scan authorizes scheduled scans of the source namespace:
+// Live scan dispatch and completion (add-external-assessment-providers
+// tasks 4.1.2 and 4.3), at the end of TestLiveReferenceProviderScans,
+// against its Helm-installed reference chart with scan.enabled: the host's
+// assessment and run reconcilers, in process against the disposable
+// cluster, select a probed registration of the scan worker that allows
+// Scan, and a binding whose spec.assessment.scan authorizes scheduled scans
+// of the source namespace:
 //   - the run freezes status.scan (Authorized, the exact registration, the
-//     check, the default limits, one namespace and one workload) and stages
-//     the canonical input;
+//     check, the default limits, one namespace and one workload, the phase
+//     deadlines) and stages the canonical input;
 //   - before collecting it takes the binding's reservation on the real API
 //     server (resourceVersion precondition), records its dispatch and sends
 //     one Start, which the worker's kit server accepts as scan input
 //     version 1: the worker records the operation under the run's key with
 //     exactly the frozen input, and the run records the operation ID;
+//   - it polls the operation while the worker's Job runs, retrieves the
+//     result when it succeeds, uses it as the run's collection result and
+//     publishes it: the scan is Completed and its result acknowledged (the
+//     worker deletes the result and the Job);
 //   - the planner's server-side status apply keeps the reservation, and a
 //     manual run within minInterval does not scan;
-//   - the published packages record the scans informationally: started
-//     (never completed) with the operation and its timing, and not
-//     performed (MinIntervalNotElapsed);
+//   - the published packages record the scans informationally: completed
+//     with the operation and its timing, and not performed
+//     (MinIntervalNotElapsed);
 //   - a run of a controller without the experimental dispatch gate (the
 //     default) records its authorized scan NotPerformed
-//     (DispatchUnavailable): no reservation, no Start at the worker.
+//     (DispatchUnavailable): no reservation, no Start at the worker;
+//   - a second binding's scan revoked right after Start (mode Disabled) is
+//     never read: the run records ScanRevoked, cancels the operation and
+//     confirms it from the worker's answer, and its package is incomplete.
 // The in-process reconcilers run with the gate on, as no installed chart
-// can turn it on. The dispatched operation is cancelled through the kit at
-// the end, as the controller does not poll or cancel yet (task 4.3).
+// can turn it on.
 
 import (
 	"bufio"
@@ -223,13 +230,18 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 	if err != nil || providerkit.Digest(staged) != st.InputDigest {
 		t.Fatalf("staged input: %v", err)
 	}
-	// Dispatch before collection, then the run closes.
-	for i := 0; i < 10 && !runDone(r); i++ {
-		r = step("dispatch and collect", name)
+	if st.Deadlines == nil || !st.Deadlines.Eligibility.Time.Equal(r.Status.Window.Started.Add(2*time.Minute)) {
+		t.Fatalf("frozen deadlines: %s", toJSON(st))
 	}
+	// Dispatch before collection, poll while the worker's Job runs, then
+	// the run collects the retrieved result and closes.
+	l.eventually("the scan completes and the run closes", func() (bool, string) {
+		r = step("dispatch, poll and collect", name)
+		return runDone(r), toJSON(r.Status.Scan) + "\n" + toJSON(r.Status.Conditions)
+	})
 	st = r.Status.Scan
-	if st.State != v1alpha1.RunScanDispatched || st.Operation == nil || st.Dispatch == nil || !runDone(r) {
-		t.Fatalf("dispatch: %s\n%s", toJSON(r.Status), l.podDiagnostics(scanNS))
+	if st.State != v1alpha1.RunScanCompleted || st.Operation == nil || st.Dispatch == nil || st.Deadlines.Collection == nil || r.Status.Phase != v1alpha1.RunCompleted {
+		t.Fatalf("scan: %s\n%s", toJSON(r.Status), l.podDiagnostics(scanNS))
 	}
 	res := binding().Status.Assessment.ScanReservation
 	if res == nil || res.RunUID != string(r.UID) || !res.ReservedAt.Equal(&st.Dispatch.ReservedAt) {
@@ -278,12 +290,22 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		}
 		return sc
 	}
-	// Started, never completed: the result is not read (task 4.3).
-	if sc := packaged(r); sc.Disposition != publication.ScanStarted || sc.Reason != publication.ScanReasonResultNotRetrieved ||
+	// Completed: the result was retrieved, captured and assessed in the
+	// published package, and then acknowledged, which releases it.
+	if sc := packaged(r); sc.Disposition != publication.ScanCompleted || sc.Reason != publication.ScanReasonResultAssessed ||
 		sc.OperationID != st.Operation.ID || sc.ReservedAt == nil || !sc.ReservedAt.Equal(st.Dispatch.ReservedAt.Time) {
 		t.Fatalf("packaged scan %s", toJSON(sc))
 	}
-	l.record("scan dispatched", map[string]any{"run": name, "scan": st, "reservation": res, "phase": r.Status.Phase})
+	l.eventually("the acknowledged scan result is released", func() (bool, string) {
+		list := &corev1.ConfigMapList{}
+		if err := l.c.List(l.ctx, list, client.InNamespace(scanNS), client.MatchingLabels{"scan.reporting.example.test/operation": st.Operation.ID,
+			"scan.reporting.example.test/kind": "result"}); err != nil {
+			return false, err.Error()
+		}
+		return len(list.Items) == 0, fmt.Sprintf("%d staged results", len(list.Items))
+	})
+	l.record("scan completed", map[string]any{"run": name, "scan": st, "reservation": res, "phase": r.Status.Phase,
+		"evidence": r.Status.Summary.Evidence})
 
 	// A manual run within minInterval does not scan.
 	manual := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: "scan-dispatch-manual"},
@@ -354,14 +376,60 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 	}
 	l.record("dispatch off", map[string]any{"run": off.Name, "scan": o.Status.Scan})
 
-	// Cancel the dispatched operation (the controller polls and cancels
-	// only from task 4.3).
-	if err := l.scanHost(workerDNS, host, func(c *providerkit.Client) error {
+	// Revocation after Start (design 4H): a second binding of the same
+	// namespace, with its own reservation, dispatches; its authorization is
+	// disabled before the next poll. The run never reads the result,
+	// records ScanRevoked, cancels the operation and confirms it from the
+	// worker's terminal answer, and its coverage is incomplete.
+	assess.External = &ExternalCollection{Catalog: catalog, Dialer: dialer}
+	rb := b.DeepCopy()
+	rb.ObjectMeta = metav1.ObjectMeta{Name: "scan-revoke"}
+	rb.Status = v1alpha1.ComplianceBindingStatus{}
+	if err := l.c.Create(l.ctx, rb); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.c.Delete(context.Background(), rb) })
+	b = rb
+	rev := admit("revocation")
+	v := step("revocation freeze", rev)
+	for i := 0; i < 5 && v.Status.Scan.State != v1alpha1.RunScanDispatched && !runDone(v); i++ {
+		v = step("revocation dispatch", rev)
+	}
+	if v.Status.Scan.State != v1alpha1.RunScanDispatched {
+		t.Fatalf("revocation run not dispatched: %s", toJSON(v.Status))
+	}
+	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		got := binding()
+		got.Spec.Assessment.Scan.Mode = v1alpha1.ScanModeDisabled
+		return l.c.Update(l.ctx, got)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	v = step("revocation observed", rev)
+	if vs := v.Status.Scan; vs.State != v1alpha1.RunScanRevoked || vs.Cancellation == nil || vs.Cancellation.Cause != v1alpha1.ReasonScanRevoked {
+		t.Fatalf("revocation: %s", toJSON(v.Status))
+	}
+	l.eventually("the revoked scan's cancellation is confirmed and the run closes", func() (bool, string) {
+		v = step("cancellation", rev)
+		c := v.Status.Scan.Cancellation
+		return runDone(v) && c.State != v1alpha1.ScanCancelRequested, toJSON(c)
+	})
+	vc := v.Status.Scan.Cancellation
+	if vc.State != v1alpha1.ScanCancelConfirmed || (vc.OperationState != "Canceled" && vc.OperationState != "Succeeded") {
+		t.Fatalf("cancellation: %s", toJSON(vc))
+	}
+	if v.Status.Phase != v1alpha1.RunCompleted || v.Status.Summary.Evidence.Completeness != "Incomplete" {
+		t.Fatalf("revoked run: %s", toJSON(v.Status))
+	}
+	if sc := packaged(v); sc.Disposition != publication.ScanStarted || sc.Reason != v1alpha1.ReasonScanRevoked {
+		t.Fatalf("packaged scan %s", toJSON(sc))
+	}
+	l.record("scan revoked", map[string]any{"run": rev, "scan": v.Status.Scan, "evidence": v.Status.Summary.Evidence})
+	// Clean up a result a late success left behind.
+	_ = l.scanHost(workerDNS, host, func(c *providerkit.Client) error {
 		ctx, cancel := context.WithTimeout(l.ctx, 30*time.Second)
 		defer cancel()
-		_, err := c.Cancel(ctx, st.Operation.ID)
+		_, err := c.Cancel(ctx, v.Status.Scan.Operation.ID)
 		return err
-	}); err != nil {
-		t.Fatalf("cancel %s: %v", st.Operation.ID, err)
-	}
+	})
 }

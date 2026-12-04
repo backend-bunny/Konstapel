@@ -147,6 +147,10 @@ type externalClosure struct {
 	// Scan is the run's scan disposition at closure, which the package
 	// records; nil when the binding has no scan block.
 	Scan *publication.ScanDisposition `json:"scan,omitempty"`
+	// ScanLimitation is what the scan leaves incomplete: a scan revoked
+	// after its reservation, or a retrieved result narrower than the
+	// inventory. The package records it as a stale scope.
+	ScanLimitation *scanLimitation `json:"scanLimitation,omitempty"`
 	// Result identifies the captured result at the provider, for its
 	// acknowledgement once the capture is durable; nil when there is no
 	// capture.
@@ -352,6 +356,10 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 	}
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: metav1.ConditionUnknown, Reason: "Collecting", Message: msg})
 	if scan != nil {
+		// The phase deadlines are frozen with the scan (design 4K).
+		if _, ct, _, err := bindingDurations(b); err == nil {
+			freezeScanDeadlines(scan.status, run.Status.Window.Started.Time, ct)
+		}
 		recordScanFreeze(run, scan)
 	}
 	if err := r.Client.Status().Update(ctx, run); err != nil {
@@ -391,26 +399,62 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 	if err != nil {
 		return true, ctrl.Result{}, err
 	}
-	deadline := run.Status.Window.Started.Add(timeout)
-	// An authorized scan is dispatched before collection, never from
-	// Collect or Evaluate (assessment_scan.go).
-	if res, wait, err := r.dispatchScan(ctx, run, x, &p, deadline); wait || err != nil {
+	legacy := run.Status.Window.Started.Add(timeout)
+	// An authorized scan runs its eligibility and scan phases before
+	// collection, never from Collect or Evaluate (assessment_scan.go,
+	// assessment_scan_phase.go). The collection window follows the scan.
+	if res, wait, err := r.advanceScan(ctx, run, b, x, &p, legacy); wait || err != nil {
 		return true, res, err
 	}
+	st := run.Status.Scan
+	deadline := collectionDeadline(st, legacy)
 	closed = externalClosure{Expected: p.expected(), Limitations: slices.Clone(p.Limitations), Scan: scanDisposition(run)}
-	if len(p.Inventory.Subjects) > 0 {
+	var c *external.Collection
+	switch {
+	case scanAuthorized(st) && st.State == v1alpha1.RunScanRetrieved:
+		// The retrieved scan result is the run's collection result: no
+		// Collect is sent, and it is attributed against the frozen
+		// inventory, which stays the denominator (design 4K).
+		ref, payload, err := r.retrievedScan(run)
+		if err == nil {
+			c, err = external.ScanCollection(p.Frozen, p.Inventory, ref, payload)
+		}
+		if err != nil {
+			return true, ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, v1alpha1.ReasonCaptureLost,
+				"the retrieved scan result is no longer staged as it was verified: "+truncate(err.Error()))
+		}
+		if closed.ScanLimitation = r.narrowerScan(run, &p); closed.ScanLimitation != nil {
+			closed.Scan.Reason = v1alpha1.ReasonScanScopeNarrower
+		}
+	case len(p.Inventory.Subjects) > 0:
+		// Existing evidence, assessed under the normal freshness rules and
+		// never attributed to a scan that did not complete.
+		closed.ScanLimitation = revokedScan(st)
+		if st != nil && st.Deadlines != nil && st.Deadlines.Collection != nil && !r.now().Before(deadline) {
+			// The scan run's collection window passed while the controller
+			// was away: a reconciliation delay never extends it.
+			c = &external.Collection{Stop: &external.Stop{Reason: external.StopDeadline,
+				Message: "the collection window ended at " + deadline.UTC().Format(time.RFC3339) + " before the collection started; it is never extended"}}
+			break
+		}
 		d := *x.Dialer
 		if d.Registration == nil {
 			d.Registration = x.registration
 		}
-		c, err := external.Collect(ctx, &d, p.Frozen, p.Inventory, r.Assess.collectionLimits(b), deadline,
-			external.TransferDir(filepath.Join(dir, externalTransfer)))
-		if err != nil {
+		if c, err = external.Collect(ctx, &d, p.Frozen, p.Inventory, r.Assess.collectionLimits(b), deadline,
+			external.TransferDir(filepath.Join(dir, externalTransfer))); err != nil {
 			// The host context ended (leadership loss, shutdown): only the
 			// transfer is recorded, and a successor with this staging
 			// resumes it.
 			return true, ctrl.Result{}, err
 		}
+	default:
+		closed.ScanLimitation = revokedScan(st)
+	}
+	if closed.ScanLimitation != nil {
+		closed.Limitations = append(closed.Limitations, closed.ScanLimitation.String())
+	}
+	if c != nil {
 		closed.Stop, closed.Attribution = c.Stop, c.Attribution
 		if c.Stop != nil {
 			closed.Limitations = append(closed.Limitations, c.Stop.Limitation(p.Contract))

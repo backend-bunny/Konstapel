@@ -205,10 +205,15 @@ explicitly requested. A host requests a scan only when the registration
 allows `Scan` and a `ComplianceBinding`'s `spec.assessment.scan` authorizes
 it ([scan authorization](assessment-contract.md#scan-authorization)); an
 `AssessmentRequest` never enables one. The controller sends no `Start` by
-default: scan dispatch is unfinished and gated behind the experimental
-`--experimental-scan-dispatch` flag until polling, cancellation and result
-retrieval exist (task 4.3). With the flag it sends `Start` before a run's
-collection, and still does not poll, cancel or read operations.
+default: scan dispatch is gated behind the experimental
+`--experimental-scan-dispatch` flag until the owner accepts polling,
+cancellation and result retrieval (task 4.3). With the flag, the controller
+sends `Start` before a run's collection. Then it polls the operation with
+`Get` and reads a succeeded operation's result with `ReadResult`. It sends
+`Cancel` when the scan is revoked, times out or ends early
+([scan phases](assessment-contract.md#scan-phases-and-deadlines)). It
+acknowledges a scan result only after the package that captures it is
+published.
 
 - `Start` carries a `ScanKey`, the scope, the frozen administrator-approved
   `input` ([scan input version 1](#scan-input-version-1)), the
@@ -244,8 +249,16 @@ Unknown operations fail with `ERROR_REASON_NOT_FOUND`.
 | `OPERATION_STATE_UNCERTAIN` | 7 | The provider cannot establish whether work still runs. It stays explicit; the host never starts an untracked replacement. |
 <!-- END GENERATED: operation-states -->
 
-Polling, retry attempts, cancellation and draining are specified by a later
-task of the change. The wire shape above is fixed now.
+How the host polls, retries and cancels is in
+[scan phases and deadlines](assessment-contract.md#scan-phases-and-deadlines)
+and [revocation and cancellation](assessment-contract.md#revocation-and-cancellation).
+The host sends `Get` at most every 15 seconds until the operation ends or
+the scan deadline passes. It sends `Cancel`, then `Get`, at most 5 times,
+also to a registration with `newRequests: Disabled`. A provider must keep
+`Get` and `Cancel` available for every recorded operation, and must answer
+`Cancel` of a terminal operation with that operation unchanged. A late
+`SUCCEEDED` after a cancellation is never read: its result expires at the
+end of its handoff window.
 
 #### Scan input version 1
 
