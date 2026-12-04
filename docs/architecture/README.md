@@ -31,7 +31,7 @@ Follow these rules when you write or change a document:
 6. Do not edit a generated block by hand. A generated block starts with a comment such as `<!-- BEGIN GENERATED: rpcs -->`.
 7. Change logos only in `docs/assets/branding`. The build copies them to the site. The repository has no copies.
 
-To change the architecture views, edit `model.c4`. Define each element and relationship one time. Use the same name for the same thing in all views. Show the status of a capability (implemented, partial or planned) in the text of the element. Do not use color alone.
+To change the architecture views, edit `model.c4` and follow the section [Change the model](#change-the-model).
 
 ## Read the views
 
@@ -51,6 +51,26 @@ Each box states its status in its text:
 An arrow with the mark `[...]` stands for more than one relationship. Open the view in the viewer to see each one. Each element and relationship names its source document in its description.
 
 The model describes the contracts of the documents. It does not set new rules.
+
+## Change the model
+
+The model describes the contracts of the documents and the code. It does not set new rules. Follow these rules when you change `model.c4`:
+
+1. **Read the source first.** Read the owning document and the code. Do not guess. An element or a relationship that the code does not support is not implemented.
+2. **Define each element and relationship one time.** Use the same name for the same thing in all views. Keep the names and the view identifiers (`index`, `containers`, `providers`, `security`) stable. Other documents link to them.
+3. **State the status in the text.** Write `Status: implemented.`, `Status: partial.` or `Status: planned.` in the summary and in the description. Add the tag with the same word. Give a partial or planned box a dashed border. Never use color alone. If only a part is implemented, write which part.
+4. **Name the source.** Name the source document or the code package in the description. A reader can then check the claim.
+5. **Show only what exists as implemented.** Trivy is the only planned system. Do not show Prowler or another scanner as a supported system.
+6. **Do not invent permissions or connections.** A line between two elements means that the documents or the code allow that connection. If two elements have no line, no connection is allowed. For example, no line joins the source worker and the evaluator of an external provider.
+7. **Use the C4 words in this way.** A container is an executable program or a data store. It is not always one Pod. The code of the C2P library that the controller runs is a component. The C2P plugin is a separate process.
+8. **Keep text short.** Use a short summary in the box. Put the details in the description. A relationship label has a few words. The details panel holds the protocol.
+
+Before you open a pull request:
+
+1. Run `scripts/docs-site.sh build`. The model must pass `likec4 validate`.
+2. Run `task docs:preview` and open `/Konstapel/architecture/`. Look at each changed view in the light mode and in the dark mode.
+3. Check that each box and each line states its status in the text, and that a partial or planned part has a dashed border.
+4. Ask an owner of the changed area to review the statements about that area. Describe the review in the pull request.
 
 ## Preview the site
 

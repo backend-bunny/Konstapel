@@ -18,7 +18,7 @@
 
 ## 3. Contributor workflow
 
-- [ ] 3.1 Complete the architecture authoring guide with shared-model editing, status labels, source references, local preview (`task docs:preview`) and how views are published through `deploy-architecture-wiki`; execute the documented commands in a clean pinned environment and record visual review against the design's acceptance criteria, including that the views clearly distinguish implemented, partial and planned capabilities. Pipeline wiring and scope classification are owned by `deploy-architecture-wiki` (3.1 and 3.3).
+- [x] 3.1 Complete the architecture authoring guide with shared-model editing, status labels, source references, local preview (`task docs:preview`) and how views are published through `deploy-architecture-wiki`; execute the documented commands in a clean pinned environment and record visual review against the design's acceptance criteria, including that the views clearly distinguish implemented, partial and planned capabilities. Pipeline wiring and scope classification are owned by `deploy-architecture-wiki` (3.1 and 3.3).
   <!-- agent: tier=standard risk=low -->
 
 ## Workflow follow-up
