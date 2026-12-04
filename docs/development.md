@@ -118,7 +118,7 @@ is scoped as follows:
 
 | Change or event | Full acceptance |
 | --- | --- |
-| PR containing only root README, vision, architecture, agent guidelines, changelog, license/notice files, OpenSpec Markdown, root `openspec/config.yaml`, or research Markdown | Skipped with an explicit reason |
+| PR containing only root README, vision, architecture, agent guidelines, changelog, license/notice files, OpenSpec Markdown, root `openspec/config.yaml`, research Markdown, the architecture model and guide (`docs/architecture/`), the documentation site sources and lockfile (`site/`), or `scripts/docs-site.sh` | Skipped with an explicit reason |
 | Any other PR path, including Go, dependencies, workflows, scripts, policies, charts, and integration documentation | Required |
 | Unknown paths, incomplete history, or an empty diff | Required |
 | Main push or manual test run | Required |
@@ -127,7 +127,9 @@ The exact prose allowlist lives in `scripts/ci/acceptance-scope.sh`. It inspects
 the complete Git diff, including deletions and both sides of renames. Integration
 documentation stays covered because live tests execute documented commands.
 Per-change OpenSpec `.openspec.yaml` metadata and documentation outside the
-allowlisted paths currently require acceptance too.
+allowlisted paths currently require acceptance too. A documentation-site, model
+or helper change mixed with any runtime, tooling or integration path still requires
+acceptance, and every PR still runs the `checks` job, which is not path-filtered.
 Only superseded PR runs are cancelled; main runs remain available for publication.
 
 The `acceptance-live` matrix runs every group in `scripts/acceptance-groups.json`
