@@ -1,5 +1,6 @@
-"""PR scope classification: rule behavior, Go package closure, and the drift
-guards that keep the generated input map and the rules honest."""
+"""PR scope classification: rule behavior, Go package closure, runtime
+discovery of the input map from Git revisions, and the guards that keep the
+rules honest."""
 
 import importlib.util
 import json
@@ -24,7 +25,7 @@ def load(name, filename):
 classify = load("classify", "classify.py")
 scope_inputs = load("scope_inputs", "scope_inputs.py")
 RULES = json.loads((HERE / "scope-rules.json").read_text())
-INPUTS = json.loads((HERE / "scope-inputs.json").read_text())
+INPUTS = scope_inputs.scan()  # derived from the tree under test; there is no stored copy
 FULL = dict.fromkeys(classify.STEPS, True)
 
 
@@ -174,7 +175,7 @@ class RuleTests(unittest.TestCase):
 
     def test_openspec_specs_select_the_tests_that_read_them(self):
         result = self.classify("openspec/specs/policy-exceptions/spec.md")
-        self.assertEqual(result.direct, {"internal/exception"})
+        self.assertEqual(result.direct - result.wildcard, {"internal/exception"})
         self.assertFalse(result.acceptance)
 
     def test_unknown_and_infrastructure_paths_run_everything(self):
@@ -746,11 +747,62 @@ class ClassifierRevisionTests(unittest.TestCase):
         self.assertEqual(sorted(by_path["docs/a.md"]["readers"]), ["internal/x"])
 
 
-class DriftTests(unittest.TestCase):
-    def test_the_generated_input_map_is_current(self):
-        self.assertEqual((HERE / "scope-inputs.json").read_text(), scope_inputs.render(),
-                         "run: python3 scripts/ci/scope_inputs.py --write")
+class PrintMapTests(unittest.TestCase):
+    def repo(self):
+        repo = Repo(self)
+        repo.write("docs/guide.md")
+        repo.write("internal/p/p_test.go", 'package p\n\nvar _ = "../../docs/guide.md"\n')
+        repo.commit()
+        return repo
 
+    def run_map(self, repo, *args):
+        return subprocess.run(["python3", "-I", str(HERE / "classify.py"), "--print-map", "--root", str(repo.path), *args],
+                              text=True, capture_output=True)
+
+    def test_the_printed_map_is_stable_and_names_its_source_by_commit(self):
+        repo = self.repo()
+        first = self.run_map(repo)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(first.stdout, self.run_map(repo).stdout)
+        commit = repo.git("rev-parse", "HEAD")
+        self.assertEqual(first.stdout, self.run_map(repo, "--rev", commit).stdout)
+        printed = json.loads(first.stdout)
+        self.assertEqual(printed["source"], commit)
+        self.assertEqual(printed["go"], {"docs/guide.md": ["internal/p"]})
+        self.assertEqual(printed["wildcard"], {})
+        self.assertEqual(first.stdout, json.dumps(printed, indent=1, sort_keys=True) + "\n")
+
+    def test_worktree_mode_shows_uncommitted_tests_and_says_so(self):
+        repo = self.repo()
+        repo.write("internal/q/q_test.go", 'package q\n\nvar _ = "../../docs/guide.md"\n')
+        printed = json.loads(self.run_map(repo, "--worktree").stdout)
+        self.assertEqual(printed["source"], "working tree")
+        self.assertEqual(printed["go"]["docs/guide.md"], ["internal/p", "internal/q"])
+        self.assertEqual(json.loads(self.run_map(repo).stdout)["go"]["docs/guide.md"], ["internal/p"])
+
+    def test_an_unreadable_revision_prints_a_diagnostic_and_fails(self):
+        repo = self.repo()
+        result = self.run_map(repo, "--rev", "no-such-revision")
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("Input discovery failed", result.stderr)
+
+    def test_rev_and_worktree_need_print_map(self):
+        result = subprocess.run(["python3", "-I", str(HERE / "classify.py"), "--rev", "HEAD"], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--print-map", result.stderr)
+
+    def test_no_live_file_still_mentions_a_stored_map_or_its_regeneration(self):
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "scripts", "docs", ".github", "Taskfile.yml"],
+                                          cwd=ROOT).decode().split("\0")
+        for name in (n for n in tracked if n and n != "scripts/ci/test_scope.py"):
+            text = (ROOT / name).read_text(errors="replace") if (ROOT / name).is_file() else ""
+            with self.subTest(file=name):
+                self.assertNotIn("scope-inputs.json", text)
+                self.assertNotIn("scope_inputs.py --write", text)
+                self.assertNotIn("scope_inputs.py --check", text)
+
+
+class DriftTests(unittest.TestCase):
     def test_every_path_a_test_reads_selects_the_package_that_reads_it(self):
         scanned = scope_inputs.scan()["go"]
         self.assertTrue(scanned)
@@ -803,6 +855,7 @@ class DriftTests(unittest.TestCase):
                 'package p\n\nimport "os"\n\nfunc f() { os.ReadFile("../../docs/new-guide.md") }\n')
             self.assertEqual(scope_inputs.scan(root)["go"], {"docs/new-guide.md": ["internal/p"]})
             self.assertNotEqual(scope_inputs.scan(root)["go"], INPUTS["go"])
+            # No stored map to regenerate: a read the tree gains is in the next scan.
 
 
 if __name__ == "__main__":

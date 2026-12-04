@@ -27,16 +27,12 @@ reported as a wildcard reader (see `unsupported_patterns`), so its package can b
 selected conservatively instead of being silently missed.
 """
 
-import argparse
-import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = Path(__file__).with_name("scope-inputs.json")
 # Directories holding the Go module's packages; a package's own files are
 # handled by package directory, not by this scan.
 CODE_ROOTS = ("cmd", "internal", "pkg", "api")
@@ -426,25 +422,3 @@ def scan(root=ROOT, revision=None):
     tables["wildcard"] = {pkg: sorted(found, key=lambda f: (f["file"], f["line"], f["pattern"]))
                           for pkg, found in sorted(wildcard.items())}
     return tables
-
-
-def render(root=ROOT):
-    tables = scan(root)
-    return json.dumps({k: tables[k] for k in ("go", "tagged", "scripts")}, indent=1, sort_keys=True) + "\n"
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--write", action="store_true", help="regenerate scripts/ci/scope-inputs.json")
-    mode.add_argument("--check", action="store_true", help="fail if scripts/ci/scope-inputs.json is stale")
-    args = parser.parse_args()
-    text = render()
-    if args.write:
-        OUTPUT.write_text(text)
-    elif OUTPUT.read_text() != text:
-        sys.exit("scripts/ci/scope-inputs.json is stale; run python3 scripts/ci/scope_inputs.py --write")
-
-
-if __name__ == "__main__":
-    main()

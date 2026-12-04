@@ -19,6 +19,8 @@ Writes key=value lines for $GITHUB_OUTPUT:
   needs-go          true when the Go closure could not run here (no `go`); rerun
                     inside the pinned Devbox environment
 
+`--print-map [--rev REV | --worktree]` prints the derived input map instead.
+
 Fails closed: an unreadable or empty diff, missing revisions, any event but a
 pull request, a path that no rule covers, and any error computing the Go closure
 all select the full run. See docs/development.md.
@@ -91,6 +93,11 @@ def readers(path, table):
     return found
 
 
+def findings_of(entry):
+    """The findings of a wildcard entry, from a merged map or a plain scan."""
+    return entry["findings"] if isinstance(entry, dict) else entry
+
+
 def reader_sources(path, table):
     """{package: revisions} for the readers of path; plain lists carry no revision."""
     found = {}
@@ -144,7 +151,7 @@ def classify_paths(paths, rules, inputs):
         wildcard = inputs.get("wildcard", {}) if non_inert else {}
         result.direct.update(wildcard)
         result.wildcard.update(wildcard)
-        if any(f["tagged"] for entry in wildcard.values() for f in entry["findings"]):
+        if any(f["tagged"] for entry in wildcard.values() for f in findings_of(entry)):
             acceptance_needed = True  # a live test may read the changed path
         if acceptance_needed:
             result.acceptance = True
@@ -258,7 +265,7 @@ def build_inputs(root, base, head):
 def wildcard_diagnostics(result, wildcard):
     notes = []
     for package in sorted(result.wildcard):
-        findings = wildcard[package]["findings"]
+        findings = findings_of(wildcard[package])
         first = findings[0]
         more = f" (+{len(findings) - 1} more)" if len(findings) > 1 else ""
         notes.append(f"{package} runs for every non-prose change: {first['file']}:{first['line']} reads a repository "
@@ -359,10 +366,38 @@ def emit(scoped, legacy, needs_go, enforce):
         print(f"{key}={' '.join(str(value).split())}")
 
 
+def print_map(root, revision, worktree):
+    """Print the input map derived from one revision (default HEAD) or from the
+    working tree, as sorted JSON. The source is named by commit id, so the output
+    is identical for HEAD and for the commit HEAD names."""
+    try:
+        if worktree:
+            label, tables = "working tree", scope_inputs.scan(root)
+        else:
+            commit = scope_inputs.git(root, ["rev-parse", "--verify", "-q", f"{revision or 'HEAD'}^{{commit}}"])
+            label = commit.decode().strip()
+            tables = scope_inputs.scan(root, label)
+    except scope_inputs.DiscoveryError as error:
+        print(f"Input discovery failed: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps({"source": label, **tables}, indent=1, sort_keys=True))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", default=".", help="repository checkout (default: current directory)")
+    parser.add_argument("--print-map", action="store_true",
+                        help="print the derived input map (readers of each path) and exit")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--rev", help="with --print-map: the revision to read (default HEAD)")
+    source.add_argument("--worktree", action="store_true",
+                        help="with --print-map: read the working tree, for local inspection only")
     args = parser.parse_args()
+    if args.print_map:
+        sys.exit(print_map(Path(args.root).resolve(), args.rev, args.worktree))
+    if args.rev or args.worktree:
+        parser.error("--rev and --worktree need --print-map")
     env = os.environ
     enforce = env.get("SCOPE_ENFORCE") == "true" and env.get("GITHUB_EVENT_NAME") == "pull_request"
     scoped, legacy, needs_go = decide(Path(args.root).resolve(), env)
