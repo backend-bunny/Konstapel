@@ -69,6 +69,31 @@ missing content. Each decision is written to `site/link-report.json` (ignored), 
 is the link-check result for the review package. The plugin's unit tests run at the
 start of every build (`node --test site/plugins/remark-repo-links.test.js`).
 
+## Publication gate and deployment
+
+`.github/workflows/docs.yml` builds the site for every pull request and `main` push
+that touches the documentation, the site, the helper script or the Devbox pins, and
+uploads the `docs-review-package` artifact: the built site (`build/`), the exact
+publication allowlist (`publish-allowlist.txt`) and the link-check report
+(`link-report.json`). It has read-only permissions.
+
+**The site is not deployed until the maintainer approves.** The `deploy` job runs
+only for `main` and only when the repository variable `DOCS_DEPLOY_APPROVED` is
+`true`; otherwise it is skipped, even though the build and artifact upload run. It is
+the only job with `pages: write` and `id-token: write`, uses the `github-pages`
+environment (restricted to `main`), and pull requests can never deploy. Nothing in the
+repository sets the variable, and tests in `scripts/ci/test_acceptance.py` pin the
+gate, the permission scope and that rule.
+
+To approve the first deployment, review the artifact of a run on `main` (download
+`docs-review-package` from the workflow run), then set the variable under
+*Settings → Secrets and variables → Actions → Variables* to `true` and run the
+workflow (or push a documentation change). After approval, ordinary documentation
+updates on `main` deploy automatically. To stop publishing, set the variable to
+anything else (or delete it); to unpublish the site, also disable Pages in the
+repository settings. The Pages source is *GitHub Actions* and the site is served at
+`https://backend-bunny.github.io/Konstapel/`.
+
 ## Findings from the feasibility spike
 
 - **No SVG export.** LikeC4 1.61.1's `likec4 export` supports only png, jpg,

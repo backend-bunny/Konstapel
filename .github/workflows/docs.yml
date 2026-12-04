@@ -1,0 +1,82 @@
+name: docs
+# Builds the documentation site (Docusaurus + LikeC4 views) and, only after the
+# maintainer has approved publication, deploys it to GitHub Pages.
+#
+# Publication gate: the deploy job runs only for main and only when the repository
+# variable DOCS_DEPLOY_APPROVED is "true". The variable is set by the maintainer after
+# reviewing the docs-review-package artifact (built site, exact publication allowlist
+# and link-check report). Nothing in this repository sets it.
+on:
+  pull_request:
+    paths:
+      - docs/**
+      - site/**
+      - ARCHITECTURE.md
+      - vision.md
+      - scripts/docs-site.sh
+      - devbox.json
+      - devbox.lock
+      - .github/workflows/docs.yml
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - site/**
+      - ARCHITECTURE.md
+      - vision.md
+      - scripts/docs-site.sh
+      - devbox.json
+      - devbox.lock
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - name: Build the documentation site and check its links
+        env:
+          # Links to unpublished repository content are pinned to a commit that exists on GitHub.
+          DOCS_SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: devbox run -- scripts/docs-site.sh build
+      # The package the maintainer reviews before approving the first deployment:
+      # the built site, the exact publication allowlist and the link-check report.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-review-package
+          path: |
+            site/build
+            site/link-report.json
+            site/publish-allowlist.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the site for deployment
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/build
+  deploy:
+    needs: build
+    # Disabled until the maintainer approves publication by setting DOCS_DEPLOY_APPROVED=true.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DOCS_DEPLOY_APPROVED == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
