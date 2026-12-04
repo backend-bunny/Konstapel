@@ -235,13 +235,32 @@ When a run freezes its content, selection and inventory, the controller writes
 The canonical input bytes are staged with the run (`scan/input.json`), as
 frozen bundles are. `NotAuthorized` runs collect existing evidence as before,
 with no limitation. `Refused` runs collect existing evidence and record
-`ScanAuthorized=False` and a package limitation naming the reason; enforcement
-does not change. The binding reports `ScanReady=False` with the same reasons
+`ScanAuthorized=False` with the reason; enforcement does not change. Owner
+decision 2026-12-04 (4J) replaces the package limitation a refusal first
+recorded: a scan that is not performed adds no limitation, and the package's
+informational scan disposition names the reason. The binding reports `ScanReady=False` with the same reasons
 when its enabled authorization cannot currently be honored; admission cannot
 see registrations, so this is a controller condition.
 
 Later binding edits never change a frozen run's settings, and expansion never
 widens its frozen scope. Revocation and narrowing still apply (4E, 4H).
+
+**As implemented (task 4.1.2).** `status.scan` is written only for runs
+whose binding has a `scan` block; a binding without one records nothing, so
+its absence means the run never scans and collects as before. `NotAuthorized`
+carries `ScanDisabled`, `TriggerNotAuthorized` or `NamespaceNotAuthorized`.
+Once the authorization otherwise applies, the freeze Describes the frozen
+registration's source endpoint once: the check kinds it describes make the
+content's checks scan-capable, and the negotiated `max_subjects`, with the
+host's collection object bound, bound the input; a Describe that fails refuses
+the scan `ProviderUnavailable`. `scope.sha256` is the lowercase hex SHA-256
+of the RFC 8785 serialization of the input's `subjects` member. The run
+conditions are `ScanAuthorized` (True when `Authorized`, False with the
+reason otherwise) and, for an `Authorized` scan, `ScanDispatched` (4E). A run
+that takes the built-in path with an applicable block is `Refused`
+(`ContractMismatch`, or `ScanNotAvailable` when the pin names the built-in
+contract); like a registered provider's refusal it adds no limitation, and
+its package records the scan not performed (4J).
 
 #### 4E. Dispatch re-checks authorization; limits hold across replicas
 
@@ -258,21 +277,47 @@ binding and the registration and dispatches only when:
 
 If the binding or registration check fails, nothing is dispatched and the scan
 ends `ScanRevoked` (4H) without an operation, or without a further Start when
-one was already sent. If the reservation is refused, nothing is dispatched
-(`MinIntervalNotElapsed`).
+one was already sent. The binding's effective targets and checks are derived
+again from its namespaces, profile and content, independently of provider
+selection, so another `Enabled` registration of the contract never revokes a
+frozen scan; the registration is checked on its own.
 
-**minInterval reservation.** Before the first Start the controller records a
-reservation `{runUID, reservedAt}` in the binding's status with an
-optimistic-concurrency update (resourceVersion precondition). It succeeds only
-when no other run holds a reservation within `minInterval` of now, or the
-reservation is already this run's. A controller replica or leader that loses
-the race re-reads and refuses. The run then records `status.scan.dispatch`
-(`reservedAt` and `deadline = reservedAt + timeout`) once, and only then sends
-Start. A reservation counts even if Start fails, is revoked or times out, so a
-retry, a revoke-and-reenable or another trigger cannot start scans more often.
-A run refused for the interval collects existing evidence and records
-`MinIntervalNotElapsed` with no limitation. Equal `interval` and
-`minInterval` defaults leave an open question (4I).
+**minInterval reservation** (owner decision 2026-12-04, 4I). `minInterval`
+is measured between persisted dispatch reservations, on the controller's
+wall clock, the same way for `Scheduled`, `Manual` and `Request` runs. Before
+the first Start, and before the provider is contacted, the controller records
+a reservation `{runUID, reservedAt}` in the binding's status
+(`status.assessment.scanReservation`) with an optimistic-concurrency update
+(resourceVersion precondition). It succeeds only when no other run holds a
+reservation within the run's frozen `minInterval` of now, or the reservation
+is already this run's. A controller replica or leader that loses the race
+reads the binding again. The run then records `status.scan.dispatch`
+(`reservedAt` and `deadline = reservedAt + timeout`) once, and only then
+sends Start; a successor that finds its run's reservation on the binding
+records the same `reservedAt`. A reservation counts even if Start fails, is
+revoked or times out, so a retry, a revoke-and-reenable or another trigger
+cannot start scans more often. Only the run controller writes the
+reservation; the planner's status apply never owns, rewrites or removes it.
+
+An authorized run that is too early is not refused, and `ScanAuthorized`
+stays True: authorization is not rate limiting. Its scan stays `Pending` with
+`status.scan.nextEligibleAt` (the other reservation's `reservedAt +
+minInterval`) and `ScanDispatched=Unknown` (`MinIntervalNotElapsed`), and
+the run is reconciled again at that time, before it collects. Waiting
+respects the run's existing deadline, its collection deadline
+(`window.started + collectionTimeout`), and never extends it. When
+`nextEligibleAt` is not before that deadline the run would close before
+dispatch is eligible, so the scan is recorded `NotPerformed`
+(`ScanDispatched=False`, `MinIntervalNotElapsed`: scan not performed due to
+the interval limit) at once, and the run collects and assesses existing
+evidence under the normal freshness rules, with no limitation. Delayed
+scheduled runs never produce a burst of catch-up scans: missed scheduled
+times coalesce into one run, which takes one reservation, and a run within
+`minInterval` of it waits or does not scan. With strict wall-clock
+reservations, a scheduled run that starts earlier relative to its due time
+than the previous scan's run waits the difference when that fits before its
+collection deadline and otherwise does not scan; a `minInterval` below
+`interval` avoids both.
 
 **Budget.** `StartRequest.deadline` is the frozen `deadline` in every Start for
 the key. Retries, polling and attempts never extend it, never take a new
@@ -283,10 +328,35 @@ cancellation (4H). At the deadline the host stops retries and cancels
 (`ScanTimedOut`). The scan budget is separate from `collectionTimeout`;
 collection starts after the scan ends or its deadline passes.
 
+**Dispatch gate (owner decision 2026-12-04, 4J).** Until task 4.3 exists,
+the controller dispatches only with the experimental
+`--experimental-scan-dispatch` flag. Without it (the default) an
+`Authorized` scan is `NotPerformed` from the freeze on, with
+`ScanDispatched=False` (`DispatchUnavailable`), and nothing below happens.
+
+**Dispatch progress (task 4.1.2).** `status.scan.state` is `Pending` until
+dispatch ends as `Dispatched` (Start returned an operation), `NotPerformed`
+(the minInterval wait would pass the run's collection deadline, or the run
+ended before its reservation), `Revoked`, `Lost` (no staged input, or one
+whose digest is not `inputDigest`), `Failed` (the provider refused Start, for
+example `OPERATION_CONFLICT`, or returned an operation outside the frozen
+bounds) or `TimedOut`. Start is sent again only after a lost response or an
+unreachable provider, with the same key, input and deadline, on a later
+reconcile and only while the run's collection deadline and the scan deadline
+are both ahead; otherwise the scan ends `TimedOut` (`ScanTimedOut`) and no
+further Start is sent. A refusal is never retried. Until task 4.3 adds
+polling, a dispatched operation is not polled, cancelled or read: the run
+collects existing evidence right after Start, and the scan's result expires
+unacknowledged at the provider.
+
 **Operation identity.** The provider's operation ID is recorded in
 `status.scan.operation` (bounded, pattern-checked, never copied into
-diagnostics or packages) as soon as Start returns, so a successor replica can
-Get and Cancel it. This is a deliberate exception to Decision 13's rule that
+diagnostics or namespace packages; platform packages record it in their
+scan disposition, 4J) as soon as Start returns, so a successor replica can
+Get and Cancel it (pattern `^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$`,
+at most 253 bytes; an identity that cannot be recorded, or an operation whose
+`attempt` or `max_attempts` exceeds the frozen `maxAttempts`, ends the
+dispatch `Failed`, `ProtocolViolation`). This is a deliberate exception to Decision 13's rule that
 provider identifiers stay out of status: runs are not readable by namespace
 users, and cancellation needs the identity across replicas. A successor
 without the staged input never sends Start. With a recorded operation ID it
@@ -320,7 +390,9 @@ expects at least one check, each one of the input's `checks`, and is in a
 namespace that is a namespace subject. An input with no subject-check pair
 at all is an empty scope and is never sent (4C). Unlike the collection
 inventory (Decision 9), whose scope travels beside its subjects, the scan
-input carries its namespaces as subjects so the digest covers them.
+input carries its namespaces as subjects so the digest covers them. A
+namespace subject's revision is the host's state revision of the Namespace
+object (its spec, labels and annotations, as for a workload).
 
 The digest therefore covers the contract, content, checks, cluster, every
 frozen namespace and workload identity with its state revision, and the
@@ -329,7 +401,12 @@ registration fields (they are key members themselves), `payload_version`
 (fixed by the frozen registration), `deadline` (frozen at reservation and
 identical in every Start for the key) or `StartRequest.scope`, which the host
 derives from the namespace subjects and which the provider must reject when it
-differs from them. Sorting uses the code-point order JCS uses for keys. An
+differs from them. Sorting uses the UTF-16 code-unit order RFC 8785 uses for
+member names. The public kit enforces version 1 on both sides: `Client.Start`
+and `Server.Start` accept only an input `ParseScanInput` reads (canonical
+bytes, version 1, no unknown member, within the negotiated subject bound)
+whose scope is its namespace subjects (`CheckScanStart`), before any request
+is sent or any handler sees it. An
 input larger than the host's or the provider's negotiated bounds refuses the
 scan (`LimitExceeded`); it is never truncated. Providers reject unknown
 members and other versions (`INVALID_REQUEST`).
@@ -411,13 +488,93 @@ draining (task 4.3). A rolled-back CRD schema prunes the fields from responses
 but leaves them in etcd until the object is rewritten, so they can reappear on
 re-upgrade; release notes state this.
 
-Open question (record the owner's answer before task 4.1.2 implements it):
+Owner decision 2026-12-04 (answers the open question of equal 24h
+`interval` and `minInterval` defaults, where a scheduled run that reserves
+with less delay after its due time than the previous scan's run did would be
+refused):
 
-- With the default `interval` and `minInterval` both 24h, a scheduled run
-  that reserves with less delay after its due time than the previous scan's
-  run did is refused `MinIntervalNotElapsed`. Options: keep strict wall-clock
-  reservations and document a `minInterval` below `interval`, or measure
-  scheduled runs from their due times.
+- `minInterval` is measured between persisted dispatch reservations, on the
+  controller's wall clock, consistently for Scheduled, Manual and Request
+  runs; scheduled runs are not measured from their due times.
+- An authorized run that is too early is pending with `nextEligibleAt` and is
+  reconciled then. It never records `ScanAuthorized=False`: authorization is
+  not rate limiting.
+- Dispatch is reserved atomically on the binding (`scanReservation`,
+  optimistic concurrency) before the provider is contacted.
+- Retries reuse the same operation identity and reservation; duplicate scans
+  are never launched.
+- Delayed scheduled runs never produce a burst of catch-up scans.
+- Waiting respects the run's existing deadline and never extends it. A run
+  that closes before dispatch is eligible reports the scan not performed due
+  to the interval limit and assesses existing evidence under the normal
+  freshness rules.
+- Tests cover daily scheduling jitter, long delays, mixed triggers,
+  concurrent replicas and crash/retry.
+
+4E records how task 4.1.2 implements it. The run's existing deadline is its
+collection deadline, the only deadline a run has before its scan is
+reserved, and waiting never extends it (owner decision 2026-12-04, 4J). A
+run whose earliest permitted dispatch is not before that deadline records
+the scan not performed (minimum interval) at once.
+
+#### 4J. Release boundary, deadline and package disposition
+
+Owner decisions 2026-12-04, on the 4.1.2 pull request:
+
+- **Release boundary.** Enabled scan support does not ship while task 4.3
+  (polling, cancellation, retry and result retrieval) is missing. Starting a
+  scan and then collecting older evidence is never presented as the scan's
+  successful completion. Dispatch is behind a default-off controller flag,
+  `--experimental-scan-dispatch`, which is not a chart value. With it off an
+  enabled block is still frozen, so `ScanAuthorized` reports the
+  authorization unchanged, and the scan is `NotPerformed`
+  (`DispatchUnavailable`); the binding reports `ScanReady=False`
+  (`DispatchUnavailable`) once nothing else is missing. Authorization stays
+  distinct from availability and eligibility. Removing the gate is task 4.3
+  work. The API is accepted in the release; dispatch is unfinished.
+- **Deadline.** Scans use the run's collection deadline, the existing phase
+  contract, and never extend it. The 5m default `collectionTimeout` and the
+  separate scan budget (`limits.timeout`, default 2h) must be reconciled in
+  task 4.3, which defines which deadline bounds waiting, external execution
+  and result retrieval, before it completes.
+- **Minimum interval.** When the earliest permitted dispatch is not before
+  the frozen deadline the scan is recorded not performed (minimum interval)
+  at once. Authorization stays distinct from eligibility.
+- **Package disposition.** A run whose binding has a scan block records in
+  its package, informationally, whether the scan was requested, started,
+  completed or not performed, and why, with the reservation's timing and the
+  operation identity when available. A skipped scan alone never makes
+  otherwise attributable, fresh evidence incomplete: completeness follows the
+  assessment contract, and the disposition never conceals missing or stale
+  evidence. Kyverno and registered providers use the same semantics, and a
+  built-in package never implies a scan Kyverno does not support.
+
+**As implemented.** The disposition is the `scan` member of the package's
+`summary.json`, a versioned document
+(`konstapel.io/scan-disposition/v1`, `publication.ScanDisposition`):
+`disposition` (`Requested`, `Started`, `Completed`, `NotPerformed`),
+`authorization`, a stable `reason` code, and `reservedAt`, `deadline` and
+`operationID` when they exist; no free text. It is derived from
+`status.scan` when the run closes and frozen with the closure. `Started`
+means the provider confirmed an operation whose result was not read
+(`ResultNotRetrieved`); `Requested` means `Start` was or may have been sent
+without a confirmed operation; nothing writes `Completed` before 4.3.
+Namespace packages omit `operationID`: it is a provider-supplied identifier
+(Decision 13), which namespace users do not otherwise see; 4E's "never copied
+into packages" now holds for namespace packages only.
+
+The member needs no reader release first. Readers before writers was
+checked against what reads a package: no release parses `summary.json`
+(the descriptor inventories and checksums it), and the descriptor, capture,
+evaluation, OSCAL, verification and replay are byte-identical or unchanged
+in meaning with and without it, so 0.5.0 and earlier read such a package
+exactly as before. A new descriptor field or file role would have been
+refused by every earlier reader (strict decoding, closed role set). This
+release's storage validation (`s3store.ValidatePackage`) reads the member
+strictly and refuses an unknown version, member or disposition (fail
+closed); a later shape needs a new version, which these readers refuse.
+The disposition set and the reason grammar are open enough for 4.3's
+`Completed` and its reasons without one.
 
 ### 5. Frozen results, evaluation and C2P
 

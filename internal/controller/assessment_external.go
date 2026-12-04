@@ -144,6 +144,9 @@ type externalClosure struct {
 	// CaptureSHA256 is the digest of the staged capture document; empty
 	// when the collection is incomplete or had nothing to collect.
 	CaptureSHA256 string `json:"captureSha256,omitempty"`
+	// Scan is the run's scan disposition at closure, which the package
+	// records; nil when the binding has no scan block.
+	Scan *publication.ScanDisposition `json:"scan,omitempty"`
 	// Result identifies the captured result at the provider, for its
 	// acknowledgement once the capture is durable; nil when there is no
 	// capture.
@@ -312,11 +315,24 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonDestinationUnavailable, "no evidence destination is selected")
 	}
 	run.Status.Destination = pin
+	// The scan is frozen in the same step (design 4D); an Authorized scan
+	// that will be dispatched stages its input. A scan that is not
+	// performed adds no limitation: the package's scan disposition records
+	// it (owner decision 2026-12-04).
+	scan, err := r.freezeScan(ctx, run, b, p)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
 	if err := os.MkdirAll(r.staging(run), 0o700); err != nil {
 		return ctrl.Result{}, err
 	}
 	if err := assessment.Write(filepath.Join(r.staging(run), externalStaged), p); err != nil {
 		return ctrl.Result{}, err
+	}
+	if scan != nil && scan.input != nil {
+		if err := r.stageScanInput(run, scan.input); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 	// The selected reporting-only bundle is the run's content: frozen now,
 	// and exported and replayed only from this copy. Nothing is applied.
@@ -335,6 +351,9 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 		msg = truncateMsg(p.Limitations[0])
 	}
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: metav1.ConditionUnknown, Reason: "Collecting", Message: msg})
+	if scan != nil {
+		recordScanFreeze(run, scan)
+	}
 	if err := r.Client.Status().Update(ctx, run); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -373,7 +392,12 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 		return true, ctrl.Result{}, err
 	}
 	deadline := run.Status.Window.Started.Add(timeout)
-	closed = externalClosure{Expected: p.expected(), Limitations: slices.Clone(p.Limitations)}
+	// An authorized scan is dispatched before collection, never from
+	// Collect or Evaluate (assessment_scan.go).
+	if res, wait, err := r.dispatchScan(ctx, run, x, &p, deadline); wait || err != nil {
+		return true, res, err
+	}
+	closed = externalClosure{Expected: p.expected(), Limitations: slices.Clone(p.Limitations), Scan: scanDisposition(run)}
 	if len(p.Inventory.Subjects) > 0 {
 		d := *x.Dialer
 		if d.Registration == nil {

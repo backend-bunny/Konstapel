@@ -804,7 +804,8 @@
    "internal/s3store"
   ],
   "testdata/providers/replay/package": [
-   "internal/controller"
+   "internal/controller",
+   "internal/publication"
   ],
   "testdata/publication": [
    "internal/download",

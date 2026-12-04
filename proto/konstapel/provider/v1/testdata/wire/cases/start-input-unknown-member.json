@@ -1,0 +1,34 @@
+{
+  "description": "A scan input version 1 with a member it does not define: providers reject unknown members.",
+  "provider": "scanning",
+  "message": "konstapel.provider.v1.StartRequest",
+  "value": {
+    "header": {
+      "protocolVersion": 2,
+      "provider": {
+        "name": "example-scanning",
+        "version": 4
+      }
+    },
+    "key": {
+      "runUid": "run-uid",
+      "registrationUid": "registration-uid",
+      "registrationRevision": "1",
+      "inputDigest": "sha256:d433be08fc34f74f520aebe49e2e5fe7ecf20f4bc2e5c3d1bd97800c447c3100"
+    },
+    "scope": {
+      "cluster": "cluster-uid",
+      "namespaces": [
+        {
+          "name": "team-a",
+          "uid": "ns-a-uid"
+        }
+      ]
+    },
+    "input": "eyJjaGVja3MiOlsicG9zdHVyZSJdLCJjbHVzdGVyIjoiY2x1c3Rlci11aWQiLCJjb250ZW50IjpbInNoYTI1NjoxZTZlZDY1ZDc3ZDYzNjRlZWFlZDVhNzQ1YmE1YzQ5ODVhZTJiNzAwZGQ4NWQ3Y2Y3ZjAyN2JkZjI5NGEzM2ZjIl0sImxpbWl0cyI6eyJtYXhBdHRlbXB0cyI6MywidGltZW91dFNlY29uZHMiOjcyMDB9LCJwcm92aWRlciI6eyJuYW1lIjoiZXhhbXBsZS1zY2FubmluZyIsInZlcnNpb24iOjR9LCJyZWdpb24iOiJldS1ub3J0aC0xIiwic3ViamVjdHMiOlt7ImNoZWNrcyI6W10sIm5hbWUiOiJ0ZWFtLWEiLCJuYW1lc3BhY2VVSUQiOiJucy1hLXVpZCIsInJlc291cmNlIjoiL3YxL25hbWVzcGFjZXMiLCJyZXZpc2lvbiI6InJldi1ucyIsInVpZCI6Im5zLWEtdWlkIn0seyJjaGVja3MiOlsicG9zdHVyZSJdLCJuYW1lIjoid2ViIiwibmFtZXNwYWNlVUlEIjoibnMtYS11aWQiLCJyZXNvdXJjZSI6ImFwcHMvdjEvZGVwbG95bWVudHMiLCJyZXZpc2lvbiI6InJldi13MSIsInVpZCI6IncxIn1dLCJ2ZXJzaW9uIjoxfQ==",
+    "payloadVersion": 3,
+    "deadline": "2026-11-26T12:00:00Z"
+  },
+  "expect": "ERROR_REASON_INVALID_REQUEST",
+  "wire": "ChgIAhIUChBleGFtcGxlLXNjYW5uaW5nEAQSZgoHcnVuLXVpZBIQcmVnaXN0cmF0aW9uLXVpZBgBIkdzaGEyNTY6ZDQzM2JlMDhmYzM0Zjc0ZjUyMGFlYmU0OWUyZTVmZTdlY2YyMGY0YmMyZTVjM2QxYmQ5NzgwMGM0NDdjMzEwMBohCgtjbHVzdGVyLXVpZBISCgZ0ZWFtLWESCG5zLWEtdWlkIo4EeyJjaGVja3MiOlsicG9zdHVyZSJdLCJjbHVzdGVyIjoiY2x1c3Rlci11aWQiLCJjb250ZW50IjpbInNoYTI1NjoxZTZlZDY1ZDc3ZDYzNjRlZWFlZDVhNzQ1YmE1YzQ5ODVhZTJiNzAwZGQ4NWQ3Y2Y3ZjAyN2JkZjI5NGEzM2ZjIl0sImxpbWl0cyI6eyJtYXhBdHRlbXB0cyI6MywidGltZW91dFNlY29uZHMiOjcyMDB9LCJwcm92aWRlciI6eyJuYW1lIjoiZXhhbXBsZS1zY2FubmluZyIsInZlcnNpb24iOjR9LCJyZWdpb24iOiJldS1ub3J0aC0xIiwic3ViamVjdHMiOlt7ImNoZWNrcyI6W10sIm5hbWUiOiJ0ZWFtLWEiLCJuYW1lc3BhY2VVSUQiOiJucy1hLXVpZCIsInJlc291cmNlIjoiL3YxL25hbWVzcGFjZXMiLCJyZXZpc2lvbiI6InJldi1ucyIsInVpZCI6Im5zLWEtdWlkIn0seyJjaGVja3MiOlsicG9zdHVyZSJdLCJuYW1lIjoid2ViIiwibmFtZXNwYWNlVUlEIjoibnMtYS11aWQiLCJyZXNvdXJjZSI6ImFwcHMvdjEvZGVwbG95bWVudHMiLCJyZXZpc2lvbiI6InJldi13MSIsInVpZCI6IncxIn1dLCJ2ZXJzaW9uIjoxfSgDMgYIwL6g2AY="
+}

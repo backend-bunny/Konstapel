@@ -69,6 +69,35 @@ func namespacePackage(t *testing.T, content *RunContent) (string, publication.De
 // attributable only through the recorded boundaries.
 func FrozenPackage(t *testing.T, namespace bool) (string, publication.Descriptor, CaptureV3) {
 	t.Helper()
+	req, p := frozenRequest(t, namespace)
+	d, err := Export(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.PackageKind != publication.KindAssessment {
+		t.Fatalf("%+v", d.Diagnostic)
+	}
+	return req.Out, d, p
+}
+
+// ScanPackages exports one frozen capture (FrozenPackage) twice: without
+// a scan disposition, as every earlier package, and with scan.
+func ScanPackages(t *testing.T, namespace bool, scan *publication.ScanDisposition) (without, with string) {
+	t.Helper()
+	req, _ := frozenRequest(t, namespace)
+	if _, err := Export(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	without = req.Out
+	req.Out, req.Scan = filepath.Join(t.TempDir(), "pkg"), scan
+	if _, err := Export(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	return without, req.Out
+}
+
+func frozenRequest(t *testing.T, namespace bool) (ExportRequest, CaptureV3) {
+	t.Helper()
 	c, _ := continuousCapture(t)
 	req := exportReq(t, c, Evaluation{}, repo(t))
 	if namespace {
@@ -98,14 +127,7 @@ func FrozenPackage(t *testing.T, namespace bool) (string, publication.Descriptor
 	if req.Evaluation.Evidence.Attributable == 0 {
 		t.Fatalf("nothing attributable: %+v", req.Evaluation.Evidence)
 	}
-	d, err := Export(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d.PackageKind != publication.KindAssessment {
-		t.Fatalf("%+v", d.Diagnostic)
-	}
-	return req.Out, d, CaptureV3{Version: CaptureV3Version, Capture: c, EvaluationInputs: in}
+	return req, CaptureV3{Version: CaptureV3Version, Capture: c, EvaluationInputs: in}
 }
 
 // Rehash rewrites a package's descriptor inventory after an edit.

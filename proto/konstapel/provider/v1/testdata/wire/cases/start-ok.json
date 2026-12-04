@@ -1,5 +1,5 @@
 {
-  "description": "A scan start whose key names its input's digest.",
+  "description": "A scan start whose key names the digest of its scan input version 1 and whose scope is the input's namespace subjects.",
   "provider": "scanning",
   "message": "konstapel.provider.v1.StartRequest",
   "value": {
@@ -14,7 +14,7 @@
       "runUid": "run-uid",
       "registrationUid": "registration-uid",
       "registrationRevision": "1",
-      "inputDigest": "sha256:7b16b61642879c65b7ee12e2445ba02fcd155cbd683cee9fb600b5147ff3f4bc"
+      "inputDigest": "sha256:8fdebd32f3aaead18fab77eebef8644945ca49783bf7ac624983766c5ea9be3b"
     },
     "scope": {
       "cluster": "cluster-uid",
@@ -25,10 +25,10 @@
         }
       ]
     },
-    "input": "eyJjaGVja3MiOlsicG9zdHVyZSJdfQ==",
+    "input": "eyJjaGVja3MiOlsicG9zdHVyZSJdLCJjbHVzdGVyIjoiY2x1c3Rlci11aWQiLCJjb250ZW50IjpbInNoYTI1NjoxZTZlZDY1ZDc3ZDYzNjRlZWFlZDVhNzQ1YmE1YzQ5ODVhZTJiNzAwZGQ4NWQ3Y2Y3ZjAyN2JkZjI5NGEzM2ZjIl0sImxpbWl0cyI6eyJtYXhBdHRlbXB0cyI6MywidGltZW91dFNlY29uZHMiOjcyMDB9LCJwcm92aWRlciI6eyJuYW1lIjoiZXhhbXBsZS1zY2FubmluZyIsInZlcnNpb24iOjR9LCJzdWJqZWN0cyI6W3siY2hlY2tzIjpbXSwibmFtZSI6InRlYW0tYSIsIm5hbWVzcGFjZVVJRCI6Im5zLWEtdWlkIiwicmVzb3VyY2UiOiIvdjEvbmFtZXNwYWNlcyIsInJldmlzaW9uIjoicmV2LW5zIiwidWlkIjoibnMtYS11aWQifSx7ImNoZWNrcyI6WyJwb3N0dXJlIl0sIm5hbWUiOiJ3ZWIiLCJuYW1lc3BhY2VVSUQiOiJucy1hLXVpZCIsInJlc291cmNlIjoiYXBwcy92MS9kZXBsb3ltZW50cyIsInJldmlzaW9uIjoicmV2LXcxIiwidWlkIjoidzEifV0sInZlcnNpb24iOjF9",
     "payloadVersion": 3,
     "deadline": "2026-11-26T12:00:00Z"
   },
   "expect": "OK",
-  "wire": "ChgIAhIUChBleGFtcGxlLXNjYW5uaW5nEAQSZgoHcnVuLXVpZBIQcmVnaXN0cmF0aW9uLXVpZBgBIkdzaGEyNTY6N2IxNmI2MTY0Mjg3OWM2NWI3ZWUxMmUyNDQ1YmEwMmZjZDE1NWNiZDY4M2NlZTlmYjYwMGI1MTQ3ZmYzZjRiYxohCgtjbHVzdGVyLXVpZBISCgZ0ZWFtLWESCG5zLWEtdWlkIhZ7ImNoZWNrcyI6WyJwb3N0dXJlIl19KAMyBgjAvqDYBg=="
+  "wire": "ChgIAhIUChBleGFtcGxlLXNjYW5uaW5nEAQSZgoHcnVuLXVpZBIQcmVnaXN0cmF0aW9uLXVpZBgBIkdzaGEyNTY6OGZkZWJkMzJmM2FhZWFkMThmYWI3N2VlYmVmODY0NDk0NWNhNDk3ODNiZjdhYzYyNDk4Mzc2NmM1ZWE5YmUzYhohCgtjbHVzdGVyLXVpZBISCgZ0ZWFtLWESCG5zLWEtdWlkIvgDeyJjaGVja3MiOlsicG9zdHVyZSJdLCJjbHVzdGVyIjoiY2x1c3Rlci11aWQiLCJjb250ZW50IjpbInNoYTI1NjoxZTZlZDY1ZDc3ZDYzNjRlZWFlZDVhNzQ1YmE1YzQ5ODVhZTJiNzAwZGQ4NWQ3Y2Y3ZjAyN2JkZjI5NGEzM2ZjIl0sImxpbWl0cyI6eyJtYXhBdHRlbXB0cyI6MywidGltZW91dFNlY29uZHMiOjcyMDB9LCJwcm92aWRlciI6eyJuYW1lIjoiZXhhbXBsZS1zY2FubmluZyIsInZlcnNpb24iOjR9LCJzdWJqZWN0cyI6W3siY2hlY2tzIjpbXSwibmFtZSI6InRlYW0tYSIsIm5hbWVzcGFjZVVJRCI6Im5zLWEtdWlkIiwicmVzb3VyY2UiOiIvdjEvbmFtZXNwYWNlcyIsInJldmlzaW9uIjoicmV2LW5zIiwidWlkIjoibnMtYS11aWQifSx7ImNoZWNrcyI6WyJwb3N0dXJlIl0sIm5hbWUiOiJ3ZWIiLCJuYW1lc3BhY2VVSUQiOiJucy1hLXVpZCIsInJlc291cmNlIjoiYXBwcy92MS9kZXBsb3ltZW50cyIsInJldmlzaW9uIjoicmV2LXcxIiwidWlkIjoidzEifV0sInZlcnNpb24iOjF9KAMyBgjAvqDYBg=="
 }

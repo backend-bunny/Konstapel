@@ -204,11 +204,16 @@ These RPCs make up the optional scan capability, for fresh evidence the host
 explicitly requested. A host requests a scan only when the registration
 allows `Scan` and a `ComplianceBinding`'s `spec.assessment.scan` authorizes
 it ([scan authorization](assessment-contract.md#scan-authorization)); an
-`AssessmentRequest` never enables one. The controller does not dispatch scans
-yet.
+`AssessmentRequest` never enables one. The controller sends no `Start` by
+default: scan dispatch is unfinished and gated behind the experimental
+`--experimental-scan-dispatch` flag until polling, cancellation and result
+retrieval exist (task 4.3). With the flag it sends `Start` before a run's
+collection, and still does not poll, cancel or read operations.
 
 - `Start` carries a `ScanKey`, the scope, the frozen administrator-approved
-  `input` (one JSON object), the `payload_version` and the deadline. The key
+  `input` ([scan input version 1](#scan-input-version-1)), the
+  `payload_version` and the deadline: the whole scan's budget, identical in
+  every `Start` for the key. The key
   is the scan's idempotency identity: `run_uid`, `registration_uid`,
   `registration_revision` (at least 1) and `input_digest`, which must equal
   the SHA-256 of `input`. The client checks the digest before sending and the
@@ -239,9 +244,51 @@ Unknown operations fail with `ERROR_REASON_NOT_FOUND`.
 | `OPERATION_STATE_UNCERTAIN` | 7 | The provider cannot establish whether work still runs. It stays explicit; the host never starts an untracked replacement. |
 <!-- END GENERATED: operation-states -->
 
-Scan execution itself is specified by later tasks of the change. This
-includes durable reference operation state, polling, retry attempts and
-draining. The wire shape above is fixed now.
+Polling, retry attempts, cancellation and draining are specified by a later
+task of the change. The wire shape above is fixed now.
+
+#### Scan input version 1
+
+`StartRequest.input` is exactly the RFC 8785 (JCS) serialization, in UTF-8,
+of this JSON object, and `ScanKey.input_digest` is `sha256:` and the
+lowercase hex SHA-256 of those bytes. Every member is required and no other
+member exists:
+
+| Member | Content |
+| --- | --- |
+| `version` | `1` |
+| `provider` | `{"name", "version"}`: the contract the binding pinned and the run froze |
+| `content` | sorted unique `sha256:` manifest digests of the frozen content bundles that contribute the scan checks |
+| `checks` | sorted unique names of the frozen scan checks |
+| `cluster` | the frozen cluster ID |
+| `subjects` | sorted by `uid`; each `{"uid", "namespaceUID", "resource", "name", "revision", "checks"}`, `checks` sorted |
+| `limits` | `{"maxAttempts", "timeoutSeconds"}`: the frozen attempt bound and total time budget |
+
+Every frozen namespace is a subject with resource `/v1/namespaces`, its own
+UID as `namespaceUID`, its name and the host's state revision; its `checks`
+are the namespace-level checks expected for it and may be empty. Every other
+subject expects at least one of the input's checks and is in a namespace
+subject's namespace. An input without any subject-check pair is never sent.
+Lists sort by UTF-16 code units, as RFC 8785 sorts member names, and numbers
+are integers. The input holds no provider parameter, image, command,
+credential, service account, cloud account, region or free-form member: scan
+outcomes come from the versioned check content, and scan scope only from the
+binding's authorization.
+
+`StartRequest.scope` is the input's cluster and its namespace subjects by
+name and UID, and nothing else. The digest covers every member above. It
+does not cover the request header, the key's run and registration members,
+`payload_version`, the deadline or the scope.
+
+The kit enforces this on both sides before any request is sent or any
+`Scanner` sees it: another version, an unknown or missing member,
+non-canonical bytes, unsorted or repeated entries, a subject outside a
+namespace subject, an empty scope or a scope that differs from the input's
+namespace subjects is `ERROR_REASON_INVALID_REQUEST`; more subjects than the
+negotiated `max_subjects` is `ERROR_REASON_LIMIT_EXCEEDED`. Go providers read
+it with `providerkit.ParseScanInput` and `CheckScanStart`; the wire fixtures
+(`proto/konstapel/provider/v1/testdata/wire`, the `start-*` cases) pin it
+for other languages.
 
 ### Resumable ReadResult and Acknowledge
 

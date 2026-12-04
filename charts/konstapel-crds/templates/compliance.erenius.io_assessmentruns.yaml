@@ -656,6 +656,271 @@ spec:
                 - message: must be a positive duration
                   rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
                     || duration(self) > duration(''0s'')'
+              scan:
+                description: |-
+                  scan is the run's scan, written when the run freezes and only when
+                  its binding has a spec.assessment.scan block: the frozen
+                  authorization and settings, then dispatch progress. Absent means the
+                  run never scans. It is never removed.
+                properties:
+                  authorization:
+                    description: authorization is the frozen authorization result.
+                    enum:
+                    - Authorized
+                    - NotAuthorized
+                    - Refused
+                    type: string
+                  bindingGeneration:
+                    description: |-
+                      bindingGeneration is the binding generation the authorization was
+                      read from.
+                    format: int64
+                    minimum: 0
+                    type: integer
+                  checks:
+                    description: checks are the frozen scan checks, sorted.
+                    items:
+                      maxLength: 253
+                      type: string
+                    maxItems: 256
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  contract:
+                    description: contract is the binding's contract pin.
+                    properties:
+                      name:
+                        maxLength: 63
+                        minLength: 1
+                        pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+                        type: string
+                      version:
+                        format: int32
+                        minimum: 1
+                        type: integer
+                    required:
+                    - name
+                    - version
+                    type: object
+                  dispatch:
+                    description: |-
+                      dispatch is the reservation the run holds, recorded once before its
+                      first Start.
+                    properties:
+                      deadline:
+                        format: date-time
+                        type: string
+                      reservedAt:
+                        format: date-time
+                        type: string
+                    required:
+                    - deadline
+                    - reservedAt
+                    type: object
+                    x-kubernetes-validations:
+                    - message: reservedAt must be before deadline
+                      rule: timestamp(self.reservedAt) < timestamp(self.deadline)
+                  inputDigest:
+                    description: |-
+                      inputDigest is "sha256:" and the lowercase hex SHA-256 of the
+                      canonical scan input (version 1), the ScanKey's input digest.
+                    pattern: ^sha256:[0-9a-f]{64}$
+                    type: string
+                  limits:
+                    description: limits are the binding's limits, frozen.
+                    properties:
+                      maxAttempts:
+                        format: int32
+                        maximum: 5
+                        minimum: 1
+                        type: integer
+                      minInterval:
+                        description: |-
+                          Duration is a positive Kubernetes/Go duration string such as "24h" or
+                          "2160h". Days ("90d"), cron expressions, zero, negative, and values that
+                          overflow a duration are rejected.
+                        maxLength: 32
+                        minLength: 2
+                        type: string
+                        x-kubernetes-validations:
+                        - message: must be a duration such as 24h, 90m or 2160h; days,
+                            cron expressions and signs are not supported
+                          rule: self.matches('^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$')
+                        - message: must be a positive duration
+                          rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                            || duration(self) > duration(''0s'')'
+                      timeout:
+                        description: |-
+                          Duration is a positive Kubernetes/Go duration string such as "24h" or
+                          "2160h". Days ("90d"), cron expressions, zero, negative, and values that
+                          overflow a duration are rejected.
+                        maxLength: 32
+                        minLength: 2
+                        type: string
+                        x-kubernetes-validations:
+                        - message: must be a duration such as 24h, 90m or 2160h; days,
+                            cron expressions and signs are not supported
+                          rule: self.matches('^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$')
+                        - message: must be a positive duration
+                          rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                            || duration(self) > duration(''0s'')'
+                    required:
+                    - maxAttempts
+                    - minInterval
+                    - timeout
+                    type: object
+                  nextEligibleAt:
+                    description: |-
+                      nextEligibleAt is when the binding's minInterval reservation allows
+                      this run's scan, while it waits for it.
+                    format: date-time
+                    type: string
+                  operation:
+                    description: |-
+                      operation is the provider's operation identity, recorded once when
+                      Start returns.
+                    properties:
+                      id:
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$
+                        type: string
+                    required:
+                    - id
+                    type: object
+                  reason:
+                    description: reason is why the scan is NotAuthorized or Refused.
+                    enum:
+                    - ScanDisabled
+                    - TriggerNotAuthorized
+                    - NamespaceNotAuthorized
+                    - ContractMismatch
+                    - ProviderUnavailable
+                    - ScanNotAvailable
+                    - UnknownCheck
+                    - NoTargets
+                    - LimitExceeded
+                    type: string
+                  registration:
+                    description: registration is the exact registration the pin resolved
+                      to.
+                    properties:
+                      name:
+                        description: name is the AssessmentProvider's name.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      protocolRevision:
+                        description: protocolRevision is the protocol revision the
+                          host speaks to it.
+                        format: int32
+                        minimum: 1
+                        type: integer
+                      releaseDigest:
+                        description: releaseDigest is the registered implementation.
+                        pattern: ^sha256:[0-9a-f]{64}$
+                        type: string
+                      revision:
+                        description: |-
+                          revision is the registration's configuration revision
+                          (metadata.generation) at freeze.
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      uid:
+                        description: uid is the registration's UID.
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - protocolRevision
+                    - releaseDigest
+                    - revision
+                    - uid
+                    type: object
+                  scope:
+                    description: scope summarizes the frozen namespace and workload
+                      subjects.
+                    properties:
+                      namespaces:
+                        description: namespaces is the number of frozen namespace
+                          subjects.
+                        format: int32
+                        minimum: 0
+                        type: integer
+                      sha256:
+                        description: |-
+                          sha256 is the lowercase hex SHA-256 of the RFC 8785 serialization of
+                          the scan input's subjects member.
+                        pattern: ^[0-9a-f]{64}$
+                        type: string
+                      workloads:
+                        description: workloads is the number of frozen workload subjects.
+                        format: int32
+                        minimum: 0
+                        type: integer
+                    required:
+                    - namespaces
+                    - sha256
+                    - workloads
+                    type: object
+                  state:
+                    description: state is the dispatch progress of an Authorized scan.
+                    enum:
+                    - Pending
+                    - Dispatched
+                    - NotPerformed
+                    - Revoked
+                    - Lost
+                    - Failed
+                    - TimedOut
+                    type: string
+                  trigger:
+                    description: trigger is the run's trigger.
+                    enum:
+                    - Scheduled
+                    - Manual
+                    - Request
+                    type: string
+                required:
+                - authorization
+                - bindingGeneration
+                - trigger
+                type: object
+                x-kubernetes-validations:
+                - message: the frozen scan settings are written once
+                  rule: self.authorization == oldSelf.authorization && self.bindingGeneration
+                    == oldSelf.bindingGeneration && self.trigger == oldSelf.trigger
+                - message: the frozen scan settings are written once
+                  rule: has(self.reason) == has(oldSelf.reason) && (!has(self.reason)
+                    || self.reason == oldSelf.reason)
+                - message: the frozen scan settings are written once
+                  rule: has(self.contract) == has(oldSelf.contract) && (!has(self.contract)
+                    || self.contract == oldSelf.contract) && has(self.registration)
+                    == has(oldSelf.registration) && (!has(self.registration) || self.registration
+                    == oldSelf.registration)
+                - message: the frozen scan settings are written once
+                  rule: has(self.checks) == has(oldSelf.checks) && (!has(self.checks)
+                    || self.checks == oldSelf.checks) && has(self.limits) == has(oldSelf.limits)
+                    && (!has(self.limits) || self.limits == oldSelf.limits)
+                - message: the frozen scan settings are written once
+                  rule: has(self.scope) == has(oldSelf.scope) && (!has(self.scope)
+                    || self.scope == oldSelf.scope) && has(self.inputDigest) == has(oldSelf.inputDigest)
+                    && (!has(self.inputDigest) || self.inputDigest == oldSelf.inputDigest)
+                - message: status.scan.dispatch is written once
+                  rule: '!has(oldSelf.dispatch) || (has(self.dispatch) && self.dispatch
+                    == oldSelf.dispatch)'
+                - message: status.scan.operation is written once
+                  rule: '!has(oldSelf.operation) || (has(self.operation) && self.operation
+                    == oldSelf.operation)'
+                - message: an Authorized scan has its frozen settings and no reason;
+                    any other has a reason and no dispatch
+                  rule: 'self.authorization == ''Authorized'' ? !has(self.reason)
+                    && has(self.contract) && has(self.registration) && has(self.checks)
+                    && has(self.limits) && has(self.scope) && has(self.inputDigest)
+                    : has(self.reason) && !has(self.state) && !has(self.dispatch)'
+                - message: an operation is recorded only after dispatch
+                  rule: '!has(self.operation) || has(self.dispatch)'
               scope:
                 description: |-
                   FrozenScope summarizes the scope frozen at run start. The full inventory
@@ -1138,6 +1403,9 @@ spec:
         - message: status.observedSelectionChange is never removed
           rule: '!has(oldSelf.status) || !has(oldSelf.status.observedSelectionChange)
             || (has(self.status) && has(self.status.observedSelectionChange))'
+        - message: status.scan is never removed
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.scan) || (has(self.status)
+            && has(self.status.scan))'
     served: true
     storage: true
     subresources:

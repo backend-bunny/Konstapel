@@ -124,7 +124,9 @@ func (c *Client) Collect(ctx context.Context, scope *providerv1.Scope, inventory
 }
 
 // Start starts, or resumes, the scan identified by key. The key's
-// input_digest must be Digest(input); a mismatch is refused before any
+// input_digest must be Digest(input), input must be scan input version 1
+// (ParseScanInput) within the negotiated subject bound, and scope its
+// namespace subjects (CheckScanStart); anything else is refused before any
 // request.
 func (c *Client) Start(ctx context.Context, key *providerv1.ScanKey, scope *providerv1.Scope, input []byte, deadline time.Time) (*providerv1.Operation, error) {
 	_, l, err := c.described(ctx, providerv1.Capability_CAPABILITY_SCAN)
@@ -143,8 +145,18 @@ func (c *Client) Start(ctx context.Context, key *providerv1.ScanKey, scope *prov
 	if Digest(input) != key.GetInputDigest() {
 		return nil, Errorf(providerv1.ErrorReason_ERROR_REASON_DIGEST_MISMATCH, "start input digest is %s, the scan key names %s", Digest(input), key.GetInputDigest())
 	}
-	resp, err := c.rpc.Start(ctx, &providerv1.StartRequest{Header: c.want.Header(), Key: key, Scope: scope, Input: input,
-		PayloadVersion: c.want.PayloadVersion, Deadline: timestamppb.New(deadline)})
+	req := &providerv1.StartRequest{Header: c.want.Header(), Key: key, Scope: scope, Input: input,
+		PayloadVersion: c.want.PayloadVersion, Deadline: timestamppb.New(deadline)}
+	// Only scan input version 1, within the negotiated subject bound and
+	// with its namespace subjects as the scope, is ever sent.
+	in, err := ParseScanInput(input, l.GetMaxSubjects())
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckScanStart(req, in, c.contract()); err != nil {
+		return nil, err
+	}
+	resp, err := c.rpc.Start(ctx, req)
 	if err != nil {
 		return nil, fromStatus(ctx, err)
 	}

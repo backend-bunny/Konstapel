@@ -193,6 +193,12 @@ type AssessmentRunStatus struct {
 	// request has claimed or recovered.
 	// +optional
 	SigningRecovery *SigningRecoveryStatus `json:"signingRecovery,omitempty"`
+	// scan is the run's scan, written when the run freezes and only when
+	// its binding has a spec.assessment.scan block: the frozen
+	// authorization and settings, then dispatch progress. Absent means the
+	// run never scans. It is never removed.
+	// +optional
+	Scan *RunScanStatus `json:"scan,omitempty"`
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -213,6 +219,7 @@ type AssessmentRunStatus struct {
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.signingIntent) || (has(self.status) && has(self.status.signingIntent))",message="status.signingIntent is never removed"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.signingRecovery) || !has(oldSelf.status.signingRecovery.recovered) || (has(self.status) && has(self.status.signingRecovery) && has(self.status.signingRecovery.recovered))",message="status.signingRecovery.recovered is never removed"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.observedSelectionChange) || (has(self.status) && has(self.status.observedSelectionChange))",message="status.observedSelectionChange is never removed"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.scan) || (has(self.status) && has(self.status.scan))",message="status.scan is never removed"
 type AssessmentRun struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

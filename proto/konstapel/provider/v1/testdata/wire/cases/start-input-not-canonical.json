@@ -1,0 +1,34 @@
+{
+  "description": "A scan input version 1 that is not its canonical RFC 8785 serialization: the digest binds bytes.",
+  "provider": "scanning",
+  "message": "konstapel.provider.v1.StartRequest",
+  "value": {
+    "header": {
+      "protocolVersion": 2,
+      "provider": {
+        "name": "example-scanning",
+        "version": 4
+      }
+    },
+    "key": {
+      "runUid": "run-uid",
+      "registrationUid": "registration-uid",
+      "registrationRevision": "1",
+      "inputDigest": "sha256:b763b47c3e31c65dc5da5cf6ef1653b07f78cbbf5aec779306e207c0566e1523"
+    },
+    "scope": {
+      "cluster": "cluster-uid",
+      "namespaces": [
+        {
+          "name": "team-a",
+          "uid": "ns-a-uid"
+        }
+      ]
+    },
+    "input": "eyJjaGVja3MiOiBbInBvc3R1cmUiXSwgImNsdXN0ZXIiOiAiY2x1c3Rlci11aWQiLCAiY29udGVudCI6IFsic2hhMjU2OjFlNmVkNjVkNzdkNjM2NGVlYWVkNWE3NDViYTVjNDk4NWFlMmI3MDBkZDg1ZDdjZjdmMDI3YmRmMjk0YTMzZmMiXSwgImxpbWl0cyI6IHsibWF4QXR0ZW1wdHMiOiAzLCAidGltZW91dFNlY29uZHMiOiA3MjAwfSwgInByb3ZpZGVyIjogeyJuYW1lIjogImV4YW1wbGUtc2Nhbm5pbmciLCAidmVyc2lvbiI6IDR9LCAic3ViamVjdHMiOiBbeyJjaGVja3MiOiBbXSwgIm5hbWUiOiAidGVhbS1hIiwgIm5hbWVzcGFjZVVJRCI6ICJucy1hLXVpZCIsICJyZXNvdXJjZSI6ICIvdjEvbmFtZXNwYWNlcyIsICJyZXZpc2lvbiI6ICJyZXYtbnMiLCAidWlkIjogIm5zLWEtdWlkIn0sIHsiY2hlY2tzIjogWyJwb3N0dXJlIl0sICJuYW1lIjogIndlYiIsICJuYW1lc3BhY2VVSUQiOiAibnMtYS11aWQiLCAicmVzb3VyY2UiOiAiYXBwcy92MS9kZXBsb3ltZW50cyIsICJyZXZpc2lvbiI6ICJyZXYtdzEiLCAidWlkIjogIncxIn1dLCAidmVyc2lvbiI6IDF9",
+    "payloadVersion": 3,
+    "deadline": "2026-11-26T12:00:00Z"
+  },
+  "expect": "ERROR_REASON_INVALID_REQUEST",
+  "wire": "ChgIAhIUChBleGFtcGxlLXNjYW5uaW5nEAQSZgoHcnVuLXVpZBIQcmVnaXN0cmF0aW9uLXVpZBgBIkdzaGEyNTY6Yjc2M2I0N2MzZTMxYzY1ZGM1ZGE1Y2Y2ZWYxNjUzYjA3Zjc4Y2JiZjVhZWM3NzkzMDZlMjA3YzA1NjZlMTUyMxohCgtjbHVzdGVyLXVpZBISCgZ0ZWFtLWESCG5zLWEtdWlkIqIEeyJjaGVja3MiOiBbInBvc3R1cmUiXSwgImNsdXN0ZXIiOiAiY2x1c3Rlci11aWQiLCAiY29udGVudCI6IFsic2hhMjU2OjFlNmVkNjVkNzdkNjM2NGVlYWVkNWE3NDViYTVjNDk4NWFlMmI3MDBkZDg1ZDdjZjdmMDI3YmRmMjk0YTMzZmMiXSwgImxpbWl0cyI6IHsibWF4QXR0ZW1wdHMiOiAzLCAidGltZW91dFNlY29uZHMiOiA3MjAwfSwgInByb3ZpZGVyIjogeyJuYW1lIjogImV4YW1wbGUtc2Nhbm5pbmciLCAidmVyc2lvbiI6IDR9LCAic3ViamVjdHMiOiBbeyJjaGVja3MiOiBbXSwgIm5hbWUiOiAidGVhbS1hIiwgIm5hbWVzcGFjZVVJRCI6ICJucy1hLXVpZCIsICJyZXNvdXJjZSI6ICIvdjEvbmFtZXNwYWNlcyIsICJyZXZpc2lvbiI6ICJyZXYtbnMiLCAidWlkIjogIm5zLWEtdWlkIn0sIHsiY2hlY2tzIjogWyJwb3N0dXJlIl0sICJuYW1lIjogIndlYiIsICJuYW1lc3BhY2VVSUQiOiAibnMtYS11aWQiLCAicmVzb3VyY2UiOiAiYXBwcy92MS9kZXBsb3ltZW50cyIsICJyZXZpc2lvbiI6ICJyZXYtdzEiLCAidWlkIjogIncxIn1dLCAidmVyc2lvbiI6IDF9KAMyBgjAvqDYBg=="
+}

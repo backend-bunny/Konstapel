@@ -638,6 +638,9 @@ type closedRun struct {
 	// Supporting is the supporting-evidence context frozen at closure
 	// (assessment_supporting.go); nil for a run started without one.
 	Supporting *coverage.SupportingEvidenceContext `json:"supporting,omitempty"`
+	// Scan is the run's scan disposition at closure, which the package
+	// records; nil when the binding has no scan block.
+	Scan *publication.ScanDisposition `json:"scan,omitempty"`
 }
 
 // captureWrite is the payload version packages are written with.
@@ -880,6 +883,11 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 	if err := r.freezeSelection(run, profile); err != nil {
 		return ctrl.Result{}, err
 	}
+	// A scan authorization cannot be honored on the built-in path.
+	scan, err := r.builtInScanFreeze(ctx, run, b, profile)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
 	// And the binding's supporting documents, for coverage and the
 	// platform package.
 	if err := r.freezeSupporting(ctx, run, b, now); err != nil {
@@ -907,6 +915,9 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 		msg = truncateMsg(limits[0])
 	}
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: metav1.ConditionUnknown, Reason: "Collecting", Message: msg})
+	if scan != nil {
+		recordScanFreeze(run, scan)
+	}
 	if err := r.Client.Status().Update(ctx, run); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -1042,7 +1053,7 @@ func (r *AssessmentRunReconciler) collect(ctx context.Context, run *v1alpha1.Ass
 	// only point where they belong together: the binding and the tracker
 	// may change later, and a restarted controller has no tracker.
 	inputs := collector.FreezeEvaluationInputs(maxAge, boundaries)
-	frozen = closedRun{Capture: trial, Evaluation: ev, Inputs: &inputs, Supporting: r.closeSupporting(ctx, run, b, trial.Window.Closed)}
+	frozen = closedRun{Capture: trial, Evaluation: ev, Inputs: &inputs, Supporting: r.closeSupporting(ctx, run, b, trial.Window.Closed), Scan: scanDisposition(run)}
 	if err := assessment.Write(filepath.Join(r.staging(run), "closed.json"), frozen); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -1061,7 +1072,7 @@ func (r *AssessmentRunReconciler) finish(ctx context.Context, run *v1alpha1.Asse
 	}
 	req := collector.ExportRequest{Root: r.Runtime.ContentRoot, Out: pkg,
 		Run: publication.RunRef{ClusterID: c.Cluster, BindingUID: string(b.UID), RunUID: string(run.UID)}, Scope: r.scope(run, b, c),
-		BindingConfiguration: run.Status.BindingConfiguration, Capture: c, Evaluation: ev}
+		BindingConfiguration: run.Status.BindingConfiguration, Capture: c, Evaluation: ev, Scan: frozen.Scan}
 	if frozen.Inputs != nil && r.captureWrite() == collector.CaptureV3Version {
 		// Only the inputs frozen with this closure; a closure without them
 		// is exported as payload 2.
@@ -1528,6 +1539,7 @@ func finishRequestStatus(ctx context.Context, c client.Client, run *v1alpha1.Ass
 // Evidence already recorded in status is kept.
 func (r *AssessmentRunReconciler) fail(ctx context.Context, run *v1alpha1.AssessmentRun, condition, reason, msg string) error {
 	run.Status.Phase = v1alpha1.RunFailed
+	endScanWithRun(run, reason)
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: condition, Status: metav1.ConditionFalse, Reason: reason, Message: truncateMsg(msg)})
 	if reason == v1alpha1.ReasonSigningFailed {
 		retainAfterSigningFailure(run, msg, r.now())

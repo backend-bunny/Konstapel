@@ -201,8 +201,94 @@ existing evidence only, and enforcement SHALL NOT change.
 #### Scenario: The registration does not allow Scan
 
 - **WHEN** the binding authorizes scans but the selected registration lacks Scan, is not Ready or has new requests disabled
-- **THEN** the run records `Refused` with the reason, collects existing evidence with a limitation naming it, and enforcement is unchanged
+- **THEN** the run records `Refused` with the reason, collects and assesses existing evidence without a limitation, and enforcement is unchanged
+- **AND** its package records the scan not performed with that reason
 - **AND** the binding reports `ScanReady=False`
+
+### Requirement: Scan dispatch stays off until scans can complete
+
+The host SHALL NOT dispatch scans by default while polling, cancellation,
+retry and result retrieval are missing; dispatch SHALL require an explicit,
+default-off controller setting that no chart value turns on. With dispatch
+off, an enabled authorization SHALL still be frozen and reported unchanged,
+the scan SHALL be recorded not performed because dispatch is unavailable,
+and no reservation or Start SHALL be made.
+
+#### Scenario: Dispatch is off
+
+- **WHEN** a binding enables scans and the controller runs with its default configuration
+- **THEN** the run records `ScanAuthorized=True` and its scan not performed (`DispatchUnavailable`), sends no Start, takes no reservation and assesses existing evidence as without a scan
+- **AND** the binding reports `ScanReady=False` (`DispatchUnavailable`)
+
+#### Scenario: Dispatch is turned off after a run froze its scan
+
+- **WHEN** a run's scan was frozen with dispatch on and the controller that continues it has dispatch off
+- **THEN** no further Start is sent; the scan is not performed when nothing was reserved, and lost otherwise
+
+### Requirement: Started scans are never reported completed
+
+A started scan whose result is not retrieved SHALL NOT be reported as
+completed, and collecting earlier evidence after Start SHALL NOT be
+presented as the scan's result. Waiting for a scan and retrying Start SHALL
+be bounded by the run's collection deadline, which they SHALL NOT extend.
+
+#### Scenario: Experimental dispatch
+
+- **WHEN** dispatch is turned on explicitly and Start returns an operation
+- **THEN** the scan is reported started, not completed, and the run assesses the existing evidence it collects
+
+### Requirement: Packages record scan dispositions informationally
+
+A package of a run whose binding has a scan block SHALL record an
+informational, versioned disposition: whether the scan was requested,
+started, completed or not performed, with a stable reason and, when
+available, the reservation's timing and the operation identity. Built-in
+and registered provider packages SHALL use the same semantics, and a
+built-in package SHALL NOT imply a scan its provider does not support.
+
+#### Scenario: A started scan
+
+- **WHEN** Start returned an operation whose result the host does not read
+- **THEN** the package records the scan started with its operation identity and timing, never completed
+
+#### Scenario: A built-in binding with a scan block
+
+- **WHEN** a Kyverno binding carries an enabled scan block
+- **THEN** its package records the scan not performed with the refusal reason, and its evidence and outcomes equal those of the same binding without the block
+
+### Requirement: Scan dispositions never change the assessment
+
+The disposition SHALL NOT change evidence completeness, outcomes or the
+package kind. A scan that was not performed SHALL NOT make otherwise
+attributable, fresh evidence incomplete, and the disposition SHALL NOT
+conceal missing or stale evidence. Namespace packages SHALL NOT carry the
+provider's operation identity.
+
+#### Scenario: A scan that was not performed
+
+- **WHEN** a run's scan is not performed and its existing evidence is attributable and fresh
+- **THEN** the evidence is complete, and the package records the scan not performed beside the evidence summary
+
+#### Scenario: A request run's package
+
+- **WHEN** a request run's scan was started
+- **THEN** its namespace package records the scan started with its timing and without the operation identity
+
+### Requirement: Scan dispositions are read compatibly
+
+Readers that predate the disposition SHALL read a package that carries one
+with an unchanged meaning. Readers that know the disposition SHALL refuse a
+version, member or disposition they do not know.
+
+#### Scenario: An earlier reader
+
+- **WHEN** a reader that predates the disposition reads a package that carries one
+- **THEN** it verifies, reads and replays the package with the same evidence, outcomes and kind as without it
+
+#### Scenario: An unknown disposition version
+
+- **WHEN** a package carries a disposition version this reader does not know
+- **THEN** storage validation refuses the package
 
 ### Requirement: Only the binding authorizes scans
 
@@ -290,10 +376,11 @@ Otherwise it SHALL send no Start.
 ### Requirement: Minimum scan interval holds across runs and replicas
 
 `minInterval` SHALL be enforced between scan starts of a binding across runs,
-triggers and controller replicas through a durable reservation recorded with
-optimistic concurrency before the first Start. A reservation SHALL count even
-when the scan later fails, times out or is revoked. A run refused by the
-interval SHALL collect existing evidence only.
+triggers and controller replicas through a durable reservation on the
+binding, recorded with optimistic concurrency before the provider is
+contacted for the first Start, and measured between persisted reservations on
+the controller's wall clock for every trigger. A reservation SHALL count even
+when the scan later fails, times out or is revoked, and retries SHALL reuse it.
 
 #### Scenario: Two replicas race for one binding
 
@@ -302,8 +389,33 @@ interval SHALL collect existing evidence only.
 
 #### Scenario: Requests cannot raise scan frequency
 
-- **WHEN** a request run or a revoke-and-reenable arrives within `minInterval` of the previous scan start
-- **THEN** no scan starts
+- **WHEN** a request run, a manual run or a revoke-and-reenable arrives within `minInterval` of the previous scan reservation
+- **THEN** no scan starts within `minInterval` of it
+
+### Requirement: Early scans wait within the run's deadline
+
+An authorized run whose scan is not yet eligible under `minInterval` SHALL
+wait, pending with the time its scan becomes eligible, within its existing
+collection deadline, which waiting SHALL NOT extend; rate limiting SHALL NOT
+mark the scan unauthorized. When the deadline comes first, the run SHALL
+report the scan not performed due to the interval limit and SHALL assess
+existing evidence under the normal freshness rules. Delayed scheduled runs
+SHALL NOT produce a burst of catch-up scans.
+
+#### Scenario: Daily scheduling jitter
+
+- **WHEN** a scheduled run starts a few seconds earlier after its due time than the previous scan's run did, with `interval` and `minInterval` both 24h
+- **THEN** its scan is pending with `nextEligibleAt`, its authorization is unchanged, and it is dispatched at that time within the run's collection deadline
+
+#### Scenario: The run's deadline comes first
+
+- **WHEN** a run's scan becomes eligible only after the run's collection deadline
+- **THEN** the scan is recorded as not performed due to the interval limit, no Start is sent, and the run assesses existing evidence under the normal freshness rules without a limitation
+
+#### Scenario: A long delay
+
+- **WHEN** the controller misses several scheduled times
+- **THEN** one coalesced run scans once, and a run within `minInterval` of that reservation does not scan
 
 ### Requirement: Scan timeout is a total budget and retries are bounded
 
