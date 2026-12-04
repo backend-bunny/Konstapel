@@ -26,15 +26,19 @@ const (
 	// credential and no Kubernetes API token; its chart denies it all
 	// egress.
 	RoleEvaluator Role = "evaluator"
+	// RoleScanJob is one attempt of a scan, the Pod of a scan Job the
+	// worker created (package scan): it reads its mounted input, writes the
+	// result to standard output and exits. It serves nothing.
+	RoleScanJob Role = "scan-job"
 )
 
 // ParseRole parses a role name.
 func ParseRole(s string) (Role, error) {
 	switch r := Role(s); r {
-	case RoleCombined, RoleWorker, RoleEvaluator:
+	case RoleCombined, RoleWorker, RoleEvaluator, RoleScanJob:
 		return r, nil
 	}
-	return "", fmt.Errorf("role %q is not combined, worker or evaluator", s)
+	return "", fmt.Errorf("role %q is not combined, worker, evaluator or scan-job", s)
 }
 
 // releaseDigest is the form of a deployed release's implementation: the

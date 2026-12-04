@@ -136,7 +136,8 @@
     "release": false,
     "timeoutMinutes": 25,
     "goTests": [
-      "TestLiveReferenceProviderChart"
+      "TestLiveReferenceProviderChart",
+      "TestLiveReferenceProviderScans"
     ]
   },
   "external-providers": {

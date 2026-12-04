@@ -351,6 +351,18 @@ checks); and `limits` (`maxAttempts`, `timeoutSeconds`).
 - **WHEN** two runs freeze the same configuration but a workload's state revision differs
 - **THEN** their inputs and digests differ
 
+### Requirement: Namespace subjects carry the scan scope
+
+Every frozen namespace SHALL be a namespace subject of the scan input whose
+checks are the namespace-level checks expected for it, possibly none. Every
+other subject SHALL expect at least one of the input's checks and SHALL be
+in a namespace subject's namespace. Providers SHALL reject any other input.
+
+#### Scenario: A workload-only scan
+
+- **WHEN** a scan's checks all expect workload evidence
+- **THEN** each frozen namespace is a namespace subject with no checks, it is part of the Start scope and the digest, and every workload subject expects at least one check
+
 ### Requirement: The input digest excludes only key and transport members
 
 The input digest SHALL NOT cover the request header, the ScanKey's run and

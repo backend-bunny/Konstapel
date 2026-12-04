@@ -50,6 +50,14 @@
         "pullPolicy": {"enum": ["IfNotPresent", "Always", "Never"]}
       }
     },
+    "scan": {
+      "description": "Optional scans, one Job per logical scan. Off by default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"}
+      }
+    },
     "worker": {
       "type": "object",
       "additionalProperties": false,

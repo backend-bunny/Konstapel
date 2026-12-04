@@ -276,6 +276,74 @@ func referencePermissions(t *testing.T, docs []map[string]any, out string) {
 	}
 }
 
+// add-external-assessment-providers 4.2: scans are off by default, and
+// enabling them adds exactly a scan identity bound to the worker's source
+// access, a namespaced Role for the worker's operation records, Jobs and
+// scan Pod output, and a NetworkPolicy admitting nothing to scan Pods. The
+// worker passes its own digest-pinned image and the scan identity; no
+// value sets another image, command or credential.
+func TestReferenceProviderChartScans(t *testing.T) {
+	docs, out, err := renderReference(t, referenceBase()...)
+	if err != nil {
+		t.Fatal(out)
+	}
+	if _, c := podOf(t, docs, workerName); slices.ContainsFunc(strs(c["args"]), func(a string) bool { return strings.HasPrefix(a, "-scan") }) {
+		t.Fatalf("scans are on by default: %v", c["args"])
+	}
+	docs, out, err = renderReference(t, referenceBase("scan.enabled=true")...)
+	if err != nil {
+		t.Fatal(out)
+	}
+	kinds := map[string]int{}
+	for _, d := range docs {
+		kinds[fmt.Sprint(d["kind"])]++
+	}
+	want := map[string]int{"ServiceAccount": 3, "ClusterRole": 1, "ClusterRoleBinding": 2, "Role": 1, "RoleBinding": 1, "Deployment": 2, "Service": 2, "NetworkPolicy": 3}
+	if !reflect.DeepEqual(kinds, want) {
+		t.Fatalf("rendered kinds %v, want %v", kinds, want)
+	}
+	scanName := "ref-example-reporting-scan"
+	if sa := find(docs, "ServiceAccount", scanName); sa == nil || sa["automountServiceAccountToken"] != true {
+		t.Fatalf("scan ServiceAccount %v", sa)
+	}
+	crb := find(docs, "ClusterRoleBinding", scanName+"-"+referenceNS+"-source")
+	if crb == nil || at(crb, "roleRef", "name") != workerName+"-"+referenceNS+"-source" ||
+		!reflect.DeepEqual(at(crb, "subjects"), []any{map[string]any{"kind": "ServiceAccount", "name": scanName, "namespace": referenceNS}}) {
+		t.Fatalf("scan source binding %v", crb)
+	}
+	role := find(docs, "Role", workerName+"-scan")
+	wantRules := []any{
+		map[string]any{"apiGroups": []any{""}, "resources": []any{"configmaps"}, "verbs": []any{"get", "list", "create", "update", "delete"}},
+		map[string]any{"apiGroups": []any{"batch"}, "resources": []any{"jobs"}, "verbs": []any{"get", "create", "patch", "delete"}},
+		map[string]any{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"list"}},
+		map[string]any{"apiGroups": []any{""}, "resources": []any{"pods/log"}, "verbs": []any{"get"}},
+	}
+	if role == nil || metadata(role)["namespace"] != referenceNS || !reflect.DeepEqual(role["rules"], wantRules) {
+		t.Fatalf("worker scan Role %v", role)
+	}
+	rb := find(docs, "RoleBinding", workerName+"-scan")
+	if rb == nil || at(rb, "roleRef", "kind") != "Role" ||
+		!reflect.DeepEqual(at(rb, "subjects"), []any{map[string]any{"kind": "ServiceAccount", "name": workerName, "namespace": referenceNS}}) {
+		t.Fatalf("worker scan RoleBinding %v", rb)
+	}
+	np := find(docs, "NetworkPolicy", scanName)
+	if np == nil || !reflect.DeepEqual(at(np, "spec", "ingress"), []any{}) || at(np, "spec", "podSelector", "matchLabels", "app.kubernetes.io/component") != "scan" {
+		t.Fatalf("scan NetworkPolicy %v", np)
+	}
+	_, c := podOf(t, docs, workerName)
+	args := strs(c["args"])
+	for _, a := range []string{"-scan", "-scan-namespace=" + referenceNS, "-scan-image=localhost/konstapel-example-reporting@" + digest,
+		"-scan-service-account=" + scanName,
+		"-scan-pod-labels=app.kubernetes.io/name=example-reporting-provider,app.kubernetes.io/instance=ref,app.kubernetes.io/component=scan"} {
+		if !slices.Contains(args, a) {
+			t.Errorf("worker args %v lack %s", args, a)
+		}
+	}
+	if _, out, err := renderReference(t, referenceBase("scan.image=evil:latest")...); err == nil {
+		t.Errorf("a scan image value was accepted:\n%s", out)
+	}
+}
+
 // The evaluator is the registration's separate evaluator endpoint
 // (add-external-assessment-providers design Decision 11): it authorizes
 // exactly the listed host identities, from the host namespaces, and never

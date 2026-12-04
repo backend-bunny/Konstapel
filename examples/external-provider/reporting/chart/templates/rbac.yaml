@@ -1,7 +1,9 @@
-# The worker's source access, and the only permissions the chart grants:
-# get, list and watch on the workload resources of
+# The worker's source access, and without scans the only permissions the
+# chart grants: get, list and watch on the workload resources of
 # worker.workloadResources, and get on Namespaces (no write, no other
-# resource). The evaluator is bound to nothing.
+# resource). The evaluator is bound to nothing. With scan.enabled the scan
+# Pods' ServiceAccount is bound to the same source access, and the worker
+# gets a Role in the release namespace for its scan records and Jobs.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -34,3 +36,65 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "reporting.worker" . }}
     namespace: {{ .Release.Namespace }}
+{{- if .Values.scan.enabled }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "reporting.scan" . }}-{{ .Release.Namespace }}-source
+  labels:
+    {{- include "reporting.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scan
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "reporting.worker" . }}-{{ .Release.Namespace }}-source
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "reporting.scan" . }}
+    namespace: {{ .Release.Namespace }}
+---
+# The worker's scan operations, in the release namespace only: operation
+# records and staged results (ConfigMaps), one Job per logical scan, and
+# the output of a scan Job's succeeded Pod. It cannot read Secrets or
+# create Pods directly; the Jobs it creates run under the scan
+# ServiceAccount.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "reporting.worker" . }}-scan
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "reporting.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "create", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "reporting.worker" . }}-scan
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "reporting.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "reporting.worker" . }}-scan
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "reporting.worker" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

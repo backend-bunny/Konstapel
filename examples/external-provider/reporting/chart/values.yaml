@@ -42,6 +42,22 @@ worker:
     requests: {cpu: 10m, memory: 32Mi}
     limits: {memory: 128Mi}
 
+# Optional scans (CAPABILITY_SCAN, add-external-assessment-providers design
+# Decision 4). Off by default: the worker then serves collection only, and
+# nothing below is rendered. When enabled, the worker also serves Start,
+# Get and Cancel and runs each logical scan as one disposable Job in the
+# release namespace, keeping each operation's durable record in a
+# ConfigMap there. Every scan Pod runs this chart's image (image.digest)
+# with fixed arguments under its own ServiceAccount, which may read
+# exactly what the worker reads (worker.workloadResources and Namespaces)
+# and nothing else; a scan input never sets an image, command or
+# credential. The worker gains a Role in the release namespace to manage
+# those ConfigMaps and Jobs and to read scan Pods' output. Register Scan on
+# the AssessmentProvider only for an enabled worker; a binding's
+# spec.assessment.scan still has to authorize each scan.
+scan:
+  enabled: false
+
 # The evaluator: the evaluator endpoint you register
 # (spec.evaluatorEndpoint). Evaluate only, called by the host directly. It
 # has no source, no RBAC and no Kubernetes API token, and its NetworkPolicy
