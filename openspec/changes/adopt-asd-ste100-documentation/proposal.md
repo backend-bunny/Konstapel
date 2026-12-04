@@ -29,7 +29,7 @@ None.
 ## Impact
 
 - Documents: `README.md`, `vision.md`, `ARCHITECTURE.md` and the Markdown files in `site/publish-allowlist.txt`.
-- New files: a glossary, the vendored linter with its MIT notice (and one line in `NOTICE`), a wrapper script with tests, and a baseline report.
+- New files: a glossary, the vendored linter with its MIT licence text and a source record (in `scripts/docs-lint/`), a wrapper script with tests, and a baseline report.
 - CI: one step in the existing `checks` job. No new public Task command is planned.
 - Risk: rewriting can change technical meaning, break text that tests or generated blocks read, or remove status notices. The design describes how to control these risks.
 - Cost: documents outside `docs/architecture` and `site/` are acceptance inputs, so each batch pull request runs the full live-acceptance matrix. Batches are large to reduce this cost.
