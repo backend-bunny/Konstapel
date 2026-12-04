@@ -97,13 +97,31 @@ class ParagraphTests(unittest.TestCase):
 
 
 class ContractionTests(unittest.TestCase):
-    def test_a_contraction_is_flagged(self):
-        for text in ("The tool doesn't stop.\n", "It's a file.\n", "We'll stop.\n"):
+    def test_a_contraction_in_authored_prose_is_flagged(self):
+        for text in ("The tool doesn't stop.\n", "It's a file.\n", "We'll stop.\n", "They're ready.\n",
+                     "- The service can't start.\n", "1. Don't edit the file.\n"):
             with self.subTest(text=text):
                 self.assertIn("contraction", rules(text))
 
-    def test_code_is_not_checked(self):
-        self.assertEqual(rules("Use `don't` in the file.\n\n```\ndon't stop\n```\n"), [])
+    def test_possessives_are_not_contractions(self):
+        for text in ("The user's file is open.\n", "Its name is fixed.\n", "The Kubernetes' API is open.\n",
+                     "A team's namespace is its own.\n"):
+            with self.subTest(text=text):
+                self.assertNotIn("contraction", rules(text))
+
+    def test_code_commands_urls_and_literal_output_are_not_checked(self):
+        text = ("Use `don't` in the file.\n\n```\ndon't stop\n$ echo \"can't\"\n```\n\n"
+                "See [the guide](https://example.com/it's-here) and https://example.com/can't.\n")
+        self.assertNotIn("contraction", rules(text))
+
+    def test_text_in_double_quotes_is_not_checked(self):
+        self.assertNotIn("contraction", rules('The error says "the file can\'t be read" and stops.\n'))
+        self.assertIn("contraction", rules('The error says "the file is bad" and it can\'t continue.\n'))
+
+    def test_a_quotation_in_a_block_quote_is_skipped_but_an_authored_callout_is_checked(self):
+        self.assertNotIn("contraction", rules("> The source says that it can't be done.\n"))
+        self.assertIn("contraction", rules("> **Status.** The service can't start.\n"))
+        self.assertIn("contraction", rules("> [!NOTE]\n> The service can't start.\n"))
 
 
 WRAPPER_RULES = {"procedural-long", "paragraph-long", "contraction"}
@@ -209,6 +227,37 @@ class WordListTests(unittest.TestCase):
                 found = [f["match"] for f in lint("The Kyverno ComplianceBinding reads a zzyzx.\n", wordlist)[0]
                          if f["rule"] == "unapproved-word"]
         self.assertEqual(found, ["zzyzx"])
+
+    def test_every_report_says_whether_the_dictionary_check_ran(self):
+        env = {k: v for k, v in os.environ.items() if k != "STE_WORDLIST"}
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        text = subprocess.run([sys.executable, str(ROOT / "scripts/docs-lint/docs_lint.py"), "vision.md"],
+                              capture_output=True, text=True, cwd=ROOT, env=env, timeout=300).stdout
+        self.assertIn("Dictionary check: not performed", text)
+        self.assertIn("not proof of ASD-STE100 compliance", text)
+        for forbidden in ("passed", "compliant", "approved words were", "words were checked against the dictionary"):
+            self.assertNotIn(forbidden, text)
+        data = json.loads(subprocess.run([sys.executable, str(ROOT / "scripts/docs-lint/docs_lint.py"), "--json", "vision.md"],
+                                          capture_output=True, text=True, cwd=ROOT, env=env, timeout=300).stdout)
+        self.assertFalse(data["dictionary_check"]["performed"])
+
+    def test_with_a_list_the_report_does_not_call_it_the_official_dictionary(self):
+        status = docs_lint.dictionary_status({"the", "stop"})
+        self.assertTrue(status["performed"])
+        self.assertIn("did not verify that the list is the official", status["message"])
+
+    def test_a_baseline_is_never_written_with_a_word_list_and_the_rule_never_fails_the_ratchet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            words = Path(tmp) / "words.txt"
+            words.write_text("the\n")
+            env = dict(os.environ, STE_WORDLIST=str(words))
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/docs-lint/docs_lint.py"), "--write-baseline",
+                                     str(Path(tmp) / "b.json"), "vision.md"], capture_output=True, text=True,
+                                    cwd=ROOT, env=env, timeout=300)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse((Path(tmp) / "b.json").exists())
+        current = {"a.md": {"counts": {"unapproved-word": 40}, "total": 40}}
+        self.assertEqual(docs_lint.ratchet_failures(current, {"files": {}}, ["a.md"]), [])
 
     def test_the_list_comes_from_the_environment_and_is_not_in_the_repository(self):
         with tempfile.TemporaryDirectory() as tmp:

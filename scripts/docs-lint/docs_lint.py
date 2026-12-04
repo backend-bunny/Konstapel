@@ -11,12 +11,16 @@ and adds what that linter does not check:
   - a 20-word limit for procedural sentences (ordered-list items and sentences
     that start with an imperative verb). The vendored linter has one 25-word limit.
   - a limit of six sentences in a paragraph;
-  - contractions;
+  - contractions. This is a project convention, not a rule that this project attributes
+    to ASD-STE100. The check reads authored prose only. It skips code, commands, literal
+    output, URLs, text in double quotes, and block quotes that are quotations (a block
+    quote that starts with a bold label or an alert, such as **Status.**, is authored text);
   - generated blocks (<!-- BEGIN GENERATED ... --> to <!-- END GENERATED ... -->)
     are removed before the check;
   - a per-file ratchet against a baseline;
   - an optional check against a local word list (never committed), set with the
-    environment variable STE_WORDLIST.
+    environment variable STE_WORDLIST. Every report says whether this dictionary check
+    ran. When it did not run, nothing in the report says that the words were checked.
 
 Usage:
   docs_lint.py [--json] [FILE ...]            report; exit 0
@@ -43,6 +47,8 @@ ROOT_DOCS = ["README.md", "vision.md", "ARCHITECTURE.md"]
 # They are reported and reviewed, and they never fail the ratchet. All other
 # findings are hard: they must reach zero, or have a recorded reason.
 ADVISORY_RULES = frozenset({"passive-voice", "present-perfect"})
+# This rule exists only when a local word list is set. It never enters a shared baseline.
+LOCAL_ONLY_RULES = frozenset({"unapproved-word"})
 
 PROCEDURAL_LIMIT = 20
 PARAGRAPH_LIMIT = 6
@@ -66,6 +72,11 @@ FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 # A marker is a whole line. A mention in prose or in a code span is not a marker.
 GENERATED = re.compile(r"^\s*<!--\s*(BEGIN|END)\s+GENERATED\b[^>]*-->\s*$", re.I)
 ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.")
+# A block quote that starts with a bold label or an alert is authored text of the project.
+AUTHORED_QUOTE = re.compile(r"^\s*>\s*(?:\*\*[^*]+\*\*|\[!\w+\])")
+DOUBLE_QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d')
+DICTIONARY_NOT_PERFORMED = ("Dictionary check: not performed (the environment variable STE_WORDLIST is not set). "
+                            "The words were not checked against any approved-word list.")
 
 
 def load_vendored():
@@ -113,6 +124,7 @@ def clean_inline(text):
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"\[([^\]]*)\]\[[^\]]*\]", r"\1", text)
     text = re.sub(r"<[^>]*>", " ", text)
+    text = re.sub(r"(?:https?://|www\.)\S+", " ", text)
     text = re.sub(r"\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]", " ", text, flags=re.I)
     text = re.sub(r"[*_]{1,3}", "", text)
     return re.sub(r"\s+", " ", text).strip()
@@ -129,8 +141,19 @@ def count_words(sentence):
     return len(re.findall(r"\S*[A-Za-z0-9]\S*", sentence))
 
 
+def is_quotation(lines, number):
+    """A block quote that is not authored text of the project (a bold label or an alert)."""
+    line = lines[number - 1]
+    if not line.lstrip().startswith(">"):
+        return False
+    first = number - 1
+    while first > 0 and lines[first - 1].lstrip().startswith(">"):
+        first -= 1
+    return not AUTHORED_QUOTE.match(lines[first])
+
+
 def prose_blocks(text):
-    """Yield (first line, ordered list item?, list item?, text) for each paragraph and list item.
+    """Return (first line, ordered list item?, list item?, text, quotation?) for each paragraph and list item.
 
     Skipped: front matter, code fences, headings, tables, HTML comments, block quotes of
     alerts only through clean_inline, and blank-line separators.
@@ -145,13 +168,13 @@ def prose_blocks(text):
         i = j + 1 if j < n else 0
     fence = None
     comment = False
-    block = None  # [start, ordered, is_item, [lines]]
+    block = None  # [start, ordered, is_item, [lines], quotation]
     blocks = []
 
     def flush():
         nonlocal block
         if block:
-            blocks.append((block[0], block[1], block[2], " ".join(block[3])))
+            blocks.append((block[0], block[1], block[2], " ".join(block[3]), block[4]))
         block = None
 
     while i < n:
@@ -186,12 +209,12 @@ def prose_blocks(text):
         item = LIST_ITEM.match(line)
         if item:
             flush()
-            block = [number, item.group(3) is not None, True, [item.group(4)]]
+            block = [number, item.group(3) is not None, True, [item.group(4)], is_quotation(lines, number)]
             continue
         if line.startswith("    ") and block is None:
             continue  # indented code
         if block is None:
-            block = [number, False, False, [stripped.lstrip("> ").strip()]]
+            block = [number, False, False, [stripped.lstrip("> ").strip()], is_quotation(lines, number)]
         else:
             block[3].append(stripped.lstrip("> ").strip())
     flush()
@@ -200,7 +223,7 @@ def prose_blocks(text):
 
 def own_findings(text, filename):
     findings = []
-    for line, ordered, is_item, raw in prose_blocks(text):
+    for line, ordered, is_item, raw, quotation in prose_blocks(text):
         cleaned = clean_inline(raw)
         if not cleaned:
             continue
@@ -217,7 +240,8 @@ def own_findings(text, filename):
             findings.append({"file": filename, "line": line, "col": 1, "rule": "paragraph-long",
                              "level": "wrapper", "match": cleaned[:50],
                              "message": f"Paragraph has {len(sentences)} sentences (limit {PARAGRAPH_LIMIT}). Split it."})
-        for m in CONTRACTION.finditer(cleaned):
+        authored = "" if quotation else DOUBLE_QUOTED.sub(" ", cleaned)
+        for m in CONTRACTION.finditer(authored):
             findings.append({"file": filename, "line": line, "col": 1, "rule": "contraction",
                              "level": "wrapper", "match": m.group(0),
                              "message": "Contraction. Write the full words."})
@@ -234,7 +258,7 @@ def wordlist_findings(text, filename, wordlist):
     """Words that are not in the local approved-word list. The list is never committed."""
     known = wordlist | glossary_tokens()
     findings = []
-    for line, _ordered, _item, raw in prose_blocks(text):
+    for line, _ordered, _item, raw, _quotation in prose_blocks(text):
         for word in re.findall(r"\b[A-Za-z][A-Za-z'-]*\b", clean_inline(raw)):
             low = word.lower().strip("'-")
             if len(low) < 2 or word.isupper() or low in known:
@@ -250,6 +274,16 @@ def load_wordlist():
     if not path:
         return None
     return {w.strip().lower() for w in Path(path).read_text().splitlines() if w.strip() and not w.startswith("#")}
+
+
+def dictionary_status(wordlist):
+    """Say whether the optional word-list check ran. A list is the local list of the maintainer.
+    It is not shown to be the official dictionary."""
+    if wordlist is None:
+        return {"performed": False, "message": DICTIONARY_NOT_PERFORMED}
+    return {"performed": True, "words_in_list": len(wordlist),
+            "message": "Dictionary check: performed against the local word list (STE_WORDLIST). "
+                       "The project did not verify that the list is the official ASD-STE100 dictionary."}
 
 
 def lint_text(text, filename, vendored=None, wordlist=None):
@@ -286,7 +320,7 @@ def summarize(paths):
 def ratchet_failures(current, baseline, changed):
     """Hard findings of a rule that rise above the baseline in a changed file.
 
-    Advisory rules never fail the ratchet.
+    Advisory rules and the local word-list rule never fail the ratchet.
     """
     failures = []
     for rel in changed:
@@ -294,7 +328,7 @@ def ratchet_failures(current, baseline, changed):
             continue
         allowed = baseline.get("files", {}).get(rel, {}).get("counts", {})
         for rule, count in current[rel]["counts"].items():
-            if rule not in ADVISORY_RULES and count > allowed.get(rule, 0):
+            if rule not in ADVISORY_RULES and rule not in LOCAL_ONLY_RULES and count > allowed.get(rule, 0):
                 failures.append(f"{rel}: {rule} {count} (baseline {allowed.get(rule, 0)})")
     return failures
 
@@ -307,7 +341,7 @@ def changed_files(base):
 
 def print_report(result, as_json):
     if as_json:
-        print(json.dumps({"advisory_rules": sorted(ADVISORY_RULES),
+        print(json.dumps({"advisory_rules": sorted(ADVISORY_RULES), "dictionary_check": dictionary_status(load_wordlist()),
                           "files": {k: {kk: vv for kk, vv in v.items() if kk != "findings"} for k, v in result.items()},
                           "findings": [f for v in result.values() for f in v["findings"]]}, indent=2))
         return
@@ -323,6 +357,7 @@ def print_report(result, as_json):
     print(f"{'total':60} {words:>7} {hard:>6} {advisory:>9}")
     print("Hard findings must reach zero or have a recorded reason. Advisory findings (passive voice,")
     print("present perfect) are reviewed and never fail the ratchet.")
+    print(dictionary_status(load_wordlist())["message"])
     print("These findings are warnings. A report with none is not proof of ASD-STE100 compliance.")
 
 
@@ -344,6 +379,7 @@ def main(argv):
         for failure in failures:
             print(f"ratchet: {failure}", file=sys.stderr)
         print(f"ratchet: {len(changed)} changed in-scope file(s), {len(failures)} rule(s) above the baseline")
+        print("ratchet: " + dictionary_status(load_wordlist())["message"])
         return 1 if failures else 0
     paths = args.files or scope
     unknown = [p for p in paths if not (ROOT / p).is_file()]
@@ -351,7 +387,11 @@ def main(argv):
         parser.error("not a file: " + ", ".join(unknown))
     result = summarize(paths)
     if args.write_baseline:
-        data = {"note": "Per-file findings of scripts/docs-lint/docs_lint.py. Lower the numbers when you fix a file.",
+        if load_wordlist() is not None:
+            parser.error("do not write a baseline with STE_WORDLIST set: a baseline is shared and the word list is local")
+        data = {"note": "Per-file findings of scripts/docs-lint/docs_lint.py. Lower the numbers when you fix a file. "
+                        "A baseline never includes the optional word-list check.",
+                "dictionary_check": dictionary_status(load_wordlist()),
                 "files": {k: {"words": v["words"], "total": v["total"], "hard": v["hard"], "advisory": v["advisory"],
                                                                   "counts": v["counts"]} for k, v in result.items()}}
         Path(args.write_baseline).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
