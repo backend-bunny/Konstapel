@@ -55,6 +55,18 @@ The script `scripts/docs-site.sh` does these steps:
 
 The script stops if a parent directory has an empty or invalid `package.json`. The LikeC4 bundler fails on such a file with an unclear JSON error.
 
+## What happens when the model is not valid
+
+The step `likec4 validate` stops the build with exit code 1. The message names the file, the line and the problem. These cases are tested:
+
+| Problem | Example message |
+| --- | --- |
+| A syntax error, such as a brace that is not closed | `Line 29: Expecting token of type '}' but found ...` |
+| A relationship with a target that does not exist | `Line 16: Could not resolve reference to Referenceable named 'nosuchelement'.` |
+| A view that includes an element that does not exist | `Line 21: Validation failed: Element "nosuchelement" is not resolved` |
+
+A valid model passes. To check the model alone, run `scripts/docs-site.sh build` or `task docs:preview`. Fix the line in `model.c4` that the message names, then run the command again.
+
 ## What the CI checks
 
 The `checks` job of every pull request runs `scripts/docs-site.sh build`. The job does not run it inside `task check`. The publish workflow runs `task check` in the job that builds and signs the release image. That job must not install the npm packages of the site.

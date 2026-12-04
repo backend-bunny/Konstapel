@@ -4,7 +4,7 @@
 
 - [x] 1.1 Pin a supported LikeC4 toolchain using Devbox conventions and build an interactive site from one small Konstapel model; versions, ownership, commands and licences are recorded in docs/architecture/README.md, and navigation and assets work under the `/Konstapel/` base path. Static SVG export was part of the original gate and failed: LikeC4 1.61.1 has no SVG export, so SVG and committed exports are dropped (see design decision 1). Delivered by `deploy-architecture-wiki` tasks 1.1 and 1.2.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 1.2 Verify that the shared check fails on an invalid model: a syntax error, an unresolved relationship and a view that references a missing element each fail `scripts/docs-site.sh build` with an actionable diagnostic, and a valid model passes; document the behavior in docs/architecture/README.md.
+- [x] 1.2 Verify that the shared check fails on an invalid model: a syntax error, an unresolved relationship and a view that references a missing element each fail `scripts/docs-site.sh build` with an actionable diagnostic, and a valid model passes; document the behavior in docs/architecture/README.md.
   <!-- agent: tier=standard risk=low -->
 
 ## 2. Shared model and initial views
