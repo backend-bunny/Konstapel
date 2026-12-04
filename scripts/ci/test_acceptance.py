@@ -306,6 +306,46 @@ class ScopeTests(unittest.TestCase):
         for event in ("push", "workflow_dispatch", "unknown"):
             self.assertEqual(self.classify(event), "true")
 
+    def test_documentation_site_and_model_only_changes_skip(self):
+        for name in ("docs/architecture/model.c4", "docs/architecture/README.md", "site/publish-allowlist.txt",
+                     "site/package-lock.json", "site/src/pages/index.jsx", "site/plugins/remark-repo-links.js",
+                     "scripts/docs-site.sh"):
+            self.write(name, "updated\n")
+        self.commit()
+        self.assertEqual(self.classify(), "false")
+
+    def test_documentation_site_changes_mixed_with_runtime_still_run(self):
+        for runtime in ("internal/new.go", "go.mod", "Taskfile.yml", "devbox.json", "scripts/build.sh",
+                        "docs/integration/targeting-api.md", ".github/workflows/docs.yml"):
+            with self.subTest(runtime=runtime):
+                self.git("reset", "--hard", self.base)
+                self.write("docs/architecture/model.c4", "updated\n")
+                self.write("site/package-lock.json", "{}\n")
+                self.write(runtime, "updated\n")
+                self.commit()
+                self.assertEqual(self.classify(), "true")
+
+    def test_runtime_deleted_or_renamed_into_site_paths_runs(self):
+        for target in ("site/controller.go", "docs/architecture/controller.go"):
+            with self.subTest(target=target):
+                self.git("reset", "--hard", self.base)
+                (self.repo / target).parent.mkdir(parents=True, exist_ok=True)
+                (self.repo / "internal/controller.go").rename(self.repo / target)
+                self.commit()
+                self.assertEqual(self.classify(), "true")
+
+    def test_site_and_helper_changes_always_get_the_checks_job(self):
+        # Documentation checks run inside `task check` in the `checks` job. Classification
+        # may skip only live acceptance, so the workflow must never filter by path or
+        # skip `checks`, and the gate must require it.
+        workflow = (HERE.parents[1] / ".github/workflows/test.yml").read_text()
+        triggers = workflow.split("\njobs:", 1)[0]
+        self.assertNotRegex(triggers, r"(?m)^\s*(paths|paths-ignore)\s*:")
+        self.assertNotRegex(job("test.yml", "checks"), r"(?m)^    if:")
+        self.assertNotRegex(workflow, r"(?m)^\s*continue-on-error\s*:")
+        gate = job("test.yml", "acceptance")
+        self.assertRegex(gate, r"needs: \[acceptance-scope, checks, acceptance-live\]")
+
     def test_integration_docs_and_unknown_paths_run(self):
         for name in ("docs/integration/targeting-api.md", "future/runtime.yaml", "go.sum", ".github/workflows/test.yml"):
             with self.subTest(path=name):

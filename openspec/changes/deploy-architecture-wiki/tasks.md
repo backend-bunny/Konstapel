@@ -24,7 +24,7 @@
   <!-- agent: tier=standard risk=medium -->
 - [ ] 3.2 Add the Pages workflow: build and upload a downloadable artifact on PRs and pushes, deploy only from `main` and only when the repository variable `DOCS_DEPLOY_APPROVED` is `true` (set only by the maintainer), pinned actions, deploy-job-only `pages: write`/`id-token: write`; verify a PR build runs without deploying, that the deploy job is skipped while the variable is unset, and review permissions against repository conventions.
   <!-- agent: tier=deep risk=medium reason="CI permissions and publication boundary" -->
-- [ ] 3.3 Extend scope classification only as needed so docs/model/site-only changes skip live acceptance; add classifier cases for docs-only and mixed runtime changes and verify they pass.
+- [x] 3.3 Extend scope classification only as needed so docs/model/site-only changes skip live acceptance; add classifier cases for docs-only and mixed runtime changes and verify they pass.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 3.4 Extend Renovate so `site/package.json` and `site/package-lock.json` update together, and verify with a dry run or representative update PR that the site build and documentation checks run for them; confirm Node major bumps of the Devbox pin also run the site build.
   <!-- agent: tier=standard risk=medium -->

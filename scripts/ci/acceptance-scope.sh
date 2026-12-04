@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Git metadata only: no dependencies beyond the checkout runner's Bash and Git.
-# Only a complete, known prose-only PR diff may skip live acceptance.
+# Only a complete, known prose-only PR diff (including the documentation site
+# sources) may skip live acceptance.
 set -euo pipefail
 
 decision() {
@@ -34,6 +35,9 @@ while IFS= read -r -d '' path; do
   case "$path" in
     README.md|VISION.md|vision.md|ARCHITECTURE.md|AGENTS.md|CHANGELOG.md|LICENSE|NOTICE) ;;
     openspec/*.md|openspec/config.yaml|docs/research/*.md) ;;
+    # Documentation site: architecture model and guide, site sources and lockfile,
+    # and the build helper. None of these reach a runtime image, chart or live test.
+    docs/architecture/*|site/*|scripts/docs-site.sh) ;;
     *)
       printf 'Acceptance input changed: %q\n' "$path" >&2
       decision true 'Runtime, integration documentation, tooling, or unknown paths changed.'
