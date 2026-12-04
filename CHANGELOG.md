@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.0](https://github.com/backend-bunny/Konstapel/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### Features
+
+* **provider:** collect registered providers in assessment runs (3.1) ([#423](https://github.com/backend-bunny/Konstapel/issues/423)) ([dc9f40b](https://github.com/backend-bunny/Konstapel/commit/dc9f40bb588679ccbca8dbed5f8e1fe9560b6afe))
+* **provider:** durable result transfer and capture ack (3.2) ([#433](https://github.com/backend-bunny/Konstapel/issues/433)) ([de226b6](https://github.com/backend-bunny/Konstapel/commit/de226b6a114acdb9f57da1044e6b48421229e415))
+* **provider:** evaluate, publish and acknowledge registered captures (3.3) ([#434](https://github.com/backend-bunny/Konstapel/issues/434)) ([95fc3bd](https://github.com/backend-bunny/Konstapel/commit/95fc3bdaad4d36b16fe8ac7e2c0bc6b76c092d6f))
+* **provider:** write Kyverno capture payload 3 (readers shipped in 0.4.0) ([#421](https://github.com/backend-bunny/Konstapel/issues/421)) ([2fa6bff](https://github.com/backend-bunny/Konstapel/commit/2fa6bff2c58d142c796bb9eb7cd0e967f4d748e1))
+* **site:** copy logos from branding assets at build time (2.4) ([#455](https://github.com/backend-bunny/Konstapel/issues/455)) ([a52d0e1](https://github.com/backend-bunny/Konstapel/commit/a52d0e11dc8ce9cc28ba5957877c85726cdb5339))
+* **site:** publish allowlisted docs with GitHub link rewriting (2.1) ([#456](https://github.com/backend-bunny/Konstapel/issues/456)) ([4c43a04](https://github.com/backend-bunny/Konstapel/commit/4c43a040d3399f5ce9dd84f2361083f399495d51))
+
+
+### Bug Fixes
+
+* **deps:** update go modules ([#424](https://github.com/backend-bunny/Konstapel/issues/424)) ([0e73265](https://github.com/backend-bunny/Konstapel/commit/0e73265abe37071568ac284590412042ccba5ede))
+* **deps:** update k8s.io/utils digest to 229abab ([#454](https://github.com/backend-bunny/Konstapel/issues/454)) ([de1adee](https://github.com/backend-bunny/Konstapel/commit/de1adeeb7338a2adb858b7bb7981d49ecf740e31))
+* **deps:** update module github.com/aws/aws-sdk-go-v2/config to v1.33.26 ([#435](https://github.com/backend-bunny/Konstapel/issues/435)) ([561c47c](https://github.com/backend-bunny/Konstapel/commit/561c47cf09c1fb9206a6d094e06abf7dfb932c41))
+* **provider:** keep OCI reporting content's contract; installed acceptance (6.2.1) ([#447](https://github.com/backend-bunny/Konstapel/issues/447)) ([69db7b7](https://github.com/backend-bunny/Konstapel/commit/69db7b7d8610f137840949132da16b528bfd3d25))
+
 ## [0.4.0](https://github.com/backend-bunny/Konstapel/compare/v0.3.0...v0.4.0) (2026-11-30)
 
 
