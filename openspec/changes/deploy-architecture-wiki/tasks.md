@@ -20,7 +20,7 @@
 
 ## 3. Build, CI and deployment
 
-- [ ] 3.1 Wire the site build and link check into the existing check workflow and CI through the shared Devbox path (`task docs:preview` and `scripts/docs-site.sh` already exist; add no further public task unless justified), update docs/development.md, and verify the documented commands work from a clean pinned environment and that a deliberately broken link fails the check.
+- [x] 3.1 Wire the site build and link check into the existing check workflow and CI through the shared Devbox path (`task docs:preview` and `scripts/docs-site.sh` already exist; add no further public task unless justified; the build runs as its own `checks`-job step and not inside `task check`, which the release publication job also runs), update docs/development.md, and verify the documented commands work from a clean pinned environment and that a deliberately broken link fails the check.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 3.2 Add the Pages workflow: build and upload a downloadable artifact on PRs and pushes, deploy only from `main` and only when the repository variable `DOCS_DEPLOY_APPROVED` is `true` (set only by the maintainer), pinned actions, deploy-job-only `pages: write`/`id-token: write`; verify a PR build runs without deploying, that the deploy job is skipped while the variable is unset, and review permissions against repository conventions.
   <!-- agent: tier=deep risk=medium reason="CI permissions and publication boundary" -->
