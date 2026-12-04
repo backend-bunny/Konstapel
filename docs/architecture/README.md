@@ -35,6 +35,32 @@ scripts/docs-site.sh build   # build only; output in site/build (ignored)
 or invalid `package.json`, because LikeC4's bundler fails on it with an obscure
 JSON error.
 
+## Published documentation
+
+Only files listed in [`site/publish-allowlist.txt`](../../site/publish-allowlist.txt)
+are published; adding or removing a line is a publication decision and is reviewed
+as one. Research, historical validation records, release-readiness, agent routing
+and the changelog are excluded from navigation. Implementation-status wording in the
+documents themselves stays visible, so planned or partial capabilities are not
+presented as shipped.
+
+`scripts/docs-site.sh` runs `site/scripts/stage-docs.mjs`, which copies the
+allowlisted files into the ignored `site/.staged` directory with the repository
+layout preserved (so relative links keep working and there are no committed
+copies), then builds the site from that directory. A missing, duplicate or
+non-Markdown allowlist entry fails the build.
+
+`site/plugins/remark-repo-links.js` treats every relative link: a published page is
+left to Docusaurus; any other file or directory that exists in the repository (for
+example `openspec/` specs and changes, scripts, source) becomes a GitHub link pinned
+to the source revision; a link to something that does not exist fails the build with
+the file and link. Docusaurus additionally fails on broken routes and broken anchors.
+The revision is the current commit by default; set `DOCS_SOURCE_REF` to a commit
+that exists on GitHub (CI does this) so previews of unpushed commits do not link to
+missing content. Each decision is written to `site/link-report.json` (ignored), which
+is the link-check result for the review package. The plugin's unit tests run at the
+start of every build (`node --test site/plugins/remark-repo-links.test.js`).
+
 ## Findings from the feasibility spike
 
 - **No SVG export.** LikeC4 1.61.1's `likec4 export` supports only png, jpg,

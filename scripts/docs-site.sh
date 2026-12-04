@@ -32,6 +32,8 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 mkdir -p static/img
 cp ../docs/assets/branding/konstapel-logo-light.svg static/img/logo-light.svg
 cp ../docs/assets/branding/konstapel-logo-dark.svg static/img/logo-dark.svg
+node --test plugins/remark-repo-links.test.js
+node scripts/stage-docs.mjs
 likec4 validate ../docs/architecture
 mkdir -p src/generated
 likec4 codegen react ../docs/architecture -o src/generated/likec4.jsx

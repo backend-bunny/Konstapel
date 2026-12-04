@@ -18,3 +18,5 @@ __pycache__/
 /site/.docusaurus/
 /site/src/generated/
 /site/static/img/
+/site/.staged/
+/site/link-report.json
