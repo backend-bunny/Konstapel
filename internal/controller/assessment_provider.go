@@ -61,6 +61,14 @@ type ExternalProviders struct {
 	// compatible observation new work may rely on, defaults to
 	// external.DefaultMaxStatusAge and must exceed ProbeInterval.
 	ProbeInterval, ProbeTimeout, MaxStatusAge time.Duration
+	// ScanDispatch sends Start for binding-authorized scans
+	// (--experimental-scan-dispatch). It is experimental and off by
+	// default, and is not a chart value: until polling, cancellation and
+	// result retrieval exist (add-external-assessment-providers 4.3), a
+	// started scan's result is never read and the run assesses existing
+	// evidence. Off, every authorized scan is recorded NotPerformed
+	// (DispatchUnavailable) and no reservation or Start is made.
+	ScanDispatch bool
 	// address overrides the address dialed for an endpoint (tests).
 	address func(external.Endpoint) string
 }
@@ -86,6 +94,9 @@ func (e ExternalProviders) withDefaults() ExternalProviders {
 // kit's checks now.
 func (e ExternalProviders) Validate() error {
 	if !e.Enabled() {
+		if e.ScanDispatch {
+			return errors.New("--experimental-scan-dispatch needs registered external providers (--external-provider-client-cert-dir)")
+		}
 		return nil
 	}
 	e = e.withDefaults()
@@ -112,6 +123,12 @@ type ProviderCatalog struct {
 	// MaxStatusAge bounds the age of the observation a selection relies on.
 	MaxStatusAge time.Duration
 	Now          func() time.Time
+	// ScanDispatch is ExternalProviders.ScanDispatch: whether binding
+	// authorized scans are dispatched (experimental, off by default).
+	// Bindings report ScanReady and runs freeze their scans the same way
+	// either way; off, an authorized scan is NotPerformed
+	// (DispatchUnavailable).
+	ScanDispatch bool
 }
 
 func (p *ProviderCatalog) maxStatusAge() time.Duration {

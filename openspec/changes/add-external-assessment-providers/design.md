@@ -235,8 +235,10 @@ When a run freezes its content, selection and inventory, the controller writes
 The canonical input bytes are staged with the run (`scan/input.json`), as
 frozen bundles are. `NotAuthorized` runs collect existing evidence as before,
 with no limitation. `Refused` runs collect existing evidence and record
-`ScanAuthorized=False` and a package limitation naming the reason; enforcement
-does not change. The binding reports `ScanReady=False` with the same reasons
+`ScanAuthorized=False` with the reason; enforcement does not change. Owner
+decision 2026-12-04 (4J) replaces the package limitation a refusal first
+recorded: a scan that is not performed adds no limitation, and the package's
+informational scan disposition names the reason. The binding reports `ScanReady=False` with the same reasons
 when its enabled authorization cannot currently be honored; admission cannot
 see registrations, so this is a controller condition.
 
@@ -257,9 +259,8 @@ conditions are `ScanAuthorized` (True when `Authorized`, False with the
 reason otherwise) and, for an `Authorized` scan, `ScanDispatched` (4E). A run
 that takes the built-in path with an applicable block is `Refused`
 (`ContractMismatch`, or `ScanNotAvailable` when the pin names the built-in
-contract) in run status only: the built-in package format has no member for
-the limitation, and adding one is a package format change (readers before
-writers) that task 4.1.2 does not make.
+contract); like a registered provider's refusal it adds no limitation, and
+its package records the scan not performed (4J).
 
 #### 4E. Dispatch re-checks authorization; limits hold across replicas
 
@@ -327,6 +328,12 @@ cancellation (4H). At the deadline the host stops retries and cancels
 (`ScanTimedOut`). The scan budget is separate from `collectionTimeout`;
 collection starts after the scan ends or its deadline passes.
 
+**Dispatch gate (owner decision 2026-12-04, 4J).** Until task 4.3 exists,
+the controller dispatches only with the experimental
+`--experimental-scan-dispatch` flag. Without it (the default) an
+`Authorized` scan is `NotPerformed` from the freeze on, with
+`ScanDispatched=False` (`DispatchUnavailable`), and nothing below happens.
+
 **Dispatch progress (task 4.1.2).** `status.scan.state` is `Pending` until
 dispatch ends as `Dispatched` (Start returned an operation), `NotPerformed`
 (the minInterval wait would pass the run's collection deadline, or the run
@@ -344,7 +351,8 @@ unacknowledged at the provider.
 
 **Operation identity.** The provider's operation ID is recorded in
 `status.scan.operation` (bounded, pattern-checked, never copied into
-diagnostics or packages) as soon as Start returns, so a successor replica can
+diagnostics or namespace packages; platform packages record it in their
+scan disposition, 4J) as soon as Start returns, so a successor replica can
 Get and Cancel it (pattern `^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$`,
 at most 253 bytes; an identity that cannot be recorded, or an operation whose
 `attempt` or `max_attempts` exceeds the frozen `maxAttempts`, ends the
@@ -503,9 +511,70 @@ refused):
 - Tests cover daily scheduling jitter, long delays, mixed triggers,
   concurrent replicas and crash/retry.
 
-4E records how task 4.1.2 implements it. The run's existing deadline is read
-as its collection deadline, the only deadline a run has before its scan is
-reserved (flagged for owner review in the 4.1.2 pull request).
+4E records how task 4.1.2 implements it. The run's existing deadline is its
+collection deadline, the only deadline a run has before its scan is
+reserved, and waiting never extends it (owner decision 2026-12-04, 4J). A
+run whose earliest permitted dispatch is not before that deadline records
+the scan not performed (minimum interval) at once.
+
+#### 4J. Release boundary, deadline and package disposition
+
+Owner decisions 2026-12-04, on the 4.1.2 pull request:
+
+- **Release boundary.** Enabled scan support does not ship while task 4.3
+  (polling, cancellation, retry and result retrieval) is missing. Starting a
+  scan and then collecting older evidence is never presented as the scan's
+  successful completion. Dispatch is behind a default-off controller flag,
+  `--experimental-scan-dispatch`, which is not a chart value. With it off an
+  enabled block is still frozen, so `ScanAuthorized` reports the
+  authorization unchanged, and the scan is `NotPerformed`
+  (`DispatchUnavailable`); the binding reports `ScanReady=False`
+  (`DispatchUnavailable`) once nothing else is missing. Authorization stays
+  distinct from availability and eligibility. Removing the gate is task 4.3
+  work. The API is accepted in the release; dispatch is unfinished.
+- **Deadline.** Scans use the run's collection deadline, the existing phase
+  contract, and never extend it. The 5m default `collectionTimeout` and the
+  separate scan budget (`limits.timeout`, default 2h) must be reconciled in
+  task 4.3, which defines which deadline bounds waiting, external execution
+  and result retrieval, before it completes.
+- **Minimum interval.** When the earliest permitted dispatch is not before
+  the frozen deadline the scan is recorded not performed (minimum interval)
+  at once. Authorization stays distinct from eligibility.
+- **Package disposition.** A run whose binding has a scan block records in
+  its package, informationally, whether the scan was requested, started,
+  completed or not performed, and why, with the reservation's timing and the
+  operation identity when available. A skipped scan alone never makes
+  otherwise attributable, fresh evidence incomplete: completeness follows the
+  assessment contract, and the disposition never conceals missing or stale
+  evidence. Kyverno and registered providers use the same semantics, and a
+  built-in package never implies a scan Kyverno does not support.
+
+**As implemented.** The disposition is the `scan` member of the package's
+`summary.json`, a versioned document
+(`konstapel.io/scan-disposition/v1`, `publication.ScanDisposition`):
+`disposition` (`Requested`, `Started`, `Completed`, `NotPerformed`),
+`authorization`, a stable `reason` code, and `reservedAt`, `deadline` and
+`operationID` when they exist; no free text. It is derived from
+`status.scan` when the run closes and frozen with the closure. `Started`
+means the provider confirmed an operation whose result was not read
+(`ResultNotRetrieved`); `Requested` means `Start` was or may have been sent
+without a confirmed operation; nothing writes `Completed` before 4.3.
+Namespace packages omit `operationID`: it is a provider-supplied identifier
+(Decision 13), which namespace users do not otherwise see; 4E's "never copied
+into packages" now holds for namespace packages only.
+
+The member needs no reader release first. Readers before writers was
+checked against what reads a package: no release parses `summary.json`
+(the descriptor inventories and checksums it), and the descriptor, capture,
+evaluation, OSCAL, verification and replay are byte-identical or unchanged
+in meaning with and without it, so 0.5.0 and earlier read such a package
+exactly as before. A new descriptor field or file role would have been
+refused by every earlier reader (strict decoding, closed role set). This
+release's storage validation (`s3store.ValidatePackage`) reads the member
+strictly and refuses an unknown version, member or disposition (fail
+closed); a later shape needs a new version, which these readers refuse.
+The disposition set and the reason grammar are open enough for 4.3's
+`Completed` and its reasons without one.
 
 ### 5. Frozen results, evaluation and C2P
 

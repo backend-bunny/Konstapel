@@ -1275,7 +1275,10 @@ collect at its endpoint and are evaluated at its evaluator endpoint
 acceptance group `external-providers` proves this end to end against the
 Helm-installed controller and the reference provider chart, with
 `docs/examples/charts/external-providers.yaml`. Scan requests are not
-supported (`add-external-assessment-providers` group 4).
+supported (`add-external-assessment-providers` group 4): the chart never
+passes the controller's experimental `--experimental-scan-dispatch` flag,
+so a binding's `spec.assessment.scan` is recorded but no scan is started
+([scan authorization](integration/assessment-contract.md#scan-authorization)).
 
 With `externalProviders.enabled: false` (the default), the render is
 byte-identical to a chart without this section. The controller has no

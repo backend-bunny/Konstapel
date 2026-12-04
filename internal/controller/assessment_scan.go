@@ -11,15 +11,27 @@ package controller
 // (the binding's targets AND the scan selector, only the request's
 // namespace for a request run) with its namespace UIDs and workload
 // identities, as the canonical scan input version 1 staged with the run
-// (scan/input.json) and its digest. Refused scans add a limitation and
-// collect existing evidence; NotAuthorized scans collect as before.
+// (scan/input.json) and its digest. NotAuthorized and Refused scans collect
+// existing evidence as before, with no limitation: a scan that is not
+// performed never makes attributable, fresh evidence incomplete (owner
+// decision 2026-12-04). The package records what became of the scan in its
+// informational scan disposition (scanDisposition).
 //
-// An Authorized scan is dispatched before collection, never from Collect or
-// Evaluate (dispatchScan). Every reconcile that may send Start re-reads the
-// binding and the registration first: revocation, narrowing or a disabled
-// provider ends the scan Revoked and nothing more is sent. The binding's
-// minInterval reservation (status.assessment.scanReservation) is taken with
-// a resourceVersion precondition before the first Start, measured on the
+// Scan dispatch is gated (owner decision 2026-12-04): until polling,
+// cancellation and result retrieval exist (task 4.3), a controller sends no
+// Start unless it runs with the experimental --experimental-scan-dispatch
+// flag (ProviderCatalog.ScanDispatch). With the gate off the freeze is the
+// same, so authorization stays distinct from availability, and an
+// Authorized scan is recorded NotPerformed (DispatchUnavailable) at once:
+// nothing is staged, reserved or sent.
+//
+// With the gate on, an Authorized scan is dispatched before collection,
+// never from Collect or Evaluate (dispatchScan). Every reconcile that may
+// send Start re-reads the binding and the registration first: revocation,
+// narrowing or a disabled provider ends the scan Revoked and nothing more
+// is sent. The binding's minInterval reservation
+// (status.assessment.scanReservation) is taken with a resourceVersion
+// precondition before the first Start, measured on the
 // controller's wall clock between persisted reservations for every trigger;
 // a run held back by another run's reservation waits (Pending,
 // nextEligibleAt) within its own collection deadline, which waiting never
@@ -32,7 +44,8 @@ package controller
 // response is retried with the same key, input and deadline; nothing ever
 // takes a second reservation or another key. Polling, cancellation and the
 // scan's result are task 4.3: until then a dispatched scan's result is not
-// read, and the run collects existing evidence after Start.
+// read, the run collects existing evidence after Start, and the scan is
+// reported started, never completed.
 
 import (
 	"context"
@@ -61,6 +74,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
+	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
@@ -95,20 +109,21 @@ func (x *ExternalCollection) dialer() *external.Dialer {
 }
 
 // scanFreeze is a run's frozen scan: its status.scan settings, the
-// canonical input of an Authorized scan and the explanation.
+// canonical input of an Authorized scan that will be dispatched and the
+// explanation.
 type scanFreeze struct {
 	status  *v1alpha1.RunScanStatus
 	input   []byte
 	message string
 }
 
-// limitationOrEmpty is the package limitation of a Refused scan, "" for
-// any other scan and for none.
-func (f *scanFreeze) limitationOrEmpty() string {
-	if f == nil || f.status.Authorization != v1alpha1.RunScanRefused {
-		return ""
-	}
-	return truncateMsg(fmt.Sprintf("the binding authorizes a scan that was refused (%s): %s; existing evidence only", f.status.Reason, f.message))
+// dispatchUnavailable is the ScanDispatched message of an Authorized scan
+// that this controller does not dispatch.
+const dispatchUnavailable = "scan not performed: this controller does not dispatch scans (scan dispatch is unfinished and off unless the controller runs with the experimental --experimental-scan-dispatch flag); the authorization is unchanged, nothing was reserved or sent, and existing evidence is assessed under the normal freshness rules"
+
+// scanDispatchEnabled reports whether the controller dispatches scans.
+func (x *ExternalCollection) scanDispatchEnabled() bool {
+	return x != nil && x.Catalog != nil && x.Catalog.ScanDispatch
 }
 
 // runTrigger is the run's trigger type; absent is Manual.
@@ -378,9 +393,15 @@ func (r *AssessmentRunReconciler) freezeScan(ctx context.Context, run *v1alpha1.
 	}
 	st.Authorization, st.Checks, st.InputDigest, st.State = v1alpha1.RunScanAuthorized, checks, providerkit.Digest(data), v1alpha1.RunScanPending
 	st.Scope = &v1alpha1.FrozenScanScope{Namespaces: int32(len(namespaces)), Workloads: int32(workloads), SHA256: strings.TrimPrefix(in.SubjectsDigest(), "sha256:")}
-	f.input = data
 	f.message = truncateMsg(fmt.Sprintf("scan of %s through registration %s (revision %d) authorized for %d checks of %d namespaces and %d workloads, input %s",
 		block.Contract, fr.Registration, fr.Revision, len(checks), len(namespaces), workloads, st.InputDigest))
+	if !x.scanDispatchEnabled() {
+		// Authorized, but not available on this controller: recorded at
+		// once, and nothing is staged, reserved or sent.
+		st.State = v1alpha1.RunScanNotPerformed
+		return f, nil
+	}
+	f.input = data
 	return f, nil
 }
 
@@ -407,8 +428,12 @@ func recordScanFreeze(run *v1alpha1.AssessmentRun, f *scanFreeze) {
 	c := metav1.Condition{Type: v1alpha1.ConditionScanAuthorized, Status: metav1.ConditionFalse, Reason: string(f.status.Reason), Message: f.message}
 	if f.status.Authorization == v1alpha1.RunScanAuthorized {
 		c.Status, c.Reason = metav1.ConditionTrue, v1alpha1.ReasonScanAuthorized
-		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionUnknown,
-			Reason: v1alpha1.ReasonScanDispatchPending, Message: "the scan is dispatched before collection, after the authorization re-check and the minInterval reservation"})
+		d := metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionUnknown,
+			Reason: v1alpha1.ReasonScanDispatchPending, Message: "the scan is dispatched before collection, after the authorization re-check and the minInterval reservation"}
+		if f.status.State == v1alpha1.RunScanNotPerformed {
+			d.Status, d.Reason, d.Message = metav1.ConditionFalse, v1alpha1.ReasonScanDispatchUnavailable, dispatchUnavailable
+		}
+		meta.SetStatusCondition(&run.Status.Conditions, d)
 	}
 	meta.SetStatusCondition(&run.Status.Conditions, c)
 }
@@ -560,6 +585,15 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 	if scanEnded(st) {
 		return ctrl.Result{}, false, nil
 	}
+	if !x.scanDispatchEnabled() {
+		// A scan frozen by a controller that dispatched scans: this one
+		// sends nothing more.
+		state, msg := v1alpha1.RunScanNotPerformed, dispatchUnavailable
+		if st.Dispatch != nil {
+			state, msg = v1alpha1.RunScanLost, "this controller does not dispatch scans (--experimental-scan-dispatch is off); no further Start is sent, and an operation the provider may have created after the recorded reservation is not tracked by this run"
+		}
+		return ctrl.Result{}, false, r.endScan(ctx, run, state, v1alpha1.ReasonScanDispatchUnavailable, msg)
+	}
 	in, input, err := r.stagedScanInput(run)
 	switch {
 	case err != nil:
@@ -688,7 +722,7 @@ func (r *AssessmentRunReconciler) startScan(ctx context.Context, run *v1alpha1.A
 			fmt.Sprintf("the operation reports attempt %d of %d, above the frozen maxAttempts %d; no further Start is sent", op.GetAttempt(), op.GetMaxAttempts(), limit))
 	}
 	return ctrl.Result{}, false, r.endScan(ctx, run, v1alpha1.RunScanDispatched, v1alpha1.ReasonScanDispatched,
-		fmt.Sprintf("Start returned an operation in state %s, attempt %d of %d, with deadline %s; this controller does not poll it yet and collects existing evidence",
+		fmt.Sprintf("scan started, not completed: Start returned an operation in state %s, attempt %d of %d, with deadline %s; this controller does not poll it or read its result, and the run assesses existing evidence",
 			strings.TrimPrefix(op.GetState().String(), "OPERATION_STATE_"), op.GetAttempt(), op.GetMaxAttempts(), scanDeadline.UTC().Format(time.RFC3339)))
 }
 
@@ -860,4 +894,60 @@ func (r *AssessmentRunReconciler) scanRevoked(ctx context.Context, run *v1alpha1
 		return "", err
 	}
 	return "", nil
+}
+
+// scanDisposition is the informational scan disposition a run's package
+// records (owner decision 2026-12-04; publication.ScanDisposition), derived
+// from its status.scan when the run closes: nil when the binding has no
+// scan block. A started scan is never reported completed: this controller
+// does not read a scan's result (task 4.3). Built-in and registered
+// provider runs map the same way; built-in runs are never Authorized.
+func scanDisposition(run *v1alpha1.AssessmentRun) *publication.ScanDisposition {
+	st := run.Status.Scan
+	if st == nil {
+		return nil
+	}
+	d := &publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanNotPerformed,
+		Authorization: string(st.Authorization), Reason: string(st.Reason)}
+	if st.Authorization != v1alpha1.RunScanAuthorized {
+		return d
+	}
+	if st.Dispatch != nil {
+		at, deadline := st.Dispatch.ReservedAt.UTC(), st.Dispatch.Deadline.UTC()
+		d.ReservedAt, d.Deadline = &at, &deadline
+	}
+	reason := v1alpha1.ReasonScanRunEnded
+	if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); c != nil && c.Reason != v1alpha1.ReasonScanDispatchPending {
+		reason = c.Reason
+	}
+	// Start was, or may have been, sent once the reservation is recorded.
+	sent := publication.ScanNotPerformed
+	if st.Dispatch != nil {
+		sent = publication.ScanRequested
+	}
+	switch st.State {
+	case v1alpha1.RunScanDispatched:
+		d.Disposition, d.Reason = publication.ScanStarted, publication.ScanReasonResultNotRetrieved
+	case v1alpha1.RunScanFailed:
+		switch {
+		case st.Operation != nil:
+			// The provider started an operation outside the frozen bounds.
+			d.Disposition, d.Reason = publication.ScanStarted, reason
+		case reason == v1alpha1.ReasonScanProtocolViolation:
+			// Start was answered with an operation that cannot be tracked.
+			d.Disposition, d.Reason = sent, reason
+		default:
+			// The provider refused Start.
+			d.Disposition, d.Reason = publication.ScanNotPerformed, reason
+		}
+	default:
+		// Revoked, Lost, TimedOut and NotPerformed: requested when Start
+		// may have been sent, otherwise not performed. A run that closed
+		// before its scan ended is reported the same way (RunEnded).
+		d.Disposition, d.Reason = sent, reason
+	}
+	if st.Operation != nil && d.Disposition == publication.ScanStarted {
+		d.OperationID = st.Operation.ID
+	}
+	return d
 }

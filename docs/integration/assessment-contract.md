@@ -340,10 +340,20 @@ registered external provider
 An `AssessmentProvider` that lists `Scan` makes scans available; only this
 block authorizes one, within the binding's targets.
 
-> **Dispatched, not yet polled.** The controller freezes a run's scan,
-> re-checks it and sends `Start` (below), but does not poll, cancel or read
-> the operation yet (task 4.3): after `Start` the run collects existing
-> evidence, and the scan's result expires unacknowledged at the provider.
+> **Unfinished: dispatch is off.** The API is accepted and every run of a
+> binding with a block freezes and reports its scan, but the controller
+> sends no `Start` (owner decision 2026-12-04): polling, cancellation and
+> result retrieval (task 4.3) do not exist yet, and a scan that is started
+> and then followed by collecting earlier evidence must never look like a
+> completed scan. An `Enabled` authorization is therefore recorded
+> `Authorized` with its scan `NotPerformed` (`DispatchUnavailable`), and the
+> binding reports `ScanReady=False` (`DispatchUnavailable`). The controller
+> flag `--experimental-scan-dispatch` (off by default, not a chart value)
+> turns dispatch on for development and tests only: the controller then
+> sends `Start` (below) but still never polls, cancels or reads the
+> operation, so the run assesses existing evidence and its package reports
+> the scan started, never completed, and the result expires unacknowledged
+> at the provider. Removing the gate is part of task 4.3.
 
 ```yaml
 spec:
@@ -398,10 +408,11 @@ exceptions bind to.
 
 The binding status has two controller-owned scan fields:
 `status.assessment.scanReservation` (`runUID`, `reservedAt`), the reservation
-that will enforce `minInterval`, and the `ScanReady` condition, `False` with a
+that enforces `minInterval`, and the `ScanReady` condition, `False` with a
 reason (`ContractMismatch`, `ProviderUnavailable`, `ScanNotAvailable`,
 `UnknownCheck`, `NoTargets` or `LimitExceeded`) when an enabled authorization
-cannot be honored. Only the controller holds `compliancebindings/status` and
+cannot be honored, or `DispatchUnavailable` when only the controller's scan
+dispatch is off. Only the controller holds `compliancebindings/status` and
 `assessmentruns/status` write access. Status sent through the main resource
 is ignored. `ScanReady` is `True` (`Ready`) when the controller can honor the
 authorization without contacting the provider; each run's freeze also checks
@@ -423,12 +434,26 @@ revision, release digest, protocol revision), `checks`, `limits`, `scope`
 is staged with the run. The effective scope is the binding's targets that the
 scan selector selects on their live labels, only the request's namespace for
 a request run, and the listed workloads in them that the scan checks expect.
-A `Refused` scan adds a limitation, so the run's evidence is incomplete, and
-the run collects existing evidence; `NotAuthorized` adds nothing. A binding
-without a block writes no `status.scan`. A built-in (Kyverno) run records a
-refusal in status only.
+`NotAuthorized` and `Refused` scans add nothing to the evidence: the run
+collects and assesses existing evidence exactly as without a block, because
+a scan that is not performed never makes attributable, fresh evidence
+incomplete (owner decision 2026-12-04). The package records what became of
+the scan instead ([scan disposition](#scan-disposition)). A binding without
+a block writes no `status.scan`. A built-in (Kyverno) provider serves no
+scans, so its runs record `Refused` (`ContractMismatch`, or
+`ScanNotAvailable` when the pin names the built-in contract) or
+`NotAuthorized`, and its packages say the scan was not performed.
 
-An `Authorized` scan is dispatched before collection. Every reconcile that
+With scan dispatch off (the default), an `Authorized` scan is
+`NotPerformed` from the freeze on: `ScanAuthorized=True`,
+`ScanDispatched=False` (`DispatchUnavailable`), no input is staged, nothing
+is reserved and no `Start` is sent. A run frozen by a controller with
+dispatch on and continued by one with it off sends nothing more:
+`NotPerformed` before its reservation, `Lost` after it (an operation the
+provider may have created is not tracked).
+
+With `--experimental-scan-dispatch`, an `Authorized` scan is dispatched
+before collection. Every reconcile that
 may send `Start` reads the binding and the registration again; a disabled or
 removed block, another contract pin, a removed trigger, a frozen namespace
 that left the effective scope, a frozen check no longer authorized, or a
@@ -462,7 +487,56 @@ scan deadline are ahead (`TimedOut` otherwise); a refusal such as
 `OPERATION_CONFLICT` ends it `Failed`. The operation ID is recorded in
 `status.scan.operation` as soon as `Start` returns (`Dispatched`); an
 operation above the frozen `maxAttempts` is a protocol violation. A successor
-without the staged input never sends `Start` (`Lost`).
+without the staged input never sends `Start` (`Lost`). Every deadline here is
+the run's collection deadline (`window.started + collectionTimeout`, default
+`5m`), the existing phase contract, which no scan extends. How that deadline
+and the separate scan budget (`limits.timeout`, default `2h`) bound waiting
+for the operation, its external execution and reading its result is decided
+in task 4.3, before dispatch can be turned on by default.
+
+#### Scan disposition
+
+The run's package records, informationally, what became of its scan, as the
+`scan` member of `summary.json`
+([package export](#package-export); `publication.ScanDisposition`):
+
+```json
+"scan": {
+  "version": "konstapel.io/scan-disposition/v1",
+  "disposition": "NotPerformed",
+  "authorization": "Authorized",
+  "reason": "DispatchUnavailable"
+}
+```
+
+| `disposition` | Meaning |
+| --- | --- |
+| `NotPerformed` | No `Start` was sent. `reason` is the `NotAuthorized` or `Refused` reason, or why an authorized scan was not dispatched: `DispatchUnavailable`, `MinIntervalNotElapsed`, `ScanRevoked`, `ScanLost`, `StartFailed` (the provider refused it) or `RunEnded`. |
+| `Requested` | `Start` was, or may have been, sent and no operation was confirmed (`ScanTimedOut`, `ScanLost`, `ScanRevoked` after the reservation, `ProtocolViolation` without a usable identity). The provider may hold an operation the run does not track. |
+| `Started` | The provider confirmed an operation (`ResultNotRetrieved`, or `ProtocolViolation` above the frozen `maxAttempts`). Its result was not read: the assessment uses existing evidence. |
+| `Completed` | The scan's result was retrieved and assessed. Not written until task 4.3. |
+
+`reservedAt` and `deadline` record the reservation taken before the first
+`Start`, and `operationID` the provider's operation, when they exist. A
+namespace package never carries `operationID`: it is a provider-supplied
+identifier, which namespace users do not otherwise see. The disposition has
+stable codes and times only, no free text. It is frozen with the closure,
+so a re-export after a crash writes the same bytes.
+
+The disposition never changes evidence completeness, outcomes or the
+package kind, which follow the assessment contract alone; missing or stale
+evidence stays in the evidence summary beside it. Built-in (Kyverno) and
+registered provider packages use the same semantics. A binding without a
+scan block writes no `scan` member, as every earlier package.
+
+Readers before writers: no release before this one parses `summary.json`;
+the descriptor's inventory and checksums cover it, and the descriptor,
+capture, evaluation, OSCAL, verification and replay are unchanged by the
+member, so earlier readers read these packages with the same meaning. The
+storage backend's `ValidatePackage` reads the member and refuses an unknown
+version, an unknown member or disposition, a reservation or operation where
+none can exist, or an operation identity in a namespace package (fail
+closed); a package without the member has none.
 
 Downgrading the CRD to a release without the block prunes it from responses,
 but the API server keeps it in etcd until the binding is rewritten, so it
@@ -481,7 +555,14 @@ SubjectAccessReviews. Freeze and dispatch: the `TestScan*`,
 `TestFrozenScanIgnoresLaterWideningAndUnrelatedEdits`,
 `TestRequestRunScanScope`, `TestConcurrentReplicasDispatchOneScan`,
 `TestBuiltInRunsRefuseScans` and `TestBindingScanReady` tests of
-`internal/controller` (`assessment_scan_test.go`).
+`internal/controller` (`assessment_scan_test.go`), with
+`TestScanDispatchIsOffByDefault`, `TestScanDispatchTurnedOffAfterFreeze` and
+`TestScanDispositionOfEachRunScan` for the gate and the package disposition;
+`TestScanDispositionValidation`, `TestParseScanDisposition` and
+`TestScanDispositionAbsentFromEarlierPackages` (`internal/publication`) and
+`TestScanDispositionReadersBeforeWriters` (`internal/collector`, storage
+validation and replay of the same capture with and without the member).
+Live: `TestLiveReferenceProviderScans` (acceptance group `providers`).
 
 ## Scheduling and run execution
 
@@ -801,7 +882,9 @@ This is the comparison delivery uses to decide a policy is current.
   applied content. See
   [policy bundles](../policy-bundles.md#assessment-runs-freeze-their-bundle).
 - **Always present:** `capture.json`, `evaluation.json` (per-observation states
-  and reasons), `summary.json`, and `descriptor.json`. The descriptor is
+  and reasons), `summary.json` (scope, evidence, outcomes and export state,
+  and for a binding with a scan block the informational
+  [scan disposition](#scan-disposition)), and `descriptor.json`. The descriptor is
   verified against the directory before `Export` returns. `evaluation.json`
   is the evaluation made at closure. A package whose capture is a Kyverno payload 3 (every new run from this release; the controller writes it, and it needs 0.4.0 or later to read) records
   the host's continuity boundaries and the binding's `maxEvidenceAge`, as frozen in `closed.json`. A package written earlier (payload 2) does not, so replay retrieves and validates its evaluation and reports re-evaluation as unavailable. Replay replay also re-evaluates it from its

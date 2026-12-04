@@ -638,6 +638,9 @@ type closedRun struct {
 	// Supporting is the supporting-evidence context frozen at closure
 	// (assessment_supporting.go); nil for a run started without one.
 	Supporting *coverage.SupportingEvidenceContext `json:"supporting,omitempty"`
+	// Scan is the run's scan disposition at closure, which the package
+	// records; nil when the binding has no scan block.
+	Scan *publication.ScanDisposition `json:"scan,omitempty"`
 }
 
 // captureWrite is the payload version packages are written with.
@@ -1050,7 +1053,7 @@ func (r *AssessmentRunReconciler) collect(ctx context.Context, run *v1alpha1.Ass
 	// only point where they belong together: the binding and the tracker
 	// may change later, and a restarted controller has no tracker.
 	inputs := collector.FreezeEvaluationInputs(maxAge, boundaries)
-	frozen = closedRun{Capture: trial, Evaluation: ev, Inputs: &inputs, Supporting: r.closeSupporting(ctx, run, b, trial.Window.Closed)}
+	frozen = closedRun{Capture: trial, Evaluation: ev, Inputs: &inputs, Supporting: r.closeSupporting(ctx, run, b, trial.Window.Closed), Scan: scanDisposition(run)}
 	if err := assessment.Write(filepath.Join(r.staging(run), "closed.json"), frozen); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -1069,7 +1072,7 @@ func (r *AssessmentRunReconciler) finish(ctx context.Context, run *v1alpha1.Asse
 	}
 	req := collector.ExportRequest{Root: r.Runtime.ContentRoot, Out: pkg,
 		Run: publication.RunRef{ClusterID: c.Cluster, BindingUID: string(b.UID), RunUID: string(run.UID)}, Scope: r.scope(run, b, c),
-		BindingConfiguration: run.Status.BindingConfiguration, Capture: c, Evaluation: ev}
+		BindingConfiguration: run.Status.BindingConfiguration, Capture: c, Evaluation: ev, Scan: frozen.Scan}
 	if frozen.Inputs != nil && r.captureWrite() == collector.CaptureV3Version {
 		// Only the inputs frozen with this closure; a closure without them
 		// is exported as payload 2.

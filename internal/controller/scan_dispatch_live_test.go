@@ -17,9 +17,16 @@ package controller
 //     version 1: the worker records the operation under the run's key with
 //     exactly the frozen input, and the run records the operation ID;
 //   - the planner's server-side status apply keeps the reservation, and a
-//     manual run within minInterval does not scan.
-// The dispatched operation is cancelled through the kit at the end, as the
-// controller does not poll or cancel yet (task 4.3).
+//     manual run within minInterval does not scan;
+//   - the published packages record the scans informationally: started
+//     (never completed) with the operation and its timing, and not
+//     performed (MinIntervalNotElapsed);
+//   - a run of a controller without the experimental dispatch gate (the
+//     default) records its authorized scan NotPerformed
+//     (DispatchUnavailable): no reservation, no Start at the worker.
+// The in-process reconcilers run with the gate on, as no installed chart
+// can turn it on. The dispatched operation is cancelled through the kit at
+// the end, as the controller does not poll or cancel yet (task 4.3).
 
 import (
 	"bufio"
@@ -44,7 +51,9 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
+	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/publication/fake"
+	"github.com/backend-bunny/Konstapel/internal/s3store"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
 )
 
@@ -124,7 +133,9 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.c.Delete(context.Background(), ap) })
-	catalog := &ProviderCatalog{Reader: l.c, BuiltIn: installed.Registry(), External: true}
+	// The experimental dispatch gate (--experimental-scan-dispatch) is on
+	// for these in-process reconcilers.
+	catalog := &ProviderCatalog{Reader: l.c, BuiltIn: installed.Registry(), External: true, ScanDispatch: true}
 	probe := &AssessmentProviderReconciler{Client: l.c, Catalog: catalog, Dialer: dialer, Interval: time.Minute, Timeout: 20 * time.Second}
 	l.eventually("registration scan-dispatch Ready with Scan", func() (bool, string) {
 		if _, err := probe.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: ap.Name}}); err != nil {
@@ -242,6 +253,36 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 	if got := binding().Status.Assessment.ScanReservation; got == nil || got.RunUID != string(r.UID) {
 		t.Fatalf("the planner removed the reservation: %s", toJSON(binding().Status.Assessment))
 	}
+	packaged := func(r *v1alpha1.AssessmentRun) *publication.ScanDisposition {
+		t.Helper()
+		if r.Status.Phase != v1alpha1.RunCompleted {
+			t.Fatalf("run %s is %s, not published: %s", r.Name, r.Status.Phase, toJSON(r.Status))
+		}
+		rc, _, err := pub.Open(l.ctx, publication.RunRef{ClusterID: r.Status.Scope.ClusterID, BindingUID: r.Status.Binding.UID, RunUID: string(r.UID)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rc.Close()
+		archive, err := io.ReadAll(rc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := unpackFake(t, archive)
+		d, err := s3store.ValidatePackage(dir)
+		if err != nil {
+			t.Fatalf("package of %s: %v", r.Name, err)
+		}
+		sc, err := publication.ReadScanDisposition(dir, d)
+		if err != nil || sc == nil {
+			t.Fatalf("package of %s has no scan disposition: %v", r.Name, err)
+		}
+		return sc
+	}
+	// Started, never completed: the result is not read (task 4.3).
+	if sc := packaged(r); sc.Disposition != publication.ScanStarted || sc.Reason != publication.ScanReasonResultNotRetrieved ||
+		sc.OperationID != st.Operation.ID || sc.ReservedAt == nil || !sc.ReservedAt.Equal(st.Dispatch.ReservedAt.Time) {
+		t.Fatalf("packaged scan %s", toJSON(sc))
+	}
 	l.record("scan dispatched", map[string]any{"run": name, "scan": st, "reservation": res, "phase": r.Status.Phase})
 
 	// A manual run within minInterval does not scan.
@@ -263,7 +304,55 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 	if got := binding().Status.Assessment.ScanReservation; got.RunUID != string(r.UID) {
 		t.Fatal("a run within minInterval took the reservation")
 	}
+	if sc := packaged(m); sc.Disposition != publication.ScanNotPerformed || sc.Reason != v1alpha1.ReasonMinIntervalNotElapsed || sc.Authorization != "Authorized" {
+		t.Fatalf("packaged scan %s", toJSON(sc))
+	}
 	l.record("manual within minInterval", map[string]any{"run": manual.Name, "scan": m.Status.Scan})
+
+	// A controller with scan dispatch off, the default: the authorized scan
+	// is NotPerformed (DispatchUnavailable) at once, and nothing is
+	// reserved or sent to the worker.
+	operations := func() int {
+		list := &corev1.ConfigMapList{}
+		if err := l.c.List(l.ctx, list, client.InNamespace(scanNS)); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, cm := range list.Items {
+			if _, ok := cm.Data["input.json"]; ok {
+				n++
+			}
+		}
+		return n
+	}
+	before := operations()
+	offCatalog := *catalog
+	offCatalog.ScanDispatch = false
+	assess.External = &ExternalCollection{Catalog: &offCatalog, Dialer: dialer}
+	off := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: "scan-dispatch-off"},
+		Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: b.Name}, Scope: v1alpha1.RunScopeBinding}}
+	if err := l.c.Create(l.ctx, off); err != nil {
+		t.Fatal(err)
+	}
+	if got := admit("dispatch off"); got != off.Name {
+		t.Fatalf("admitted %s", got)
+	}
+	o := step("dispatch off freeze", off.Name)
+	dc := meta.FindStatusCondition(o.Status.Conditions, v1alpha1.ConditionScanDispatched)
+	if ost := o.Status.Scan; ost == nil || ost.Authorization != v1alpha1.RunScanAuthorized || ost.State != v1alpha1.RunScanNotPerformed || ost.Dispatch != nil ||
+		dc == nil || dc.Reason != v1alpha1.ReasonScanDispatchUnavailable {
+		t.Fatalf("dispatch off: %s", toJSON(o.Status))
+	}
+	for i := 0; i < 10 && !runDone(o); i++ {
+		o = step("dispatch off", off.Name)
+	}
+	if got := binding().Status.Assessment.ScanReservation; got.RunUID != string(r.UID) || operations() != before {
+		t.Fatalf("a run without scan dispatch reserved or started a scan: %s, %d operations (was %d)", toJSON(got), operations(), before)
+	}
+	if sc := packaged(o); sc.Disposition != publication.ScanNotPerformed || sc.Reason != v1alpha1.ReasonScanDispatchUnavailable {
+		t.Fatalf("packaged scan %s", toJSON(sc))
+	}
+	l.record("dispatch off", map[string]any{"run": off.Name, "scan": o.Status.Scan})
 
 	// Cancel the dispatched operation (the controller polls and cancels
 	// only from task 4.3).

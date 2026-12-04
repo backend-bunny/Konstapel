@@ -586,6 +586,7 @@ func isPreconditionFailed(err error) bool {
 // assessment packages, engine-policy verification for controller (payload
 // 2 and 3) captures, re-evaluation of a payload 3's frozen inputs to its
 // stored evaluation, every packaged bundle against the descriptor's content record,
+// a known, scope-valid scan disposition in summary.json when it has one,
 // and namespace projection for namespace-scope packages.
 func ValidatePackage(dir string) (publication.Descriptor, error) {
 	d, err := publication.LoadDescriptor(dir)
@@ -617,6 +618,12 @@ func ValidatePackage(dir string) (publication.Descriptor, error) {
 		if err := coverage.VerifyFiles(f); err != nil {
 			return d, err
 		}
+	}
+	// The informational scan disposition in summary.json: a known version
+	// valid for the package's scope, or none (packages of bindings without
+	// a scan block, and every earlier package).
+	if _, err := publication.ReadScanDisposition(dir, d); err != nil {
+		return d, err
 	}
 	if _, err := os.Stat(filepath.Join(dir, collector.RegisteredRecordFile)); err == nil {
 		return d, validateRegistered(dir, d)

@@ -269,7 +269,7 @@ func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1al
 		return ctrl.Result{}, err
 	}
 	req := collector.ExportRequest{Root: r.Runtime.ContentRoot, Out: pkg, Run: publication.RunRef{ClusterID: view.Cluster, BindingUID: string(b.UID), RunUID: string(run.UID)},
-		Scope: scope, BindingConfiguration: run.Status.BindingConfiguration, Capture: view, Evaluation: ev, Registered: reg, Failure: failure}
+		Scope: scope, BindingConfiguration: run.Status.BindingConfiguration, Capture: view, Evaluation: ev, Registered: reg, Failure: failure, Scan: c.Scan}
 	if err := r.exportContent(run, &req); err != nil {
 		return ctrl.Result{}, err
 	}

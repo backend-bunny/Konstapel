@@ -144,6 +144,9 @@ type externalClosure struct {
 	// CaptureSHA256 is the digest of the staged capture document; empty
 	// when the collection is incomplete or had nothing to collect.
 	CaptureSHA256 string `json:"captureSha256,omitempty"`
+	// Scan is the run's scan disposition at closure, which the package
+	// records; nil when the binding has no scan block.
+	Scan *publication.ScanDisposition `json:"scan,omitempty"`
 	// Result identifies the captured result at the provider, for its
 	// acknowledgement once the capture is durable; nil when there is no
 	// capture.
@@ -312,14 +315,13 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, ReasonDestinationUnavailable, "no evidence destination is selected")
 	}
 	run.Status.Destination = pin
-	// The scan is frozen in the same step (design 4D): a Refused scan is a
-	// limitation of the plan, an Authorized one stages its input.
+	// The scan is frozen in the same step (design 4D); an Authorized scan
+	// that will be dispatched stages its input. A scan that is not
+	// performed adds no limitation: the package's scan disposition records
+	// it (owner decision 2026-12-04).
 	scan, err := r.freezeScan(ctx, run, b, p)
 	if err != nil {
 		return ctrl.Result{}, err
-	}
-	if l := scan.limitationOrEmpty(); l != "" {
-		p.Limitations = append(p.Limitations, l)
 	}
 	if err := os.MkdirAll(r.staging(run), 0o700); err != nil {
 		return ctrl.Result{}, err
@@ -395,7 +397,7 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 	if res, wait, err := r.dispatchScan(ctx, run, x, &p, deadline); wait || err != nil {
 		return true, res, err
 	}
-	closed = externalClosure{Expected: p.expected(), Limitations: slices.Clone(p.Limitations)}
+	closed = externalClosure{Expected: p.expected(), Limitations: slices.Clone(p.Limitations), Scan: scanDisposition(run)}
 	if len(p.Inventory.Subjects) > 0 {
 		d := *x.Dialer
 		if d.Registration == nil {

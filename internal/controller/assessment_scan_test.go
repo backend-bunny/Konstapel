@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +31,8 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
+	"github.com/backend-bunny/Konstapel/internal/publication"
+	"github.com/backend-bunny/Konstapel/internal/s3store"
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
 )
@@ -128,7 +132,13 @@ type scanEnv struct {
 type scanOptions struct {
 	description  func(*providerv1.DescribeResponse)
 	registration func(*v1alpha1.AssessmentProvider)
+	// dispatchOff keeps the controller's default: no scan dispatch.
+	dispatchOff bool
 }
+
+// dispatchOff runs the env's controller with scan dispatch off, its
+// default (owner decision 2026-12-04).
+func dispatchOff(o *scanOptions) { o.dispatchOff = true }
 
 func scanAuth(mutate ...func(*v1alpha1.ScanAuthorization)) *v1alpha1.ScanAuthorization {
 	s := &v1alpha1.ScanAuthorization{Mode: v1alpha1.ScanModeEnabled, Contract: v1alpha1.ScanContract(externaltest.Provider + "/v1"),
@@ -159,6 +169,9 @@ func newScanEnv(t *testing.T, block *v1alpha1.ScanAuthorization, opts ...func(*s
 	})
 	doc = extDoc(t, map[string]any{"evidence": []any{extEvidence("e-a", [2]string{extDepA, "posture"}), extEvidence("e-b", [2]string{extDepB, "posture"})}})
 	e.st.collect = func(context.Context) error { se.record("collect"); return nil }
+	// Dispatch is experimental and off by default; these tests exercise it
+	// unless they ask for the default.
+	e.ar.External.Catalog.ScanDispatch = !o.dispatchOff
 	se.extEnv = e
 	se.setRegistration(func(ap *v1alpha1.AssessmentProvider) {
 		ap.Spec.Capabilities = []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityCollect, v1alpha1.ProviderCapabilityScan, v1alpha1.ProviderCapabilityEvaluate}
@@ -224,6 +237,34 @@ func (e *scanEnv) reservation() *v1alpha1.ScanReservation {
 		return nil
 	}
 	return b.Status.Assessment.ScanReservation
+}
+
+// packagedScan reads the scan disposition of a completed run's published
+// package, which the storage backend validated.
+func (e *scanEnv) packagedScan(r *v1alpha1.AssessmentRun) *publication.ScanDisposition {
+	e.t.Helper()
+	if r.Status.Phase != v1alpha1.RunCompleted {
+		e.t.Fatalf("run %s is %s: %+v", r.Name, r.Status.Phase, r.Status.Conditions)
+	}
+	rc, _, err := e.pub.Open(context.Background(), e.ref(r))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rc.Close()
+	archive, err := io.ReadAll(rc)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	dir := unpackFake(e.t, archive)
+	d, err := s3store.ValidatePackage(dir)
+	if err != nil {
+		e.t.Fatalf("the published package does not validate: %v", err)
+	}
+	s, err := publication.ReadScanDisposition(dir, d)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return s
 }
 
 // finish steps a run until it is Completed or Failed.
@@ -399,12 +440,24 @@ func TestScanIsFrozenAndDispatchedBeforeCollection(t *testing.T) {
 	case condOf(r, v1alpha1.ConditionScanDispatched).Status != metav1.ConditionTrue:
 		t.Fatalf("ScanDispatched %+v", condOf(r, v1alpha1.ConditionScanDispatched))
 	}
+	if c := condOf(r, v1alpha1.ConditionScanDispatched); !strings.Contains(c.Message, "started, not completed") {
+		t.Fatalf("ScanDispatched presents the scan as more than started: %s", c.Message)
+	}
 	r = e.finish(name)
 	if r.Status.Phase != v1alpha1.RunCompleted || r.Status.Summary.Evidence.Completeness != "Complete" {
 		t.Fatalf("closure %s %+v", r.Status.Phase, r.Status.Summary)
 	}
 	if len(e.sc.sent()) != 1 {
 		t.Fatal("collection or evaluation sent another Start")
+	}
+	// The package records the scan started, with its operation and
+	// timing, never completed: its result was not read, and the evidence
+	// assessed is the existing evidence collected after Start.
+	reserved, deadline := dispatchAt.UTC(), dispatchAt.Add(2*time.Hour).UTC()
+	packaged := publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanStarted, Authorization: "Authorized",
+		Reason: publication.ScanReasonResultNotRetrieved, ReservedAt: &reserved, Deadline: &deadline, OperationID: "scan-" + string(r.UID)}
+	if got := e.packagedScan(r); got == nil || !reflect.DeepEqual(*got, packaged) {
+		t.Fatalf("packaged scan %+v, want %+v", got, packaged)
 	}
 	// The planner's status apply never writes or removes the reservation.
 	before := e.binding("rep").ResourceVersion
@@ -422,10 +475,13 @@ func TestScanIsFrozenAndDispatchedBeforeCollection(t *testing.T) {
 	}
 }
 
-// Authorizations that cannot be honored are Refused with their reason and
-// a limitation; those that do not apply are NotAuthorized without one.
-// Either way no Start is sent, existing evidence is collected and
-// enforcement does not change.
+// Authorizations that cannot be honored are Refused with their reason;
+// those that do not apply are NotAuthorized. Either way no Start is sent,
+// existing evidence is collected and assessed exactly as without a scan
+// (no limitation: a scan that is not performed never makes attributable,
+// fresh evidence incomplete, owner decision 2026-12-04), enforcement does
+// not change, and the package records the scan NotPerformed with the
+// authorization and its reason.
 func TestScanRefusalsCollectExistingEvidence(t *testing.T) {
 	for name, c := range map[string]struct {
 		block  *v1alpha1.ScanAuthorization
@@ -492,17 +548,19 @@ func TestScanRefusalsCollectExistingEvidence(t *testing.T) {
 				if r.Status.Phase != v1alpha1.RunCompleted || r.Status.Summary.Export != "Diagnostic" {
 					t.Fatalf("an incompatible endpoint's collection: %s %+v", r.Status.Phase, r.Status.Summary)
 				}
+			} else if r.Status.Summary.Evidence.Completeness != "Complete" || r.Status.Summary.Evidence.StaleScopes != 0 || ev.Status != metav1.ConditionTrue {
+				t.Fatalf("a scan that is not performed changed the evidence: %+v %+v", r.Status.Summary, ev)
 			}
 			if len(e.sc.sent()) != 0 || len(e.st.sent()) != collections || e.reservation() != nil {
 				t.Fatalf("%d starts, %d collections, reservation %+v", len(e.sc.sent()), len(e.st.sent()), e.reservation())
 			}
-			limited := strings.Contains(ev.Message, "scan that was refused ("+string(c.reason)+")")
-			if c.auth == v1alpha1.RunScanRefused {
-				if !limited || r.Status.Summary.Evidence.Completeness != "Incomplete" {
-					t.Fatalf("refusal limitation: %+v %+v", ev, r.Status.Summary)
-				}
-			} else if limited || strings.Contains(ev.Message, "scan") {
-				t.Fatalf("a not authorized scan is not a limitation: %+v", ev)
+			if strings.Contains(ev.Message, "scan") {
+				t.Fatalf("a scan that is not performed is a limitation: %+v", ev)
+			}
+			want := publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanNotPerformed,
+				Authorization: string(c.auth), Reason: string(c.reason)}
+			if got := e.packagedScan(r); got == nil || !reflect.DeepEqual(*got, want) {
+				t.Fatalf("packaged scan %+v, want %+v", got, want)
 			}
 			if b := e.binding("rep"); b.Spec.EnforcementEpoch != epoch {
 				t.Fatal("enforcement changed")
@@ -565,17 +623,27 @@ func TestRequestRunScanScope(t *testing.T) {
 			if st == nil || st.Authorization != c.auth || st.Reason != c.reason || st.Trigger != v1alpha1.TriggerRequest {
 				t.Fatalf("status.scan %+v", st)
 			}
-			e.finish(name)
+			r := e.finish(name)
 			sent := e.sc.sent()[starts:]
+			// The namespace package records the scan for its namespace,
+			// never with the provider's operation identity.
+			got := e.packagedScan(r)
 			if c.auth != v1alpha1.RunScanAuthorized {
 				if len(sent) != 0 {
 					t.Fatal("a request run scanned")
+				}
+				if got == nil || got.Disposition != publication.ScanNotPerformed || got.Authorization != string(c.auth) || got.Reason != string(c.reason) {
+					t.Fatalf("packaged scan %+v", got)
 				}
 				return
 			}
 			if len(sent) != 1 || len(sent[0].GetScope().GetNamespaces()) != 1 || sent[0].GetScope().GetNamespaces()[0].GetUid() != "uid-team-a" ||
 				st.Scope.Namespaces != 1 || st.Scope.Workloads != 1 {
 				t.Fatalf("request scan %v, scope %+v", sent, st.Scope)
+			}
+			if r.Status.Scan.Operation == nil || got == nil || got.Disposition != publication.ScanStarted || got.OperationID != "" || got.ReservedAt == nil ||
+				!got.ReservedAt.Equal(r.Status.Scan.Dispatch.ReservedAt.Time) {
+				t.Fatalf("namespace package scan %+v (run %+v)", got, r.Status.Scan)
 			}
 		})
 	}
@@ -874,6 +942,11 @@ func TestScanMinIntervalAcrossRunsAndTriggers(t *testing.T) {
 			strings.Contains(condOf(r, v1alpha1.ConditionEvidenceComplete).Message, "limitation") {
 			t.Fatalf("existing evidence is assessed under the normal rules: %s %+v %+v", r.Status.Phase, r.Status.Summary, condOf(r, v1alpha1.ConditionEvidenceComplete))
 		}
+		want := publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanNotPerformed, Authorization: "Authorized",
+			Reason: v1alpha1.ReasonMinIntervalNotElapsed}
+		if got := e.packagedScan(r); got == nil || !reflect.DeepEqual(*got, want) {
+			t.Fatalf("packaged scan %+v, want %+v", got, want)
+		}
 		// A day later the scan is eligible again.
 		e.now = t0.Add(120*time.Hour + 5*time.Second)
 		fourth := e.next()
@@ -1135,9 +1208,14 @@ func TestScanStartConflictsAndAttemptBounds(t *testing.T) {
 		if r.Status.Scan.State != v1alpha1.RunScanFailed || dc.Reason != v1alpha1.ReasonScanStartFailed || !strings.Contains(dc.Message, "OPERATION_CONFLICT") {
 			t.Fatalf("conflict %+v %+v", r.Status.Scan, dc)
 		}
-		e.finish(name)
+		r = e.finish(name)
 		if len(e.sc.sent()) != 1 {
 			t.Fatal("a conflicting Start was retried")
+		}
+		// A refused Start is not performed; its reservation still counts.
+		if got := e.packagedScan(r); got == nil || got.Disposition != publication.ScanNotPerformed || got.Reason != v1alpha1.ReasonScanStartFailed ||
+			got.ReservedAt == nil || got.OperationID != "" {
+			t.Fatalf("packaged scan %+v", got)
 		}
 	})
 	t.Run("attempts above maxAttempts", func(t *testing.T) {
@@ -1150,9 +1228,15 @@ func TestScanStartConflictsAndAttemptBounds(t *testing.T) {
 		if r.Status.Scan.State != v1alpha1.RunScanFailed || dc.Reason != v1alpha1.ReasonScanProtocolViolation || r.Status.Scan.Operation == nil {
 			t.Fatalf("attempts %+v %+v", r.Status.Scan, dc)
 		}
-		e.finish(name)
+		r = e.finish(name)
 		if len(e.sc.sent()) != 1 {
 			t.Fatal("Start was sent again")
+		}
+		// The provider started an operation outside the frozen bounds:
+		// started, with its identity, never completed.
+		if got := e.packagedScan(r); got == nil || got.Disposition != publication.ScanStarted || got.Reason != v1alpha1.ReasonScanProtocolViolation ||
+			got.OperationID != r.Status.Scan.Operation.ID {
+			t.Fatalf("packaged scan %+v", got)
 		}
 	})
 }
@@ -1237,30 +1321,90 @@ func TestScanInputIsDeterministicAndRevisionBound(t *testing.T) {
 }
 
 // A built-in (Kyverno) binding that carries a scan block cannot honor it:
-// the run records the refusal in status only, and never scans.
+// the run records the refusal in status, never scans, and is assessed
+// exactly as a run of the same binding without a block. Its package
+// records the scan NotPerformed with the same semantics as a registered
+// provider's, and never claims Kyverno started one.
 func TestBuiltInRunsRefuseScans(t *testing.T) {
-	b := shortTimeout(bindingObj("prod", "baseline", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"environment": "production"}))
-	b.Spec.EnforcementEpoch = 1
-	b.Spec.Assessment.Scan = scanAuth()
-	e := newRunEnv(t, b)
-	e.deliver("prod")
-	e.assess("prod")
-	name := e.schedule("prod").ActiveRun.Name
-	e.step(name)
-	r := e.run(name)
-	st := r.Status.Scan
-	if st == nil || st.Authorization != v1alpha1.RunScanRefused || st.Reason != v1alpha1.RunScanReason(v1alpha1.ScanRefusedContractMismatch) ||
-		condOf(r, v1alpha1.ConditionScanAuthorized).Status != metav1.ConditionFalse {
-		t.Fatalf("status.scan %+v", st)
+	type result struct {
+		summary v1alpha1.AssessmentSummary
+		scan    *publication.ScanDisposition
 	}
-	if !strings.Contains(condOf(r, v1alpha1.ConditionScanAuthorized).Message, "not the pinned "+externaltest.Provider+"/v1") {
-		t.Fatalf("message %s", condOf(r, v1alpha1.ConditionScanAuthorized).Message)
+	run := func(t *testing.T, block *v1alpha1.ScanAuthorization) (*v1alpha1.AssessmentRun, result) {
+		t.Helper()
+		b := shortTimeout(epochBinding("audit-prod", production))
+		b.Spec.Assessment.Scan = block
+		e := newRunEnv(t, b)
+		e.deliver("audit-prod")
+		e.assess("audit-prod")
+		name := e.schedule("audit-prod").ActiveRun.Name
+		e.step(name)
+		started := e.run(name)
+		e.report("prod", "pod-1", e.enginePolicy(), "fail", a0.Add(time.Minute))
+		e.now = a0.Add(90 * time.Second)
+		e.step(name)
+		r := e.run(name)
+		dir, _ := e.published(name)
+		d, err := s3store.ValidatePackage(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sc, err := publication.ReadScanDisposition(dir, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return started, result{*r.Status.Summary, sc}
+	}
+	_, base := run(t, nil)
+	if base.scan != nil || base.summary.Evidence.Completeness != "Complete" {
+		t.Fatalf("without a block: %+v", base)
+	}
+	for name, c := range map[string]struct {
+		contract string
+		auth     v1alpha1.RunScanAuthorization
+		reason   v1alpha1.RunScanReason
+		message  string
+	}{
+		"another contract":      {externaltest.Provider + "/v1", v1alpha1.RunScanRefused, v1alpha1.RunScanReason(v1alpha1.ScanRefusedContractMismatch), "not the pinned " + externaltest.Provider + "/v1"},
+		"the built-in contract": {installed.Default, v1alpha1.RunScanRefused, v1alpha1.RunScanReason(v1alpha1.ScanRefusedNotAvailable), "not a registered provider that allows Scan"},
+		"mode Disabled":         {"", v1alpha1.RunScanNotAuthorized, v1alpha1.ScanNotAuthorizedDisabled, "scan mode is Disabled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			block := scanAuth(func(s *v1alpha1.ScanAuthorization) {
+				if c.contract == "" {
+					s.Mode = v1alpha1.ScanModeDisabled
+				} else {
+					s.Contract = v1alpha1.ScanContract(c.contract)
+				}
+			})
+			started, got := run(t, block)
+			st := started.Status.Scan
+			ac := condOf(started, v1alpha1.ConditionScanAuthorized)
+			switch {
+			case st == nil || st.Authorization != c.auth || st.Reason != c.reason || st.State != "" || ac.Status != metav1.ConditionFalse:
+				t.Fatalf("status.scan %+v", st)
+			case !strings.Contains(ac.Message, c.message):
+				t.Fatalf("message %s", ac.Message)
+			case condOf(started, v1alpha1.ConditionScanDispatched) != nil:
+				t.Fatal("a built-in run reports a scan dispatch")
+			}
+			if got.summary.Evidence != base.summary.Evidence || got.summary.Outcomes != base.summary.Outcomes || got.summary.Export != base.summary.Export {
+				t.Fatalf("the scan block changed the assessment: %+v, without it %+v", got.summary, base.summary)
+			}
+			want := publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanNotPerformed,
+				Authorization: string(c.auth), Reason: string(c.reason)}
+			if got.scan == nil || !reflect.DeepEqual(*got.scan, want) {
+				t.Fatalf("packaged scan %+v, want %+v", got.scan, want)
+			}
+		})
 	}
 }
 
 // ScanReady reports whether an enabled authorization can currently be
 // honored, with the refusal reasons; it is absent while scans are not
-// enabled.
+// enabled. A controller that does not dispatch scans (the default) reports
+// DispatchUnavailable once nothing else is missing, and the refusal reasons
+// before that.
 func TestBindingScanReady(t *testing.T) {
 	ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
 	scanReg := func(mutate ...func(*v1alpha1.AssessmentProvider)) *v1alpha1.AssessmentProvider {
@@ -1269,21 +1413,25 @@ func TestBindingScanReady(t *testing.T) {
 		}}, mutate...)...)
 	}
 	for name, c := range map[string]struct {
-		block  *v1alpha1.ScanAuthorization
-		reg    *v1alpha1.AssessmentProvider
-		status metav1.ConditionStatus
-		reason string
+		block       *v1alpha1.ScanAuthorization
+		reg         *v1alpha1.AssessmentProvider
+		status      metav1.ConditionStatus
+		reason      string
+		dispatchOff bool
 	}{
-		"ready":         {scanAuth(), scanReg(), metav1.ConditionTrue, v1alpha1.ReasonScanReady},
-		"no block":      {nil, scanReg(), "", ""},
-		"disabled":      {scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Mode = v1alpha1.ScanModeDisabled }), scanReg(), "", ""},
-		"contract":      {scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Contract = "other-scan/v1" }), scanReg(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedContractMismatch)},
-		"provider off":  {scanAuth(), scanReg(func(ap *v1alpha1.AssessmentProvider) { ap.Spec.NewRequests = v1alpha1.ProviderNewRequestsDisabled }), metav1.ConditionFalse, string(v1alpha1.ScanRefusedProviderUnavailable)},
-		"no Scan":       {scanAuth(), readyRegistration(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedNotAvailable)},
-		"unknown check": {scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Checks = []v1alpha1.ScanCheckName{"nope"} }), scanReg(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedUnknownCheck)},
+		"ready":                  {scanAuth(), scanReg(), metav1.ConditionTrue, v1alpha1.ReasonScanReady, false},
+		"dispatch off":           {scanAuth(), scanReg(), metav1.ConditionFalse, v1alpha1.ReasonScanDispatchUnavailable, true},
+		"dispatch off, no Scan":  {scanAuth(), readyRegistration(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedNotAvailable), true},
+		"dispatch off, disabled": {scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Mode = v1alpha1.ScanModeDisabled }), scanReg(), "", "", true},
+		"no block":               {nil, scanReg(), "", "", false},
+		"disabled":               {scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Mode = v1alpha1.ScanModeDisabled }), scanReg(), "", "", false},
+		"contract":               {scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Contract = "other-scan/v1" }), scanReg(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedContractMismatch), false},
+		"provider off":           {scanAuth(), scanReg(func(ap *v1alpha1.AssessmentProvider) { ap.Spec.NewRequests = v1alpha1.ProviderNewRequestsDisabled }), metav1.ConditionFalse, string(v1alpha1.ScanRefusedProviderUnavailable), false},
+		"no Scan":                {scanAuth(), readyRegistration(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedNotAvailable), false},
+		"unknown check":          {scanAuth(func(s *v1alpha1.ScanAuthorization) { s.Checks = []v1alpha1.ScanCheckName{"nope"} }), scanReg(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedUnknownCheck), false},
 		"no targets": {scanAuth(func(s *v1alpha1.ScanAuthorization) {
 			s.Targets.NamespaceSelector = &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"x": "y"}}
-		}), scanReg(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedNoTargets)},
+		}), scanReg(), metav1.ConditionFalse, string(v1alpha1.ScanRefusedNoTargets), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
@@ -1292,7 +1440,8 @@ func TestBindingScanReady(t *testing.T) {
 			b.Spec.Assessment = &v1alpha1.BindingAssessment{Scan: c.block}
 			e := newEnv(t, nsObj("team", "t", "x"), p, b, c.reg)
 			e.r.Content = &reportingSource{ref: ref}
-			e.r.Providers = &ProviderCatalog{Reader: e.c, BuiltIn: installed.Registry(), External: true, Now: func() time.Time { return providersNow }}
+			e.r.Providers = &ProviderCatalog{Reader: e.c, BuiltIn: installed.Registry(), External: true, Now: func() time.Time { return providersNow },
+				ScanDispatch: !c.dispatchOff}
 			e.reconcile("rep")
 			got := meta.FindStatusCondition(e.binding("rep").Status.Conditions, v1alpha1.ConditionScanReady)
 			if c.status == "" {
@@ -1339,5 +1488,196 @@ func TestScanStartRetriesEndAtTheRunDeadline(t *testing.T) {
 	}
 	if r = e.finish(name); !runDone(r) || len(e.st.sent()) != 1 || len(e.sc.sent()) != 2 {
 		t.Fatalf("closure %s: %d collections, %d starts", r.Status.Phase, len(e.st.sent()), len(e.sc.sent()))
+	}
+	// Requested: Start was sent, and nothing confirmed an operation.
+	got := e.packagedScan(r)
+	if got == nil || got.Disposition != publication.ScanRequested || got.Reason != v1alpha1.ReasonScanTimedOut || got.OperationID != "" ||
+		got.ReservedAt == nil || !got.ReservedAt.Equal(r.Status.Scan.Dispatch.ReservedAt.Time) || !got.Deadline.Equal(r.Status.Scan.Dispatch.Deadline.Time) {
+		t.Fatalf("packaged scan %+v", got)
+	}
+}
+
+// Scan dispatch is off by default (owner decision 2026-12-04: no enabled
+// scan support ships while polling, cancellation and result retrieval are
+// missing). An enabled binding block is still frozen the same way, so the
+// run's authorization is unchanged, but its scan is NotPerformed with
+// DispatchUnavailable at once: nothing is staged, reserved or sent, the
+// run collects and assesses existing evidence exactly as without a scan,
+// and its package records the scan not performed.
+func TestScanDispatchIsOffByDefault(t *testing.T) {
+	if (ExternalProviders{ClientCertDir: "/tls"}).ScanDispatch {
+		t.Fatal("scan dispatch is on by default")
+	}
+	if err := (ExternalProviders{ScanDispatch: true}).Validate(); err == nil || !strings.Contains(err.Error(), "--experimental-scan-dispatch") {
+		t.Fatalf("scan dispatch without registered providers: %v", err)
+	}
+	e := newScanEnv(t, scanAuth(func(s *v1alpha1.ScanAuthorization) {
+		s.Triggers = []v1alpha1.TriggerType{v1alpha1.TriggerScheduled, v1alpha1.TriggerManual}
+	}), dispatchOff)
+	for _, trigger := range []v1alpha1.TriggerType{v1alpha1.TriggerScheduled, v1alpha1.TriggerManual} {
+		var run string
+		if trigger == v1alpha1.TriggerManual {
+			e.now = e.now.Add(time.Hour)
+			manual := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: "manual-1", Labels: map[string]string{LabelRunBinding: "uid-rep"}},
+				Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: "rep"}, Scope: v1alpha1.RunScopeBinding}}
+			if err := e.c.Create(context.Background(), manual); err != nil {
+				t.Fatal(err)
+			}
+			if run = e.next(); run != "manual-1" {
+				t.Fatalf("admitted %s", run)
+			}
+		} else {
+			run = e.started()
+		}
+		collections := len(e.st.sent())
+		r := e.run(run)
+		st := r.Status.Scan
+		ac, dc := condOf(r, v1alpha1.ConditionScanAuthorized), condOf(r, v1alpha1.ConditionScanDispatched)
+		switch {
+		case st == nil || st.Authorization != v1alpha1.RunScanAuthorized || st.Trigger != trigger || st.InputDigest == "" || st.Scope == nil:
+			t.Fatalf("%s: the authorization is not recorded unchanged: %+v", trigger, st)
+		case st.State != v1alpha1.RunScanNotPerformed || st.Dispatch != nil || st.Operation != nil || st.NextEligibleAt != nil:
+			t.Fatalf("%s: status.scan %+v", trigger, st)
+		case ac.Status != metav1.ConditionTrue || dc == nil || dc.Status != metav1.ConditionFalse || dc.Reason != v1alpha1.ReasonScanDispatchUnavailable ||
+			!strings.Contains(dc.Message, "scan not performed") || !strings.Contains(dc.Message, "--experimental-scan-dispatch"):
+			t.Fatalf("%s: conditions %+v %+v", trigger, ac, dc)
+		}
+		if _, err := os.Stat(filepath.Join(e.rr.staging(r), scanInputStaged)); !os.IsNotExist(err) {
+			t.Fatal("a scan input was staged for a scan that is never dispatched")
+		}
+		r = e.finish(run)
+		switch {
+		case len(e.sc.sent()) != 0 || e.reservation() != nil:
+			t.Fatalf("%s: %d starts, reservation %+v", trigger, len(e.sc.sent()), e.reservation())
+		case len(e.st.sent()) != collections+1 || r.Status.Phase != v1alpha1.RunCompleted:
+			t.Fatalf("%s: %d collections, %s", trigger, len(e.st.sent())-collections, r.Status.Phase)
+		case r.Status.Summary.Evidence.Completeness != "Complete" || strings.Contains(condOf(r, v1alpha1.ConditionEvidenceComplete).Message, "scan"):
+			t.Fatalf("%s: the scan that was not performed changed the evidence: %+v %+v", trigger, r.Status.Summary, condOf(r, v1alpha1.ConditionEvidenceComplete))
+		case r.Status.Scan.State != v1alpha1.RunScanNotPerformed:
+			t.Fatalf("%s: status.scan at closure %+v", trigger, r.Status.Scan)
+		}
+		want := publication.ScanDisposition{Version: publication.ScanDispositionVersion, Disposition: publication.ScanNotPerformed, Authorization: "Authorized",
+			Reason: v1alpha1.ReasonScanDispatchUnavailable}
+		if got := e.packagedScan(r); got == nil || !reflect.DeepEqual(*got, want) {
+			t.Fatalf("%s: packaged scan %+v, want %+v", trigger, got, want)
+		}
+	}
+}
+
+// A run frozen by a controller that dispatched scans and continued by one
+// that does not (a rollout that turns the flag off) sends nothing more:
+// before its reservation the scan is NotPerformed; after it, Start may
+// have been sent, so the scan is Lost and its package says requested,
+// never started or completed.
+func TestScanDispatchTurnedOffAfterFreeze(t *testing.T) {
+	t.Run("before the reservation", func(t *testing.T) {
+		e := newScanEnv(t, scanAuth())
+		name := e.started()
+		if st := e.run(name).Status.Scan; st.State != v1alpha1.RunScanPending {
+			t.Fatalf("frozen %+v", st)
+		}
+		e.ar.External.Catalog.ScanDispatch = false
+		e.now = e.now.Add(time.Second)
+		r := e.finish(name)
+		dc := condOf(r, v1alpha1.ConditionScanDispatched)
+		if r.Status.Scan.State != v1alpha1.RunScanNotPerformed || dc.Reason != v1alpha1.ReasonScanDispatchUnavailable || len(e.sc.sent()) != 0 || e.reservation() != nil {
+			t.Fatalf("scan %+v %+v, %d starts, reservation %+v", r.Status.Scan, dc, len(e.sc.sent()), e.reservation())
+		}
+		if got := e.packagedScan(r); got == nil || got.Disposition != publication.ScanNotPerformed || got.Reason != v1alpha1.ReasonScanDispatchUnavailable {
+			t.Fatalf("packaged scan %+v", got)
+		}
+	})
+	t.Run("after the reservation", func(t *testing.T) {
+		e := newScanEnv(t, scanAuth())
+		e.sc.answer = func(int) error {
+			return providerkit.Errorf(providerv1.ErrorReason_ERROR_REASON_UNAVAILABLE, "the response was lost")
+		}
+		name := e.started()
+		e.now = e.now.Add(time.Second)
+		e.step(name)
+		if st := e.run(name).Status.Scan; st.State != v1alpha1.RunScanPending || st.Dispatch == nil || len(e.sc.sent()) != 1 {
+			t.Fatalf("reserved %+v, %d starts", st, len(e.sc.sent()))
+		}
+		e.ar.External.Catalog.ScanDispatch = false
+		e.now = e.now.Add(5 * time.Second)
+		r := e.finish(name)
+		dc := condOf(r, v1alpha1.ConditionScanDispatched)
+		if r.Status.Scan.State != v1alpha1.RunScanLost || dc.Reason != v1alpha1.ReasonScanDispatchUnavailable || len(e.sc.sent()) != 1 {
+			t.Fatalf("scan %+v %+v, %d starts", r.Status.Scan, dc, len(e.sc.sent()))
+		}
+		got := e.packagedScan(r)
+		if got == nil || got.Disposition != publication.ScanRequested || got.Reason != v1alpha1.ReasonScanDispatchUnavailable || got.ReservedAt == nil || got.OperationID != "" {
+			t.Fatalf("packaged scan %+v", got)
+		}
+	})
+}
+
+// Every run scan status maps to one informational disposition: requested,
+// started, completed or not performed, with a stable reason, its
+// reservation's timing and its operation identity when they exist. No
+// status this controller writes maps to Completed: it never reads a
+// scan's result.
+func TestScanDispositionOfEachRunScan(t *testing.T) {
+	reserved := metav1.NewTime(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC))
+	dispatch := &v1alpha1.ScanDispatch{ReservedAt: reserved, Deadline: metav1.NewTime(reserved.Add(2 * time.Hour))}
+	op := &v1alpha1.ScanOperationReference{ID: "scan-1"}
+	authorized := func(state v1alpha1.RunScanState, d *v1alpha1.ScanDispatch, o *v1alpha1.ScanOperationReference) *v1alpha1.RunScanStatus {
+		return &v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanAuthorized, State: state, Dispatch: d, Operation: o}
+	}
+	for name, c := range map[string]struct {
+		st         *v1alpha1.RunScanStatus
+		reason     string // the ScanDispatched reason
+		want       publication.ScanOutcome
+		wantReason string
+		timing, op bool
+	}{
+		"not authorized": {&v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanNotAuthorized, Reason: v1alpha1.ScanNotAuthorizedTrigger}, "",
+			publication.ScanNotPerformed, "TriggerNotAuthorized", false, false},
+		"refused": {&v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanRefused, Reason: v1alpha1.RunScanReason(v1alpha1.ScanRefusedNotAvailable)}, "",
+			publication.ScanNotPerformed, "ScanNotAvailable", false, false},
+		"dispatch off": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), v1alpha1.ReasonScanDispatchUnavailable,
+			publication.ScanNotPerformed, "DispatchUnavailable", false, false},
+		"min interval": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), v1alpha1.ReasonMinIntervalNotElapsed,
+			publication.ScanNotPerformed, "MinIntervalNotElapsed", false, false},
+		"run ended": {authorized(v1alpha1.RunScanNotPerformed, nil, nil), v1alpha1.ReasonScanRunEnded, publication.ScanNotPerformed, "RunEnded", false, false},
+		"pending at closure": {authorized(v1alpha1.RunScanPending, nil, nil), v1alpha1.ReasonScanDispatchPending,
+			publication.ScanNotPerformed, "RunEnded", false, false},
+		"revoked before Start": {authorized(v1alpha1.RunScanRevoked, nil, nil), v1alpha1.ReasonScanRevoked, publication.ScanNotPerformed, "ScanRevoked", false, false},
+		"revoked after reservation": {authorized(v1alpha1.RunScanRevoked, dispatch, nil), v1alpha1.ReasonScanRevoked,
+			publication.ScanRequested, "ScanRevoked", true, false},
+		"input lost":         {authorized(v1alpha1.RunScanLost, nil, nil), v1alpha1.ReasonScanLost, publication.ScanNotPerformed, "ScanLost", false, false},
+		"lost after Start":   {authorized(v1alpha1.RunScanLost, dispatch, nil), v1alpha1.ReasonScanLost, publication.ScanRequested, "ScanLost", true, false},
+		"timed out":          {authorized(v1alpha1.RunScanTimedOut, dispatch, nil), v1alpha1.ReasonScanTimedOut, publication.ScanRequested, "ScanTimedOut", true, false},
+		"refused Start":      {authorized(v1alpha1.RunScanFailed, dispatch, nil), v1alpha1.ReasonScanStartFailed, publication.ScanNotPerformed, "StartFailed", true, false},
+		"unusable operation": {authorized(v1alpha1.RunScanFailed, dispatch, nil), v1alpha1.ReasonScanProtocolViolation, publication.ScanRequested, "ProtocolViolation", true, false},
+		"attempts exceeded":  {authorized(v1alpha1.RunScanFailed, dispatch, op), v1alpha1.ReasonScanProtocolViolation, publication.ScanStarted, "ProtocolViolation", true, true},
+		"dispatched": {authorized(v1alpha1.RunScanDispatched, dispatch, op), v1alpha1.ReasonScanDispatched,
+			publication.ScanStarted, publication.ScanReasonResultNotRetrieved, true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := &v1alpha1.AssessmentRun{Status: v1alpha1.AssessmentRunStatus{Scan: c.st}}
+			if c.reason != "" {
+				meta.SetStatusCondition(&r.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionFalse, Reason: c.reason})
+			}
+			d := scanDisposition(r)
+			switch {
+			case d == nil || d.Disposition != c.want || d.Reason != c.wantReason || d.Authorization != string(c.st.Authorization):
+				t.Fatalf("disposition %+v, want %s %s", d, c.want, c.wantReason)
+			case c.timing != (d.ReservedAt != nil) || c.timing && (!d.ReservedAt.Equal(reserved.Time) || !d.Deadline.Equal(dispatch.Deadline.Time)):
+				t.Fatalf("timing %v %v", d.ReservedAt, d.Deadline)
+			case c.op != (d.OperationID == "scan-1"):
+				t.Fatalf("operation %q", d.OperationID)
+			case d.Disposition == publication.ScanCompleted:
+				t.Fatal("a scan whose result was never read is completed")
+			}
+			for _, kind := range []publication.ScopeKind{publication.ScopeBinding, publication.ScopeNamespace} {
+				if err := d.ForScope(kind).Validate(kind); err != nil {
+					t.Fatalf("%s package: %v", kind, err)
+				}
+			}
+		})
+	}
+	if scanDisposition(&v1alpha1.AssessmentRun{}) != nil {
+		t.Fatal("a run without a scan block has a disposition")
 	}
 }

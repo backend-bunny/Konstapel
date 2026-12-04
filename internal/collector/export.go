@@ -87,6 +87,12 @@ type ExportRequest struct {
 	// collection that closed without a capture). The evaluation is
 	// recorded unchanged; no OSCAL is produced.
 	Failure *ContentFailure
+	// Scan, when set, is the run's informational scan disposition
+	// (publication.ScanDisposition), frozen at closure and written as the
+	// "scan" member of summary.json for the package's scope. It never
+	// changes the evidence, outcomes or package kind. Without it the
+	// summary is exactly as before.
+	Scan *publication.ScanDisposition
 }
 
 // RegisteredCapture is what a registered provider's package retains.
@@ -226,7 +232,14 @@ func Export(ctx context.Context, req ExportRequest) (publication.Descriptor, err
 		export = publication.ExportDiagnostic
 	}
 	summary := map[string]any{"scope": req.Scope.Kind, "evidence": req.Evaluation.Evidence, "outcomes": req.Evaluation.Outcomes, "export": export}
-	if err := assessment.Write(filepath.Join(req.Out, "summary.json"), summary); err != nil {
+	if req.Scan != nil {
+		scan := req.Scan.ForScope(req.Scope.Kind)
+		if err := scan.Validate(req.Scope.Kind); err != nil {
+			return publication.Descriptor{}, err
+		}
+		summary["scan"] = scan
+	}
+	if err := assessment.Write(filepath.Join(req.Out, publication.SummaryFile), summary); err != nil {
 		return publication.Descriptor{}, err
 	}
 
@@ -283,6 +296,9 @@ func Export(ctx context.Context, req ExportRequest) (publication.Descriptor, err
 		return d, err
 	}
 	if err := publication.VerifyDir(req.Out, d); err != nil {
+		return d, err
+	}
+	if _, err := publication.ReadScanDisposition(req.Out, d); err != nil {
 		return d, err
 	}
 	if err := VerifyCoverage(req.Out, d); err != nil {
@@ -851,7 +867,7 @@ func exportRole(p string) publication.FileRole {
 		return publication.RoleEvidenceExtract
 	case p == RegisteredRecordFile:
 		return publication.RoleEvidenceExtract
-	case p == "summary.json":
+	case p == publication.SummaryFile:
 		return publication.RoleSummary
 	case p == "diagnostic.json":
 		return publication.RoleDiagnostic

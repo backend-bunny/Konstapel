@@ -57,10 +57,11 @@ const (
 	// RunScanDispatched: Start returned an operation, recorded in
 	// operation.
 	RunScanDispatched RunScanState = "Dispatched"
-	// RunScanNotPerformed: the scan was never dispatched because the run's
-	// collection deadline came before minInterval allowed it, or the run
-	// ended before dispatch. Existing evidence is assessed under the normal
-	// freshness rules.
+	// RunScanNotPerformed: the scan was never dispatched: this controller's
+	// scan dispatch is disabled (DispatchUnavailable, the default until
+	// scan completion exists), the run's collection deadline came before
+	// minInterval allowed it, or the run ended before dispatch. Existing
+	// evidence is assessed under the normal freshness rules.
 	RunScanNotPerformed RunScanState = "NotPerformed"
 	// RunScanRevoked: the dispatch re-check found the authorization revoked
 	// or the provider disabled; no further Start is sent.
@@ -97,7 +98,16 @@ const (
 	// holds the scan back (Unknown while waiting, False when the run's
 	// collection deadline came first).
 	ReasonMinIntervalNotElapsed = "MinIntervalNotElapsed"
-	// ReasonScanDispatched is ScanDispatched=True.
+	// ReasonScanDispatchUnavailable: this controller does not dispatch
+	// scans. Scan dispatch is off unless the controller runs with the
+	// experimental --experimental-scan-dispatch flag, because polling,
+	// cancellation and result retrieval (task 4.3) are unfinished. The
+	// authorization is recorded unchanged: ScanDispatched=False on a run
+	// whose scan is NotPerformed, and the binding's ScanReady=False.
+	ReasonScanDispatchUnavailable = "DispatchUnavailable"
+	// ReasonScanDispatched is ScanDispatched=True: Start returned an
+	// operation. The scan is started, never completed: its result is not
+	// retrieved, and the run assesses existing evidence.
 	ReasonScanDispatched = "Dispatched"
 	// ReasonScanRevoked: authorization was revoked or the provider
 	// disabled after the run froze.
@@ -119,7 +129,8 @@ const (
 	// authorization can currently be honored, as far as the controller can
 	// tell without contacting the provider (each run's freeze also checks
 	// the endpoint's check kinds and bounds). ScanReady=False uses a
-	// ScanRefusalReason.
+	// ScanRefusalReason, or ReasonScanDispatchUnavailable when everything
+	// else is ready but this controller does not dispatch scans.
 	ReasonScanReady = "Ready"
 )
 
@@ -206,7 +217,8 @@ type ScanDispatch struct {
 
 // ScanOperationReference is the provider's operation identity, recorded as
 // soon as Start returns so a successor can Get and Cancel it. It is never
-// copied into diagnostics or packages.
+// copied into diagnostics or namespace packages; a platform package's
+// informational scan disposition records it.
 type ScanOperationReference struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1
