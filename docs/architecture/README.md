@@ -2,7 +2,7 @@
 
 This guide explains how the documentation site and the architecture model work. It is for people who write or change documents. The site uses [Docusaurus](https://docusaurus.io). The architecture views use [LikeC4](https://likec4.dev).
 
-The file `model.c4` in this directory is the single source of the architecture views. The site shows these views as interactive diagrams. The plan for this work is in the OpenSpec change `deploy-architecture-wiki`.
+The file `model.c4` in this directory is the single source of the architecture views. The site shows these views as interactive diagrams. The plan and the evidence for this work are in the archived OpenSpec change `openspec/changes/archive/2026-12-04-deploy-architecture-wiki`.
 
 **Status:** the site is public at <https://backend-bunny.github.io/Konstapel/>. Every relevant pull request builds and checks it. After a merge to `main`, the `docs` workflow deploys it. See [Publication gate and deployment](#publication-gate-and-deployment). The four architecture views are at <https://backend-bunny.github.io/Konstapel/architecture/>.
 
