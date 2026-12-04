@@ -35,7 +35,12 @@ To change the architecture views, edit `model.c4`. Define each element and relat
 
 ## Read the views
 
-The model has two views. The view `index` is the system context. It shows the people, Konstapel and the systems around it. The view `containers` shows the executables of Konstapel. A container is an executable program or a data store. It is not always one Pod.
+The model has four views:
+
+- `index` is the system context. It shows the people, Konstapel and the systems around it.
+- `containers` shows the executables of Konstapel. A container is an executable program or a data store. It is not always one Pod.
+- `providers` shows the inside of the controller: how it selects a provider, collects evidence in the scope that the host froze, evaluates it and publishes the package.
+- `security` shows who owns each identity and credential of the external providers, and which connections are allowed. The source worker and the evaluator have separate identities. No line joins them. Only the controller calls both.
 
 Each box states its status in its text:
 
