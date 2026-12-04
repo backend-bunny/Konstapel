@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -379,6 +380,195 @@ class LegacyDecisionTests(unittest.TestCase):
         for path in ("docs/integration/targeting-api.md", "docs/development.md", "internal/new.go", "go.mod",
                      "openspec/changes/example/.openspec.yaml", ".github/workflows/docs.yml"):
             self.assertFalse(classify.matches(path, inert), path)
+
+
+class RevisionDiscoveryTests(unittest.TestCase):
+    """scope_inputs.scan(root, revision) reads Git objects, not the working tree."""
+
+    def repo(self):
+        repo = Repo(self)
+        repo.write(".gitignore", "/bin/\n")
+        repo.write("docs/guide.md")
+        repo.write("internal/p/p_test.go", 'package p\n\nvar _ = "../../docs/guide.md"\n')
+        repo.write("internal/q/q_test.go", '//go:build live\n\npackage q\n\nvar _ = "../../docs/guide.md"\n')
+        repo.write("scripts/run.sh", "cat docs/guide.md\n")
+        repo.commit()
+        return repo
+
+    def test_a_revision_scan_equals_the_working_tree_scan_of_a_clean_checkout(self):
+        repo = self.repo()
+        self.assertEqual(scope_inputs.scan(repo.path, "HEAD"), scope_inputs.scan(repo.path))
+        self.assertEqual(scope_inputs.scan(repo.path, "HEAD")["go"], {"docs/guide.md": ["internal/p", "internal/q"]})
+        self.assertEqual(scope_inputs.scan(repo.path, "HEAD")["tagged"], {"docs/guide.md": ["internal/q"]})
+
+    def test_the_result_depends_only_on_the_revision(self):
+        repo = self.repo()
+        first = scope_inputs.scan(repo.path, "HEAD")
+        # Uncommitted edits, an untracked test and an ignored directory change the
+        # working tree, not the revision.
+        repo.write("internal/p/p_test.go", 'package p\n\nvar _ = "../../docs/other.md"\n')
+        repo.write("internal/new/new_test.go", 'package new\n\nvar _ = "../../docs/guide.md"\n')
+        repo.write("bin/tool", "x")
+        self.assertEqual(scope_inputs.scan(repo.path, "HEAD"), first)
+        self.assertNotEqual(scope_inputs.scan(repo.path), first)  # the working tree does see them
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(tempfile.gettempdir())
+        self.assertEqual(scope_inputs.scan(repo.path, "HEAD"), first)
+
+    def test_an_earlier_revision_keeps_its_own_readers(self):
+        repo = self.repo()
+        earlier = repo.git("rev-parse", "HEAD")
+        (repo.path / "internal/p/p_test.go").unlink()
+        repo.commit()
+        self.assertNotIn("internal/p", scope_inputs.scan(repo.path, "HEAD")["go"]["docs/guide.md"])
+        self.assertIn("internal/p", scope_inputs.scan(repo.path, earlier)["go"]["docs/guide.md"])
+
+    def test_scanning_does_not_write_to_the_repository_or_use_the_network(self):
+        repo = self.repo()
+
+        def snapshot():
+            return sorted((str(p.relative_to(repo.path)), p.stat().st_size, p.stat().st_mtime_ns)
+                          for p in repo.path.rglob("*") if p.is_file())
+
+        before = snapshot()
+        scope_inputs.scan(repo.path, "HEAD")
+        self.assertEqual(snapshot(), before)
+        with mock.patch.object(scope_inputs.subprocess, "run", wraps=scope_inputs.subprocess.run) as run:
+            scope_inputs.scan(repo.path, "HEAD")
+        for call in run.call_args_list:
+            self.assertEqual(call.args[0][0], "git")
+            self.assertNotIn(call.args[0][1], ("fetch", "pull", "clone", "remote"))
+            self.assertEqual(call.kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+            self.assertEqual(call.kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
+
+    def test_every_failure_to_read_the_revision_is_a_discovery_error(self):
+        repo = self.repo()
+        with self.assertRaisesRegex(scope_inputs.DiscoveryError, "ls-tree failed"):
+            scope_inputs.scan(repo.path, "0" * 40)
+        with self.assertRaisesRegex(scope_inputs.DiscoveryError, "ls-tree failed"):
+            scope_inputs.scan(repo.path, "no-such-branch")
+        with tempfile.TemporaryDirectory() as bare:
+            with self.assertRaises(scope_inputs.DiscoveryError):
+                scope_inputs.scan(Path(bare), "HEAD")  # not a Git repository
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            with self.assertRaisesRegex(scope_inputs.DiscoveryError, "could not run"):
+                scope_inputs.scan(repo.path, "HEAD")
+
+    def test_a_missing_object_or_a_shallow_clone_is_a_discovery_error(self):
+        repo = self.repo()
+        blob = repo.git("rev-parse", "HEAD:internal/p/p_test.go")
+        (repo.path / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        with self.assertRaisesRegex(scope_inputs.DiscoveryError, "cannot read internal/p/p_test.go"):
+            scope_inputs.scan(repo.path, "HEAD")
+        source = self.repo()
+        older = source.git("rev-parse", "HEAD")
+        source.write("README.md")
+        source.commit()
+        clone = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, clone, True)
+        subprocess.check_call(["git", "clone", "-q", "--depth", "1", f"file://{source.path}", str(clone / "c")])
+        with self.assertRaises(scope_inputs.DiscoveryError):
+            scope_inputs.scan(clone / "c", older)
+
+    def test_a_truncated_object_stream_is_a_discovery_error_and_never_an_empty_map(self):
+        repo = self.repo()
+        real = scope_inputs.git
+
+        def truncated(root, args, input=None):
+            data = real(root, args, input=input)
+            return data[:len(data) // 2] if args[0] == "cat-file" else data
+
+        with mock.patch.object(scope_inputs, "git", truncated):
+            with self.assertRaises(scope_inputs.DiscoveryError):
+                scope_inputs.scan(repo.path, "HEAD")
+
+    def test_symlinks_and_submodule_entries_are_not_read_as_files(self):
+        repo = self.repo()
+        os.symlink("../../docs/guide.md", repo.path / "internal/p/link_test.go")
+        repo.commit()
+        self.assertEqual(scope_inputs.scan(repo.path, "HEAD")["go"], {"docs/guide.md": ["internal/p", "internal/q"]})
+
+
+class UnsupportedPatternTests(unittest.TestCase):
+    ROOT_FILE = 'package p\n\nfunc f(t *testing.T) {{\n\troot := repoRoot(t)\n\t{body}\n}}\n'
+
+    def findings(self, body):
+        return scope_inputs.unsupported_patterns(self.ROOT_FILE.format(body=body))
+
+    def test_a_root_path_with_no_literal_is_unsupported(self):
+        self.assertEqual([f["pattern"] for f in self.findings("_ = filepath.Join(root, name)")], ["join-without-literal"])
+        self.assertEqual([f["pattern"] for f in self.findings("_ = filepath.Join(repoRoot(t), name)")],
+                         ["join-without-literal"])
+
+    def test_a_root_directory_with_no_literal_is_unsupported(self):
+        for call in ("os.ReadDir(root)", "filepath.WalkDir(root, fn)", "filepath.Walk(root, fn)",
+                     "filepath.Glob(root)", "os.DirFS(root)", "fs.WalkDir(os.DirFS(root), \".\", fn)"):
+            with self.subTest(call=call):
+                self.assertIn("directory-from-root", [f["pattern"] for f in self.findings(f"_ = {call}")])
+
+    def test_a_call_that_does_not_close_is_unsupported(self):
+        text = self.ROOT_FILE.format(body="_ = filepath.Join(root, name")
+        self.assertEqual([f["pattern"] for f in scope_inputs.unsupported_patterns(text)], ["unparsable-call"])
+
+    def test_resolvable_paths_and_unrelated_directories_are_not_flagged(self):
+        for body in ('_ = filepath.Join(root, "docs", name)', '_ = os.ReadDir(filepath.Join(root, "docs"))',
+                     '_ = filepath.WalkDir(filepath.Join(root, "docs"), fn)'):
+            with self.subTest(body=body):
+                self.assertEqual(self.findings(body), [])
+        # A temp directory in a file that never locates the repository root is not a repository read.
+        temp = 'package p\n\nfunc f(t *testing.T) {\n\troot := t.TempDir()\n\t_ = filepath.WalkDir(root, fn)\n}\n'
+        self.assertEqual(scope_inputs.unsupported_patterns(temp), [])
+
+    def test_findings_carry_a_line_and_are_stable(self):
+        found = self.findings("_ = os.ReadDir(root)")
+        self.assertEqual([(f["line"], f["pattern"]) for f in found], [(5, "directory-from-root")])
+        self.assertEqual(found, self.findings("_ = os.ReadDir(root)"))
+
+    def scan(self, files):
+        repo = Repo(self)
+        repo.write("go.mod", "module example.test/m\n\ngo 1.22\n")
+        repo.write("docs/guide.md")
+        repo.write("testdata/data.json")
+        for name, text in files.items():
+            repo.write(name, text)
+        repo.commit()
+        return scope_inputs.scan(repo.path, "HEAD")
+
+    def test_a_constant_path_is_resolved_and_recorded_as_a_read(self):
+        result = self.scan({
+            "internal/p/p.go": 'package p\n\nconst Guide = "docs/guide.md"\n',
+            "internal/p/p_test.go": 'package p\n\nfunc f(t *testing.T) { _ = filepath.Join(repoRoot(t), Guide) }\n',
+        })
+        self.assertEqual(result["wildcard"], {})
+        self.assertEqual(result["go"], {"docs/guide.md": ["internal/p"]})
+
+    def test_a_constant_of_an_imported_package_is_resolved(self):
+        result = self.scan({
+            "internal/lib/lib.go": 'package lib\n\nconst (\n\tSource = "testdata/data.json"\n)\n',
+            "internal/p/p_test.go": 'package p\n\nimport "example.test/m/internal/lib"\n\n'
+                                    'func f(t *testing.T) { _ = filepath.Join(repoRoot(t), lib.Source) }\n',
+        })
+        self.assertEqual(result["wildcard"], {})
+        self.assertEqual(result["go"], {"testdata/data.json": ["internal/p"]})
+
+    def test_a_local_assignment_is_never_a_constant(self):
+        # `name = "docs/guide.md"` inside a function must not stand in for another `name`.
+        result = self.scan({
+            "internal/p/p_test.go": 'package p\n\nfunc g() {\n\tname = "docs/guide.md"\n}\n'
+                                    'func f(t *testing.T) { _ = filepath.Join(repoRoot(t), name) }\n',
+        })
+        self.assertEqual(list(result["wildcard"]), ["internal/p"])
+
+    def test_a_dynamic_value_or_a_bare_root_stays_a_wildcard_reader(self):
+        result = self.scan({
+            "internal/p/p_test.go": 'package p\n\nfunc f(t *testing.T) { _ = filepath.Join(repoRoot(t), in.Capture) }\n',
+            "internal/q/q_test.go": '//go:build live\n\npackage q\n\nfunc f(t *testing.T) { _ = os.DirFS(repoRoot(t)) }\n',
+        })
+        self.assertEqual(sorted(result["wildcard"]), ["internal/p", "internal/q"])
+        self.assertFalse(result["wildcard"]["internal/p"][0]["tagged"])
+        self.assertTrue(result["wildcard"]["internal/q"][0]["tagged"])
+        self.assertEqual(result["wildcard"]["internal/p"][0]["file"], "internal/p/p_test.go")
 
 
 class DriftTests(unittest.TestCase):

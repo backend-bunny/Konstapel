@@ -70,6 +70,7 @@
   ],
   "bundles/official-sources.yaml": [
    "internal/bundle",
+   "internal/bundle/release",
    "internal/controller",
    "internal/provider/installed"
   ],
@@ -449,6 +450,8 @@
   ],
   "content/upstream/kyverno/disallow-privileged-containers/disallow-privileged-containers.yaml": [
    "internal/bundle",
+   "internal/bundle/content",
+   "internal/bundle/stack",
    "internal/targeting"
   ],
   "content/upstream/kyverno/require-run-as-nonroot/require-run-as-nonroot.yaml": [
