@@ -34,6 +34,8 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))  # `python3 -I` keeps the script directory off the import path
+import scope_inputs  # noqa: E402
 STEPS = ("deps", "content", "build", "lint", "go", "python", "example", "promtool", "policies", "image")
 TAG_SETS = (None, "live", "registrycompat", "publicinterop", "s3compat")
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -77,6 +79,8 @@ class Result:
         self.acceptance = False
         self.closure = set()  # code changed here: these packages and everything importing them
         self.direct = set()  # data read here: only these packages' own tests are affected
+        self.wildcard = set()  # packages selected because their reads cannot be resolved
+        self.reasons = []  # one entry per changed path, for the CI output
 
 
 def readers(path, table):
@@ -85,6 +89,21 @@ def readers(path, table):
         if under(path, read):
             found.update(packages)
     return found
+
+
+def reader_sources(path, table):
+    """{package: revisions} for the readers of path; plain lists carry no revision."""
+    found = {}
+    for read, packages in table.items():
+        if under(path, read):
+            pairs = packages.items() if isinstance(packages, dict) else ((p, ()) for p in packages)
+            for package, sources in pairs:
+                found.setdefault(package, set()).update(sources)
+    return found
+
+
+def matching_pattern(path, patterns):
+    return next((p for p in patterns if glob_regex(p).match(path)), None)
 
 
 def classify_paths(paths, rules, inputs):
@@ -114,11 +133,29 @@ def classify_paths(paths, rules, inputs):
                 result.direct.add(fixtures)  # a package's own test fixtures
             else:
                 result.closure.add(directory)
-        result.direct.update(readers(path, inputs["go"]))
-        acceptance = needs.get("acceptance")
-        if acceptance is True or (acceptance == "inputs" and (
-                readers(path, inputs["tagged"]) or readers(path, inputs["scripts"]))):
+        direct = reader_sources(path, inputs["go"])
+        result.direct.update(direct)
+        acceptance_needed = needs.get("acceptance") is True or (needs.get("acceptance") == "inputs" and (
+            readers(path, inputs["tagged"]) or readers(path, inputs["scripts"])))
+        # A change that no step or acceptance run needs is inert prose. Every other
+        # change also selects the packages whose reads the scan cannot resolve.
+        non_inert = (any(needs.get(step) is True for step in STEPS) or acceptance_needed
+                     or needs.get("go") == "package")
+        wildcard = inputs.get("wildcard", {}) if non_inert else {}
+        result.direct.update(wildcard)
+        result.wildcard.update(wildcard)
+        if any(f["tagged"] for entry in wildcard.values() for f in entry["findings"]):
+            acceptance_needed = True  # a live test may read the changed path
+        if acceptance_needed:
             result.acceptance = True
+        result.reasons.append({
+            "path": path,
+            "rule": (matching_pattern(path, matched["match"]) if matched
+                     else f"code:{next(r for r in code['roots'] if under(path, r))}"),
+            "steps": sorted(step for step in STEPS if needs.get(step) is True),
+            "acceptance": bool(acceptance_needed),
+            "readers": {package: sorted(sources) for package, sources in sorted(direct.items())},
+        })
     return result
 
 
@@ -129,9 +166,11 @@ def go_closure(closure, direct, root, example_roots):
     dirs, importers = {}, {}
     for tags in TAG_SETS:
         command = ["go", "list", "-mod=readonly", *(["-tags", tags] if tags else []), "-f", fmt, "./..."]
-        listing = subprocess.run(command, cwd=root, text=True, capture_output=True, timeout=600)
+        # Offline on purpose: a module that is not in the cache is a closure error, not a download.
+        env = dict(os.environ, GOFLAGS="-mod=readonly", GOPROXY="off", GOTOOLCHAIN="local")
+        listing = subprocess.run(command, cwd=root, env=env, text=True, capture_output=True, timeout=600)
         if listing.returncode != 0:
-            raise RuntimeError(f"go list failed: {listing.stderr.strip()[:200]}")
+            raise RuntimeError(f"go list failed: {' '.join(listing.stderr.split())[:200]}")
         for line in listing.stdout.splitlines():
             directory, name, *imports = line.split("\t")
             dirs[os.path.relpath(directory, root)] = name
@@ -176,22 +215,70 @@ def changed_paths(base, head, root):
     return [p.decode("utf-8", "surrogateescape") for p in listing.stdout.split(b"\0") if p]
 
 
-def full_selection(reason):
-    return {"required": True, "reason": reason, "steps": dict.fromkeys(STEPS, True), "packages": "./..."}
+def full_selection(reason, diagnostics=(), reasons=()):
+    return {"required": True, "reason": reason, "steps": dict.fromkeys(STEPS, True), "packages": "./...",
+            "reasons": list(reasons), "diagnostics": list(diagnostics)}
+
+
+REVISION_PRIORITY = {"tested": 0, "head": 1, "base": 2}
+
+
+def build_inputs(root, base, head):
+    """The input map for this PR: the union of the maps of the merge base, the PR
+    head and the tested checkout (HEAD; the merge result in Actions), each
+    derived from its own Git revision. A deleted or moved input is visible in
+    the base map, a reader added on main after the PR branched in the tested
+    one. Raises scope_inputs.DiscoveryError on any failure."""
+    git = scope_inputs.git
+    revisions = {"base": git(root, ["merge-base", base, head]).decode().strip(), "head": head, "tested": "HEAD"}
+    trees = {}
+    for label, revision in revisions.items():
+        tree = git(root, ["rev-parse", "--verify", "-q", f"{revision}^{{tree}}"]).decode().strip()
+        trees.setdefault(tree, []).append((label, revision))
+    merged = {"go": {}, "tagged": {}, "scripts": {}, "wildcard": {}}
+    for labelled in sorted(trees.values(), key=lambda group: min(REVISION_PRIORITY[label] for label, _ in group)):
+        labels = sorted(label for label, _ in labelled)  # identical trees are scanned once
+        scanned = scope_inputs.scan(root, labelled[0][1])
+        for table in ("go", "tagged", "scripts"):
+            for path, packages in scanned[table].items():
+                entry = merged[table].setdefault(path, {})
+                for package in packages:
+                    entry.setdefault(package, set()).update(labels)
+        for package, findings in scanned["wildcard"].items():
+            entry = merged["wildcard"].setdefault(package, {"findings": findings, "sources": set()})
+            entry["sources"].update(labels)
+    for table in ("go", "tagged", "scripts"):
+        merged[table] = {path: {p: sorted(s) for p, s in sorted(packages.items())}
+                         for path, packages in sorted(merged[table].items())}
+    merged["wildcard"] = {p: {"findings": e["findings"], "sources": sorted(e["sources"])}
+                          for p, e in sorted(merged["wildcard"].items())}
+    return merged
+
+
+def wildcard_diagnostics(result, wildcard):
+    notes = []
+    for package in sorted(result.wildcard):
+        findings = wildcard[package]["findings"]
+        first = findings[0]
+        more = f" (+{len(findings) - 1} more)" if len(findings) > 1 else ""
+        notes.append(f"{package} runs for every non-prose change: {first['file']}:{first['line']} reads a repository "
+                     f"path the scan cannot resolve ({first['pattern']}: {first['call']}){more}. "
+                     "Make the path a literal or a package-level constant so the scan can follow it.")
+    return notes
 
 
 def decide(root, env):
     rules = json.loads((HERE / "scope-rules.json").read_text())
-    inputs = json.loads((HERE / "scope-inputs.json").read_text())
     legacy = None
     needs_go = False
 
-    def conservative(reason):
-        full = full_selection(reason)
-        return full, {"required": True, "reason": reason}, False
+    def conservative(reason, diagnose=True):
+        # Not knowing the diff is a failure to learn the truth: widen, and say how to fix it.
+        notes = [f"{reason} {scope_inputs.FULL_HISTORY_HINT}"] if diagnose else []
+        return full_selection(reason, notes), {"required": True, "reason": reason}, False
 
     if env.get("GITHUB_EVENT_NAME") != "pull_request":
-        return conservative("Main pushes and manual runs require full acceptance.")
+        return conservative("Main pushes and manual runs require full acceptance.", diagnose=False)
     base, head = env.get("PR_BASE_SHA", ""), env.get("PR_HEAD_SHA", "")
     if not (SHA.match(base) and SHA.match(head)):
         return conservative("Missing or invalid PR revisions; run everything conservatively.")
@@ -209,10 +296,17 @@ def decide(root, env):
     else:
         legacy = {"required": False, "reason": "Only explicitly allowlisted prose and OpenSpec files changed."}
 
+    # Never read a failed discovery as "no readers": any failure runs everything.
+    try:
+        inputs = build_inputs(root, base, head)
+    except scope_inputs.DiscoveryError as error:
+        note = f"Input discovery failed: {error}"
+        return full_selection(note, [note]), legacy, False
+
     result = classify_paths(paths, rules, inputs)
+    diagnostics = wildcard_diagnostics(result, inputs["wildcard"])
     if result.full:
-        scoped = full_selection(result.full)
-        scoped["required"] = True
+        scoped = full_selection(result.full, diagnostics, result.reasons)
         return scoped, legacy, False
     steps, packages = dict(result.steps), "./..."
     if result.closure or result.direct:
@@ -220,11 +314,13 @@ def decide(root, env):
             # Only the Go tests need the closure; the other flags stand.
             steps["go"] = steps["example"] = needs_go = True
             return {"required": result.acceptance, "reason": "Go is not available to select packages; run all Go tests.",
-                    "steps": steps, "packages": "./..."}, legacy, needs_go
+                    "steps": steps, "packages": "./...", "reasons": result.reasons,
+                    "diagnostics": diagnostics}, legacy, needs_go
         try:
             selected, example = go_closure(result.closure, result.direct, root, rules["code"]["example-when-selected"])
         except (RuntimeError, subprocess.TimeoutExpired, OSError) as error:
-            return full_selection(f"Cannot compute the Go package closure ({error}); run everything."), legacy, False
+            note = f"Cannot compute the Go package closure ({error}); run everything."
+            return full_selection(note, [*diagnostics, note], result.reasons), legacy, False
         if selected is None:
             packages = "./..."
         else:
@@ -234,7 +330,8 @@ def decide(root, env):
     else:
         packages = ""
     reason = "Selected by path rules: " + (", ".join(k for k, v in steps.items() if v) or "no checks")
-    return {"required": result.acceptance, "reason": reason, "steps": steps, "packages": packages}, legacy, needs_go
+    return {"required": result.acceptance, "reason": reason, "steps": steps, "packages": packages,
+            "reasons": result.reasons, "diagnostics": diagnostics}, legacy, needs_go
 
 
 def emit(scoped, legacy, needs_go, enforce):
