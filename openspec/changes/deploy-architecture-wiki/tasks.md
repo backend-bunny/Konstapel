@@ -33,7 +33,7 @@
 
 - [ ] 4.1 Write the contributor guide (authoring, local preview, base path, dependency ownership and licenses, the approval gate and `DOCS_DEPLOY_APPROVED`, the Pages setup (GitHub Actions source, already enabled), rollback) and link the site from README, ARCHITECTURE.md and docs/README.md; verify links resolve on GitHub and in the built site.
   <!-- agent: tier=standard risk=low -->
-- [ ] 4.2 Update `add-architecture-diagrams` artifacts to remove the SVG export and stale-output requirements and record the 1.61.1 finding; verify `openspec validate add-architecture-diagrams` passes.
+- [x] 4.2 Update `add-architecture-diagrams` artifacts to remove the SVG export and stale-output requirements and record the 1.61.1 finding; verify `openspec validate add-architecture-diagrams` passes.
   <!-- agent: tier=standard risk=low -->
 - [ ] 4.3 After the maintainer reviews the package from 2.3 and sets `DOCS_DEPLOY_APPROVED`, verify the live URL serves the allowlisted pages and interactive views and that ordinary documentation updates deploy automatically; record evidence against the acceptance criteria. This task is the maintainer's to start; automation must not enable the gate.
   <!-- agent: tier=standard risk=low -->
