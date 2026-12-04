@@ -364,7 +364,9 @@ class ScopeTests(unittest.TestCase):
     def classify(self, event="pull_request", base=None, head=None):
         env = dict(os.environ, GITHUB_EVENT_NAME=event, PR_BASE_SHA=base or self.base,
                    PR_HEAD_SHA=head or self.git("rev-parse", "HEAD"))
-        result = subprocess.run(["bash", str(HERE / "acceptance-scope.sh")], cwd=self.repo,
+        # Shadow mode (SCOPE_ENFORCE unset): `required` is the prose allowlist decision.
+        env.pop("SCOPE_ENFORCE", None)
+        result = subprocess.run(["python3", "-I", str(HERE / "classify.py"), "--root", str(self.repo)], cwd=self.repo,
                                 env=env, text=True, capture_output=True, check=True)
         return dict(line.split("=", 1) for line in result.stdout.splitlines())["required"]
 
@@ -473,7 +475,8 @@ class ScopeTests(unittest.TestCase):
 class GateTests(unittest.TestCase):
     def run_gate(self, **overrides):
         env = dict(os.environ, SCOPE_RESULT="success", CHECKS_RESULT="success", LIVE_RESULT="success",
-                   ACCEPTANCE_REQUIRED="true", GITHUB_EVENT_NAME="pull_request")
+                   ACCEPTANCE_REQUIRED="true", GITHUB_EVENT_NAME="pull_request",
+                   SCOPE_ENFORCE_ACTIVE="false", LEGACY_REQUIRED=overrides.get("ACCEPTANCE_REQUIRED", "true"))
         env.update(overrides)
         return subprocess.run(["bash", str(HERE / "acceptance-gate.sh")], env=env,
                               text=True, capture_output=True).returncode
@@ -488,6 +491,27 @@ class GateTests(unittest.TestCase):
                 with self.subTest(field=field, value=value):
                     self.assertNotEqual(self.run_gate(**{field: value}), 0)
         self.assertNotEqual(self.run_gate(ACCEPTANCE_REQUIRED=""), 0)
+
+    def test_the_classifier_mode_must_be_consistent_with_the_event(self):
+        steps = '{"go":false,"python":true}'
+        # Enforced selection needs a pull request and a valid step decision.
+        self.assertEqual(self.run_gate(SCOPE_ENFORCE_ACTIVE="true", SCOPE_STEPS=steps), 0)
+        for bad in ("", "null", "[]", "{}", '{"go":"false"}', "not json"):
+            with self.subTest(steps=bad):
+                self.assertNotEqual(self.run_gate(SCOPE_ENFORCE_ACTIVE="true", SCOPE_STEPS=bad), 0)
+        for event in ("push", "workflow_dispatch", "schedule"):
+            with self.subTest(event=event):
+                self.assertNotEqual(self.run_gate(SCOPE_ENFORCE_ACTIVE="true", SCOPE_STEPS=steps,
+                                                  GITHUB_EVENT_NAME=event), 0)
+        # A missing or unknown mode never passes.
+        for mode in ("", "maybe"):
+            self.assertNotEqual(self.run_gate(SCOPE_ENFORCE_ACTIVE=mode), 0)
+
+    def test_shadow_mode_applies_only_the_legacy_decision(self):
+        self.assertEqual(self.run_gate(ACCEPTANCE_REQUIRED="false", LEGACY_REQUIRED="false", LIVE_RESULT="skipped"), 0)
+        # A scoped skip leaking into shadow mode would drop acceptance the allowlist still requires.
+        self.assertNotEqual(self.run_gate(ACCEPTANCE_REQUIRED="false", LEGACY_REQUIRED="true", LIVE_RESULT="skipped"), 0)
+        self.assertNotEqual(self.run_gate(LEGACY_REQUIRED=""), 0)
 
     def test_main_and_manual_cannot_use_prose_skip(self):
         for event in ("push", "workflow_dispatch"):
