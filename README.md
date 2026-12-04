@@ -66,10 +66,11 @@ blocking is deferred. Remaining work is tracked in
 Start with the [documentation index](docs/README.md) for implemented workflows,
 in-progress capabilities, and historical validation records.
 
-A documentation site is in preparation. It will be at
-`https://backend-bunny.github.io/Konstapel/` after the maintainer approves the
-publication. The [architecture model and site guide](docs/architecture/README.md)
-explains how the site works and how to preview it.
+The documentation is also on the [documentation site](https://backend-bunny.github.io/Konstapel/).
+It has four interactive
+[architecture views](https://backend-bunny.github.io/Konstapel/architecture/). The
+[architecture model and site guide](docs/architecture/README.md) explains how the
+site works and how to preview it.
 
 - [Helm charts](docs/charts.md): installation, TLS modes, values, upgrades and
   uninstall.

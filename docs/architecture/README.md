@@ -4,7 +4,7 @@ This guide explains how the documentation site and the architecture model work. 
 
 The file `model.c4` in this directory is the single source of the architecture views. The site shows these views as interactive diagrams. The plan for this work is in the OpenSpec change `deploy-architecture-wiki`.
 
-**Status:** the site is built and checked on every relevant pull request. It is not public yet. The maintainer must approve the first publication. See [Publication gate and deployment](#publication-gate-and-deployment).
+**Status:** the site is public at <https://backend-bunny.github.io/Konstapel/>. Every relevant pull request builds and checks it. After a merge to `main`, the `docs` workflow deploys it. See [Publication gate and deployment](#publication-gate-and-deployment). The four architecture views are at <https://backend-bunny.github.io/Konstapel/architecture/>.
 
 ## Tools and versions
 

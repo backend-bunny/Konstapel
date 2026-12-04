@@ -53,7 +53,7 @@ module.exports = {
       logo: {alt: 'Konstapel', src: 'img/logo-light.svg', srcDark: 'img/logo-dark.svg'},
       items: [
         {to: '/docs/ARCHITECTURE', label: 'Documentation', position: 'left'},
-        {to: '/spike', label: 'Architecture views', position: 'left'},
+        {to: '/architecture/', label: 'Architecture views', position: 'left'},
       ],
     },
   },
