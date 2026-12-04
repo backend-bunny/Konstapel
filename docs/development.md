@@ -113,7 +113,17 @@ owned cluster while preserving diagnostic evidence. See the
 manual environment create/smoke/delete commands.
 
 GitHub Actions installs the same Devbox lock and runs `devbox run -- task check`
-in the `checks` job on every PR, main push, and manual test run. Live acceptance
+in the `checks` job on every PR, main push, and manual test run. The same job
+then builds the documentation site with `devbox run -- scripts/docs-site.sh build`
+(model validation, strict link and anchor checks, and the site build), with
+`DOCS_SOURCE_REF` set to the PR head so links to unpublished repository content
+point at a commit that exists on GitHub, and fails if the build changed
+`site/package-lock.json`. Contributors run the same command locally, or
+`task docs:preview` to serve the result; see the
+[architecture guide](architecture/README.md). The site build is not part of
+`task check` on purpose: the publish workflow runs `task check` in the job that
+builds and signs the release image, which must not install the site's npm
+dependencies. Live acceptance
 is scoped as follows:
 
 | Change or event | Full acceptance |

@@ -21,6 +21,10 @@ enter a runtime image or release artifact.
 
 ## Commands
 
+CI runs `scripts/docs-site.sh build` in the `checks` job of every pull request (not
+inside `task check`, so the release publication job never installs the site's npm
+dependencies); a broken link, broken anchor, invalid model or lockfile drift fails it.
+
 Run inside Devbox (`devbox run -- ...` or with direnv):
 
 ```sh

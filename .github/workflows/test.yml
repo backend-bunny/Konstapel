@@ -57,8 +57,17 @@ jobs:
           fi
       - uses: ./.github/actions/setup-tools
       - run: devbox run -- task check
+      # The documentation site (model validation, build, strict link and anchor checks)
+      # runs on every PR through the helper contributors use locally. It is deliberately
+      # not part of `task check`: publish.yml runs that task in the job that builds and
+      # signs the release image, which must not install the site's npm dependencies.
+      - name: Build the documentation site and check its links
+        env:
+          # Links to unpublished repository content are pinned to a commit that exists on GitHub.
+          DOCS_SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: devbox run -- scripts/docs-site.sh build
       - name: Verify checks did not modify dependency locks
-        run: git diff --exit-code -- devbox.json devbox.lock go.mod go.sum
+        run: git diff --exit-code -- devbox.json devbox.lock go.mod go.sum site/package-lock.json
   acceptance-live:
     name: acceptance-live (${{ matrix.group }})
     needs: acceptance-scope

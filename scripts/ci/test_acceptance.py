@@ -346,6 +346,24 @@ class ScopeTests(unittest.TestCase):
         gate = job("test.yml", "acceptance")
         self.assertRegex(gate, r"needs: \[acceptance-scope, checks, acceptance-live\]")
 
+    def test_documentation_site_build_runs_in_checks_but_not_in_the_release_path(self):
+        checks = job("test.yml", "checks")
+        build = re.search(r"- name: Build the documentation site and check its links\n(?P<body>(?:        .*\n)+)", checks)
+        self.assertIsNotNone(build, "the checks job must build the site and check links")
+        self.assertIn("devbox run -- scripts/docs-site.sh build", build.group("body"))
+        self.assertIn("DOCS_SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}", build.group("body"))
+        self.assertNotRegex(build.group("body"), r"(?m)^        if:", "the site build must run for every PR")
+        self.assertIn("site/package-lock.json", checks)
+        # `task check` also runs in the job that builds, signs and publishes the release
+        # image, so it must stay free of the site's npm dependencies.
+        taskfile = (HERE.parents[1] / "Taskfile.yml").read_text()
+        check_task = re.search(r"(?m)^  check:\n(?:    .*\n|\n)+", taskfile).group(0)
+        self.assertNotIn("docs-site", check_task)
+        self.assertNotIn("docs:", check_task)
+        publish = (HERE.parents[1] / ".github/workflows/publish.yml").read_text()
+        self.assertNotIn("docs-site", publish)
+        self.assertNotIn("npm", publish)
+
     def test_integration_docs_and_unknown_paths_run(self):
         for name in ("docs/integration/targeting-api.md", "future/runtime.yaml", "go.sum", ".github/workflows/test.yml"):
             with self.subTest(path=name):
