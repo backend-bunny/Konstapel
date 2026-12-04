@@ -46,6 +46,12 @@ specification {
       opacity 85%
     }
   }
+  element resource {
+    style {
+      color brand-mist
+      shape storage
+    }
+  }
 }
 
 model {
@@ -80,13 +86,62 @@ model {
       #implemented
       technology 'Go, controller-runtime (konstapel controller), one Deployment with leader election'
       summary 'Reconciles profiles and bindings. Status: implemented.'
-      description 'Reconciles profiles and bindings. Delivers Kyverno policies. Freezes and evaluates evidence. Exports and signs assessment packages. Serves the optional exception admission webhooks (off by default) and the metrics. Source: ARCHITECTURE.md, docs/charts.md. Status: implemented.'
+      description 'Reconciles profiles and bindings. Delivers Kyverno policies. Freezes and evaluates evidence. Exports and signs assessment packages. Serves the optional exception admission webhooks (off by default) and the metrics. One ServiceAccount, konstapel-controller, runs every feature of the controller. Its permissions are the union of all grants, and no feature has its own identity. Source: ARCHITECTURE.md, docs/charts.md (Controller ServiceAccount boundary). Status: implemented.'
 
       c2p_library = component 'C2P-Go library' {
         #implemented
         technology 'Go library inside the controller process'
         summary 'Converts a frozen evidence snapshot to OSCAL assessment results. Status: implemented.'
         description 'Converts a frozen evidence snapshot to OSCAL assessment results. The controller calls it in its own process. It does not start the C2P plugin. Source: docs/assessment-providers.md, section "C2P conversion". Status: implemented.'
+      }
+
+      selection = component 'Provider selection' {
+        #implemented
+        technology 'internal/provider (registry and selection), internal/provider/external (probes)'
+        summary 'Picks a built-in provider or a Ready registration. Status: implemented.'
+        description 'Checks each provider contract of a bundle against the built-in providers and the Ready registrations. Bundle content names a provider contract. It cannot install a provider. When external providers are enabled, it probes each registration every minute. Source: docs/assessment-providers.md (Selection), docs/integration/external-provider-protocol.md (Registration, selection and status). Status: implemented. Registrations of external providers: partial, because they are opt-in.'
+      }
+
+      scope = component 'Scope and inventory' {
+        #implemented
+        technology 'internal/targeting, internal/collector (scope)'
+        summary 'The host decides the scope and the expected inventory. Status: implemented.'
+        description 'Resolves the subjects of a binding. Freezes the expected inventory before the controller reads any evidence. A provider never decides the namespaces, the workloads or the checks. Source: docs/assessment-providers.md, section "Inventory and collection". Status: implemented.'
+      }
+
+      collector = component 'Collection seam' {
+        #implemented
+        technology 'internal/provider (collect, limits), internal/provider/kyverno, internal/provider/external'
+        summary 'Reads evidence inside the frozen scope, within host limits. Status: implemented.'
+        description 'Calls the Kyverno reader or the Collect call of a remote provider. The host sets the deadlines, the cancellation and the resource limits. A failed read is a limitation and never a pass. Collection never starts a scan. Source: docs/assessment-providers.md ("Collection limits"), docs/integration/external-provider-protocol.md. Status: implemented. Remote collection: partial (opt-in, reporting-only runs).'
+      }
+
+      capture = component 'Capture' {
+        #implemented
+        technology 'internal/collector (capture, envelope)'
+        summary 'Freezes the evidence in a versioned capture. Status: implemented.'
+        description 'Keeps the collected evidence in a closed, versioned capture. The capture records the frozen identity of the registration that produced it. A package keeps it as capture.json. Source: docs/assessment-providers.md, section "Captures". Status: implemented.'
+      }
+
+      evaluation = component 'Evaluation' {
+        #implemented
+        technology 'internal/provider/kyverno (in-tree, pure), internal/provider/external (remote)'
+        summary 'Evaluates a frozen capture at an explicit time. Status: implemented.'
+        description 'An in-tree evaluator is pure and reads only the capture. A remote provider evaluates at its own evaluator endpoint. The host calls that endpoint directly and never through the worker. Missing, stale and failed evidence stays different from a pass. Source: docs/assessment-providers.md ("Pure evaluators"), docs/integration/external-provider-chart.md. Status: implemented. Remote evaluation: partial (opt-in, reporting-only runs).'
+      }
+
+      projection = component 'Namespace projection' {
+        #implemented
+        technology 'internal/provider/projection, internal/collector (namespace)'
+        summary 'Limits each package to one namespace. Status: implemented.'
+        description 'Checks that the capture and the evaluation of a namespace package hold only that namespace. This check runs before export, summaries and archiving. Source: docs/assessment-providers.md, section "Namespace projection". Status: implemented.'
+      }
+
+      publisher = component 'Publication' {
+        #implemented
+        technology 'internal/publication, internal/s3store, internal/evidencesign'
+        summary 'Stores and signs the packages. Status: implemented.'
+        description 'Writes the package to the destination. Signs it when the destination requires a signature, and never publishes unsigned evidence in that case. Source: docs/integration/s3-evidence.md, docs/integration/evidence-signing.md. Status: implemented.'
       }
     }
 
@@ -118,6 +173,42 @@ model {
     #implemented
     summary 'Stores the compliance.erenius.io resources and the cluster state. Status: implemented.'
     description 'Stores the compliance.erenius.io resources and the cluster state. Authenticates and authorizes every caller. Status: implemented.'
+  
+
+    registration = resource 'AssessmentProvider registration' {
+      #implemented
+      technology 'Cluster-scoped resource, compliance.erenius.io'
+      summary 'The administrator names the endpoints of a provider. Status: implemented.'
+      description 'An administrator owns it. It names up to two endpoints, a source endpoint and an evaluator endpoint. Each endpoint has its own Service, server name and trust. The API refuses the same Service or the same server name for both. The chart ships the roles konstapel-assessment-provider-admin and konstapel-assessment-provider-viewer and binds neither. Source: docs/integration/external-provider-protocol.md, docs/charts.md. Status: implemented.'
+    }
+
+    trustmap = resource 'Provider trust ConfigMap' {
+      #implemented
+      technology 'ConfigMap in konstapel-system'
+      summary 'The roots that verify a provider. Status: implemented.'
+      description 'Holds the PEM roots of the issuer of the serving certificate of the provider. Only these roots verify the provider. The controller never uses the system roots. It reads the ConfigMap on every connection, so the platform can rotate it in place. Source: docs/charts.md, section "External assessment providers". Status: implemented.'
+    }
+
+    clientcert = resource 'Controller client certificate' {
+      #implemented
+      technology 'kubernetes.io/tls Secret in konstapel-system'
+      summary 'The identity that providers authorize. Status: implemented.'
+      description 'The kubelet mounts it. The controller does not read it through the API. Its DNS name is the identity that providers authorize. The platform issues it, for example with cert-manager. With external providers enabled, the controller refuses to start if it is missing, invalid or expired. A rotation needs no restart. Source: docs/charts.md, docs/integration/external-provider-protocol.md. Status: implemented.'
+    }
+
+    s3creds = resource 'S3 credentials' {
+      #implemented
+      technology 'Secret in konstapel-system, or workload identity'
+      summary 'The credentials of an evidence destination. Status: implemented.'
+      description 'An EvidenceDestination names the Secret. The controller reads it on each client build. Source: docs/integration/s3-evidence.md, docs/charts.md. Status: implemented.'
+    }
+
+    signingkey = resource 'Evidence signing key' {
+      #implemented
+      technology 'Secret in konstapel-system'
+      summary 'The key that signs evidence packages. Status: implemented.'
+      description 'The signing policy of an EvidenceDestination names the Secret. The controller reads it to sign a package. An auditor verifies the signature with a public key that the auditor trusts. Source: docs/integration/evidence-signing.md. Status: implemented.'
+    }
   }
 
   kyverno = external 'Kyverno' {
@@ -136,6 +227,14 @@ model {
     #implemented
     summary 'Stores signed policy bundles. Status: implemented.'
     description 'Stores signed policy bundles. Konstapel retrieves a bundle by digest and verifies its signature and provenance. Source: docs/policy-bundles.md. Status: implemented.'
+  
+
+    bundle = resource 'Policy bundle' {
+      #implemented
+      technology 'Signed OCI content, by digest'
+      summary 'Content that names provider contracts. Status: implemented.'
+      description 'A bundle names the contracts of the providers that it needs. It cannot install a provider or an executable. The platform installs providers. Source: ARCHITECTURE.md, docs/policy-bundles.md. Status: implemented.'
+    }
   }
 
   s3 = external 'S3-compatible storage' {
@@ -152,10 +251,24 @@ model {
 
   extprov = external 'External assessment providers' {
     #partial
-    summary 'Separately installed provider services that speak the konstapel.provider.v1 protocol. Status: partial.'
-    description 'Separately installed provider services that speak the konstapel.provider.v1 protocol. Off by default. Collection, evaluation, publication and replay of reporting-only runs are implemented and tested with the reference provider. Scan requests are not supported. Source: docs/integration/external-provider-protocol.md, docs/charts.md. Status: partial.'
+    summary 'Separately installed provider services. Status: partial (opt-in, reporting-only).'
+    description 'Provider services that speak the konstapel.provider.v1 protocol. Off by default. Collection, evaluation, publication and replay of reporting-only runs are implemented and tested with the reference provider. Scan requests are not supported. The platform verifies and installs a provider. The controller never installs or downloads one. Source: docs/integration/external-provider-protocol.md, docs/charts.md. Status: partial.'
     style {
       border dashed
+    }
+
+    worker = container 'Source worker' {
+      #partial
+      technology 'Provider service, mutual TLS 1.3, source endpoint'
+      summary 'The only part with access to the evidence source. Status: partial.'
+      description 'The only process with source access. Reads each inventory subject from its source with its own credentials. Serves only the Collect capability, with ReadResult and Acknowledge. Never evaluates and has no client identity for the evaluator. A missing or foreign object is a limitation and never evidence. The protocol has Start, Get and Cancel for scans, but the controller does not send them yet. Source: docs/integration/external-provider-chart.md, docs/integration/external-provider-protocol.md. Status: partial. Only the reference provider exists. It is a test and demo artifact.'
+    }
+
+    evaluator = container 'Evaluator' {
+      #partial
+      technology 'Provider service, mutual TLS 1.3, evaluator endpoint'
+      summary 'Evaluates a capture. Has no source access. Status: partial.'
+      description 'A separate endpoint with its own identity. Serves only the Evaluate capability and holds no source handler. In the reference chart it has no Kubernetes API token and no RBAC, and a NetworkPolicy denies all egress. That policy needs a CNI that enforces it. It authorizes only the identity of the controller. The registration checks the two identities, not that the two workloads are separate. The deployment of the provider is that boundary. Source: docs/integration/external-provider-chart.md, docs/integration/external-provider-protocol.md. Status: partial. Only the reference provider exists.'
     }
   }
 
@@ -171,6 +284,7 @@ model {
 
   // ---- Relationships
   // Labels are short. The details panel of a relationship holds the protocol.
+  // Where a component exists, the relationship starts at the component.
 
   admin -> k8s 'Creates scope and destinations' {
     description 'Uses kubectl and the Kubernetes API. Kubernetes RBAC decides what each person may do. Status: implemented.'
@@ -191,6 +305,7 @@ model {
     description 'Outside the cluster. Konstapel does not take part. Status: not applicable.'
   }
 
+  // Controller
   konstapel.controller -> k8s 'Watches and updates resources' {
     description 'The Kubernetes API. Reads workloads and the compliance resources. Writes status. Status: implemented.'
   }
@@ -200,23 +315,106 @@ model {
   konstapel.controller -> registry 'Retrieves signed bundles' {
     description 'OCI over HTTPS, by digest. Verifies signature and provenance. Status: implemented.'
   }
-  konstapel.controller -> s3 'Publishes signed packages' {
-    description 'S3 API. Signs each package before publication when the destination requires it. Status: implemented.'
+
+  // Provider detail: the flow inside the controller
+  konstapel.controller.selection -> registry.bundle 'Reads provider contracts' {
+    description 'A bundle names provider contracts. It cannot install a provider. Status: implemented.'
   }
-  konstapel.controller -> extprov 'Collects evidence (opt-in)' {
+  konstapel.controller.selection -> k8s.registration 'Reads registrations' {
+    description 'The controller reads registrations and writes their status. Status: implemented.'
+  }
+  konstapel.controller.selection -> extprov.worker 'Probes' {
     #partial
-    description 'Mutual TLS. Off by default. Reporting-only runs only. Scan requests are not supported. Status: partial.'
+    description 'Describe over mutual TLS 1.3 every minute. Nothing else is sent. A matching implementation is the claim of the endpoint, not an attestation. Status: partial (opt-in).'
     style {
       line dashed
     }
   }
-  konstapel.controller -> trivy 'Would read reports (planned)' {
+  konstapel.controller.selection -> extprov.evaluator 'Probes' {
+    #partial
+    description 'Describe over mutual TLS 1.3 every minute. Status: partial (opt-in).'
+    style {
+      line dashed
+    }
+  }
+  konstapel.controller.scope -> k8s 'Reads workloads' {
+    description 'The host reads the workloads of the scope. A provider does not. Status: implemented.'
+  }
+  konstapel.controller.scope -> konstapel.controller.collector 'Frozen scope' {
+    description 'The host passes the scope and the expected inventory. Status: implemented.'
+  }
+  konstapel.controller.selection -> konstapel.controller.collector 'Chosen provider' {
+    description 'Status: implemented.'
+  }
+  konstapel.controller.collector -> kyverno 'Reads policy reports' {
+    description 'Reads only the namespaces of the scope. Never starts the engine and never writes. Status: implemented.'
+  }
+  konstapel.controller.collector -> extprov.worker 'Collect (opt-in)' {
+    #partial
+    description 'Collect over mutual TLS 1.3 to the source endpoint. Results come back by ReadResult and the host sends Acknowledge. Reporting-only runs. Status: partial.'
+    style {
+      line dashed
+    }
+  }
+  konstapel.controller.collector -> extprov.worker 'Start scan (not sent yet)' {
+    #planned
+    description 'The protocol has Start, Get and Cancel. The controller does not send them. Scan requests are not supported. Status: planned.'
+    style {
+      line dashed
+    }
+  }
+  konstapel.controller.collector -> trivy 'Would read reports (planned)' {
     #planned
     description 'Planned only. No Trivy provider exists. Status: planned.'
     style {
       line dashed
     }
   }
+  konstapel.controller.collector -> konstapel.controller.capture 'Evidence'
+  konstapel.controller.capture -> konstapel.controller.evaluation 'Frozen capture'
+  konstapel.controller.evaluation -> extprov.evaluator 'Evaluate (opt-in)' {
+    #partial
+    description 'Evaluate over mutual TLS 1.3 to the evaluator endpoint. The host calls it directly and never through the worker. Status: partial.'
+    style {
+      line dashed
+    }
+  }
+  konstapel.controller.evaluation -> konstapel.controller.projection 'Namespace package'
+  konstapel.controller.projection -> konstapel.controller.c2p_library 'Checked snapshot'
+  konstapel.controller.c2p_library -> konstapel.controller.publisher 'Assessment package'
+  konstapel.controller.publisher -> s3 'Publishes signed packages' {
+    description 'S3 API. Signs each package first when the destination requires it. Status: implemented.'
+  }
+  konstapel.controller.publisher -> k8s.s3creds 'Reads credentials'
+  konstapel.controller.publisher -> k8s.signingkey 'Reads signing key'
+
+  // Deployment and security
+  admin -> k8s.registration 'Creates' {
+    description 'An administrator creates and owns the registrations. Status: implemented.'
+  }
+  admin -> k8s.trustmap 'Creates' {
+    description 'The platform provides the trust roots. Status: implemented.'
+  }
+  admin -> extprov 'Verifies and installs' {
+    description 'Outside Konstapel. The controller never installs or downloads a provider. The reference provider chart is a test and demo artifact. Status: partial.'
+    style {
+      line dashed
+    }
+  }
+  certmanager -> k8s.clientcert 'Issues' {
+    description 'The platform issues every certificate. The controller client certificate is one example. Status: implemented.'
+  }
+  konstapel.controller -> k8s.clientcert 'Uses (mounted)' {
+    description 'The kubelet mounts the Secret. Status: implemented.'
+  }
+  konstapel.controller -> k8s.trustmap 'Reads trust' {
+    description 'Read on every connection. Status: implemented.'
+  }
+  extprov.worker -> k8s 'Reads subjects' {
+    description 'Uses its own ServiceAccount token, re-read for each request. It may read only the workload resources that its chart grants. Secrets are refused. The chart does not limit its egress to the API server and DNS. Status: partial (reference example).'
+  }
+
+  // Other containers
   konstapel.downloader -> k8s 'Authorizes callers' {
     description 'Reviews the bearer token and checks the access through the Kubernetes API. Status: implemented.'
   }
@@ -253,6 +451,26 @@ views {
     title 'Containers'
     description 'The executables of Konstapel and the systems they use. Each box states its status in its text.'
     include *
+    autoLayout LeftRight
+  }
+
+  view providers of konstapel.controller {
+    title 'Provider detail'
+    description 'How the controller selects a provider, collects evidence in the scope that the host froze, evaluates it, and publishes the package. Dashed lines and boxes are partial or planned.'
+    include *
+    include extprov.*
+    include kyverno, trivy, s3, k8s, registry.bundle
+    autoLayout LeftRight
+  }
+
+  view security {
+    title 'Provider deployment and security boundaries'
+    description 'Who owns each identity and credential, and which connections are allowed. The worker and the evaluator have separate identities. No line joins them. Only the controller calls both.'
+    include admin, certmanager
+    include konstapel.controller
+    include extprov.*
+    include k8s.registration, k8s.trustmap, k8s.clientcert, k8s.s3creds, k8s.signingkey
+    include k8s, s3, registry.bundle
     autoLayout LeftRight
   }
 }

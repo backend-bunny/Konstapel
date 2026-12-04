@@ -11,7 +11,7 @@
 
 - [x] 2.1 Author shared elements/relationships and system-context/container views under docs/architecture, replacing the placeholder model; build the site and review both views against current architecture, executable boundaries and deployment docs, with stable IDs, labelled relationships and explicit implemented/planned status.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 2.2 Add provider-detail and deployment/security views using the shared model; review credential ownership, worker/evaluator separation, C2P process boundaries, registration trust and collection/scan distinctions against implementation and owning contracts, linking references and clearly marking partial or future paths.
+- [x] 2.2 Add provider-detail and deployment/security views using the shared model; review credential ownership, worker/evaluator separation, C2P process boundaries, registration trust and collection/scan distinctions against implementation and owning contracts, linking references and clearly marking partial or future paths.
   <!-- agent: tier=deep risk=medium reason="Cross-component authorization and trust-boundary accuracy" -->
 - [ ] 2.3 Add explanatory prose for each view and relative links to the model and the site's architecture page in ARCHITECTURE.md (keeping its existing Mermaid diagram), and link from the docs index/provider guide; visually verify all views in the built site in light and dark and verify the links resolve in the repository and in the built site.
   <!-- agent: tier=standard risk=low -->

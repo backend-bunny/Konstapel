@@ -4,8 +4,10 @@ import {useColorMode} from '@docusaurus/theme-common';
 import Layout from '@theme/Layout';
 
 const VIEWS = [
-  {id: "index", title: "System context", height: 900},
-  {id: "containers", title: "Containers", height: 900},
+  {id: 'index', title: 'System context', height: 900},
+  {id: 'containers', title: 'Containers', height: 900},
+  {id: 'providers', title: 'Provider detail', height: 900},
+  {id: 'security', title: 'Provider deployment and security boundaries', height: 900},
 ];
 
 function Views() {
