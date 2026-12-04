@@ -229,8 +229,9 @@ and no reservation or Start SHALL be made.
 
 A started scan whose result is not retrieved SHALL NOT be reported as
 completed, and collecting earlier evidence after Start SHALL NOT be
-presented as the scan's result. Waiting for a scan and retrying Start SHALL
-be bounded by the run's collection deadline, which they SHALL NOT extend.
+presented as the scan's result. Waiting for eligibility SHALL be bounded by
+the run's original collection deadline, and dispatch, retries, polling and
+result retrieval by the scan deadline, which none of them SHALL extend.
 
 #### Scenario: Experimental dispatch
 
@@ -392,6 +393,17 @@ when the scan later fails, times out or is revoked, and retries SHALL reuse it.
 - **WHEN** a request run, a manual run or a revoke-and-reenable arrives within `minInterval` of the previous scan reservation
 - **THEN** no scan starts within `minInterval` of it
 
+### Requirement: Scans of a binding never overlap
+
+A new reservation SHALL also wait for the previous reservation's scan
+deadline, which the binding's reservation records, so two scans of a binding
+never run at once, even when a cancellation is unconfirmed.
+
+#### Scenario: The previous scan may still run
+
+- **WHEN** `minInterval` is shorter than `timeout` and the previous scan's cancellation is unconfirmed
+- **THEN** the next scan of the binding becomes eligible only once the previous reservation's scan deadline has passed
+
 ### Requirement: Early scans wait within the run's deadline
 
 An authorized run whose scan is not yet eligible under `minInterval` SHALL
@@ -421,8 +433,10 @@ SHALL NOT produce a burst of catch-up scans.
 
 `timeout` SHALL be the total budget of the scan operation, including every
 attempt and retry, fixed as a deadline at reservation and separate from the
-collection timeout. Retries SHALL use the same ScanKey, input and deadline,
-SHALL NOT take a new reservation and SHALL NOT exceed the frozen
+collection timeout. Dispatch, Start retries, the provider's execution,
+polling and result retrieval SHALL share it; retries, restarts and leader
+changes SHALL NOT reset it. Retries SHALL use the same ScanKey, input and
+deadline, SHALL NOT take a new reservation and SHALL NOT exceed the frozen
 `maxAttempts`. A run SHALL have at most one ScanKey.
 
 #### Scenario: Retries exhaust the budget
@@ -434,6 +448,72 @@ SHALL NOT take a new reservation and SHALL NOT exceed the frozen
 
 - **WHEN** an operation reports more attempts than the frozen `maxAttempts`
 - **THEN** Konstapel treats it as a protocol violation and cancels the operation
+
+#### Scenario: The result is not retrieved by the deadline
+
+- **WHEN** the provider reports success but the result transfer has not completed and been verified by the scan deadline
+- **THEN** the scan ends `ScanTimedOut` at the deadline, the result is neither assessed nor acknowledged, and the run collects existing evidence in its collection window
+
+### Requirement: Scan runs follow phased deadlines
+
+An authorized scan SHALL wait for eligibility at most until the run's start
+plus its frozen `collectionTimeout`. The persisted reservation SHALL start
+the scan deadline. After the scan's terminal disposition the run SHALL get
+one `collectionTimeout` window to collect and freeze its inputs, never after
+its maximum deadline (start plus twice `collectionTimeout` plus `timeout`).
+A run that never dispatches SHALL keep its original collection deadline.
+
+#### Scenario: Phase boundaries
+
+- **WHEN** a run reserves its scan within its eligibility deadline and the scan ends
+- **THEN** its scan deadline is the reservation plus `timeout`, and its collection deadline is the scan's end plus `collectionTimeout`, never after the maximum deadline
+
+### Requirement: Phase deadlines are persisted once and never extended
+
+The eligibility and maximum deadlines SHALL be persisted at the freeze, and
+each later phase deadline once when the run enters the phase, capped by the
+maximum deadline. Reconciliation delays SHALL NOT extend a deadline, and a
+timeout transition SHALL use its deadline as the phase-end time.
+
+#### Scenario: Delayed reconciliation
+
+- **WHEN** the controller observes a timed-out scan well after its scan deadline
+- **THEN** the scan phase ends at the scan deadline and the collection deadline is that deadline plus `collectionTimeout`, not the time of observation plus `collectionTimeout`
+
+#### Scenario: Controller restart
+
+- **WHEN** a controller restarts or another replica takes over during the scan phase
+- **THEN** it continues the recorded operation with the persisted deadlines, and no deadline, reservation or attempt bound is reset
+
+#### Scenario: A run that never dispatches
+
+- **WHEN** a run's scan is not performed, refused, or revoked before its reservation
+- **THEN** the run collects existing evidence by its original collection deadline and gets no second window
+
+#### Scenario: Binding settings change during a scan
+
+- **WHEN** an administrator changes the binding's `collectionTimeout` or scan `timeout` after a run froze its scan
+- **THEN** the run keeps its persisted deadlines
+
+### Requirement: A scan completes only when its result is captured
+
+A scan SHALL be reported completed only when its result was retrieved,
+verified and durably captured in the run's published package and assessed;
+a provider's report of success alone SHALL NOT complete it. A retrieved
+result SHALL be the run's collection result, attributed against the run's
+frozen inventory. After any other end of the scan, the run SHALL collect
+existing evidence and assess it under the normal freshness rules, and SHALL
+NOT attribute it to the scan.
+
+#### Scenario: A completed scan
+
+- **WHEN** the provider reports success and the host retrieves and verifies the result within the scan deadline
+- **THEN** the run captures, evaluates and publishes that result, its package records the scan `Completed`, and the result is acknowledged after publication
+
+#### Scenario: A scan fails at the provider
+
+- **WHEN** the operation ends failed, uncertain or cancelled by the provider, or its result is lost or fails verification
+- **THEN** the run collects existing evidence in its collection window and its package records the scan started with that reason, never completed
 
 ### Requirement: Scan input is canonical and digest-bound
 
@@ -542,11 +622,13 @@ subjects SHALL NOT cancel and SHALL NOT widen the frozen scope.
 
 ### Requirement: Revocation stops dispatch and cancels the whole operation
 
-On observing revocation Konstapel SHALL immediately stop further dispatch and
-retries, record `ScanRevoked`, and request cancellation at the next reconcile
-with the existing operation identity and a bounded number of attempts, also
-against a disabled provider. When the provider cannot cancel only the
-excluded part, the whole operation SHALL be cancelled.
+On observing revocation Konstapel SHALL immediately stop further dispatch,
+retries and polling-driven reads of the scan's result, record `ScanRevoked`,
+and request cancellation at the next reconcile with the existing operation
+identity and at most 5 Cancel or Get exchanges, also against a disabled
+provider. When the provider cannot cancel only the excluded part, the whole
+operation SHALL be cancelled. Authorization SHALL be re-checked before every
+Get and result read of the scan phase.
 
 #### Scenario: Revocation during retries
 
@@ -569,21 +651,46 @@ Cancellation SHALL be recorded as requested, confirmed or unconfirmed.
 Confirmed SHALL require the provider to report a terminal state for the
 operation. Unreachable providers, uncertain states, exhausted attempts and an
 unrecorded operation identity SHALL be unconfirmed. Konstapel SHALL NOT report
-a scan as stopped without the provider's confirmation.
+a scan as stopped without the provider's confirmation. Scan timeouts,
+protocol violations and run termination SHALL use the same states with their
+own cause.
 
 #### Scenario: Cancellation is not confirmed
 
 - **WHEN** the provider is unreachable, reports uncertain, or the bounded cancel attempts are exhausted
 - **THEN** the cancellation is recorded as unconfirmed and the scan is never reported as stopped
 
+### Requirement: Runs never wait for cancellation
+
+A run SHALL enter its collection window when its scan ends, without waiting
+for cancellation. An unconfirmed cancellation SHALL stay explicit in run
+status and SHALL NOT keep the run open, and a cancellation that completes
+after the run closed SHALL change only run status.
+
+#### Scenario: The scan times out
+
+- **WHEN** the scan deadline passes while the operation runs
+- **THEN** cancellation is requested with the cause `ScanTimedOut`, the run enters its collection window at once, and the cancellation continues after the run closes without changing its package
+
 ### Requirement: Revoked scans leave coverage incomplete
 
-A revoked scan's affected coverage SHALL be incomplete with a `ScanRevoked`
-limitation; evidence accepted earlier and its attribution SHALL be kept. A
-late successful response SHALL NOT restore authorization or complete the
-revoked scan. Reauthorization SHALL take effect only in a new run, never by
-resuming the revoked operation. Documentation SHALL state that revocation is
-asynchronous and cannot undo access or scanning already done.
+A scan revoked after its reservation SHALL leave its affected coverage
+incomplete with a `ScanRevoked` limitation; evidence accepted earlier and its
+attribution SHALL be kept. A late successful response SHALL NOT restore
+authorization or complete the revoked scan. Reauthorization SHALL take effect
+only in a new run, never by resuming the revoked operation. Documentation
+SHALL state that revocation is asynchronous and cannot undo access or
+scanning already done.
+
+#### Scenario: Revocation before the reservation
+
+- **WHEN** authorization is revoked before the run reserves its scan
+- **THEN** the scan is recorded not performed without a limitation, and existing evidence is assessed under the normal freshness rules
+
+#### Scenario: Revocation after the result was retrieved
+
+- **WHEN** authorization is revoked after the scan's result was retrieved and verified
+- **THEN** nothing is in flight, the retrieved result is kept as accepted evidence, and nothing is cancelled
 
 #### Scenario: A late success after revocation
 
