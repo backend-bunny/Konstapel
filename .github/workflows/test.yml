@@ -14,12 +14,20 @@ jobs:
   acceptance-scope:
     runs-on: ubuntu-26.04
     outputs:
-      required: ${{ steps.scope.outputs.required }}
-      reason: ${{ steps.scope.outputs.reason }}
+      required: ${{ steps.go.outputs.required || steps.scope.outputs.required }}
+      reason: ${{ steps.go.outputs.reason || steps.scope.outputs.reason }}
       groups: ${{ steps.scope.outputs.groups }}
       image-groups: ${{ steps.scope.outputs.image-groups }}
       budgets: ${{ steps.scope.outputs.budgets }}
       job-timeouts: ${{ steps.scope.outputs.job-timeouts }}
+      # The selection rerun inside Devbox (when Go is needed) overrides the first pass.
+      enforce: ${{ steps.go.outputs.enforce || steps.scope.outputs.enforce }}
+      steps: ${{ steps.go.outputs.steps || steps.scope.outputs.steps }}
+      go-packages: ${{ steps.go.outputs.go-packages || steps.scope.outputs.go-packages }}
+      scoped-steps: ${{ steps.go.outputs.scoped-steps || steps.scope.outputs.scoped-steps }}
+      scoped-go-packages: ${{ steps.go.outputs.scoped-go-packages || steps.scope.outputs.scoped-go-packages }}
+      scoped-reason: ${{ steps.go.outputs.scoped-reason || steps.scope.outputs.scoped-reason }}
+      legacy-required: ${{ steps.go.outputs.legacy-required || steps.scope.outputs.legacy-required }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,8 +38,11 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Maintainer-owned switch. Anything but "true" is shadow mode: the
+          # whole suite runs and the selection is only reported.
+          SCOPE_ENFORCE: ${{ vars.SCOPE_ENFORCE }}
         run: |
-          bash scripts/ci/acceptance-scope.sh >> "$GITHUB_OUTPUT"
+          python3 -I scripts/ci/classify.py >> "$GITHUB_OUTPUT"
           echo "groups=$(jq -c 'keys' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
           echo "image-groups=$(jq -c '[to_entries[] | select(.value.image == true or .value.referenceProviderImage == true) | .key]' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
           # Each group's timeoutMinutes bounds its run; the job adds 20 minutes
@@ -39,7 +50,22 @@ jobs:
           # the evidence upload. scripts/ci/test_acceptance.py checks both.
           echo "budgets=$(jq -c 'map_values(.timeoutMinutes)' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
           echo "job-timeouts=$(jq -c 'map_values(.timeoutMinutes + 20)' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
+      # Choosing Go packages needs the pinned Go. Only PRs that change code or a
+      # path a Go test reads get here; documentation-only PRs never install it.
+      - uses: ./.github/actions/setup-tools
+        if: steps.scope.outputs.needs-go == 'true'
+      - name: Select the affected Go packages
+        id: go
+        if: steps.scope.outputs.needs-go == 'true'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SCOPE_ENFORCE: ${{ vars.SCOPE_ENFORCE }}
+        run: devbox run -- python3 -I scripts/ci/classify.py >> "$GITHUB_OUTPUT"
   checks:
+    # Always reports: required status checks cannot be path-filtered, so the
+    # selection skips steps inside this job and never the job itself.
+    needs: acceptance-scope
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +82,25 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/setup-tools
-      - run: devbox run -- task check
+      # Runs `task check`'s steps in the same order, skipping those the classifier
+      # did not select when SCOPE_ENFORCE is "true"; otherwise (shadow) everything.
+      - name: Run the selected checks
+        env:
+          SCOPE_STEPS: ${{ needs.acceptance-scope.outputs.steps }}
+          SCOPE_GO_PACKAGES: ${{ needs.acceptance-scope.outputs.go-packages }}
+          SCOPE_STEP_LOG: ${{ runner.temp }}/scope-steps.log
+          SCOPE_TEST_LOG: ${{ runner.temp }}/scope-go-test.log
+        run: devbox run -- bash scripts/ci/run-checks.sh
+      - name: Report the PR scope selection
+        if: always() && github.event_name == 'pull_request'
+        env:
+          SCOPE_MODE: ${{ needs.acceptance-scope.outputs.enforce == 'true' && 'enforced' || 'shadow' }}
+          SCOPE_REASON: ${{ needs.acceptance-scope.outputs.scoped-reason }}
+          SCOPE_SCOPED_STEPS: ${{ needs.acceptance-scope.outputs.scoped-steps }}
+          SCOPE_SCOPED_PACKAGES: ${{ needs.acceptance-scope.outputs.scoped-go-packages }}
+          SCOPE_STEP_LOG: ${{ runner.temp }}/scope-steps.log
+          SCOPE_TEST_LOG: ${{ runner.temp }}/scope-go-test.log
+        run: python3 -I scripts/ci/scope_report.py
       # The documentation site (model validation, build, strict link and anchor checks)
       # runs on every PR through the helper contributors use locally. It is deliberately
       # not part of `task check`: publish.yml runs that task in the job that builds and
@@ -150,4 +194,7 @@ jobs:
           LIVE_RESULT: ${{ needs.acceptance-live.result }}
           ACCEPTANCE_REQUIRED: ${{ needs.acceptance-scope.outputs.required }}
           ACCEPTANCE_REASON: ${{ needs.acceptance-scope.outputs.reason }}
+          SCOPE_ENFORCE_ACTIVE: ${{ needs.acceptance-scope.outputs.enforce }}
+          SCOPE_STEPS: ${{ needs.acceptance-scope.outputs.steps }}
+          LEGACY_REQUIRED: ${{ needs.acceptance-scope.outputs.legacy-required }}
         run: bash scripts/ci/acceptance-gate.sh | tee -a "$GITHUB_STEP_SUMMARY"

@@ -48,7 +48,7 @@ the configuration. `devbox install` installs the existing locked environment.
 | Task | Behavior |
 | --- | --- |
 | `task build` | Build the runner and C2P provider, including the provider manifest. |
-| `task test` | Run Go tests, including the real provider handshake and saved-evidence checks, the independent external-provider example module (tidiness, `gofmt`, `go vet`, its tests and the documented [quickstart](integration/external-provider-quickstart.md) commands, through `scripts/examples/external-provider.sh`), plus CI decision and shell logging regression tests, and evaluate the documented Prometheus queries and the Helm-rendered starter alerts (`promtool check rules`, `promtool test rules`) with the digest-pinned promtool image (`scripts/promtool.sh`). |
+| `task test [PACKAGES="./a ./b"] [PARTS=go,python]` | Run Go tests (all packages, or only `PACKAGES`), including the real provider handshake and saved-evidence checks, the independent external-provider example module (tidiness, `gofmt`, `go vet`, its tests and the documented [quickstart](integration/external-provider-quickstart.md) commands, through `scripts/examples/external-provider.sh`), plus CI decision and shell logging regression tests, and evaluate the documented Prometheus queries and the Helm-rendered starter alerts (`promtool check rules`, `promtool test rules`) with the digest-pinned promtool image (`scripts/promtool.sh`). |
 | `task lint` | Check Go formatting, `go vet`, generated API files, Helm chart metadata, versions and values-schema fixtures (`scripts/charts/check.sh`), and shell syntax. |
 | `task docs:preview [PORT=3000]` | Validate the LikeC4 architecture model, build the Docusaurus documentation site with the pinned Devbox Node runtime and frozen `site/package-lock.json`, and serve it at `http://127.0.0.1:PORT/Konstapel/`. Output stays in ignored directories. |
 | `task content:check` | Verify vendored policy, OSCAL, and schema checksums. |
@@ -112,9 +112,10 @@ owned cluster while preserving diagnostic evidence. See the
 [assessment guide](integration/assessment-loop.md) for package inspection and
 manual environment create/smoke/delete commands.
 
-GitHub Actions installs the same Devbox lock and runs `devbox run -- task check`
-in the `checks` job on every PR, main push, and manual test run. The same job
-then builds the documentation site with `devbox run -- scripts/docs-site.sh build`
+GitHub Actions installs the same Devbox lock. In the `checks` job, on every PR,
+main push, and manual test run, `scripts/ci/run-checks.sh` runs the steps of
+`task check` in the same order (a test keeps the two lists identical). The same
+job then builds the documentation site with `devbox run -- scripts/docs-site.sh build`
 (model validation, strict link and anchor checks, and the site build), with
 `DOCS_SOURCE_REF` set to the PR head so links to unpublished repository content
 point at a commit that exists on GitHub, and fails if the build changed
@@ -123,24 +124,78 @@ point at a commit that exists on GitHub, and fails if the build changed
 [architecture guide](architecture/README.md). The site build is not part of
 `task check` on purpose: the publish workflow runs `task check` in the job that
 builds and signs the release image, which must not install the site's npm
-dependencies. Live acceptance
-is scoped as follows:
+dependencies.
 
-| Change or event | Full acceptance |
+### PR test scoping
+
+`scripts/ci/classify.py` reads the complete PR diff and decides which work the
+diff can affect. The `test` and `image` workflows use its decision. It uses only
+Git and the Python standard library, plus the pinned Go to find which Go
+packages a change reaches.
+
+Every changed path goes through the rules in `scripts/ci/scope-rules.json`. A
+rule lists the steps the path feeds: `deps`, `content`, `build`, `lint`, `go`,
+`python`, `example`, `promtool`, `policies` and `image`. It also says whether live
+acceptance is required.
+
+| Change | Runs |
+| --- | --- |
+| Code under `cmd/`, `internal/` or `pkg/` | Build, lint, Python tests, the image, live acceptance, and the Go tests of the changed packages and of every package that imports them |
+| A test fixture under a package's `testdata/` | The Go tests of that package, plus the tests that read the file |
+| `docs/` or `openspec/` files that Go tests read | The Go tests that read the file, and the Python tests; live acceptance only if a live test or an acceptance script reads the file (`docs/examples/**` always) |
+| Other `docs/` files and OpenSpec files | The Python tests (they read some `openspec/` and `docs/` files) |
+| `README.md`, root prose, `docs/research/`, `docs/architecture/`, `site/` sources | Nothing, apart from the documentation site build |
+| `site/package.json`, `site/package-lock.json` | `deps:check` |
+| `go.mod`, `go.sum`, `api/**`, `proto/**`, `.github/**`, `scripts/**` (except `scripts/docs-site.sh`), `Taskfile.yml`, `devbox.*`, charts, `config/`, `content/`, `testdata/`, bundles, and any path no rule covers | Everything |
+| An empty diff, an unreadable diff, missing revisions, a main push, a schedule, a manual run | Everything |
+
+The classifier fails closed: it never skips something it cannot prove unaffected.
+
+Tests read files that are not Go code. `scripts/ci/scope-inputs.json` records
+which test packages, build-tagged live tests and scripts read each path. A scan
+generates it; do not edit it. After you add a test that reads a new path, run:
+
+```sh
+devbox run -- python3 scripts/ci/scope_inputs.py --write
+```
+
+`scripts/ci/test_scope.py` fails when the file is out of date. It also checks
+that every path a test reads selects the package that reads it. The scan finds
+`../` paths, `filepath.Join` calls and repository paths in shell scripts. It does
+not find paths a test builds at run time. Keep such reads visible in the test as
+literal paths, or add a rule.
+
+`SCOPE_ENFORCE` is a repository variable that only the maintainer sets. While it
+is not `true` (shadow mode), the whole suite runs as before and live acceptance
+follows the original prose allowlist. The classifier still computes its
+selection. The `checks` job summary shows it, and `::warning::` annotations name
+any failing step or Go package that the selection would have skipped. When
+`SCOPE_ENFORCE` is `true`, pull requests run only the selected steps. Unset the
+variable to go back to shadow mode; no code change is needed.
+
+`task test` takes two optional variables for this: `PACKAGES` (space-separated
+package patterns, default `./...`) and `PARTS` (a comma-separated subset of
+`go,example,python,promtool`, default all). `task check` always runs everything.
+
+The `checks` and `acceptance` jobs always report, because required status checks
+cannot be path-filtered. Skipping happens inside the jobs. The `acceptance` gate
+also checks that the mode is consistent with the event: in shadow mode the
+applied decision must equal the allowlist decision, and enforcement is refused
+outside pull requests.
+
+Live acceptance is binary for now: it runs all groups or none. The original
+prose allowlist stays the applied decision in shadow mode:
+
+| Change or event | Full acceptance in shadow mode |
 | --- | --- |
 | PR containing only root README, vision, architecture, agent guidelines, changelog, license/notice files, OpenSpec Markdown, root `openspec/config.yaml`, research Markdown, the architecture model and guide (`docs/architecture/`), the documentation site sources and lockfile (`site/`), or `scripts/docs-site.sh` | Skipped with an explicit reason |
 | Any other PR path, including Go, dependencies, workflows, scripts, policies, charts, and integration documentation | Required |
 | Unknown paths, incomplete history, or an empty diff | Required |
 | Main push or manual test run | Required |
 
-The exact prose allowlist lives in `scripts/ci/acceptance-scope.sh`. It inspects
-the complete Git diff, including deletions and both sides of renames. Integration
-documentation stays covered because live tests execute documented commands.
-Per-change OpenSpec `.openspec.yaml` metadata and documentation outside the
-allowlisted paths currently require acceptance too. A documentation-site, model
-or helper change mixed with any runtime, tooling or integration path still requires
-acceptance, and every PR still runs the `checks` job, which is not path-filtered.
-Only superseded PR runs are cancelled; main runs remain available for publication.
+The allowlist inspects the complete Git diff, including deletions and both sides
+of renames. Only superseded PR runs are cancelled; main runs remain available for
+publication.
 
 The `acceptance-live` matrix runs every group in `scripts/acceptance-groups.json`
 concurrently, each on its own runner with its own disposable kind cluster and

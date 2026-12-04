@@ -1,0 +1,32 @@
+{
+  "_comment": "Hand-maintained PR scope rules. First matching rule wins. Anything that matches no rule and is not a Go package file is unknown and selects the full run. 'go: inputs' adds the packages whose tests read the path (scope-inputs.json, generated); 'acceptance: inputs' requires live acceptance only if a live-tagged test or an acceptance script reads the path. See docs/development.md.",
+  "legacy-inert": [
+    "README.md", "VISION.md", "vision.md", "ARCHITECTURE.md", "AGENTS.md", "CHANGELOG.md", "LICENSE", "NOTICE",
+    "openspec/**.md", "openspec/config.yaml", "docs/research/**.md",
+    "docs/architecture/**", "site/**", "scripts/docs-site.sh"
+  ],
+  "rules": [
+    {"match": ["site/package.json", "site/package-lock.json"],
+     "needs": {"deps": true}},
+    {"match": ["scripts/docs-site.sh"],
+     "needs": {"lint": true}},
+    {"match": ["README.md", "VISION.md", "vision.md", "ARCHITECTURE.md", "AGENTS.md", "CHANGELOG.md",
+               "docs/research/**.md", "docs/architecture/**", "site/**"],
+     "needs": {"go": "inputs"}},
+    {"match": ["LICENSE", "NOTICE"],
+     "needs": {"go": "inputs", "python": true, "image": true}},
+    {"match": ["docs/examples/**"],
+     "needs": {"go": "inputs", "python": true, "acceptance": true}},
+    {"match": ["docs/**"],
+     "needs": {"go": "inputs", "python": true, "acceptance": "inputs"}},
+    {"match": ["openspec/**.md", "openspec/config.yaml", "openspec/**/.openspec.yaml"],
+     "needs": {"go": "inputs", "python": true, "acceptance": "inputs"}},
+    {"match": ["internal/observability/**", "internal/charttest/**"],
+     "needs": {"promtool": true}, "also": true}
+  ],
+  "code": {
+    "roots": ["cmd", "internal", "pkg"],
+    "needs": {"go": "package", "python": true, "lint": true, "build": true, "image": true, "acceptance": true},
+    "example-when-selected": ["pkg/providerkit", "pkg/providerapi"]
+  }
+}

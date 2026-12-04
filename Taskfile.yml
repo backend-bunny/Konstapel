@@ -11,22 +11,33 @@ tasks:
     cmd: scripts/build.sh
 
   test:
-    desc: Run Go tests, the external-provider example and quickstart, Prometheus query and alert-rule tests and CI/logging regression tests
+    desc: Run Go tests, the external-provider example and quickstart, Prometheus query and alert-rule tests and CI/logging regression tests (PACKAGES narrows the Go tests; PARTS picks go,example,python,promtool)
+    vars:
+      PARTS: '{{default "go,example,python,promtool" .PARTS}}'
+    env:
+      # Space-separated package patterns from the PR classifier; word-split on purpose.
+      KONSTAPEL_TASK_PACKAGES: '{{default "./..." .PACKAGES}}'
     cmds:
       # The controller package takes about 8 minutes on an idle host, so Go's
       # default 10-minute package timeout fails spuriously on a busy one.
-      - go test -mod=readonly -timeout 30m ./...
+      - cmd: go test -mod=readonly -timeout 30m $KONSTAPEL_TASK_PACKAGES
+        if: '{{has "go" (splitList "," .PARTS)}}'
       # The independent example module is outside ./...: check, test and run
       # its documented quickstart commands.
-      - scripts/examples/external-provider.sh
-      - python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - cmd: scripts/examples/external-provider.sh
+        if: '{{has "example" (splitList "," .PARTS)}}'
+      - cmd: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+        if: '{{has "python" (splitList "," .PARTS)}}'
       # Documented metric queries against Hub-generated series, and the
       # chart's Helm-rendered starter alerts (kept identical to the rendered
       # PrometheusRule by internal/charttest) with their rule tests. Needs
       # Docker (required in CI, skipped with a notice without a daemon).
-      - scripts/promtool.sh test rules testdata/observability/queries.test.yml
-      - scripts/promtool.sh check rules testdata/observability/rules/konstapel.rules.yml testdata/observability/rules/konstapel-b.rules.yml
-      - scripts/promtool.sh test rules testdata/observability/rules/starter.test.yml testdata/observability/rules/releases.test.yml
+      - cmd: scripts/promtool.sh test rules testdata/observability/queries.test.yml
+        if: '{{has "promtool" (splitList "," .PARTS)}}'
+      - cmd: scripts/promtool.sh check rules testdata/observability/rules/konstapel.rules.yml testdata/observability/rules/konstapel-b.rules.yml
+        if: '{{has "promtool" (splitList "," .PARTS)}}'
+      - cmd: scripts/promtool.sh test rules testdata/observability/rules/starter.test.yml testdata/observability/rules/releases.test.yml
+        if: '{{has "promtool" (splitList "," .PARTS)}}'
 
   lint:
     desc: Check Go formatting, vet, generated API files, Helm charts, and shell syntax
