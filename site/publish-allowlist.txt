@@ -17,6 +17,7 @@ docs/assessment-providers.md
 docs/charts.md
 docs/control-coverage.md
 docs/development.md
+docs/glossary.md
 docs/images.md
 docs/policy-bundles.md
 docs/policy-preview.md

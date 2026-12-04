@@ -16,13 +16,15 @@ Several things depend on the text of these documents:
 
 **Goals:** Move the published documents to ASD-STE100 without a change in technical meaning. Give authors a tool that finds the measurable problems. Prevent new problems in changed documents.
 
-**Non-Goals:** Full automatic checking of ASD-STE100 (no tool can do this). Translation. Changes to OpenSpec artifacts, research notes, evidence files or code comments. Redistribution of the ASD-STE100 dictionary.
+**Non-Goals:** Full automatic checking of ASD-STE100 (no tool can do this). Translation. Changes to OpenSpec artifacts, research notes, evidence files or code comments. Redistribution of a dictionary.
 
 ## Decisions
 
 ### 1. The official specification is the authority
 
-The project uses the current issue of the ASD-STE100 specification and dictionary from ASD. Task 1.1 records the issue. The summary in `AGENTS.md` is a short reminder and never replaces the specification. A reviewer uses the specification and the dictionary for every document. The lint cannot replace this review.
+The project uses the current issue of the ASD-STE100 specification and dictionary from ASD. Task 1.1 records the issue. The summary in `AGENTS.md` is a short reminder and never replaces the specification.
+
+**Verification gap (the issue is not recorded).** The project does not state an ASD-STE100 issue number or date, because none could be verified. On 2026-12-04 the official site `asd-ste100.org` answered the fetch tool with HTTP 403. The page of ASD Europe on Simplified Technical English (`https://www.asd-europe.org/standards-specifications/simplified-technical-english/`) offers a free download through a request form and does not name an issue. Third-party documentation names an issue and a date, and the maintainer did not confirm them. Do not cite them. The reviewer records the issue from the specification that the reviewer downloads, in this section, before task 4.3.
 
 ### 2. A report-only lint: a vendored linter and a thin wrapper
 
@@ -51,7 +53,7 @@ Alternatives: write a new linter (it solves again the Markdown cases that the ve
 
 ### 3. Dictionary words are reviewed, not committed
 
-The approved-word check is the part of ASD-STE100 that a script can do least well. The repository does not store the dictionary, because ASD owns it. The script accepts an optional path to a local word list through an environment variable. With a list, it reports words that are not in the list, for the reviewer. Without a list, the reviewer checks words manually. Open question 1 asks if the maintainer has such a list.
+The approved-word check is the part of ASD-STE100 that a script can do least well. The repository does not store a dictionary. The licence terms of the official dictionary were not verified, and third-party text reports limits on reproduction. Do not download, commit or redistribute a dictionary without verifying the licence. The script accepts an optional path to a local word list through an environment variable. With a list, it reports words that are not in the list, for the reviewer. Without a list, the reviewer checks words manually. Open question 1 asks if the maintainer has such a list.
 
 ### 4. Glossary of technical names
 
@@ -105,5 +107,5 @@ Create the glossary and the lint, record the baseline, run the pilot, then merge
 
 ## Open Questions
 
-1. Does the maintainer have a machine-readable approved-word list for local use? ASD does not allow redistribution of the dictionary, so the repository cannot contain one. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
-2. Should the glossary be a published page on the documentation site? The default is yes, as a short reference for readers. The decision can wait until task 1.1.
+1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
+2. ~~Should the glossary be a published page on the documentation site?~~ Decided in task 1.1: yes. `docs/glossary.md` is in `site/publish-allowlist.txt` and is linked from `docs/README.md` and the architecture guide. Adding it to the allowlist is a publication decision. The pull request says so.
