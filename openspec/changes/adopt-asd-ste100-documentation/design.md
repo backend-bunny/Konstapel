@@ -1,0 +1,94 @@
+# Design
+
+## Context
+
+See proposal.md for the reason and the scope. `AGENTS.md` has the writing rule. The documents in scope are `README.md`, `vision.md`, `ARCHITECTURE.md` and 31 Markdown files in `site/publish-allowlist.txt`. They contain about 181,000 words. The five largest files are `docs/policy-bundles.md` (35,600 words), `docs/assessment-providers.md` (15,800), `docs/charts.md` (14,200), `docs/integration/s3-evidence.md` (9,500) and `docs/integration/availability.md` (9,100).
+
+Several things depend on the text of these documents:
+- Go tests and scripts read some documents, for example `internal/controller/attachment_docs_test.go`.
+- `docs/integration/external-provider-protocol.md` has generated blocks (`<!-- BEGIN GENERATED: ... -->`) that `scripts/generate.sh --check` verifies.
+- Live acceptance runs commands from the integration documents.
+- The documentation site fails the build on a broken link or a broken heading anchor.
+
+## Goals / Non-Goals
+
+**Goals:** Move the published documents to ASD-STE100 without a change in technical meaning. Give authors a tool that finds the measurable problems. Prevent new problems in changed documents.
+
+**Non-Goals:** Full automatic checking of ASD-STE100 (no tool can do this). Translation. Changes to OpenSpec artifacts, research notes, evidence files or code comments. Redistribution of the ASD-STE100 dictionary.
+
+## Decisions
+
+### 1. The official specification is the authority
+
+The project uses the current issue of the ASD-STE100 specification and dictionary from ASD. Task 1.1 records the issue. The summary in `AGENTS.md` is a short reminder and never replaces the specification. A reviewer uses the specification and the dictionary for every document. The lint cannot replace this review.
+
+### 2. A report-only lint for the measurable rules
+
+A Python script (Python is in the Devbox environment) checks these rules:
+- A procedural sentence has at most 20 words, and a descriptive sentence has at most 25 words.
+- A paragraph has at most six sentences.
+- Contractions, and common passive-voice and `-ing` patterns, are reported as possible problems.
+
+The script skips code blocks, inline code, link targets, headings, tables, HTML comments and generated blocks. It treats an ordered-list item as procedural. It treats other text as descriptive. These are heuristics, and the script says so in its output. Passive-voice and word-class checks give false positives and false negatives. Each finding is a warning for a reviewer, never a verdict.
+
+The script prints a text report and a JSON report. It has a ratchet mode for CI: for each changed in-scope file, the number of warnings must not be higher than the number in the baseline. The script has unit tests. It does not become a public Task command. CI and contributors call it directly, in the same way as `scripts/docs-site.sh`.
+
+Alternative: a dedicated STE checker. Such tools exist, often with a licence cost, and they need their own evaluation. The user chose the lint with human review. A dedicated checker can be evaluated later without a change to this design.
+
+### 3. Dictionary words are reviewed, not committed
+
+The approved-word check is the part of ASD-STE100 that a script can do least well. The repository does not store the dictionary, because ASD owns it. The script accepts an optional path to a local word list through an environment variable. With a list, it reports words that are not in the list, for the reviewer. Without a list, the reviewer checks words manually. Open question 1 asks if the maintainer has such a list.
+
+### 4. Glossary of technical names
+
+ASD-STE100 allows technical names and terms of the domain. The glossary lists the terms of this project (Kubernetes resource names, product names, C2P and OSCAL terms) and the one preferred form of each. It also lists words that the project avoids, with the preferred word. Rewrites use the glossary so that one term means one thing in all documents.
+
+### 5. Rewrite method that protects meaning
+
+For every document:
+1. Keep the structure. Do not rename headings, because the site and other documents link to heading anchors. If a heading must change, update all inbound links in the same pull request. The site build and its link check then verify the change.
+2. Do not edit commands, code, identifiers, field names, quoted output, numbers, defaults or limits. Do not edit implementation-status notices (implemented, partial, planned). Do not edit generated blocks by hand.
+3. Before the rewrite, search for tests and scripts that read the document. Run the affected tests locally. CI runs `task check` and live acceptance.
+4. After the rewrite, review the diff for meaning. For each changed paragraph, the reviewer compares the technical statements (names, numbers, conditions, order of steps) with the old text.
+5. Run the lint. The count of warnings for the document must go to zero, or each remaining warning has a recorded reason.
+
+### 6. Batches
+
+A batch is one pull request of at most about 10,000 words. The largest documents are split by top-level heading, and the split points are chosen when the task starts. The order is: the three pilot documents, then entry and development documents, then small guides, then the reference documents in order of size. Documents with security meaning (evidence signing, policy exceptions, the provider protocol, hardening) get the deeper review tier.
+
+Documents outside `docs/architecture` and `site/` are acceptance inputs, so each batch pull request runs the full live-acceptance matrix. Large batches reduce the number of full runs. This cost is accepted.
+
+### 7. A pilot before the main work
+
+The pilot rewrites `README.md`, `vision.md` and `docs/README.md`. These are small, and many people read them. The pilot tests the lint, the glossary and the method. The results go into the design (the section "Pilot findings") before batch work starts. If the method does not protect meaning, stop and change the method.
+
+### 8. CI ratchet, then strict mode
+
+After the lint and the baseline exist, a step in the `checks` job runs the lint in ratchet mode on every pull request. A changed in-scope file must not get more warnings than the baseline records. A migration pull request lowers the baseline for its files. At the end, the baseline file is removed and the check is strict: any warning in an in-scope file fails, unless the file has a recorded exception with a reason. The step must not run inside `task check`, because `publish.yml` runs that task in the release job.
+
+## Risks / Trade-offs
+
+- A rewrite changes technical meaning → structure and number rules, diff review for meaning, tier `deep` for security documents, independent review of a sample at the end.
+- A rewrite breaks a test, a generated block or an anchor → the search for readers of the document, `scripts/generate.sh --check`, the site build with strict link and anchor checks.
+- The lint gives a false sense of compliance → the output states that it is a heuristic, and the final review uses the official specification.
+- Long documents take much review time → batches, with the pilot to calibrate the effort. Reviewing a rewrite is faster than writing one, but it is not free.
+- Rewritten text becomes longer when one long sentence becomes four short sentences → accepted. Prefer clear text to short text.
+- Many full live-acceptance runs → large batches.
+
+## Migration Plan
+
+Create the glossary and the lint, record the baseline, run the pilot, then merge the batches in the order of tasks. Each batch is independent, so a batch can wait without a problem for the other batches. Turn on the ratchet after the baseline exists. Rollback of one batch is a revert of its pull request. The change has no runtime migration.
+
+## Acceptance criteria
+
+- The glossary exists. The specification issue is recorded.
+- The lint has unit tests, runs in CI in ratchet mode, and its limits are documented.
+- All in-scope documents have zero lint warnings, or each remaining warning has a recorded reason.
+- The review of every batch confirms that technical meaning, commands, identifiers, numbers, status notices and generated blocks did not change. The site build, link check, `scripts/generate.sh --check` and `task check` pass.
+- An independent reviewer checks a sample of at least 10 percent of the rewritten sections against the official specification and dictionary. The findings are fixed or recorded.
+- `AGENTS.md` and `docs/development.md` describe the rule and the lint.
+
+## Open Questions
+
+1. Does the maintainer have a machine-readable approved-word list for local use? If not, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
+2. Should the glossary be a published page on the documentation site? The default is yes, as a short reference for readers. The decision can wait until task 1.1.

@@ -64,6 +64,33 @@ merge workflow above. Report the PR URL and merge result.
   and remove redundant aliases. Explain the recurring workflow that warrants any
   new public task in the PR description.
 
+# Documentation style
+
+- Write the published documentation in ASD-STE100 Simplified Technical English.
+  The published documentation is `README.md`, `vision.md`, `ARCHITECTURE.md` and
+  the Markdown files in `site/publish-allowlist.txt`. The rule applies to every
+  new or changed sentence in these files.
+- The official ASD-STE100 specification and dictionary are the authority. This
+  summary does not replace them. Use the current issue, which ASD publishes at
+  asd-ste100.org.
+- Use approved dictionary words with their approved meaning and part of speech.
+  Technical names and terms of the domain, such as Kubernetes resource names, are
+  allowed. Use one term for one thing in all documents.
+- Write procedures in short instructions in the active voice, with one
+  instruction in each sentence. Use at most 20 words in a procedural sentence and
+  25 words in a descriptive sentence. Use at most six sentences in a paragraph.
+- Use articles. Do not write noun clusters of more than three nouns. Use the
+  passive voice as little as possible.
+- A rewrite must not change the technical meaning. Keep commands, code, field and
+  API names, quoted output, implementation-status notices (implemented, partial,
+  planned) and generated blocks (`<!-- BEGIN GENERATED -->`) as they are. Headings
+  and table cells can be short phrases.
+- Existing documents move to this style under the OpenSpec change
+  `adopt-asd-ste100-documentation`. Until a document is migrated, apply the rule to
+  the text you add or change in it.
+- OpenSpec artifacts, `docs/research`, historical evidence files, this file, code
+  comments and the generated `CHANGELOG.md` are out of scope for this rule.
+
 # Agent model routing
 
 - Follow [task routing](docs/agent-task-routing.md) for OpenSpec task metadata
