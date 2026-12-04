@@ -95,10 +95,21 @@ readers the PR adds.
   is not inert, with the diagnostic `<file>:<line> reads a repository path the
   scan cannot resolve (<pattern>); <package> runs for every non-prose change.
   Make the path a literal, or open an issue to add an explicit input.`
-- **Measured before it ships.** The detector is tuned on the current tree and the
-  count of wildcard packages is recorded in the PR. If it flags more than 10% of
-  test packages, the patterns are narrowed (not silenced) and the count is
-  reported to the maintainer.
+- **Measured before it ships.** The detector was tuned on the current tree. It
+  first flagged 10 of 50 test packages (36 findings). Resolving paths that are
+  top-level string constants of the same package or an imported package of this
+  module cleared 23 findings and left 8 packages (16%): `internal/bundle/cache`,
+  `internal/bundle/content`, `internal/bundle/publish`, `internal/observability`,
+  `internal/provider/c2p`, `internal/provider/installed`,
+  `internal/provider/kyverno` and `internal/targeting`. Together they take about
+  32 s wall-clock (82 s CPU), so running them for every non-inert change keeps
+  most of the saving (a docs PR's selected checks take about 90 s; the full suite
+  takes 15 to 23 minutes). The 10% limit set earlier was a proxy for "the
+  fallback must not undo the scoping"; the maintainer accepted 16% on that
+  evidence. What remains are real run-time paths (loop variables, struct fields,
+  `os.DirFS(repoRoot)`, one `WalkDir(repoRoot)`), and narrowing further would mean
+  guessing what they read, which can under-select. The count and cost are
+  recorded here and in the PR so a rise is visible.
 
 *Alternative:* treat every dynamic read as unsupported. Rejected: 27 of 50
 packages would qualify, which would undo the scoping. *Alternative:* ignore
