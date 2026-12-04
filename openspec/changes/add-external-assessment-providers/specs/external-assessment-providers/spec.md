@@ -290,10 +290,11 @@ Otherwise it SHALL send no Start.
 ### Requirement: Minimum scan interval holds across runs and replicas
 
 `minInterval` SHALL be enforced between scan starts of a binding across runs,
-triggers and controller replicas through a durable reservation recorded with
-optimistic concurrency before the first Start. A reservation SHALL count even
-when the scan later fails, times out or is revoked. A run refused by the
-interval SHALL collect existing evidence only.
+triggers and controller replicas through a durable reservation on the
+binding, recorded with optimistic concurrency before the provider is
+contacted for the first Start, and measured between persisted reservations on
+the controller's wall clock for every trigger. A reservation SHALL count even
+when the scan later fails, times out or is revoked, and retries SHALL reuse it.
 
 #### Scenario: Two replicas race for one binding
 
@@ -302,8 +303,33 @@ interval SHALL collect existing evidence only.
 
 #### Scenario: Requests cannot raise scan frequency
 
-- **WHEN** a request run or a revoke-and-reenable arrives within `minInterval` of the previous scan start
-- **THEN** no scan starts
+- **WHEN** a request run, a manual run or a revoke-and-reenable arrives within `minInterval` of the previous scan reservation
+- **THEN** no scan starts within `minInterval` of it
+
+### Requirement: Early scans wait within the run's deadline
+
+An authorized run whose scan is not yet eligible under `minInterval` SHALL
+wait, pending with the time its scan becomes eligible, within its existing
+collection deadline, which waiting SHALL NOT extend; rate limiting SHALL NOT
+mark the scan unauthorized. When the deadline comes first, the run SHALL
+report the scan not performed due to the interval limit and SHALL assess
+existing evidence under the normal freshness rules. Delayed scheduled runs
+SHALL NOT produce a burst of catch-up scans.
+
+#### Scenario: Daily scheduling jitter
+
+- **WHEN** a scheduled run starts a few seconds earlier after its due time than the previous scan's run did, with `interval` and `minInterval` both 24h
+- **THEN** its scan is pending with `nextEligibleAt`, its authorization is unchanged, and it is dispatched at that time within the run's collection deadline
+
+#### Scenario: The run's deadline comes first
+
+- **WHEN** a run's scan becomes eligible only after the run's collection deadline
+- **THEN** the scan is recorded as not performed due to the interval limit, no Start is sent, and the run assesses existing evidence under the normal freshness rules without a limitation
+
+#### Scenario: A long delay
+
+- **WHEN** the controller misses several scheduled times
+- **THEN** one coalesced run scans once, and a run within `minInterval` of that reservation does not scan
 
 ### Requirement: Scan timeout is a total budget and retries are bounded
 

@@ -200,6 +200,16 @@ func (r *BindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 	meta.SetStatusCondition(&status.Conditions, engine)
+	// ScanReady exists only while the binding enables scans.
+	scan, err := r.scanReady(ctx, b, br, snap)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if scan == nil {
+		meta.RemoveStatusCondition(&status.Conditions, v1alpha1.ConditionScanReady)
+	} else {
+		meta.SetStatusCondition(&status.Conditions, *scan)
+	}
 
 	if !equality.Semantic.DeepEqual(b.Status, status) {
 		b.Status = status

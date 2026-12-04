@@ -880,6 +880,11 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 	if err := r.freezeSelection(run, profile); err != nil {
 		return ctrl.Result{}, err
 	}
+	// A scan authorization cannot be honored on the built-in path.
+	scan, err := r.builtInScanFreeze(ctx, run, b, profile)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
 	// And the binding's supporting documents, for coverage and the
 	// platform package.
 	if err := r.freezeSupporting(ctx, run, b, now); err != nil {
@@ -907,6 +912,9 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 		msg = truncateMsg(limits[0])
 	}
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: metav1.ConditionUnknown, Reason: "Collecting", Message: msg})
+	if scan != nil {
+		recordScanFreeze(run, scan)
+	}
 	if err := r.Client.Status().Update(ctx, run); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -1528,6 +1536,7 @@ func finishRequestStatus(ctx context.Context, c client.Client, run *v1alpha1.Ass
 // Evidence already recorded in status is kept.
 func (r *AssessmentRunReconciler) fail(ctx context.Context, run *v1alpha1.AssessmentRun, condition, reason, msg string) error {
 	run.Status.Phase = v1alpha1.RunFailed
+	endScanWithRun(run, reason)
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: condition, Status: metav1.ConditionFalse, Reason: reason, Message: truncateMsg(msg)})
 	if reason == v1alpha1.ReasonSigningFailed {
 		retainAfterSigningFailure(run, msg, r.now())

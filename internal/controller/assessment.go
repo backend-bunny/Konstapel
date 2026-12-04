@@ -606,6 +606,10 @@ func (r *AssessmentReconciler) evaluate(ctx context.Context, b *v1alpha1.Complia
 func (r *AssessmentReconciler) apply(ctx context.Context, b *v1alpha1.ComplianceBinding, a *v1alpha1.BindingAssessmentStatus) error {
 	if b.Status.Assessment != nil {
 		old, next := b.Status.Assessment.DeepCopy(), a.DeepCopy()
+		// The scan reservation is the run controller's, written with its
+		// own resourceVersion precondition; this apply never owns, writes
+		// or removes it.
+		next.ScanReservation = old.ScanReservation
 		if old.Current != nil && next.Current != nil {
 			old.Current.EvaluatedAt, next.Current.EvaluatedAt = metav1.Time{}, metav1.Time{}
 		}

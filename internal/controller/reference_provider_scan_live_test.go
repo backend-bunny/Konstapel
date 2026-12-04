@@ -16,8 +16,10 @@ package controller
 //   - acknowledgement releases the result and deletes the Job;
 //   - Cancel of a running scan is idempotent, Canceled only once the Job
 //     and its Pod are gone, and a retried Start never restarts it.
-// The host calls the worker directly through a port-forward, as the
-// controller's scan dispatch (task 4.1.2) is not built yet. Run through
+//   - the controller's own dispatch (task 4.1.2): an in-process run of a
+//     binding that authorizes the scan reserves and sends Start to this
+//     worker (scan_dispatch_live_test.go).
+// Steps 1-4 call the worker directly through a port-forward. Run through
 // scripts/targeting-live.sh (acceptance group "providers").
 
 import (
@@ -368,4 +370,7 @@ func TestLiveReferenceProviderScans(t *testing.T) {
 		t.Fatal("a retried start restarted a canceled scan")
 	}
 	l.record("cancel", map[string]any{"operation": cancelID, "state": final.GetState().String()})
+
+	// 5. The controller's own dispatch (task 4.1.2).
+	l.scanDispatch(release, workerDNS, hostLeaf, ca, host)
 }

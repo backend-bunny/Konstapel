@@ -22,7 +22,8 @@ package controller
 //     SubjectAccessReview);
 //   - only the controller writes binding status (the scan reservation) and
 //     run status (status.scan); status sent through the main resource is
-//     ignored.
+//     ignored. A run's frozen status.scan settings, dispatch and operation
+//     are written once and status.scan is never removed (4.1.2).
 // The API server's responses are kept as evidence. A scan-only edit keeping
 // the epoch and engine policies is TestLiveEnforcementEpoch. Run through
 // scripts/targeting-live.sh (acceptance group "admission").
@@ -377,6 +378,54 @@ func TestLiveBindingScanAPI(t *testing.T) {
 		client.RawPatch(types.MergePatchType, []byte(`{"status":{"assessment":{"scanReservation":{"runUID":""}}}}`)), client.DryRunAll),
 		apierrors.IsInvalid, "status.assessment.scanReservation")
 	l.record("status", map[string]any{"reservation": l.binding(name).Status.Assessment.ScanReservation, "writer": controllerUser})
+
+	// A run's status.scan (task 4.1.2): only the controller writes it, its
+	// frozen settings, dispatch and operation are written once, and it is
+	// never removed; progress may change.
+	arun := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: name + "-manual"},
+		Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: name}, Scope: v1alpha1.RunScopeBinding}}
+	if err := clients[operator].Create(l.ctx, arun); err != nil {
+		t.Fatalf("operator creates a manual run: %v", err)
+	}
+	t.Cleanup(func() { _ = l.c.Delete(context.Background(), arun) })
+	digest := "sha256:" + strings.Repeat("a", 64)
+	frozen := fmt.Sprintf(`{"authorization":"Authorized","bindingGeneration":1,"trigger":"Manual","contract":{"name":"example-scan","version":1},`+
+		`"registration":{"name":"scan","uid":"uid-scan","revision":1,"releaseDigest":%q,"protocolRevision":2},"checks":["posture"],`+
+		`"limits":{"timeout":"2h","minInterval":"24h","maxAttempts":3},"scope":{"namespaces":1,"workloads":1,"sha256":%q},"inputDigest":%q`,
+		digest, strings.Repeat("b", 64), digest)
+	scanPatch := func(fields string) client.Patch {
+		return client.RawPatch(types.MergePatchType, []byte(`{"status":{"scan":`+fields+`}}`))
+	}
+	for _, who := range []string{complianceAdmin, operator, providerAdmin, team} {
+		deny(who+" writes run status.scan", clients[who].Status().Patch(l.ctx, arun, scanPatch(frozen+`,"state":"Pending"}`), client.DryRunAll), apierrors.IsForbidden, "forbidden")
+	}
+	if err := ctlC.Status().Patch(l.ctx, arun, scanPatch(frozen+`,"state":"Pending"}`)); err != nil {
+		t.Fatalf("the controller cannot freeze status.scan: %v", err)
+	}
+	dispatch := `,"dispatch":{"reservedAt":"2026-12-04T10:00:00Z","deadline":"2026-12-04T12:00:00Z"},"operation":{"id":"scan-0123abcd"}`
+	if err := ctlC.Status().Patch(l.ctx, arun, scanPatch(frozen+dispatch+`,"state":"Dispatched"}`)); err != nil {
+		t.Fatalf("the controller cannot record the dispatch: %v", err)
+	}
+	for what, c := range map[string]struct{ patch, want string }{
+		"rewrites the input digest": {strings.Replace(frozen, `"inputDigest":"`+digest+`"`, `"inputDigest":"sha256:`+strings.Repeat("c", 64)+`"`, 1) + dispatch + `}`, "written once"},
+		"rewrites the limits":       {strings.Replace(frozen, `"timeout":"2h"`, `"timeout":"3h"`, 1) + dispatch + `}`, "written once"},
+		"rewrites the dispatch":     {frozen + strings.Replace(dispatch, "10:00:00Z", "10:00:01Z", 1) + `}`, "dispatch is written once"},
+		"rewrites the operation":    {frozen + strings.Replace(dispatch, "scan-0123abcd", "scan-other", 1) + `}`, "operation is written once"},
+		"removes status.scan":       {`null`, "never removed"},
+	} {
+		if c.patch == frozen+dispatch+`}` {
+			t.Fatalf("%s: the case does not change status.scan", what)
+		}
+		deny("the controller "+what, ctlC.Status().Patch(l.ctx, arun, scanPatch(c.patch), client.DryRunAll), apierrors.IsInvalid, c.want)
+	}
+	storedRun := &v1alpha1.AssessmentRun{}
+	if err := l.c.Get(l.ctx, client.ObjectKeyFromObject(arun), storedRun); err != nil {
+		t.Fatal(err)
+	}
+	if st := storedRun.Status.Scan; st == nil || st.State != v1alpha1.RunScanDispatched || st.Operation == nil || st.Operation.ID != "scan-0123abcd" || st.InputDigest != digest {
+		t.Fatalf("stored status.scan %s", toJSON(storedRun.Status.Scan))
+	}
+	l.record("run status.scan", map[string]any{"scan": storedRun.Status.Scan, "writer": controllerUser})
 
 	if err := adminC.Delete(l.ctx, l.binding(name)); err != nil {
 		t.Fatalf("compliance admin cannot delete the binding: %v", err)

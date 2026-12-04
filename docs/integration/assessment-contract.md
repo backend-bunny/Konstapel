@@ -340,10 +340,10 @@ registered external provider
 An `AssessmentProvider` that lists `Scan` makes scans available; only this
 block authorizes one, within the binding's targets.
 
-> **Not dispatched yet.** The API server accepts, defaults and validates the
-> block, but the controller does not start scans: every run collects existing
-> evidence only, whatever the block says. Freezing, dispatch, the
-> `minInterval` reservation and cancellation are later tasks of the change.
+> **Dispatched, not yet polled.** The controller freezes a run's scan,
+> re-checks it and sends `Start` (below), but does not poll, cancel or read
+> the operation yet (task 4.3): after `Start` the run collects existing
+> evidence, and the scan's result expires unacknowledged at the provider.
 
 ```yaml
 spec:
@@ -403,7 +403,66 @@ reason (`ContractMismatch`, `ProviderUnavailable`, `ScanNotAvailable`,
 `UnknownCheck`, `NoTargets` or `LimitExceeded`) when an enabled authorization
 cannot be honored. Only the controller holds `compliancebindings/status` and
 `assessmentruns/status` write access. Status sent through the main resource
-is ignored. Neither field is written yet.
+is ignored. `ScanReady` is `True` (`Ready`) when the controller can honor the
+authorization without contacting the provider; each run's freeze also checks
+the endpoint's check kinds and bounds. It is absent while the block is
+missing or `Disabled`.
+
+#### Freeze and dispatch
+
+When a run of a binding with a scan block freezes its content and inventory,
+it writes `status.scan` in the same step. Its settings are written once (CRD
+transition rules): `authorization` (`Authorized`, `NotAuthorized` with
+`ScanDisabled`, `TriggerNotAuthorized` or `NamespaceNotAuthorized`, or
+`Refused` with a `ScanReady` reason), `bindingGeneration`, `trigger`,
+`contract`, the exact `registration` the pin resolved to (name, UID,
+revision, release digest, protocol revision), `checks`, `limits`, `scope`
+(namespace and workload counts and the SHA-256 of the input's subjects) and
+`inputDigest`. The canonical
+[scan input version 1](external-provider-protocol.md#scan-input-version-1)
+is staged with the run. The effective scope is the binding's targets that the
+scan selector selects on their live labels, only the request's namespace for
+a request run, and the listed workloads in them that the scan checks expect.
+A `Refused` scan adds a limitation, so the run's evidence is incomplete, and
+the run collects existing evidence; `NotAuthorized` adds nothing. A binding
+without a block writes no `status.scan`. A built-in (Kyverno) run records a
+refusal in status only.
+
+An `Authorized` scan is dispatched before collection. Every reconcile that
+may send `Start` reads the binding and the registration again; a disabled or
+removed block, another contract pin, a removed trigger, a frozen namespace
+that left the effective scope, a frozen check no longer authorized, or a
+registration that is gone, replaced, revised, disabled, without `Scan` or not
+Ready ends the scan `Revoked` with no `Start`. Expansion, selector rewrites
+that keep every frozen namespace, limit and unrelated edits and deleted
+namespaces do not revoke and never widen the frozen scope.
+
+`minInterval` is measured between persisted reservations on the controller's
+clock, the same way for every trigger (owner decision 2026-12-04). Before the
+provider is contacted the controller writes
+`status.assessment.scanReservation` with a resourceVersion precondition, so
+of two replicas only one reserves, and records `status.scan.dispatch`
+(`reservedAt`, `deadline = reservedAt + timeout`). A run that is too early is
+not refused: its scan stays `Pending` with `status.scan.nextEligibleAt` and
+`ScanDispatched=Unknown` (`MinIntervalNotElapsed`), and is dispatched then,
+within the run's collection deadline, which waiting never extends. If the
+scan would become eligible only after that deadline, it is `NotPerformed`
+(`MinIntervalNotElapsed`) and the run assesses existing evidence under the
+normal freshness rules. Missed scheduled times coalesce into one run, so a
+long outage never causes a burst of scans. With `interval` and `minInterval`
+both `24h`, a scheduled run that starts earlier after its due time than the
+previous scan's run waits the difference; choose a `minInterval` below
+`interval` to avoid that.
+
+`Start` carries the run's one key (run UID, registration UID and revision,
+`inputDigest`), the staged bytes, the input's namespaces as the scope and the
+dispatch deadline. A lost response or an unreachable provider is retried with
+the same key, input and deadline while the run's collection deadline and the
+scan deadline are ahead (`TimedOut` otherwise); a refusal such as
+`OPERATION_CONFLICT` ends it `Failed`. The operation ID is recorded in
+`status.scan.operation` as soon as `Start` returns (`Dispatched`); an
+operation above the frozen `maxAttempts` is a protocol violation. A successor
+without the staged input never sends `Start` (`Lost`).
 
 Downgrading the CRD to a release without the block prunes it from responses,
 but the API server keeps it in etcd until the binding is rewritten, so it
@@ -413,11 +472,16 @@ it and collects existing evidence only.
 Verification: `TestScanAuthorizationDefaults`,
 `TestScanAuthorizationRejectsInvalidBlocks`,
 `TestScanAuthorizationHoldsNoExecutionConfiguration`,
-`TestRequestsAndRunsCannotCarryScans`, `TestScanEditsKeepTheEnforcementEpoch`
-and `TestOnlyComplianceAdministratorsAuthorizeScans` (`api/v1alpha1`, against
-the generated CRDs, the shipped epoch policy and roles), and
-`TestLiveBindingScanAPI` (acceptance group `admission`) against a real API
-server, with real requests and SubjectAccessReviews.
+`TestRequestsAndRunsCannotCarryScans`, `TestScanEditsKeepTheEnforcementEpoch`,
+`TestOnlyComplianceAdministratorsAuthorizeScans` and
+`TestRunScanStatusIsWrittenOnce` (`api/v1alpha1`, against the generated CRDs,
+the shipped epoch policy and roles), and `TestLiveBindingScanAPI` (acceptance
+group `admission`) against a real API server, with real requests and
+SubjectAccessReviews. Freeze and dispatch: the `TestScan*`,
+`TestFrozenScanIgnoresLaterWideningAndUnrelatedEdits`,
+`TestRequestRunScanScope`, `TestConcurrentReplicasDispatchOneScan`,
+`TestBuiltInRunsRefuseScans` and `TestBindingScanReady` tests of
+`internal/controller` (`assessment_scan_test.go`).
 
 ## Scheduling and run execution
 

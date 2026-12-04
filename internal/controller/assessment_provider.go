@@ -121,6 +121,14 @@ func (p *ProviderCatalog) maxStatusAge() time.Duration {
 	return external.DefaultMaxStatusAge
 }
 
+// now is the catalog's selection time.
+func (p *ProviderCatalog) now() time.Time {
+	if p.Now != nil {
+		return p.Now()
+	}
+	return time.Now()
+}
+
 // Catalog lists the registrations, when enabled, and builds the catalog.
 func (p *ProviderCatalog) Catalog(ctx context.Context) (*external.Catalog, error) {
 	o := external.CatalogOptions{BuiltIn: p.BuiltIn, External: p.External, MaxStatusAge: p.MaxStatusAge, Now: time.Now()}
