@@ -65,7 +65,10 @@ gates. OpenSpec planning completion does not mean a feature has shipped.
 - [Contributor instructions](../AGENTS.md): branch/PR workflow and tooling rules.
 - [Architecture model and documentation site](architecture/README.md): the
   architecture model, the documentation site, the publication list, the local
-  preview and the approval gate. The site is not public yet.
+  preview and the approval gate. The site is at
+  <https://backend-bunny.github.io/Konstapel/>. The
+  [architecture views](https://backend-bunny.github.io/Konstapel/architecture/) show the
+  system, the provider detail and the security boundaries.
 
 Current tool pins live in [devbox.json](../devbox.json) and
 [devbox.lock](../devbox.lock); current acceptance runtime inputs live in

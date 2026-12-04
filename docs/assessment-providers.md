@@ -5,6 +5,8 @@ evidence into Konstapel check outcomes. Kyverno (ValidatingPolicy delivery
 and PolicyReport evidence) is the only installed provider. This guide covers
 the provider contract from
 [`add-assessment-provider-contract`](../openspec/specs/assessment-providers/spec.md).
+The [provider detail and security views](https://backend-bunny.github.io/Konstapel/architecture/#providers)
+show the steps of a run and the identities of an external provider.
 
 **Status.** Group 1 of that change is implemented: the installed-provider
 descriptor and registry, the selection checks, and the conformance harness

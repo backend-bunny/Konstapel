@@ -7,8 +7,7 @@ assessment work; see the [targeting API](docs/integration/targeting-api.md) and
 behavior. Trivy integration described below is planned in
 [add-trivy-vulnerability-assessment](openspec/changes/add-trivy-vulnerability-assessment/proposal.md).
 The project purpose is in [vision.md](vision.md).
-The [architecture model and documentation site guide](docs/architecture/README.md)
-describes the model that will make the interactive architecture views.
+The [architecture views](#architecture-views) show the system in four diagrams.
 
 ## Direction
 
@@ -95,6 +94,36 @@ provider chart ([external assessment providers](docs/charts.md#external-assessme
 Scan requests are not supported yet. The
 [external provider authoring guide](docs/integration/external-provider-authoring.md)
 builds, installs, registers, replays and uninstalls a reporting example.
+
+## Architecture views
+
+The architecture model has four views. They show the same system at four levels.
+Open them on the
+[documentation site](https://backend-bunny.github.io/Konstapel/architecture/).
+The source is the model file [model.c4](docs/architecture/model.c4). Each box
+states its status: implemented, partial or planned. The
+[architecture guide](docs/architecture/README.md#read-the-views) explains how to
+read and change the views.
+
+- **System context.** It shows the people, Konstapel and the systems around it.
+  Kyverno, the Kubernetes API, S3 and an OCI registry are the main neighbors.
+  The Trivy Operator is planned and is not implemented.
+- **Containers.** It shows the four executables: the controller, the evidence
+  download service, the command-line tool and the C2P plugin. The controller runs
+  the C2P library in its own process. It does not start the plugin.
+- **Provider detail.** It shows the steps inside the controller. The host freezes
+  the scope, and a provider never decides it. The controller collects evidence,
+  freezes it in a capture, evaluates it, checks the namespace, converts the result
+  to OSCAL and publishes the signed package. External providers are partial. They
+  are opt-in and cover reporting-only runs. Scan requests are not supported.
+- **Security boundaries.** It shows who owns each identity and credential of an
+  external provider. The source worker and the evaluator have separate identities,
+  and only the controller calls both. One ServiceAccount runs all features of the
+  controller.
+
+The Mermaid diagram in [Components and flow](#components-and-flow) shows the
+logical responsibilities. The views show the executables and the boundaries. The
+two kinds of diagram describe the same system.
 
 ## C2P-Go v2 integration
 
