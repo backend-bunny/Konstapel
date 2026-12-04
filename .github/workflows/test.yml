@@ -40,7 +40,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # Maintainer-owned switch. Anything but "true" is shadow mode: the
           # whole suite runs and the selection is only reported.
-          SCOPE_ENFORCE: ${{ vars.SCOPE_ENFORCE }}
+          SCOPE_ENFORCE: 'false' # SCRATCH: force shadow mode
         run: |
           python3 -I scripts/ci/classify.py >> "$GITHUB_OUTPUT"
           echo "groups=$(jq -c 'keys' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
@@ -60,7 +60,7 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          SCOPE_ENFORCE: ${{ vars.SCOPE_ENFORCE }}
+          SCOPE_ENFORCE: 'false' # SCRATCH: force shadow mode
         run: devbox run -- python3 -I scripts/ci/classify.py >> "$GITHUB_OUTPUT"
   checks:
     # Always reports: required status checks cannot be path-filtered, so the

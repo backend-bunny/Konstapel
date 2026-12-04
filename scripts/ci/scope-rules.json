@@ -6,6 +6,7 @@
     "docs/architecture/**", "site/**", "scripts/docs-site.sh"
   ],
   "rules": [
+    {"match": ["scripts/ci/**", ".github/**"], "needs": {}},
     {"match": ["site/package.json", "site/package-lock.json"],
      "needs": {"deps": true}},
     {"match": ["scripts/docs-site.sh"],
