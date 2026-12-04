@@ -33,6 +33,20 @@ Follow these rules when you write or change a document:
 
 To change the architecture views, edit `model.c4`. Define each element and relationship one time. Use the same name for the same thing in all views. Show the status of a capability (implemented, partial or planned) in the text of the element. Do not use color alone.
 
+## Read the views
+
+The model has two views. The view `index` is the system context. It shows the people, Konstapel and the systems around it. The view `containers` shows the executables of Konstapel. A container is an executable program or a data store. It is not always one Pod.
+
+Each box states its status in its text:
+
+- **Implemented:** the code exists and tests cover it.
+- **Partial:** part of the capability exists. The text says which part. A dashed border marks a partial box.
+- **Planned:** the capability does not exist. A dashed, lighter border marks a planned box. Trivy is the only planned system.
+
+An arrow with the mark `[...]` stands for more than one relationship. Open the view in the viewer to see each one. Each element and relationship names its source document in its description.
+
+The model describes the contracts of the documents. It does not set new rules.
+
 ## Preview the site
 
 Run the commands in the Devbox environment. Use `devbox run -- ...` or direnv.

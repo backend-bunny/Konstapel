@@ -9,7 +9,7 @@
 
 ## 2. Shared model and initial views
 
-- [ ] 2.1 Author shared elements/relationships and system-context/container views under docs/architecture, replacing the placeholder model; build the site and review both views against current architecture, executable boundaries and deployment docs, with stable IDs, labelled relationships and explicit implemented/planned status.
+- [x] 2.1 Author shared elements/relationships and system-context/container views under docs/architecture, replacing the placeholder model; build the site and review both views against current architecture, executable boundaries and deployment docs, with stable IDs, labelled relationships and explicit implemented/planned status.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 2.2 Add provider-detail and deployment/security views using the shared model; review credential ownership, worker/evaluator separation, C2P process boundaries, registration trust and collection/scan distinctions against implementation and owning contracts, linking references and clearly marking partial or future paths.
   <!-- agent: tier=deep risk=medium reason="Cross-component authorization and trust-boundary accuracy" -->
