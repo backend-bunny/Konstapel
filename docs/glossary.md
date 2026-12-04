@@ -76,7 +76,7 @@ Write these names as shown.
 | C2P, compliance-to-policy-go | The OSCAL Compass library that converts between OSCAL content, policies and results. Konstapel uses version 2. |
 | go-plugin | The library that runs a plugin as a separate process. |
 | S3 | The object storage API. |
-| Sigstore, cosign | The tools to sign and to verify artifacts. |
+| Sigstore, cosign | The tools to sign artifacts and to check their signatures. |
 | Trivy | A vulnerability scanner. It is planned. It is not implemented. |
 | Devbox, Task | The tools for the development environment and for the commands. |
 | melange, apko | The tools that build the package and the image. |
@@ -90,14 +90,14 @@ These are plain-word preferences of this project. They are not entries of the AS
 
 | Avoid | Use |
 | --- | --- |
-| utilize, leverage | use |
-| in order to | to |
-| prior to | before |
-| ensure | make sure |
-| perform an analysis of | analyze |
-| carry out | do, make |
-| set up (verb) | install, configure |
-| spin up | start |
-| take off | remove |
-| e.g. | for example |
-| i.e. | that is |
+| `utilize`, `leverage` | use |
+| `in order to` | to |
+| `prior to` | before |
+| `ensure` | make sure |
+| `perform an analysis of` | analyze |
+| `carry out` | do, make |
+| `set up` (verb) | install, configure |
+| `spin up` | start |
+| `take off` | remove |
+| `e.g.` | for example |
+| `i.e.` | that is |
