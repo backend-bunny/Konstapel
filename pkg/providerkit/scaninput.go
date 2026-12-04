@@ -113,6 +113,16 @@ func (in *ScanInput) Scope() *providerv1.Scope {
 	return s
 }
 
+// SubjectsDigest is "sha256:" and the lowercase hex SHA-256 of the RFC
+// 8785 serialization of the input's subjects member: the digest of the
+// frozen namespace and workload identities alone, without the contract,
+// content, checks or limits the input digest also covers.
+func (in *ScanInput) SubjectsDigest() string {
+	var b bytes.Buffer
+	writeJCS(&b, in.subjects())
+	return Digest(b.Bytes())
+}
+
 // Inventory is the input's expected subject-check pairs as a collection
 // inventory without supplements: every subject expecting at least one
 // check. A namespace subject without namespace-level checks is scope only.
@@ -323,30 +333,36 @@ func CheckScanStart(req *providerv1.StartRequest, in *ScanInput, served *provide
 // canonical serializes the input per RFC 8785: members sorted by UTF-16
 // code units, no whitespace, JCS string escaping and integer numbers.
 func (in *ScanInput) canonical() []byte {
-	strs := func(ss []string) []any {
-		out := make([]any, 0, len(ss))
-		for _, s := range ss {
-			out = append(out, s)
-		}
-		return out
-	}
-	subjects := make([]any, 0, len(in.Subjects))
-	for _, s := range in.Subjects {
-		subjects = append(subjects, map[string]any{"uid": s.UID, "namespaceUID": s.NamespaceUID, "resource": s.Resource,
-			"name": s.Name, "revision": s.Revision, "checks": strs(s.Checks)})
-	}
 	v := map[string]any{
 		"version":  uint64(in.Version),
 		"provider": map[string]any{"name": in.Provider.Name, "version": uint64(in.Provider.Version)},
-		"content":  strs(in.Content),
-		"checks":   strs(in.Checks),
+		"content":  jcsStrings(in.Content),
+		"checks":   jcsStrings(in.Checks),
 		"cluster":  in.Cluster,
-		"subjects": subjects,
+		"subjects": in.subjects(),
 		"limits":   map[string]any{"maxAttempts": uint64(in.Limits.MaxAttempts), "timeoutSeconds": in.Limits.TimeoutSeconds},
 	}
 	var b bytes.Buffer
 	writeJCS(&b, v)
 	return b.Bytes()
+}
+
+// subjects is the subjects member as writeJCS serializes it.
+func (in *ScanInput) subjects() []any {
+	out := make([]any, 0, len(in.Subjects))
+	for _, s := range in.Subjects {
+		out = append(out, map[string]any{"uid": s.UID, "namespaceUID": s.NamespaceUID, "resource": s.Resource,
+			"name": s.Name, "revision": s.Revision, "checks": jcsStrings(s.Checks)})
+	}
+	return out
+}
+
+func jcsStrings(ss []string) []any {
+	out := make([]any, 0, len(ss))
+	for _, s := range ss {
+		out = append(out, s)
+	}
+	return out
 }
 
 func writeJCS(b *bytes.Buffer, v any) {

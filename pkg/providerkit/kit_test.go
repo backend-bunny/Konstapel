@@ -241,7 +241,27 @@ func TestClientRefusesBeforeSending(t *testing.T) {
 	}
 }
 
-func TestScanClientChecksInputDigestBeforeSending(t *testing.T) {
+// kitScanInput is scan input version 1 for testWant's contract and
+// testScope: the namespace and one workload expecting posture.
+func kitScanInput(t *testing.T) []byte {
+	t.Helper()
+	in := &ScanInput{Version: 1, Provider: ScanContract{Name: "example-reporting", Version: 2}, Content: []string{Digest([]byte("bundle"))},
+		Checks: []string{"posture"}, Cluster: "cluster-uid", Limits: ScanLimits{MaxAttempts: 3, TimeoutSeconds: 7200},
+		Subjects: []ScanSubject{
+			{UID: "ns-a-uid", NamespaceUID: "ns-a-uid", Resource: NamespaceResource, Name: "team-a", Revision: "rev-ns", Checks: []string{}},
+			{UID: "w1", NamespaceUID: "ns-a-uid", Resource: "apps/v1/deployments", Name: "web", Revision: "rev-w1", Checks: []string{"posture"}},
+		}}
+	b, err := in.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// The client sends only scan input version 1 whose key names its digest
+// and whose scope is its namespace subjects (design 4F); everything else
+// is refused before a request.
+func TestScanClientChecksInputBeforeSending(t *testing.T) {
 	d := testDescription(providerv1.Capability_CAPABILITY_COLLECT, providerv1.Capability_CAPABILITY_SCAN, providerv1.Capability_CAPABILITY_EVALUATE)
 	f := newFake(d, `{}`)
 	conn, rec := connect(t, kitServer(t, f))
@@ -252,11 +272,27 @@ func TestScanClientChecksInputDigestBeforeSending(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	in := []byte(`{"checks":["posture"]}`)
+	in := kitScanInput(t)
 	key := &providerv1.ScanKey{RunUid: "run", RegistrationUid: "registration", RegistrationRevision: 1, InputDigest: Digest([]byte(`{}`))}
 	_, err = c.Start(ctx, key, testScope, in, testAt)
 	wantReason(t, err, providerv1.ErrorReason_ERROR_REASON_DIGEST_MISMATCH)
+	for name, bad := range map[string][]byte{
+		"not version 1":  []byte(`{"checks":["posture"]}`),
+		"not canonical":  append([]byte(" "), in...),
+		"unknown member": []byte(strings.Replace(string(in), `"version":1}`, `"region":"eu-north-1","version":1}`, 1)),
+	} {
+		k := &providerv1.ScanKey{RunUid: "run", RegistrationUid: "registration", RegistrationRevision: 1, InputDigest: Digest(bad)}
+		if _, err := c.Start(ctx, k, testScope, bad, testAt); ReasonOf(err) != providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 	key.InputDigest = Digest(in)
+	other := &providerv1.Scope{Cluster: "cluster-uid", Namespaces: []*providerv1.Namespace{{Name: "team-a", Uid: "ns-a-uid"}, {Name: "team-b", Uid: "ns-b-uid"}}}
+	_, err = c.Start(ctx, key, other, in, testAt)
+	wantReason(t, err, providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST)
+	if got := strings.Join(rec.get(), ","); got != "Describe" {
+		t.Fatalf("calls %s: a refused start must not be sent", got)
+	}
 	op, err := c.Start(ctx, key, testScope, in, testAt)
 	if err != nil || !proto.Equal(op.GetKey(), key) {
 		t.Fatalf("start %v, %v", op, err)
@@ -264,6 +300,82 @@ func TestScanClientChecksInputDigestBeforeSending(t *testing.T) {
 	if got := strings.Join(rec.get(), ","); got != "Describe,Start" {
 		t.Fatalf("calls %s", got)
 	}
+}
+
+// startRecorder records the starts its handler is given.
+type startRecorder struct {
+	*fakeProvider
+	starts int
+}
+
+func (s *startRecorder) Start(ctx context.Context, req *providerv1.StartRequest) (*providerv1.Operation, error) {
+	s.starts++
+	return s.fakeProvider.Start(ctx, req)
+}
+
+// The server enforces scan input version 1 before its Scanner: another
+// version, an unknown member, non-canonical bytes, too many subjects,
+// another contract or a scope other than the input's namespace subjects is
+// INVALID_REQUEST (LIMIT_EXCEEDED for the subject bound) and never reaches
+// the handler (design 4F, task 4.1.2).
+func TestServerStartEnforcesScanInputVersion1(t *testing.T) {
+	d := testDescription(providerv1.Capability_CAPABILITY_COLLECT, providerv1.Capability_CAPABILITY_SCAN, providerv1.Capability_CAPABILITY_EVALUATE)
+	d.Limits.MaxSubjects = 2
+	h := &startRecorder{fakeProvider: newFake(d, `{}`)}
+	srv, err := NewServer(d, Handlers{Collector: h, Scanner: h, Results: h, Evaluator: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := kitScanInput(t)
+	start := func(input []byte, scope *providerv1.Scope) error {
+		_, err := srv.Start(context.Background(), &providerv1.StartRequest{Header: testWant.Header(),
+			Key:   &providerv1.ScanKey{RunUid: "run", RegistrationUid: "registration", RegistrationRevision: 1, InputDigest: Digest(input)},
+			Scope: scope, Input: input, PayloadVersion: 3, Deadline: timestamppb.New(testAt)})
+		return err
+	}
+	three := func() []byte {
+		in, _ := ParseScanInput(good, 0)
+		in.Subjects = append(in.Subjects, ScanSubject{UID: "w2", NamespaceUID: "ns-a-uid", Resource: "apps/v1/deployments", Name: "api", Revision: "rev-w2", Checks: []string{"posture"}})
+		b, err := in.Marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}()
+	otherContract := func() []byte {
+		in, _ := ParseScanInput(good, 0)
+		in.Provider.Version = 1
+		b, _ := in.Marshal()
+		return b
+	}()
+	for name, c := range map[string]struct {
+		input  []byte
+		scope  *providerv1.Scope
+		reason providerv1.ErrorReason
+	}{
+		"empty object":      {[]byte(`{}`), testScope, providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST},
+		"other version":     {[]byte(strings.Replace(string(good), `"version":1}`, `"version":2}`, 1)), testScope, providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST},
+		"unknown member":    {[]byte(strings.Replace(string(good), `"version":1}`, `"image":"scanner:latest","version":1}`, 1)), testScope, providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST},
+		"not canonical":     {[]byte(strings.Replace(string(good), `,`, `, `, 1)), testScope, providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST},
+		"other contract":    {otherContract, testScope, providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST},
+		"scope differs":     {good, &providerv1.Scope{Cluster: "cluster-uid", Namespaces: []*providerv1.Namespace{{Name: "team-b", Uid: "ns-b-uid"}}}, providerv1.ErrorReason_ERROR_REASON_INVALID_REQUEST},
+		"too many subjects": {three, testScope, providerv1.ErrorReason_ERROR_REASON_LIMIT_EXCEEDED},
+	} {
+		if err := start(c.input, c.scope); providerkitReason(err) != c.reason {
+			t.Errorf("%s: %v, want %s", name, err, c.reason)
+		}
+	}
+	if h.starts != 0 {
+		t.Fatalf("%d refused starts reached the handler", h.starts)
+	}
+	if err := start(good, testScope); err != nil || h.starts != 1 {
+		t.Fatalf("version 1 start: %v, %d starts", err, h.starts)
+	}
+}
+
+// providerkitReason is the reason of a server status error.
+func providerkitReason(err error) providerv1.ErrorReason {
+	return ReasonOf(fromStatus(context.Background(), err))
 }
 
 func TestIncompatibleDescriptionBlocksEveryCall(t *testing.T) {

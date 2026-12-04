@@ -1,0 +1,34 @@
+{
+  "description": "A start whose scope is not its input's namespace subjects.",
+  "provider": "scanning",
+  "message": "konstapel.provider.v1.StartRequest",
+  "value": {
+    "header": {
+      "protocolVersion": 2,
+      "provider": {
+        "name": "example-scanning",
+        "version": 4
+      }
+    },
+    "key": {
+      "runUid": "run-uid",
+      "registrationUid": "registration-uid",
+      "registrationRevision": "1",
+      "inputDigest": "sha256:8fdebd32f3aaead18fab77eebef8644945ca49783bf7ac624983766c5ea9be3b"
+    },
+    "scope": {
+      "cluster": "cluster-uid",
+      "namespaces": [
+        {
+          "name": "team-b",
+          "uid": "ns-b-uid"
+        }
+      ]
+    },
+    "input": "eyJjaGVja3MiOlsicG9zdHVyZSJdLCJjbHVzdGVyIjoiY2x1c3Rlci11aWQiLCJjb250ZW50IjpbInNoYTI1NjoxZTZlZDY1ZDc3ZDYzNjRlZWFlZDVhNzQ1YmE1YzQ5ODVhZTJiNzAwZGQ4NWQ3Y2Y3ZjAyN2JkZjI5NGEzM2ZjIl0sImxpbWl0cyI6eyJtYXhBdHRlbXB0cyI6MywidGltZW91dFNlY29uZHMiOjcyMDB9LCJwcm92aWRlciI6eyJuYW1lIjoiZXhhbXBsZS1zY2FubmluZyIsInZlcnNpb24iOjR9LCJzdWJqZWN0cyI6W3siY2hlY2tzIjpbXSwibmFtZSI6InRlYW0tYSIsIm5hbWVzcGFjZVVJRCI6Im5zLWEtdWlkIiwicmVzb3VyY2UiOiIvdjEvbmFtZXNwYWNlcyIsInJldmlzaW9uIjoicmV2LW5zIiwidWlkIjoibnMtYS11aWQifSx7ImNoZWNrcyI6WyJwb3N0dXJlIl0sIm5hbWUiOiJ3ZWIiLCJuYW1lc3BhY2VVSUQiOiJucy1hLXVpZCIsInJlc291cmNlIjoiYXBwcy92MS9kZXBsb3ltZW50cyIsInJldmlzaW9uIjoicmV2LXcxIiwidWlkIjoidzEifV0sInZlcnNpb24iOjF9",
+    "payloadVersion": 3,
+    "deadline": "2026-11-26T12:00:00Z"
+  },
+  "expect": "ERROR_REASON_INVALID_REQUEST",
+  "wire": "ChgIAhIUChBleGFtcGxlLXNjYW5uaW5nEAQSZgoHcnVuLXVpZBIQcmVnaXN0cmF0aW9uLXVpZBgBIkdzaGEyNTY6OGZkZWJkMzJmM2FhZWFkMThmYWI3N2VlYmVmODY0NDk0NWNhNDk3ODNiZjdhYzYyNDk4Mzc2NmM1ZWE5YmUzYhohCgtjbHVzdGVyLXVpZBISCgZ0ZWFtLWISCG5zLWItdWlkIvgDeyJjaGVja3MiOlsicG9zdHVyZSJdLCJjbHVzdGVyIjoiY2x1c3Rlci11aWQiLCJjb250ZW50IjpbInNoYTI1NjoxZTZlZDY1ZDc3ZDYzNjRlZWFlZDVhNzQ1YmE1YzQ5ODVhZTJiNzAwZGQ4NWQ3Y2Y3ZjAyN2JkZjI5NGEzM2ZjIl0sImxpbWl0cyI6eyJtYXhBdHRlbXB0cyI6MywidGltZW91dFNlY29uZHMiOjcyMDB9LCJwcm92aWRlciI6eyJuYW1lIjoiZXhhbXBsZS1zY2FubmluZyIsInZlcnNpb24iOjR9LCJzdWJqZWN0cyI6W3siY2hlY2tzIjpbXSwibmFtZSI6InRlYW0tYSIsIm5hbWVzcGFjZVVJRCI6Im5zLWEtdWlkIiwicmVzb3VyY2UiOiIvdjEvbmFtZXNwYWNlcyIsInJldmlzaW9uIjoicmV2LW5zIiwidWlkIjoibnMtYS11aWQifSx7ImNoZWNrcyI6WyJwb3N0dXJlIl0sIm5hbWUiOiJ3ZWIiLCJuYW1lc3BhY2VVSUQiOiJucy1hLXVpZCIsInJlc291cmNlIjoiYXBwcy92MS9kZXBsb3ltZW50cyIsInJldmlzaW9uIjoicmV2LXcxIiwidWlkIjoidzEifV0sInZlcnNpb24iOjF9KAMyBgjAvqDYBg=="
+}

@@ -191,6 +191,16 @@ func (s *Server) start(ctx context.Context, req *providerv1.StartRequest) (*prov
 	if got := Digest(req.GetInput()); got != req.GetKey().GetInputDigest() {
 		return nil, Errorf(providerv1.ErrorReason_ERROR_REASON_DIGEST_MISMATCH, "start input digest is %s, the scan key names %s", got, req.GetKey().GetInputDigest())
 	}
+	// The input is scan input version 1 exactly (design 4F), for this
+	// provider's contract, and the scope is its namespace subjects: a
+	// handler never sees another input.
+	in, err := ParseScanInput(req.GetInput(), s.limits.GetMaxSubjects())
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckScanStart(req, in, s.desc.GetProvider()); err != nil {
+		return nil, err
+	}
 	op, err := s.h.Scanner.Start(ctx, req)
 	if err != nil {
 		return nil, err
