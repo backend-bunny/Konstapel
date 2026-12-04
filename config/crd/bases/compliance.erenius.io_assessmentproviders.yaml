@@ -73,8 +73,9 @@ spec:
               capabilities:
                 description: |-
                   capabilities are the operation groups this registration allows, at
-                  least one. Scan is the administrator's authorization for
-                  fresh-evidence requests; without it no scan is ever started.
+                  least one. Scan makes fresh-evidence scans available; without it no
+                  scan is ever started. It authorizes none: only a ComplianceBinding's
+                  spec.assessment.scan does.
                 items:
                   description: |-
                     AssessmentProviderCapability is one operation group of the

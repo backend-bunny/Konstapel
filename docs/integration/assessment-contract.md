@@ -328,9 +328,96 @@ Without the policy:
 
 Verification: `scripts/targeting-live.sh` runs `TestLiveEnforcementEpoch` on a
 disposable cluster with Kyverno. It checks migration, creation, a
-reporting-only server-side apply that omits the epoch, a forged epoch, an
-A→B→A change while the manager is stopped, and the fail-closed behavior without
-the policy.
+reporting-only server-side apply that omits the epoch, a scan-only apply, a
+forged epoch, an A→B→A change while the manager is stopped, and the fail-closed
+behavior without the policy.
+
+### Scan authorization
+
+`spec.assessment.scan` authorizes scans for fresh evidence through a
+registered external provider
+([design 4A-4I](../../openspec/changes/add-external-assessment-providers/design.md#4-optional-scans-and-distributed-ownership)).
+An `AssessmentProvider` that lists `Scan` makes scans available; only this
+block authorizes one, within the binding's targets.
+
+> **Not dispatched yet.** The API server accepts, defaults and validates the
+> block, but the controller does not start scans: every run collects existing
+> evidence only, whatever the block says. Freezing, dispatch, the
+> `minInterval` reservation and cancellation are later tasks of the change.
+
+```yaml
+spec:
+  assessment:
+    scan:
+      mode: Enabled               # Enabled | Disabled; required, no default
+      contract: example-scan/v1   # "<name>/v<version>"; a bare name is invalid
+      targets:
+        namespaceSelector: {}     # required; ANDed with the binding's targets
+      triggers: [Scheduled]       # Scheduled | Manual | Request
+      checks: [check-a, check-b]  # optional; omitted = every scan-capable check
+      limits: {}                  # required when Enabled; {} takes the defaults
+```
+
+| Field | Default | Rule |
+| --- | --- | --- |
+| `mode` | none | `Enabled` or `Disabled`. An omitted block or `Disabled` authorizes no scan, so existing bindings never scan after an upgrade. |
+| `contract` | none | `<name>/v<version>`: a lowercase provider name of at most 63 characters, as content names it in `compatibility.provider`, and a version of at least 1. Required when `Enabled`. |
+| `targets.namespaceSelector` | none | Required whenever `targets` is set, and `targets` is required when `Enabled`. Standard label selector semantics, evaluated together with the binding's own selector, so the scan namespaces are always a subset of the binding's targets. `{}` selects every binding target and nothing else. Namespace selection never implies a cloud account or region. |
+| `triggers` | `[Scheduled]` | 1 to 3 unique run trigger types. Manual (operator-created binding runs) and Request (`AssessmentRequest` runs) scan only when listed. |
+| `checks` | omitted | 1 to 64 unique check names (the profile policy name grammar). Omitted means every scan-capable check of the binding's content for the contract. |
+| `limits.timeout` | `2h` | Total budget of one scan operation, including every attempt and retry. Positive, at most `24h`. Separate from `collectionTimeout`. |
+| `limits.minInterval` | `24h` | Minimum time between two scan starts of the binding, across runs, triggers and controller replicas. At least `1h`. |
+| `limits.maxAttempts` | `3` | Provider attempts of one operation, 1 to 5. |
+
+`contract`, `targets` and `limits` are required when `mode` is `Enabled`; a
+`Disabled` block may keep its settings for later. Durations use the same
+grammar as the settings above. Each violation is reported on its own field,
+for example `spec.assessment.scan.contract: Required value: contract is
+required when mode is Enabled`.
+
+The block holds no execution configuration: no images, commands, arguments,
+environment, credentials, role ARNs, service accounts, cloud accounts,
+regions, provider parameters or free-form maps. Such a field is an unknown
+field. Strict field validation, the default of `kubectl` and of every
+documented command, rejects the request (`unknown field
+"spec.assessment.scan.image"`). Under `Warn` or `Ignore` the API server
+prunes it, so it is never stored or honored. Provider operational settings
+belong in the provider's own deployment configuration, and
+outcome-determining settings, such as a severity threshold, in versioned
+content. `AssessmentRequest` has no scan field, and neither has the
+`AssessmentRun` spec: a submitted `spec.scan` is rejected or pruned the same
+way, so a namespace user can neither enable nor broaden a scan.
+
+Only `konstapel-compliance-admin` writes bindings, so only compliance
+administrators set the block. The assessment requester, the provider
+administrator and viewer, the assessment operator, the exception editor, the
+compliance viewer and the built-in namespace `admin`, `edit` and `view` roles
+are denied create, update and patch. A scan edit is reporting-only: it keeps
+`spec.enforcementEpoch`, the engine policies and the revisions that accepted
+exceptions bind to.
+
+The binding status has two controller-owned scan fields:
+`status.assessment.scanReservation` (`runUID`, `reservedAt`), the reservation
+that will enforce `minInterval`, and the `ScanReady` condition, `False` with a
+reason (`ContractMismatch`, `ProviderUnavailable`, `ScanNotAvailable`,
+`UnknownCheck`, `NoTargets` or `LimitExceeded`) when an enabled authorization
+cannot be honored. Only the controller holds `compliancebindings/status` and
+`assessmentruns/status` write access. Status sent through the main resource
+is ignored. Neither field is written yet.
+
+Downgrading the CRD to a release without the block prunes it from responses,
+but the API server keeps it in etcd until the binding is rewritten, so it
+can reappear after a later upgrade. A controller without scan support ignores
+it and collects existing evidence only.
+
+Verification: `TestScanAuthorizationDefaults`,
+`TestScanAuthorizationRejectsInvalidBlocks`,
+`TestScanAuthorizationHoldsNoExecutionConfiguration`,
+`TestRequestsAndRunsCannotCarryScans`, `TestScanEditsKeepTheEnforcementEpoch`
+and `TestOnlyComplianceAdministratorsAuthorizeScans` (`api/v1alpha1`, against
+the generated CRDs, the shipped epoch policy and roles), and
+`TestLiveBindingScanAPI` (acceptance group `admission`) against a real API
+server, with real requests and SubjectAccessReviews.
 
 ## Scheduling and run execution
 

@@ -35,6 +35,25 @@ var goodBundle = "{name: hardening, digest: " + digestA + "}"
 
 func bind(rest string) string { return hdrB + "  profileRef: {name: p}\n  mode: Audit\n" + rest }
 
+// scanBind is a binding with a valid enabled scan block; each field
+// ("key: value") replaces or adds one key of the block.
+func scanBind(fields ...string) string {
+	block := map[string]string{"mode": "Enabled", "contract": "example-scan/v1", "targets": "{namespaceSelector: {}}", "limits": "{}"}
+	order := []string{"mode", "contract", "targets", "limits"}
+	for _, f := range fields {
+		k, v, _ := strings.Cut(f, ": ")
+		if _, ok := block[k]; !ok {
+			order = append(order, k)
+		}
+		block[k] = v
+	}
+	parts := make([]string, 0, len(order))
+	for _, k := range order {
+		parts = append(parts, k+": "+block[k])
+	}
+	return bind("  namespaceSelector: {}\n  assessment: {scan: {" + strings.Join(parts, ", ") + "}}\n")
+}
+
 func conformanceCases() []conformanceCase {
 	manyPolicies := "[" + strings.TrimSuffix(strings.Repeat("{name: a}, ", 257), ", ") + "]"
 	return []conformanceCase{
@@ -118,6 +137,52 @@ func conformanceCases() []conformanceCase {
 		{name: "assessment-dest-bad-name", doc: bind("  namespaceSelector: {}\n  assessment: {destinationRef: {name: Dest, uid: abc}}\n")},
 		{name: "assessment-dest-long-uid", doc: bind("  namespaceSelector: {}\n  assessment: {destinationRef: {name: d, uid: '" + strings.Repeat("u", 65) + "'}}\n")},
 		{name: "binding-epoch-ignored", doc: bind("  namespaceSelector: {}\n  enforcementEpoch: 3\n")},
+		// add-external-assessment-providers 4.1.1: the scan authorization block.
+		{name: "scan-enabled-defaults", doc: scanBind()},
+		{name: "scan-full", doc: scanBind("triggers: [Request, Scheduled, Manual]", "checks: [check-b, check.a]", "limits: {timeout: 24h, minInterval: 60m, maxAttempts: 5}")},
+		{name: "scan-selector", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {matchLabels: {scan: 'yes'}, matchExpressions: [{key: tier, operator: In, values: [web]}]}}, limits: {}}}\n")},
+		{name: "scan-disabled-bare", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Disabled}}\n")},
+		{name: "scan-disabled-kept", doc: scanBind("mode: Disabled", "checks: [check-a]")},
+		{name: "scan-null", doc: bind("  namespaceSelector: {}\n  assessment: {scan: null}\n")},
+		{name: "scan-null-settings", doc: scanBind("triggers: null", "checks: null", "limits: {timeout: null, minInterval: null, maxAttempts: null}")},
+		{name: "scan-largest", doc: scanBind("contract: "+strings.Repeat("a", 63)+"/v999999999", "checks: [c]")},
+		{name: "scan-no-mode", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {contract: example-scan/v1, targets: {namespaceSelector: {}}, limits: {}}}\n")},
+		{name: "scan-bad-mode", doc: scanBind("mode: On")},
+		{name: "scan-no-contract", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, targets: {namespaceSelector: {}}, limits: {}}}\n")},
+		{name: "scan-no-targets", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, contract: example-scan/v1, limits: {}}}\n")},
+		{name: "scan-no-selector", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, contract: example-scan/v1, targets: {}, limits: {}}}\n")},
+		{name: "scan-no-limits", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {}}}}\n")},
+		{name: "scan-bare-contract", doc: scanBind("contract: example-scan")},
+		{name: "scan-contract-v0", doc: scanBind("contract: example-scan/v0")},
+		{name: "scan-contract-10-digits", doc: scanBind("contract: example-scan/v1234567890")},
+		{name: "scan-contract-long-name", doc: scanBind("contract: " + strings.Repeat("a", 64) + "/v1")},
+		{name: "scan-contract-empty-disabled", doc: scanBind("mode: Disabled", "contract: ''")},
+		{name: "scan-trigger-repeated", doc: scanBind("triggers: [Manual, Manual]")},
+		{name: "scan-trigger-unknown", doc: scanBind("triggers: [Webhook]")},
+		{name: "scan-triggers-empty", doc: scanBind("triggers: []")},
+		{name: "scan-checks-empty", doc: scanBind("checks: []")},
+		{name: "scan-check-repeated", doc: scanBind("checks: [a, b, a]")},
+		{name: "scan-check-bad", doc: scanBind("checks: [Check_A]")},
+		{name: "scan-65-checks", doc: scanBind("checks: [" + strings.TrimSuffix(func() string {
+			var b strings.Builder
+			for i := 0; i < 65; i++ {
+				b.WriteString("c" + strings.Repeat("a", i) + ", ")
+			}
+			return b.String()
+		}(), ", ") + "]")},
+		{name: "scan-timeout-above-24h", doc: scanBind("limits: {timeout: 24h0m1s}")},
+		{name: "scan-timeout-days", doc: scanBind("limits: {timeout: 1d}")},
+		{name: "scan-timeout-empty", doc: scanBind("limits: {timeout: ''}")},
+		{name: "scan-min-interval-below-1h", doc: scanBind("limits: {minInterval: 59m}")},
+		{name: "scan-min-interval-empty", doc: scanBind("limits: {minInterval: ''}")},
+		{name: "scan-attempts-zero", doc: scanBind("limits: {maxAttempts: 0}")},
+		{name: "scan-attempts-six", doc: scanBind("limits: {maxAttempts: 6}")},
+		{name: "scan-selector-bad-key", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {matchLabels: {'a b': x}}}, limits: {}}}\n")},
+		// Execution configuration is an unknown field: the server prunes it
+		// (or rejects it under strict field validation), the preview rejects.
+		{name: "scan-image", doc: scanBind("image: 'ghcr.io/example/scanner:1'"), stricter: true},
+		{name: "scan-region", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {}, region: eu-north-1}, limits: {}}}\n"), stricter: true},
+		{name: "scan-parameters", doc: scanBind("limits: {parameters: {severity: HIGH}}"), stricter: true},
 		{name: "binding-unknown-spec-field", doc: bind("  namespaceSelector: {}\n  surprise: 1\n"), stricter: true},
 		{name: "profile-unknown-spec-field", doc: prof(goodBundle, "[{name: a, surprise: 1}]"), stricter: true},
 	}

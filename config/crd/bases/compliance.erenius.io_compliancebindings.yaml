@@ -144,6 +144,232 @@ spec:
                     - message: must be a positive duration
                       rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
                         || duration(self) > duration(''0s'')'
+                  scan:
+                    description: |-
+                      scan authorizes scans for fresh evidence through a registered
+                      provider that allows Scan. Omitted means scans are disabled, so
+                      existing bindings never scan after an upgrade. Only compliance
+                      administrators write bindings; requests, runs, content and provider
+                      registrations cannot enable, broaden or parameterize a scan.
+                    properties:
+                      checks:
+                        description: |-
+                          checks restricts scans to these checks of the binding's content for
+                          the pinned contract: 1 to 64 unique names. Omitted means every
+                          scan-capable check. A name the content does not select for the
+                          contract refuses the scan; it is never dropped silently.
+                        items:
+                          description: |-
+                            ScanCheckName names one check of the binding's content, in the grammar
+                            profiles use for policy names.
+                          maxLength: 253
+                          minLength: 1
+                          pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      contract:
+                        description: |-
+                          contract pins the provider contract and version ("<name>/v<version>",
+                          such as example-scan/v1) that content selects as
+                          compatibility.provider. When a run freezes, the controller resolves it
+                          to one exact registration and contract version; content of another
+                          contract or version, or a registration that is not Ready, incompatible,
+                          without Scan or with new requests disabled, refuses the scan.
+                          Required when mode is Enabled.
+                        maxLength: 74
+                        minLength: 4
+                        type: string
+                        x-kubernetes-validations:
+                        - message: 'must be <name>/v<version>, such as example-scan/v1:
+                            a lowercase provider name and a contract version of at
+                            least 1; a bare name is not a pin'
+                          rule: self.matches('^[a-z0-9]+(-[a-z0-9]+)*/v[1-9][0-9]{0,8}$')
+                        - message: the provider name must be at most 63 characters
+                          rule: '!self.matches(''^[^/]{64}'')'
+                      limits:
+                        description: |-
+                          limits bound each scan. Required when mode is Enabled; an empty
+                          object takes every default.
+                        properties:
+                          maxAttempts:
+                            default: 3
+                            description: |-
+                              maxAttempts bounds the provider's attempts of one scan operation:
+                              1 to 5.
+                            format: int32
+                            maximum: 5
+                            minimum: 1
+                            type: integer
+                          minInterval:
+                            default: 24h
+                            description: |-
+                              minInterval is the minimum time between two scan starts of the
+                              binding, across runs, triggers and controller replicas: at least 1h.
+                            maxLength: 32
+                            minLength: 2
+                            type: string
+                            x-kubernetes-validations:
+                            - message: must be at least 1h
+                              rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                                || duration(self) >= duration(''1h'')'
+                            - message: must be a duration such as 24h, 90m or 2160h;
+                                days, cron expressions and signs are not supported
+                              rule: self.matches('^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$')
+                            - message: must be a positive duration
+                              rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                                || duration(self) > duration(''0s'')'
+                          timeout:
+                            default: 2h
+                            description: |-
+                              timeout is the total budget of one scan operation, including every
+                              attempt and retry: positive and at most 24h. It is separate from
+                              collectionTimeout.
+                            maxLength: 32
+                            minLength: 2
+                            type: string
+                            x-kubernetes-validations:
+                            - message: must be at most 24h
+                              rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                                || duration(self) <= duration(''24h'')'
+                            - message: must be a duration such as 24h, 90m or 2160h;
+                                days, cron expressions and signs are not supported
+                              rule: self.matches('^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$')
+                            - message: must be a positive duration
+                              rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                                || duration(self) > duration(''0s'')'
+                        type: object
+                      mode:
+                        description: |-
+                          mode is Enabled or Disabled. It has no default. Disabled, like an
+                          omitted block, authorizes no scan.
+                        enum:
+                        - Enabled
+                        - Disabled
+                        type: string
+                      targets:
+                        description: targets narrows the binding's targets. Required
+                          when mode is Enabled.
+                        properties:
+                          namespaceSelector:
+                            description: |-
+                              namespaceSelector selects namespaces by their labels, with standard
+                              Kubernetes LabelSelector semantics, and is ANDed with the binding's
+                              own targets: the scan namespaces are always a subset of them. It is
+                              required; an explicit empty selector ({}) selects every binding
+                              target and nothing outside them. Namespace selection never implies a
+                              cloud account, region or other scope.
+                            properties:
+                              matchExpressions:
+                                description: matchExpressions is a list of label selector
+                                  requirements; requirements are ANDed.
+                                items:
+                                  description: NamespaceSelectorRequirement is a bounded
+                                    metav1.LabelSelectorRequirement.
+                                  properties:
+                                    key:
+                                      description: key is the label key the selector
+                                        applies to.
+                                      maxLength: 317
+                                      type: string
+                                      x-kubernetes-validations:
+                                      - message: must be a valid label key (qualified
+                                          name)
+                                        rule: '!format.qualifiedName().validate(self).hasValue()'
+                                    operator:
+                                      description: operator is In, NotIn, Exists,
+                                        or DoesNotExist.
+                                      enum:
+                                      - In
+                                      - NotIn
+                                      - Exists
+                                      - DoesNotExist
+                                      type: string
+                                    values:
+                                      description: values for In and NotIn; must be
+                                        empty for Exists and DoesNotExist.
+                                      items:
+                                        maxLength: 63
+                                        type: string
+                                      maxItems: 64
+                                      type: array
+                                      x-kubernetes-list-type: atomic
+                                      x-kubernetes-validations:
+                                      - message: values must be valid label values
+                                        rule: self.all(v, !format.labelValue().validate(v).hasValue())
+                                  required:
+                                  - key
+                                  - operator
+                                  type: object
+                                  x-kubernetes-validations:
+                                  - message: In and NotIn require values; Exists and
+                                      DoesNotExist must not set values
+                                    rule: 'self.operator in [''In'', ''NotIn''] ?
+                                      (has(self.values) && size(self.values) > 0)
+                                      : (!has(self.values) || size(self.values) ==
+                                      0)'
+                                maxItems: 32
+                                type: array
+                                x-kubernetes-list-type: atomic
+                              matchLabels:
+                                additionalProperties:
+                                  description: LabelValue is a Kubernetes label value.
+                                  maxLength: 63
+                                  type: string
+                                description: matchLabels requires each {key,value}
+                                  pair; requirements are ANDed.
+                                maxProperties: 64
+                                type: object
+                                x-kubernetes-validations:
+                                - message: keys must be valid label keys (qualified
+                                    names)
+                                  rule: self.all(k, !format.qualifiedName().validate(k).hasValue())
+                                - message: values must be valid label values
+                                  rule: self.all(k, !format.labelValue().validate(self[k]).hasValue())
+                            type: object
+                            x-kubernetes-map-type: atomic
+                        required:
+                        - namespaceSelector
+                        type: object
+                      triggers:
+                        default:
+                        - Scheduled
+                        description: |-
+                          triggers are the run triggers that scan: Scheduled, Manual
+                          (operator-created binding runs) and Request (AssessmentRequest
+                          namespace runs). Each is listed at most once. Defaults to
+                          [Scheduled]: manual and request runs scan only when listed.
+                        items:
+                          description: TriggerType records what caused a run.
+                          enum:
+                          - Scheduled
+                          - Manual
+                          - Request
+                          type: string
+                        maxItems: 3
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                    required:
+                    - mode
+                    type: object
+                    x-kubernetes-validations:
+                    - fieldPath: .contract
+                      message: contract is required when mode is Enabled
+                      reason: FieldValueRequired
+                      rule: self.mode != 'Enabled' || has(self.contract)
+                    - fieldPath: .targets
+                      message: targets.namespaceSelector is required when mode is
+                        Enabled; use {} for every binding target
+                      reason: FieldValueRequired
+                      rule: self.mode != 'Enabled' || has(self.targets)
+                    - fieldPath: .limits
+                      message: limits is required when mode is Enabled; use {} for
+                        the defaults
+                      reason: FieldValueRequired
+                      rule: self.mode != 'Enabled' || has(self.limits)
                 type: object
               enforcementEpoch:
                 description: |-
@@ -623,6 +849,24 @@ spec:
                     required:
                     - name
                     - uid
+                    type: object
+                  scanReservation:
+                    description: |-
+                      scanReservation enforces spec.assessment.scan.limits.minInterval
+                      across runs, triggers and controller replicas.
+                    properties:
+                      reservedAt:
+                        description: reservedAt is when the reservation was taken.
+                        format: date-time
+                        type: string
+                      runUID:
+                        description: runUID is the UID of the run holding the reservation.
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - reservedAt
+                    - runUID
                     type: object
                   schedule:
                     description: schedule is the persisted snapshot schedule.

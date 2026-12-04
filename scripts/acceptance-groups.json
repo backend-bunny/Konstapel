@@ -21,6 +21,7 @@
       "TestLiveSigningRecoveryCredentials",
       "TestLiveRequesterAttribution",
       "TestLiveAssessmentProviderAPI",
+      "TestLiveBindingScanAPI",
       "TestLivePolicyPreviewObservation"
     ]
   },

@@ -133,3 +133,15 @@ func (v *Validator) prepare(obj map[string]any) {
 	pruning.Prune(obj, v.structural, true)
 	defaulting.Default(obj, v.structural)
 }
+
+// UnknownFields prunes obj in place, as the API server does before storing
+// it, and returns the paths of the fields it removed. Under strict field
+// validation (kubectl's default) the API server rejects a request with any
+// of them; under Warn or Ignore it stores the pruned object.
+func (v *Validator) UnknownFields(obj map[string]any) []string {
+	return pruning.PruneWithOptions(obj, v.structural, true, structuralschema.UnknownFieldPathOptions{TrackUnknownFieldPaths: true})
+}
+
+// Schema returns the kind's structural schema, for tests that inspect which
+// fields a kind accepts.
+func (v *Validator) Schema() *structuralschema.Structural { return v.structural }

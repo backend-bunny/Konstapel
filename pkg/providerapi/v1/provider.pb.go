@@ -87,7 +87,8 @@ const (
 	Capability_CAPABILITY_COLLECT Capability = 1
 	// Start, Get, Cancel, ReadResult and Acknowledge: explicitly requested
 	// fresh evidence. A host uses it only when the provider registration
-	// allows it and the frozen request opts in.
+	// allows it and the run's frozen scan authorization, from its binding,
+	// permits the scan. An AssessmentRequest never enables one.
 	Capability_CAPABILITY_SCAN Capability = 2
 	// Evaluate: pure evaluation of frozen payloads.
 	Capability_CAPABILITY_EVALUATE Capability = 3

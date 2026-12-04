@@ -65,3 +65,32 @@ func TestEpochMigrationKeepsRevision(t *testing.T) {
 		t.Fatal("BindingEpoch must fall back to generation only when no epoch is set")
 	}
 }
+
+// A scan authorization edit (add-external-assessment-providers 4.1.1) is
+// reporting-only: adding, changing, disabling or removing
+// spec.assessment.scan keeps the contribution and exception-eligibility
+// revisions when the epoch is unchanged, as the admission policy keeps it.
+func TestScanEditsKeepEnforcementRevisions(t *testing.T) {
+	b := binding("b", "pr", v1alpha1.ModeDeny, v1alpha1.NamespaceSelector{})
+	b.Generation, b.Spec.EnforcementEpoch = 3, 2
+	before, beforeElig := revisions(t, b)
+	attempts := int32(1)
+	for name, scan := range map[string]*v1alpha1.ScanAuthorization{
+		"enabled": {Mode: v1alpha1.ScanModeEnabled, Contract: "example-scan/v1",
+			Targets: &v1alpha1.ScanTargets{NamespaceSelector: &v1alpha1.NamespaceSelector{}}, Limits: &v1alpha1.ScanLimits{}},
+		"narrowed": {Mode: v1alpha1.ScanModeEnabled, Contract: "example-scan/v2",
+			Targets:  &v1alpha1.ScanTargets{NamespaceSelector: &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"scan": "yes"}}},
+			Triggers: []v1alpha1.TriggerType{v1alpha1.TriggerRequest}, Checks: []v1alpha1.ScanCheckName{"check-a"},
+			Limits: &v1alpha1.ScanLimits{Timeout: "4h", MinInterval: "48h", MaxAttempts: &attempts}},
+		"disabled": {Mode: v1alpha1.ScanModeDisabled},
+		"removed":  nil,
+	} {
+		edited := *b.DeepCopy()
+		edited.Generation = 4
+		edited.Spec.Assessment = &v1alpha1.BindingAssessment{Scan: scan}
+		after, afterElig := revisions(t, edited)
+		if before[0] != after[0] || beforeElig[0] != afterElig[0] {
+			t.Errorf("scan edit %q rotated the enforcement revision", name)
+		}
+	}
+}

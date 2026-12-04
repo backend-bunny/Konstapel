@@ -473,6 +473,17 @@ func explicitEmpty(kind string, spec map[string]any) string {
 					return "spec.assessment." + k
 				}
 			}
+			if sc, ok := a["scan"].(map[string]any); ok {
+				if s, ok := sc["contract"].(string); ok && s == "" {
+					return "spec.assessment.scan.contract"
+				}
+				l, _ := sc["limits"].(map[string]any)
+				for _, k := range []string{"timeout", "minInterval"} {
+					if s, ok := l[k].(string); ok && s == "" {
+						return "spec.assessment.scan.limits." + k
+					}
+				}
+			}
 		}
 	case KindProfile:
 		pols, _ := spec["policies"].([]any)
