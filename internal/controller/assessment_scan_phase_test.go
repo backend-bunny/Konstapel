@@ -740,9 +740,12 @@ func TestScanNoDispatchKeepsTheOriginalDeadline(t *testing.T) {
 		case st.Deadlines == nil || !st.Deadlines.Collection.Time.Equal(original) || st.Deadlines.ScanEnded != nil:
 			t.Fatalf("deadlines %+v, want the original %s", st.Deadlines, original)
 		}
+		// Collect never gets a later deadline: no second window. (The
+		// host also bounds it by its own clock plus collectionTimeout,
+		// which the test's clock may be ahead of.)
 		sent := e.st.sent()
-		if !sent[len(sent)-1].GetDeadline().AsTime().Equal(original) {
-			t.Fatalf("Collect deadline %v, want %s", sent[len(sent)-1].GetDeadline().AsTime(), original)
+		if got := sent[len(sent)-1].GetDeadline().AsTime(); got.After(original) {
+			t.Fatalf("Collect deadline %v, after the original %s", got, original)
 		}
 		if r.Status.Summary.Evidence.Completeness != "Complete" {
 			t.Fatalf("a scan that was not performed made evidence %s", r.Status.Summary.Evidence.Completeness)
