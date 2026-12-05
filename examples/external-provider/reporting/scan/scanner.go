@@ -38,8 +38,15 @@
 //
 // The Job controller counts activeDeadlineSeconds from the resume, so the
 // scanner measures the time left again once the resume returned and
-// shortens the bound to it (or fails the operation if nothing is left):
-// the Job never runs past the frozen deadline, whatever the resume took.
+// shortens the bound to it (or fails the operation if less than one whole
+// second is left, since activeDeadlineSeconds cannot express less): the
+// Job never runs past the frozen deadline, whatever the resume took.
+//
+// Two windows remain, both inherent to the Kubernetes API. Shortening is a
+// second API call, so between the resume and the shorten the Pod is bounded
+// only by the pre-resume value. And the deadline-passed path deletes the
+// Job in the foreground, so its Pod keeps running until the deletion
+// completes; the operation is recorded failed before that.
 //
 // The Job is created suspended. Only a replica that then moves the record
 // from Pending to Running resumes it, and Cancel moves the record to
@@ -537,9 +544,14 @@ func (s *Scanner) stepRunning(ctx context.Context, r *record) (*record, error) {
 		// resume, which happened after the budget was read: the time
 		// the request took would otherwise extend the bound past the
 		// frozen deadline. Measure again and shorten the bound to what
-		// is left now; a Job with nothing left is not allowed to run.
+		// is left now. activeDeadlineSeconds is whole seconds with a
+		// floor of one, so a Job with less than a whole second left
+		// is not allowed to run: its bound would pass the deadline.
+		// The foreground delete leaves the Pod running until it
+		// completes. Shortening is a second call: until it lands the
+		// Pod is bounded by the pre-resume value.
 		left := budget(r, s.now())
-		if left <= 0 {
+		if left < time.Second {
 			if err := s.deleteJob(ctx, resumed); err != nil {
 				return nil, err
 			}

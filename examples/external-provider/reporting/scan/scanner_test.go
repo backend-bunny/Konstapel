@@ -628,6 +628,9 @@ func TestResumeLatencyNeverExtendsTheBound(t *testing.T) {
 		{"timeout nearer than the deadline", 5 * time.Hour, 5 * time.Second, false},
 		{"fractional latency", 30 * time.Minute, 1500 * time.Millisecond, false},
 		{"deadline passes during the resume", 30 * time.Second, time.Minute, true},
+		{"under a second left after the resume", 30 * time.Second, 29*time.Second + 500*time.Millisecond, true},
+		{"exactly one second left after the resume", 30 * time.Second, 29 * time.Second, false},
+		{"one second less a millisecond left", 30 * time.Second, 29*time.Second + 999*time.Millisecond, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c := newFakeCluster(), &clock{now: t0}
