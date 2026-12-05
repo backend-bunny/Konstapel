@@ -146,10 +146,8 @@ func check(ctx context.Context, r Reporting, mut *mutation) []error {
 	if err != nil {
 		return []error{violation(KindSetup, "serve the provider: %v", err)}
 	}
-	s := &session{r: r, m: m, addr: addr, timeout: r.Timeout}
-	if s.timeout == 0 {
-		s.timeout = DefaultTimeout
-	}
+	s := newSession(r.Expect, m, addr, r.Timeout)
+	s.r = r
 	defer s.close()
 	s.credentials(ctx)
 	c, err := s.host()
@@ -173,12 +171,20 @@ func check(ctx context.Context, r Reporting, mut *mutation) []error {
 
 // session is one run against one served provider.
 type session struct {
+	expect  providerkit.Compatibility
 	r       Reporting
 	m       *material
 	addr    string
 	timeout time.Duration
 	conns   []*grpc.ClientConn
 	errs    []error
+}
+
+func newSession(expect providerkit.Compatibility, m *material, addr string, timeout time.Duration) *session {
+	if timeout == 0 {
+		timeout = DefaultTimeout
+	}
+	return &session{expect: expect, m: m, addr: addr, timeout: timeout}
 }
 
 func (s *session) fail(k Kind, format string, args ...any) {
@@ -220,7 +226,7 @@ func (s *session) host() (*providerkit.Client, error) {
 		return nil, err
 	}
 	s.conns = append(s.conns, conn)
-	return providerkit.NewClient(conn, s.r.Expect, nil)
+	return providerkit.NewClient(conn, s.expect, nil)
 }
 
 // raw is a plain protocol client presenting cert (none when nil): it
@@ -258,7 +264,7 @@ func (s *session) credentials(ctx context.Context) {
 			continue
 		}
 		cctx, done := s.call(ctx)
-		_, err = cl.Describe(cctx, &providerv1.DescribeRequest{Header: s.r.Expect.Header()})
+		_, err = cl.Describe(cctx, &providerv1.DescribeRequest{Header: s.expect.Header()})
 		done()
 		switch {
 		case c.admit && err != nil:
@@ -345,15 +351,15 @@ func (s *session) collection(ctx context.Context, c *providerkit.Client) []byte 
 	if len(res.GetEvidence()) == 0 {
 		s.fail(KindSetup, "the case's collection has no evidence, so scope, duplicate and determinism checks would pass vacuously")
 	}
-	s.scope(data, res)
+	s.scope(s.r.Inventory, s.r.Outside, data, res)
 	s.transfer(ctx, c, ref, data)
 	s.duplicates(ctx, c, ref, data, res)
 	return data
 }
 
-// scope checks that a collection stays within the frozen inventory.
-func (s *session) scope(data []byte, res *providerv1.CollectionResult) {
-	inv := s.r.Inventory
+// scope checks that a collection stays within the frozen inventory and
+// never mentions an outside subject.
+func (s *session) scope(inv *providerv1.Inventory, outside []*providerv1.InventorySubject, data []byte, res *providerv1.CollectionResult) {
 	expected := map[string]map[string]bool{}
 	workloads := map[string]bool{}
 	for _, sub := range inv.GetSubjects() {
@@ -406,7 +412,7 @@ func (s *session) scope(data []byte, res *providerv1.CollectionResult) {
 			s.fail(KindScope, "limitation %d names a check the inventory does not expect for its subject", i)
 		}
 	}
-	for i, o := range s.r.Outside {
+	for i, o := range outside {
 		for _, v := range []string{o.GetUid(), o.GetName()} {
 			if bytes.Contains(data, []byte(v)) {
 				s.fail(KindScope, "the result mentions %q of outside subject %d", v, i)
@@ -603,7 +609,7 @@ func canonical(obs []*providerv1.Observation) []string {
 func (s *session) read(ctx context.Context, cl providerv1.AssessmentProviderClient, id string, offset uint64) error {
 	cctx, done := s.call(ctx)
 	defer done()
-	stream, err := cl.ReadResult(cctx, &providerv1.ReadResultRequest{Header: s.r.Expect.Header(), ResultId: id, Offset: offset})
+	stream, err := cl.ReadResult(cctx, &providerv1.ReadResultRequest{Header: s.expect.Header(), ResultId: id, Offset: offset})
 	if err != nil {
 		return err
 	}

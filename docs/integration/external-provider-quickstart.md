@@ -41,6 +41,7 @@ is its own Go module (`example.com/konstapel-reporting`), with its own
 | `chart/`, `image/` | The [reference provider chart](external-provider-chart.md) and the melange/apko recipe of its image. |
 | `imports_test.go` | Fails if the module depends, directly or transitively, on any Konstapel package other than `pkg/providerapi/v1`, `pkg/providerkit` and the conformance suite `pkg/providerkit/conformance`, in particular anything under `internal/` or `api/`. |
 | `provider/conformance_test.go` | Runs the reusable [conformance suite](#run-the-conformance-suite) against the provider, and its mutation catalogue against deliberately broken copies of it. |
+| `scan/conformance_test.go` | Runs the suite's [scan section](#scan-providers) against the scan worker over a fake cluster, and its scan mutation catalogue against deliberately broken copies of it. |
 | `host/host_test.go` | Runs the same assessment in process, and checks that a wrong server name, an unauthorized host identity, a call without a deadline and an incompatible evaluator version are refused. |
 
 Its `go.mod` has
@@ -210,10 +211,68 @@ them against a case whose result spans several chunks and whose evaluation
 has an attributable observation, or the chunk-size and flapping mutations
 go undetected and `RunMutations` fails.
 
+### Scan providers
+
+The scan section checks a provider that serves `CAPABILITY_SCAN`. The
+example runs it against its scan worker (`scan/`) in
+`scan/conformance_test.go`; from `examples/external-provider/reporting`:
+
+```sh
+go test -mod=readonly -count=1 ./scan -run 'TestReferenceScanWorkerConforms|TestScanConformanceCatchesBrokenReferenceWorkers'
+```
+
+A case is a `conformance.Scan`:
+
+| Field | What it is |
+| --- | --- |
+| `Expect` | The registration's `providerkit.Compatibility`. It must allow Scan. |
+| `Target` | How the suite starts the provider and gets its `Work`. `conformance.KitScan(desc, provider)` serves a kit provider as `Kit` does. |
+| `Input` | The frozen scan, a [scan input version 1](external-provider-protocol.md#scan-input-version-1) for the provider's contract, with `maxAttempts` 2 to 4 and `timeoutSeconds` 60 to 43200. A successful scan of it must have evidence. |
+| `Outside` | At least one subject the source holds that the input omits, with a UID and name that do not occur in the input. |
+
+`Work` is what the protocol does not show: the number of logical scans
+the provider started, whether the work of an operation runs, and until
+when its runtime lets it run. Through `Work` the suite also makes an
+attempt succeed or fail and lets cancelled work stop. The example's
+`Work` reads the fake cluster's Jobs, plays the Job controller, and runs
+a succeeding attempt with the scan Pod's own code.
+
+| Kind | Checks |
+| --- | --- |
+| `scan-input` | A Start whose input is not canonical, has an unknown member, is not version 1 or is for another contract, or whose scope is not the input's cluster and namespace subjects, is `ERROR_REASON_INVALID_REQUEST`. An input that does not match the key's digest is `ERROR_REASON_DIGEST_MISMATCH`. A refused Start starts no work. |
+| `idempotent-start` | Concurrent first Starts of a key, and retries on the same or a fresh connection, with a later deadline and after the operation ended, return the one operation and start one logical scan. |
+| `conflicting-input` | The same key with another input is `ERROR_REASON_OPERATION_CONFLICT` and changes nothing. |
+| `operation-state` | An operation never goes back to `PENDING` once it runs, back to work once it is `CANCELING`, or out of a terminal state, and keeps its key, creation time and result. Work that succeeded is reported `SUCCEEDED`. An unknown operation is `ERROR_REASON_NOT_FOUND`. |
+| `cancellation` | Cancel of running work returns `CANCELING` or a terminal state, a repeated Cancel succeeds, `CANCELED` is never reported while the work runs, and Cancel of a terminal operation changes nothing, its result included. |
+| `scan-budget` | The work's runtime bound is at most the frozen deadline, also after a retry with a later deadline, and at most `timeoutSeconds` after the Start, within one second (`BoundTolerance`). No operation reports more attempts than `maxAttempts`, and no attempt runs after that many failed. |
+
+`credential`, `malformed-request`, `malformed-response`, `negative-scope`,
+`bounded-transfer` and `duplicate-operation` apply to Start, Get, Cancel
+and the scan result as they do to collection.
+
+The protocol does not require, so the suite does not check, that a
+cancellation completes, that an operation reports a terminal state after
+its deadline or its last failed attempt (only that its work stops), that a
+released result is no longer served, or that a Start whose deadline passed
+is refused. It does not send an input over the subject bound.
+
+`conformance.RunScanMutations(t, case)` requires the case to pass, then
+breaks the provider once per entry of `conformance.ScanMutations()` and
+requires each break to be reported with its own kind: an unlisted host
+authorized, a Start header ignored, a Start answered with another key, an
+input made canonical, stripped of unknown members or moved to the served
+contract instead of refused, a scope taken from the input, a new operation
+or a second scan per retry, a conflicting input accepted, unknown
+operations invented, a succeeded operation reported running again,
+`CANCELED` reported while the work stops, a repeated Cancel refused, a
+terminal operation overwritten by Cancel, the deadline, timeout or attempt
+bound ignored, more attempts reported than frozen, a result beyond the
+input, a corrupted result chunk, and an Acknowledge that ignores the
+digest.
+
 Passing the suite shows protocol conformance for the tested case only. It
 does not make a provider supported, or show that its evidence is right for
-any real source or scanner. Scan providers (Start, Get and Cancel) are not
-covered yet.
+any real source or scanner.
 
 ## What to change for your own provider
 

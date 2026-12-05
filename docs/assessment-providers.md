@@ -1604,8 +1604,10 @@ providers of the `konstapel.provider.v1` protocol have their own public
 suite, `pkg/providerkit/conformance`, which a provider outside the
 repository runs from its own tests: credentials, malformed requests and
 responses, negative scope, bounded transfer, duplicate operations and
-deterministic evaluation, with a mutation catalogue run against the
-reference provider and an in-package kit fixture. See
+deterministic evaluation, and for scan providers scan input, idempotent
+Start, conflicting input, operation state, cancellation and budget, with
+mutation catalogues run against the reference provider, the reference
+scan worker and in-package kit fixtures. See
 [Run the conformance suite](integration/external-provider-quickstart.md#run-the-conformance-suite).
 
 Cases live under `testdata/providers/conformance/v1/<provider>/`:
