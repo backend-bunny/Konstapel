@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.6.0](https://github.com/backend-bunny/Konstapel/compare/v0.5.0...v0.6.0) (2026-12-05)
+
+
+### Features
+
+* **api:** binding scan authorization block (4.1.1) ([#448](https://github.com/backend-bunny/Konstapel/issues/448)) ([4165899](https://github.com/backend-bunny/Konstapel/commit/416589915d30f2269fff663bd4f4bcb6792c796d))
+* **controller:** freeze binding-authorized scans, dispatch gated off (4.1.2) ([#469](https://github.com/backend-bunny/Konstapel/issues/469)) ([31b6fc6](https://github.com/backend-bunny/Konstapel/commit/31b6fc6144ddf79075c568f1f483c8531d1d23a8))
+* **controller:** poll, retrieve and cancel scans in phased deadlines (4.3) ([#490](https://github.com/backend-bunny/Konstapel/issues/490)) ([544ba74](https://github.com/backend-bunny/Konstapel/commit/544ba74dddfaf8542821e07442c59b5c577a92fc))
+* **provider:** durable scan operations and synthetic Job worker (4.2) ([#451](https://github.com/backend-bunny/Konstapel/issues/451)) ([ea88b6c](https://github.com/backend-bunny/Konstapel/commit/ea88b6ce16e78f387850d46ddc4a8c2efeeaa8b4))
+
+
+### Bug Fixes
+
+* **controller:** block scans until the previous scan's termination is confirmed (4.3) ([#494](https://github.com/backend-bunny/Konstapel/issues/494)) ([5b7bbbe](https://github.com/backend-bunny/Konstapel/commit/5b7bbbe9260b79f9acb0e6a20e7dfc78393b60a5))
+* **scan-worker:** never exceed the frozen deadline by a sub-second, test and document the shorten call ([#495](https://github.com/backend-bunny/Konstapel/issues/495)) ([b6ef1c2](https://github.com/backend-bunny/Konstapel/commit/b6ef1c25eb299907453eda4c8f930d3b492ff0ad))
+* **scan-worker:** never let resume latency extend the Job's runtime bound ([#493](https://github.com/backend-bunny/Konstapel/issues/493)) ([a47ff6e](https://github.com/backend-bunny/Konstapel/commit/a47ff6e43fd93d95bf47ada8f5035e22da52e701))
+* **scan:** attribute a narrow scan's result only within its authorized scope (2.1) ([#501](https://github.com/backend-bunny/Konstapel/issues/501)) ([c3033aa](https://github.com/backend-bunny/Konstapel/commit/c3033aa03676c6906d825ea93142b89d29ef3209))
+
+
+### Build and Image
+
+* add the documentation lint wrapper with tests (1.3) ([#486](https://github.com/backend-bunny/Konstapel/issues/486)) ([ffc41ff](https://github.com/backend-bunny/Konstapel/commit/ffc41fff24d92dd9dd452d9fc1f896f244b1b3c4))
+* **deps:** update dependency nodejs to v26 ([#450](https://github.com/backend-bunny/Konstapel/issues/450)) ([65b4c26](https://github.com/backend-bunny/Konstapel/commit/65b4c26973823173f7115d9342ba52e8481262a7))
+* vendor the reviewed structural linter for the documentation (1.2) ([#483](https://github.com/backend-bunny/Konstapel/issues/483)) ([4d0f566](https://github.com/backend-bunny/Konstapel/commit/4d0f566d2fcb9b3773fb1b168352958da4baff46))
+
 ## [0.5.0](https://github.com/backend-bunny/Konstapel/compare/v0.4.0...v0.5.0) (2026-12-04)
 
 
