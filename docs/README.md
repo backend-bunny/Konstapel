@@ -55,7 +55,11 @@ gates. OpenSpec planning completion does not mean a feature has shipped.
   [reporting quickstart](integration/external-provider-quickstart.md) run
   from an independent module, and its
   [reference provider chart](integration/external-provider-chart.md)
-  (test/demo). Registrations are probed only with the chart's
+  (test/demo), and the
+  [synthetic scan walkthrough](integration/scan-walkthrough.md)
+  (experimental, with scan dispatch off by default). The walkthrough also
+  describes the future Prowler shape and its separate prerequisites.
+  Registrations are probed only with the chart's
   [external provider client](charts.md#external-assessment-providers), and
   no assessment run uses an external provider yet.
 - [Images](images.md): melange/apko, SBOMs, license notices, signing, and verification.
