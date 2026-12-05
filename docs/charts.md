@@ -1279,6 +1279,9 @@ supported (`add-external-assessment-providers` group 4): the chart never
 passes the controller's experimental `--experimental-scan-dispatch` flag,
 so a binding's `spec.assessment.scan` is recorded but no scan is started
 ([scan authorization](integration/assessment-contract.md#scan-authorization)).
+The same acceptance group shows this with the chart's defaults. It then
+adds the flag by patching the installed Deployment, a test-only step, to
+exercise scan dispatch against the reference chart's disposable Jobs.
 
 With `externalProviders.enabled: false` (the default), the render is
 byte-identical to a chart without this section. The controller has no

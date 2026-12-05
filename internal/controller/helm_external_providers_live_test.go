@@ -3,10 +3,10 @@
 package controller
 
 // Installed external provider acceptance (add-external-assessment-providers
-// 6.2.1): the Helm-installed controller, running the image built from this
+// 6.2.1 and 6.2.2): the Helm-installed controller, running the image built from this
 // checkout (or, in release acceptance, the published image), consumes the
-// reporting protocol of the example reporting provider's Helm-installed
-// reference chart. Nothing runs in-process: the test only creates the
+// reporting and scan protocols of the example reporting provider's
+// Helm-installed reference chart (scan.enabled=true). Nothing runs in-process: the test only creates the
 // administrator's and operator's objects and reads results.
 //   - setup: a reporting-only bundle of the provider's contract
 //     (example-reporting/v1), signed with a per-run key held in memory, in a
@@ -32,8 +32,10 @@ package controller
 //     worker gone a run is never a pass (a published Diagnostic, or a
 //     selection refused once the installed probe sees the worker gone), and
 //     after the worker returns a run completes again.
-// Scan requests and their disposable Jobs are 6.2.2 (group 4). No private
-// key is written to the evidence. Run through scripts/targeting-live.sh
+//   - scans through disposable Jobs, including the dispatch gate, leader
+//     loss, a replaced worker and a Job deleted outside the provider:
+//     helm_external_scans_live_test.go (6.2.2).
+// No private key is written to the evidence. Run through scripts/targeting-live.sh
 // (acceptance group "external-providers").
 
 import (
@@ -96,6 +98,12 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 		t.Fatal("KONSTAPEL_WORKLOAD_IMAGE is required")
 	}
 	l := newLive(t)
+	// The reporting and scan steps together outlast newLive's 20 minutes
+	// on a loaded host (about 8 minutes in CI); 30 stays inside the
+	// group's 40-minute budget with its setup.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	t.Cleanup(cancel)
+	l.ctx = ctx
 
 	// 1. The reporting-only content: built from this checkout, signed and
 	// attested with a per-run key that exists only in memory.
@@ -171,7 +179,8 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 	}
 	if out, err := l.helm("install", refRelease, "../../examples/external-provider/reporting/chart", "--namespace", hxRefNS,
 		"--set", "image.repository="+refRepository, "--set", "image.digest="+release, "--set", "image.pullPolicy=Never",
-		"--set", "worker.authorizedHosts[0]="+refHost, "--set", "evaluator.authorizedHosts[0]="+refHost, "--wait", "--timeout", "5m"); err != nil {
+		"--set", "worker.authorizedHosts[0]="+refHost, "--set", "evaluator.authorizedHosts[0]="+refHost, "--set", "scan.enabled=true",
+		"--wait", "--timeout", "5m"); err != nil {
 		t.Fatalf("install the reference chart: %v\n%s\n%s", err, out, l.podDiagnostics(hxRefNS))
 	}
 	t.Cleanup(func() { _, _ = l.helm("uninstall", refRelease, "--namespace", hxRefNS, "--wait", "--timeout", "2m") })
@@ -188,8 +197,8 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 	}
 	l.record("installed", map[string]any{"controller": image, "provider": refImage, "replicas": len(pods)})
 
-	// 5. The administrator's registration of both endpoints, probed by the
-	// installed controller.
+	// 5. The administrator's registration of both endpoints (Collect, Scan
+	// and Evaluate allowed), probed by the installed controller.
 	trust := v1alpha1.CATrust{ControllerNamespaceReference: v1alpha1.ControllerNamespaceReference{Name: hxTrust}, Key: "ca.crt"}
 	ap := &v1alpha1.AssessmentProvider{ObjectMeta: metav1.ObjectMeta{Name: hxRegistration}, Spec: v1alpha1.AssessmentProviderSpec{
 		Provider: v1alpha1.ExpectedProvider{Name: "example-reporting", ReleaseDigest: release},
@@ -198,8 +207,9 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 		EvaluatorEndpoint: &v1alpha1.ProviderEndpoint{Service: v1alpha1.ProviderServiceReference{Namespace: hxRefNS, Name: refEvaluator, Port: 8443},
 			ServerName: evaluatorDNS, ServerTrust: trust},
 		Compatibility: v1alpha1.ProviderCompatibility{Protocol: v1alpha1.ProviderProtocolV1, ContractVersion: 1, EvaluatorVersion: 1, PayloadVersion: 1},
-		Capabilities:  []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityCollect, v1alpha1.ProviderCapabilityEvaluate},
-		NewRequests:   v1alpha1.ProviderNewRequestsEnabled,
+		Capabilities: []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityCollect, v1alpha1.ProviderCapabilityScan,
+			v1alpha1.ProviderCapabilityEvaluate},
+		NewRequests: v1alpha1.ProviderNewRequestsEnabled,
 	}}
 	l.createWhenServed(ap)
 	t.Cleanup(func() { _ = l.c.Delete(context.Background(), ap) })
@@ -332,6 +342,9 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 	if err != nil || rp.Status != c2p.Unavailable || rp.Stored.Outcomes.Pass != 1 || rp.Stored.Outcomes.Fail != 1 {
 		t.Fatalf("the first package after the failovers: %+v %v", rp, err)
 	}
+
+	// 9-13. Scans (6.2.2).
+	l.hxScans(hxScanEnv{refImage: refImage, release: release, profile: p.Name, dest: ed, dl: dl})
 }
 
 // hxRegistrationReady waits until the installed controller reports the
