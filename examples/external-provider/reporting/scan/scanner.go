@@ -33,8 +33,13 @@
 // the Pod comes from the input, which only reaches it as a mounted file.
 // The Job's backoffLimit is the input's maxAttempts minus one and its
 // activeDeadlineSeconds the time left until the frozen deadline (at most
-// the input's timeout), so the timeout is the total budget of every
+// the input's timeout from Start), so the timeout is the total budget of every
 // attempt. A replacement Pod starts only once the failed one is gone.
+//
+// The Job controller counts activeDeadlineSeconds from the resume, so the
+// scanner measures the time left again once the resume returned and
+// shortens the bound to it (or fails the operation if nothing is left):
+// the Job never runs past the frozen deadline, whatever the resume took.
 //
 // The Job is created suspended. Only a replica that then moves the record
 // from Pending to Running resumes it, and Cancel moves the record to
@@ -479,7 +484,7 @@ func (s *Scanner) step(ctx context.Context, r *record) (*record, error) {
 }
 
 func (s *Scanner) stepPending(ctx context.Context, r *record) (*record, error) {
-	remaining := r.Deadline.Sub(s.now())
+	remaining := budget(r, s.now())
 	if remaining <= 0 {
 		r.State, r.Message = stateFailed, "the deadline passed before the scan started"
 		return s.save(ctx, r)
@@ -516,16 +521,38 @@ func (s *Scanner) stepRunning(ctx context.Context, r *record) (*record, error) {
 		r.State, r.Message = stateUncertain, "the scan Job is being deleted outside the provider"
 		return s.save(ctx, r)
 	case job.Suspend:
-		remaining := r.Deadline.Sub(s.now())
+		remaining := budget(r, s.now())
 		if remaining <= 0 {
 			r.State, r.Message = stateFailed, "the deadline passed before the scan started"
 			return s.save(ctx, r)
 		}
-		if _, err := s.c.Cluster.ResumeJob(ctx, job.Name, job.ResourceVersion, deadlineSeconds(remaining, r)); err != nil {
+		resumed, err := s.c.Cluster.ResumeJob(ctx, job.Name, job.ResourceVersion, deadlineSeconds(remaining, r))
+		if err != nil {
 			if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
 				return nil, ErrConflict
 			}
 			return nil, unavailable("resume the scan Job", err)
+		}
+		// The Job controller counts activeDeadlineSeconds from the
+		// resume, which happened after the budget was read: the time
+		// the request took would otherwise extend the bound past the
+		// frozen deadline. Measure again and shorten the bound to what
+		// is left now; a Job with nothing left is not allowed to run.
+		left := budget(r, s.now())
+		if left <= 0 {
+			if err := s.deleteJob(ctx, resumed); err != nil {
+				return nil, err
+			}
+			r.State, r.Message = stateFailed, "the deadline passed before the scan started"
+			return s.save(ctx, r)
+		}
+		if secs := deadlineSeconds(left, r); secs < resumed.ActiveDeadlineSeconds {
+			if _, err := s.c.Cluster.ShortenJobDeadline(ctx, resumed.Name, resumed.ResourceVersion, secs); err != nil {
+				if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
+					return nil, ErrConflict
+				}
+				return nil, unavailable("shorten the scan Job's deadline", err)
+			}
 		}
 		return r, nil
 	case job.Status.Complete:
@@ -633,6 +660,22 @@ func (s *Scanner) newJob(r *record, remaining time.Duration) *Job {
 	return &Job{Name: r.cm.Name, Labels: map[string]string{LabelManaged: "true", LabelOperation: r.cm.Name},
 		Owner: Owner{Name: r.cm.Name, UID: r.cm.UID}, Suspend: true, ActiveDeadlineSeconds: deadlineSeconds(remaining, r),
 		BackoffLimit: int32(r.MaxAttempts) - 1, Pod: pod}
+}
+
+// budget is the time a Job started now may still run: until the frozen
+// deadline and never beyond the input's timeout counted from the record's
+// creation.
+func budget(r *record, now time.Time) time.Duration {
+	remaining := r.Deadline.Sub(now)
+	var in struct {
+		Limits struct {
+			TimeoutSeconds int64 `json:"timeoutSeconds"`
+		} `json:"limits"`
+	}
+	if json.Unmarshal([]byte(r.cm.Data[keyInput]), &in) == nil && in.Limits.TimeoutSeconds > 0 {
+		remaining = min(remaining, r.CreatedAt.Add(time.Duration(in.Limits.TimeoutSeconds)*time.Second).Sub(now))
+	}
+	return remaining
 }
 
 // deadlineSeconds is the Job's activeDeadlineSeconds: the time left until

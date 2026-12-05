@@ -323,6 +323,15 @@ func (r *REST) ResumeJob(ctx context.Context, name, resourceVersion string, acti
 	return out.job(), err
 }
 
+// ShortenJobDeadline sets activeDeadlineSeconds under resourceVersion.
+func (r *REST) ShortenJobDeadline(ctx context.Context, name, resourceVersion string, activeDeadlineSeconds int64) (*Job, error) {
+	patch := map[string]any{"metadata": map[string]any{"resourceVersion": resourceVersion},
+		"spec": map[string]any{"activeDeadlineSeconds": activeDeadlineSeconds}}
+	var out jobJSON
+	err := r.do(ctx, http.MethodPatch, r.path("batch/v1", "jobs", name), "application/merge-patch+json", patch, &out)
+	return out.job(), err
+}
+
 // DeleteJob deletes name in the foreground if it still has uid.
 func (r *REST) DeleteJob(ctx context.Context, name, uid string) error {
 	return r.do(ctx, http.MethodDelete, r.path("batch/v1", "jobs", name), "", deleteBody(uid, "Foreground"), nil)

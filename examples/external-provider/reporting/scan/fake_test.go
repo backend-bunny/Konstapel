@@ -219,6 +219,23 @@ func (f *fakeCluster) ResumeJob(_ context.Context, name, rv string, deadline int
 	return cloneJob(j), nil
 }
 
+func (f *fakeCluster) ShortenJobDeadline(_ context.Context, name, rv string, deadline int64) (*scan.Job, error) {
+	if err := f.call("ShortenJobDeadline", name); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	j, ok := f.jobs[name]
+	switch {
+	case !ok:
+		return nil, scan.ErrNotFound
+	case j.ResourceVersion != rv:
+		return nil, scan.ErrConflict
+	}
+	j.ActiveDeadlineSeconds, j.ResourceVersion = deadline, f.next()
+	return cloneJob(j), nil
+}
+
 func (f *fakeCluster) DeleteJob(_ context.Context, name, uid string) error {
 	if err := f.call("DeleteJob", name); err != nil {
 		return err

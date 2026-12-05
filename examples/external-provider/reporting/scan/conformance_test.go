@@ -28,8 +28,9 @@ type jobWork struct {
 	f   *fakeCluster
 	dir string
 
-	mu     sync.Mutex
-	bounds map[string]time.Time
+	mu      sync.Mutex
+	bounds  map[string]time.Time
+	resumed map[string]time.Time
 }
 
 // boundingCluster records, as the Job controller sets it on resume, the
@@ -41,14 +42,33 @@ type boundingCluster struct {
 }
 
 func (b boundingCluster) ResumeJob(ctx context.Context, name, rv string, deadline int64) (*scan.Job, error) {
-	at := time.Now()
 	job, err := b.fakeCluster.ResumeJob(ctx, name, rv, deadline)
 	if err == nil {
+		b.w.setBound(name, deadline)
+	}
+	return job, err
+}
+
+// ShortenJobDeadline moves the bound: the Job controller counts the new
+// activeDeadlineSeconds from the resume, which is already behind.
+func (b boundingCluster) ShortenJobDeadline(ctx context.Context, name, rv string, deadline int64) (*scan.Job, error) {
+	job, err := b.fakeCluster.ShortenJobDeadline(ctx, name, rv, deadline)
+	if err == nil {
 		b.w.mu.Lock()
-		b.w.bounds[name] = at.Add(time.Duration(deadline) * time.Second)
+		b.w.bounds[name] = b.w.resumed[name].Add(time.Duration(deadline) * time.Second)
 		b.w.mu.Unlock()
 	}
 	return job, err
+}
+
+// setBound notes the resume (when its request was applied, taken as the
+// moment it returned) and the bound it set.
+func (w *jobWork) setBound(name string, deadline int64) {
+	at := time.Now()
+	w.mu.Lock()
+	w.resumed[name] = at
+	w.bounds[name] = at.Add(time.Duration(deadline) * time.Second)
+	w.mu.Unlock()
 }
 
 func (w *jobWork) Scans(context.Context) (int, error) { return w.f.totalCreated(), nil }
@@ -136,7 +156,7 @@ func scanCase(t *testing.T) conformance.Scan {
 			PayloadVersion: provider.PayloadVersion, EvaluatorVersion: provider.EvaluatorVersion,
 			Capabilities: []providerv1.Capability{providerv1.Capability_CAPABILITY_COLLECT, providerv1.Capability_CAPABILITY_SCAN}},
 		Target: conformance.KitScan(desc, func() (providerkit.Handlers, conformance.Work) {
-			w := &jobWork{f: newFakeCluster(), dir: t.TempDir(), bounds: map[string]time.Time{}}
+			w := &jobWork{f: newFakeCluster(), dir: t.TempDir(), bounds: map[string]time.Time{}, resumed: map[string]time.Time{}}
 			cfg := provider.ScanConfig(boundingCluster{fakeCluster: w.f, w: w},
 				scan.PodTemplate{Image: scanImage, ServiceAccount: "ref-scan", Labels: map[string]string{"app.kubernetes.io/component": "scan"}})
 			sc, err := scan.New(cfg)
