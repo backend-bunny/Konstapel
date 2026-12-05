@@ -833,6 +833,39 @@ spec:
                       dispatch is the reservation the run holds, recorded once before its
                       first Start.
                     properties:
+                      acknowledgedUnconfirmedScan:
+                        description: |-
+                          acknowledgedUnconfirmedScan is the binding's acknowledgement this
+                          reservation relied on: the previous scan whose termination was
+                          unconfirmed and the binding generation that named it (owner decision
+                          2026-12-05). Absent when the previous scan's termination was
+                          confirmed.
+                        properties:
+                          bindingGeneration:
+                            description: |-
+                              bindingGeneration is the binding generation whose spec carried the
+                              acknowledgement.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          operationID:
+                            description: |-
+                              operationID is the acknowledged scan's operation identity, when one
+                              was recorded.
+                            maxLength: 253
+                            minLength: 1
+                            pattern: ^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$
+                            type: string
+                          runUID:
+                            description: runUID is the run that reserved the acknowledged
+                              scan.
+                            maxLength: 128
+                            minLength: 1
+                            type: string
+                        required:
+                        - bindingGeneration
+                        - runUID
+                        type: object
                       deadline:
                         format: date-time
                         type: string

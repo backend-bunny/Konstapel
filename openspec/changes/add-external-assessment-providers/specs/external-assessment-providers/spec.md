@@ -224,6 +224,18 @@ and no reservation or Start SHALL be made.
 
 - **WHEN** a run's scan was frozen with dispatch on and the controller that continues it has dispatch off
 - **THEN** no further Start is sent; the scan is not performed when nothing was reserved, and lost otherwise
+- **AND** a running operation is cancelled and followed until its cancellation is confirmed or unconfirmed
+
+### Requirement: Dispatch off still follows started operations
+
+With scan dispatch off, Konstapel SHALL still reconcile the operations it
+already started: cancel them, follow them with Cancel and Get, and record
+their termination on the binding.
+
+#### Scenario: Dispatch turns off while an operation runs
+
+- **WHEN** a controller with dispatch off continues a run whose operation runs
+- **THEN** it sends no Start, cancels the operation, records the cancellation state and records the termination on the binding
 
 ### Requirement: Started scans are never reported completed
 
@@ -395,14 +407,55 @@ when the scan later fails, times out or is revoked, and retries SHALL reuse it.
 
 ### Requirement: Scans of a binding never overlap
 
-A new reservation SHALL also wait for the previous reservation's scan
-deadline, which the binding's reservation records, so two scans of a binding
-never run at once, even when a cancellation is unconfirmed.
+A new reservation SHALL also wait until the previous reservation's scan is
+known to have stopped at the provider: no Start was sent, the provider
+reported a terminal state for the operation while the run followed it, or
+its cancellation was confirmed. A previous scan's deadline passing SHALL NOT
+establish that it stopped. While its termination is unconfirmed, the binding
+SHALL start no further scan, across restarts and replicas, until a
+compliance administrator acknowledges exactly that scan.
 
 #### Scenario: The previous scan may still run
 
-- **WHEN** `minInterval` is shorter than `timeout` and the previous scan's cancellation is unconfirmed
-- **THEN** the next scan of the binding becomes eligible only once the previous reservation's scan deadline has passed
+- **WHEN** the previous scan's cancellation is unconfirmed and both its deadline and `minInterval` have passed
+- **THEN** the next run sends no Start, records its scan not performed (`PreviousScanUnterminated`) and assesses existing evidence
+- **AND** the binding reports `ScanReady=False` (`PreviousScanUnterminated`), also after a controller restart and on every replica
+
+#### Scenario: The provider confirms termination
+
+- **WHEN** the provider reported a terminal state for the previous operation, or confirmed its cancellation, and `minInterval` has passed
+- **THEN** the next scan of the binding may start, also before the previous scan's deadline
+
+#### Scenario: The previous cancellation is in progress
+
+- **WHEN** the previous scan's cancellation is still requested when the next run would reserve
+- **THEN** the next run's scan waits within its eligibility deadline and starts once the cancellation is confirmed
+
+#### Scenario: A refused Start
+
+- **WHEN** the provider refused the previous scan's Start and no operation identity was recorded
+- **THEN** its termination is unconfirmed, because an earlier Start whose answer was lost may have created an operation
+
+#### Scenario: An administrator acknowledges the unconfirmed scan
+
+- **WHEN** a compliance administrator names the previous scan's run and recorded operation identity in the binding's acknowledgement
+- **THEN** the next scan may start after `minInterval`, and the reservation and that run record the acknowledgement they relied on
+- **AND** the previous run's cancellation stays unconfirmed, and a later unconfirmed scan blocks the binding again although the old acknowledgement remains
+
+### Requirement: Polling and cancellation budgets survive restarts
+
+Konstapel SHALL send Get for a running operation at most every 15 seconds,
+within the scan deadline, and at most 5 Cancel or Get exchanges for one
+cancellation, at least 10 seconds apart. Both budgets SHALL be held in run
+status: each cancellation exchange SHALL be recorded before it is sent, and
+controller restarts, leader changes and a stop between sending an exchange
+and recording its answer SHALL NOT reset or exceed either budget or extend
+a phase deadline.
+
+#### Scenario: The controller restarts during cancellation
+
+- **WHEN** the controller stops after sending the third Cancel and before recording its answer
+- **THEN** its successor sends the next exchange no sooner than 10 seconds after the recorded one, and at most 5 exchanges are sent in all
 
 ### Requirement: Early scans wait within the run's deadline
 
@@ -674,6 +727,7 @@ own cause.
 
 - **WHEN** the provider is unreachable, reports uncertain, or the bounded cancel attempts are exhausted
 - **THEN** the cancellation is recorded as unconfirmed and the scan is never reported as stopped
+- **AND** the binding starts no further scan until termination is confirmed or acknowledged
 
 ### Requirement: Runs never wait for cancellation
 

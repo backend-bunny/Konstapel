@@ -148,8 +148,10 @@ deadline, once. Later binding edits SHALL NOT change them.
 Dispatch, operation, phase deadline, result and cancellation progress SHALL
 be recorded in run status separately from the frozen settings, each deadline
 written once. The binding status SHALL record the scan reservation that
-enforces `minInterval` across runs and replicas, with its scan deadline, and
-a `ScanReady` condition. Only the controller SHALL write these fields.
+enforces `minInterval` across runs and replicas, with its scan deadline, the
+reserved scan's termination once it is established and the acknowledgement
+the reservation relied on, each written once, and a `ScanReady` condition.
+Only the controller SHALL write these fields.
 
 #### Scenario: A user writes scan status
 
@@ -161,11 +163,31 @@ a `ScanReady` condition. Only the controller SHALL write these fields.
 A run with a dispatched scan SHALL hold its binding's single active-run slot
 until it closes, at the latest by its maximum deadline. Scheduled times that
 pass meanwhile SHALL coalesce into one later run, whose scan SHALL wait for
-`minInterval` and for the previous scan's deadline. Two scans of one binding
-SHALL NOT run at once, and a long scan SHALL NOT cause a burst of catch-up
-scans.
+`minInterval` and until the previous scan is known to have stopped or a
+compliance administrator acknowledged it. Two scans of one binding SHALL NOT
+run at once, and a long scan SHALL NOT cause a burst of catch-up scans.
 
 #### Scenario: A scan outlasts the interval
 
 - **WHEN** a binding's `interval` is shorter than its scan run, and several scheduled times pass while the run scans
-- **THEN** no other run of the binding starts until it closes, one coalesced run follows, and its scan starts only when both `minInterval` and the previous scan's deadline have passed
+- **THEN** no other run of the binding starts until it closes, one coalesced run follows, and its scan starts only when `minInterval` has passed and the previous scan's termination is confirmed or acknowledged
+
+### Requirement: Only compliance administrators release an unconfirmed scan
+
+A binding whose previous scan's termination is unconfirmed SHALL be released
+only by `spec.assessment.scan.acknowledgedUnconfirmedScan`, which names that
+scan's run UID and recorded operation identity exactly as the binding's
+status reports them, and which only compliance administrators can write. It
+SHALL release only the named scan, SHALL NOT confirm that the scan stopped
+and SHALL NOT bypass `minInterval`.
+
+#### Scenario: A non-compliance-administrator acknowledges a scan
+
+- **WHEN** a requester, provider administrator, operator or a user of a built-in namespace role sets the acknowledgement
+- **THEN** the request is denied
+- **AND** AssessmentRequest, AssessmentRun and AssessmentProvider have no acknowledgement field
+
+#### Scenario: The acknowledgement names another scan
+
+- **WHEN** the acknowledgement names another run, omits a recorded operation identity or names another operation
+- **THEN** the binding stays blocked

@@ -317,7 +317,8 @@ func (r *AssessmentRunReconciler) scanFrozen(ctx context.Context, run *v1alpha1.
 
 // advanceCancellation sends the next Cancel or Get of a requested
 // cancellation once scanCancelRetry has passed since the previous one,
-// and records the answer in run status only (design 4H): Confirmed when
+// records it in run status before sending it, so restarts never add an
+// exchange, and records the answer in run status only (design 4H): Confirmed when
 // the provider reports a terminal state, Unconfirmed when it reports
 // uncertain or does not know the operation, when the registration is
 // gone, or when scanCancelAttempts exchanges brought no terminal answer.
@@ -352,9 +353,23 @@ func (r *AssessmentRunReconciler) advanceCancellation(ctx context.Context, run *
 	if why != "" {
 		return unconfirmed("Unreachable", "cancellation unconfirmed ("+c.Cause+"): "+why+", so Cancel cannot be sent."+until)
 	}
+	if c.Attempts >= scanCancelAttempts {
+		// Every exchange was recorded before it was sent, and the last
+		// one's answer was not: never a sixth.
+		return unconfirmed("AttemptsExhausted", fmt.Sprintf("cancellation unconfirmed (%s): %d exchanges were sent and none recorded a terminal answer.%s", c.Cause, c.Attempts, until))
+	}
+	// The exchange is recorded before it is sent, so a restart or a new
+	// leader never resets the bound: at most scanCancelAttempts in all,
+	// at least scanCancelRetry apart.
 	at := metav1.NewTime(now)
 	c.Attempts++
 	c.LastAttemptAt = &at
+	if err := r.Client.Status().Update(ctx, run); err != nil {
+		return 0, err
+	}
+	// The update decoded the stored run into run: continue on its status.
+	st = run.Status.Scan
+	c = st.Cancellation
 	cctx, cancel := context.WithTimeout(ctx, scanCallTimeout)
 	var op *providerv1.Operation
 	call := "Cancel"
@@ -422,24 +437,27 @@ func operationStateName(s providerv1.OperationState) string {
 
 // cancelOnDelete sends one best-effort Cancel for the running operation of
 // a run deleted during its scan phase, before its finalizer is released:
-// no status remains to record a cancellation in (design 4K).
-func (r *AssessmentRunReconciler) cancelOnDelete(ctx context.Context, run *v1alpha1.AssessmentRun) {
+// no run status remains to record a cancellation in (design 4K). It
+// returns the state the provider answered, unspecified when none did; the
+// binding's reservation records whether that confirms termination.
+func (r *AssessmentRunReconciler) cancelOnDelete(ctx context.Context, run *v1alpha1.AssessmentRun) providerv1.OperationState {
 	st := run.Status.Scan
 	x := r.Assess.External
 	if !scanRunning(st) || st.Operation == nil || x == nil {
-		return
+		return providerv1.OperationState_OPERATION_STATE_UNSPECIFIED
 	}
 	f, why, err := r.scanFrozen(ctx, run, x)
 	if err != nil || why != "" {
 		log.FromContext(ctx).Info("the running scan of a deleted run cannot be cancelled", "run", run.Name, "reason", why, "error", err)
-		return
+		return providerv1.OperationState_OPERATION_STATE_UNSPECIFIED
 	}
 	cctx, cancel := context.WithTimeout(ctx, scanCallTimeout)
 	defer cancel()
 	op, err := external.CancelScan(cctx, x.dialer(), f, st.Operation.ID)
 	if err != nil {
 		log.FromContext(ctx).Info("Cancel for the running scan of a deleted run failed", "run", run.Name, "error", err.Error())
-		return
+		return providerv1.OperationState_OPERATION_STATE_UNSPECIFIED
 	}
 	log.FromContext(ctx).Info("Cancel sent for the running scan of a deleted run", "run", run.Name, "state", op.GetState().String())
+	return op.GetState()
 }

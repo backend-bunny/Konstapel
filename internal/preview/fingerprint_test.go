@@ -149,6 +149,8 @@ func TestFingerprintCoversTheScanBlock(t *testing.T) {
 		"minInterval":       strings.Replace(base, "limits: {}", "limits: {minInterval: 25h}", 1),
 		"maxAttempts":       strings.Replace(base, "limits: {}", "limits: {maxAttempts: 2}", 1),
 		"disabled, no rest": "mode: Disabled",
+		"acknowledgement":   base + ", acknowledgedUnconfirmedScan: {runUID: uid-run, operationID: scan-1}",
+		"acknowledged run":  base + ", acknowledgedUnconfirmedScan: {runUID: uid-run}",
 	}
 	seen := map[string]string{want: "base"}
 	for name, d := range changes {

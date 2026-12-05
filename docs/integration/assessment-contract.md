@@ -363,6 +363,9 @@ spec:
       triggers: [Scheduled]       # Scheduled | Manual | Request
       checks: [check-a, check-b]  # optional; omitted = every scan-capable check
       limits: {}                  # required when Enabled; {} takes the defaults
+      acknowledgedUnconfirmedScan: # optional; administrative recovery only
+        runUID: <status.assessment.scanReservation.runUID>
+        operationID: <status.assessment.scanReservation.termination.operationID>
 ```
 
 | Field | Default | Rule |
@@ -375,6 +378,7 @@ spec:
 | `limits.timeout` | `2h` | Total budget of one scan operation, including every attempt and retry. Positive, at most `24h`. Separate from `collectionTimeout`. |
 | `limits.minInterval` | `24h` | Minimum time between two scan starts of the binding, across runs, triggers and controller replicas. At least `1h`. |
 | `limits.maxAttempts` | `3` | Provider attempts of one operation, 1 to 5. |
+| `acknowledgedUnconfirmedScan` | omitted | `runUID` (1 to 128 characters) and `operationID` (an operation identity). It names one previous scan whose termination is `Unconfirmed`. See [unconfirmed termination](#unconfirmed-termination). |
 
 `contract`, `targets` and `limits` are required when `mode` is `Enabled`; a
 `Disabled` block may keep its settings for later. Durations use the same
@@ -403,18 +407,26 @@ are denied create, update and patch. A scan edit is reporting-only: it keeps
 `spec.enforcementEpoch`, the engine policies and the revisions that accepted
 exceptions bind to.
 
-The binding status has two controller-owned scan fields:
-`status.assessment.scanReservation` (`runUID`, `reservedAt`), the reservation
-that enforces `minInterval`, and the `ScanReady` condition, `False` with a
-reason (`ContractMismatch`, `ProviderUnavailable`, `ScanNotAvailable`,
-`UnknownCheck`, `NoTargets` or `LimitExceeded`) when an enabled authorization
-cannot be honored, or `DispatchUnavailable` when only the controller's scan
-dispatch is off. Only the controller holds `compliancebindings/status` and
+The binding status has two controller-owned scan fields. The first is
+`status.assessment.scanReservation`, the reservation that enforces
+`minInterval` and keeps scans from overlapping. It has `runUID`, `runName`,
+`reservedAt`, `deadline`, `termination` and `acknowledgedUnconfirmedScan`
+([unconfirmed termination](#unconfirmed-termination)). The second is the
+`ScanReady` condition.
+
+`ScanReady` is `False` with `PreviousScanUnterminated` while the previous
+scan is not known to have stopped. It is `False` with a reason
+(`ContractMismatch`, `ProviderUnavailable`, `ScanNotAvailable`,
+`UnknownCheck`, `NoTargets` or `LimitExceeded`) when an enabled
+authorization cannot be honored. It is `False` with `DispatchUnavailable`
+when only the controller's scan dispatch is off. `ScanReady` is `True`
+(`Ready`) when the controller can honor the authorization without
+contacting the provider; each run's freeze also checks the endpoint's check
+kinds and bounds. It is absent while the block is missing or `Disabled`.
+
+Only the controller holds `compliancebindings/status` and
 `assessmentruns/status` write access. Status sent through the main resource
-is ignored. `ScanReady` is `True` (`Ready`) when the controller can honor the
-authorization without contacting the provider; each run's freeze also checks
-the endpoint's check kinds and bounds. It is absent while the block is
-missing or `Disabled`.
+is ignored.
 
 #### Freeze and dispatch
 
@@ -445,9 +457,11 @@ With scan dispatch off (the default), an `Authorized` scan is
 `NotPerformed` from the freeze on: `ScanAuthorized=True`,
 `ScanDispatched=False` (`DispatchUnavailable`), no input is staged, nothing
 is reserved and no `Start` is sent. A run frozen by a controller with
-dispatch on and continued by one with it off sends nothing more:
+dispatch on and continued by one with it off sends no `Start`:
 `NotPerformed` before its reservation, `Lost` after it (an operation the
-provider may have created is not tracked).
+provider may have created is not tracked). The controller still follows the
+operations it started. It cancels a running operation with `Cancel` and
+`Get`, and it records the termination on the binding.
 
 With `--experimental-scan-dispatch`, an `Authorized` scan is dispatched
 before collection. Every reconcile that
@@ -485,10 +499,14 @@ stops at the scan deadline (`TimedOut`). A refusal such as
 operation ID in `status.scan.operation` when `Start` returns
 (`Dispatched`). An operation above the frozen `maxAttempts` is a protocol
 violation, and the controller cancels it. A successor without the staged
-input never sends `Start` (`Lost`). The reservation also records the scan
-deadline on the binding (`scanReservation.deadline`). The next scan of the
-binding can start at the later of `reservedAt + minInterval` and that
-deadline. Thus two scans of one binding never run at the same time.
+input never sends `Start` (`Lost`).
+
+The reservation also records the scan deadline on the binding
+(`scanReservation.deadline`). The deadline does not
+prove that the scan stopped. The next scan of the binding starts after
+`reservedAt + minInterval`, and only when the previous scan's termination is
+known ([unconfirmed termination](#unconfirmed-termination)). Thus two scans
+of one binding never run at the same time.
 
 #### Scan phases and deadlines
 
@@ -610,6 +628,85 @@ published package. A run that is deleted during its scan sends one
 Revocation is asynchronous. It cannot undo source access or scanning that
 the provider did before it stopped.
 
+#### Polling and cancellation budgets
+
+| Budget | Value | Bound |
+| --- | --- | --- |
+| `Get` while the operation runs | at most one every 15 seconds | the scan deadline (`dispatch.deadline`) |
+| `Cancel`, then `Get`, of one cancellation | at most 5 exchanges, at least 10 seconds apart | none: it continues after the run closes |
+| One `Start`, `Get` or `Cancel` call | at most 30 seconds | the scan deadline for `Start` and polling |
+
+The budgets are in run status, so a controller restart or a new leader
+does not reset them. The scan deadline and the phase deadlines are written
+one time. The controller records each cancellation exchange
+(`cancellation.attempts`, `lastAttemptAt`) before it sends it. A successor
+sends the next exchange 10 seconds after the recorded one at the earliest,
+and it never sends a sixth.
+
+Polling has no counter. A successor polls at once, then every 15 seconds,
+until the persisted scan deadline. Polling and result reads never extend
+the scan deadline. Cancellation never keeps a run open and never moves its
+collection deadline.
+
+#### Unconfirmed termination
+
+The owner decided on 2026-12-05 that the deadline of a scan does not prove
+that it stopped. The protocol does not make a provider stop its work at the
+deadline that `Start` carries. A cancellation can also stay `Unconfirmed`.
+Thus a later scan of the binding starts only when the previous scan's
+termination is `Confirmed`:
+
+- The run never sent `Start`.
+- The provider reported the operation `SUCCEEDED`, `FAILED` or `CANCELED`
+  while the run followed it.
+- The cancellation of the run is `Confirmed`.
+
+The run that holds the reservation records the result one time in
+`status.assessment.scanReservation.termination`. It has `state`
+(`Confirmed` or `Unconfirmed`), `reason`, `operationID` (when the run
+recorded one) and `observedAt`. An `Unconfirmed` termination keeps the
+reason of the cancellation (`AttemptsExhausted`, `Uncertain`, `NotFound`,
+`Unreachable` or `NoOperation`). The reason can also be `NotFollowed` (a
+run of a controller that did not poll) or `RunDeleted` (the run was deleted
+first). A refused `Start` is `Unconfirmed` (`NoOperation`). An earlier
+`Start` without an answer can have created an operation that the run cannot
+name.
+
+While the previous scan or its cancellation is in progress, a new run waits.
+Its scan is `Pending` with `ScanDispatched=Unknown`
+(`PreviousScanUnterminated`), until its eligibility deadline at the latest.
+When the termination is `Unconfirmed`, the scan of the new run is
+`NotPerformed` (`PreviousScanUnterminated`) at once. The run assesses
+existing evidence under the normal freshness rules. The binding reports
+`ScanReady=False` (`PreviousScanUnterminated`). The record is on the
+binding, so the block stays after controller restarts and on every replica.
+
+**Recovery.** Only a compliance administrator can release the block. Before
+you do, make sure at the provider that the operation stopped, or accept the
+risk of two scans at the same time. Then name the scan in the binding:
+
+```sh
+kubectl get compliancebinding <binding> -o jsonpath='{.status.assessment.scanReservation}'
+kubectl patch compliancebinding <binding> --type merge -p \
+  '{"spec":{"assessment":{"scan":{"acknowledgedUnconfirmedScan":{"runUID":"<runUID>","operationID":"<operationID>"}}}}}'
+```
+
+Copy `runUID` and `termination.operationID` exactly. Omit `operationID`
+when the termination has none. An acknowledgement that names another run or
+another operation releases nothing.
+
+The acknowledgement does not confirm that the scan stopped: the old run
+keeps its `Unconfirmed` cancellation. It does not bypass `minInterval`. The
+next reservation records the acknowledgement that it used, with the binding
+generation, in `scanReservation.acknowledgedUnconfirmedScan` and in the
+run's `status.scan.dispatch.acknowledgedUnconfirmedScan`. The Kubernetes
+audit log records who changed the binding.
+
+The acknowledgement releases only the named scan. If a later scan is also
+`Unconfirmed`, the binding blocks again until an acknowledgement names that
+scan. Requesters, provider administrators and namespace roles cannot write
+bindings, so they cannot release a block.
+
 #### Scan disposition
 
 The run's package records, informationally, what became of its scan, as the
@@ -627,7 +724,7 @@ The run's package records, informationally, what became of its scan, as the
 
 | `disposition` | Meaning |
 | --- | --- |
-| `NotPerformed` | No `Start` was sent. `reason` is the `NotAuthorized` or `Refused` reason, or why an authorized scan was not dispatched: `DispatchUnavailable`, `MinIntervalNotElapsed`, `ScanRevoked`, `ScanLost`, `StartFailed` (the provider refused it) or `RunEnded`. |
+| `NotPerformed` | No `Start` was sent. `reason` is the `NotAuthorized` or `Refused` reason, or why an authorized scan was not dispatched: `DispatchUnavailable`, `MinIntervalNotElapsed`, `PreviousScanUnterminated` (the previous scan of the binding is not known to have stopped), `ScanRevoked`, `ScanLost`, `StartFailed` (the provider refused it) or `RunEnded`. |
 | `Requested` | `Start` was, or may have been, sent and no operation was confirmed (`ScanTimedOut`, `ScanLost`, `ScanRevoked` after the reservation, `ProtocolViolation` without a usable identity). The provider may hold an operation the run does not track. |
 | `Started` | The provider confirmed an operation, but its result is not the package's capture. `reason` says why the scan ended: `ScanFailed`, `ScanCanceled`, `OperationUncertain`, `ResultLost`, `ScanTimedOut`, `ScanRevoked`, `ScanLost`, `RunEnded`, `DispatchUnavailable` or `ProtocolViolation`. The assessment uses existing evidence. |
 | `Completed` | The scan's result was retrieved and is the package's capture, assessed in it. `reason` is `ResultAssessed`, or `ScanScopeNarrower` when the scan covered only part of the run's expectations. |
@@ -689,7 +786,18 @@ Scan phases and cancellation (task 4.3): `TestScanPhaseBoundaries`,
 `TestLongScanRunsNeitherOverlapNorBurst` and
 `TestScanRunEndsWhileTheOperationRuns` (`internal/controller`,
 `assessment_scan_phase_test.go`), `TestRunScanDeadlinesAndCancellation`
-(`api/v1alpha1`), and `TestRetrieveScanResult*`,
+(`api/v1alpha1`),
+`TestUnconfirmedScanTerminationBlocksTheBinding`,
+`TestConfirmedScanTerminationReleasesTheBinding`,
+`TestScanWaitsForTheCancellationInProgress`,
+`TestRefusedStartLeavesTerminationUnconfirmed`,
+`TestDeletedReservingRunsLeaveTheirTermination`,
+`TestScanTerminationRecordRaceBetweenReplicas`,
+`TestRunScanTerminationOfEachStatus`,
+`TestBindingScanReadyReportsAnUnconfirmedPreviousScan` and
+`TestScanBudgetsSurviveRestarts` (`internal/controller`,
+`assessment_scan_termination_test.go`),
+`TestScanReservationRecordsTerminationOnce` (`api/v1alpha1`), and `TestRetrieveScanResult*`,
 `TestScanCollectionAttributesAgainstTheInventory` and `TestRevokesScan`
 (`internal/provider/external`).
 Live: `TestLiveReferenceProviderScans` (acceptance group `providers`).

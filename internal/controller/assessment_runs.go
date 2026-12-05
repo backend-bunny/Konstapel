@@ -680,10 +680,25 @@ func (r *AssessmentRunReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		}
 	}
 	res, err := r.reconcileRun(ctx, run)
-	if err == nil && cancelDue > 0 && (res.RequeueAfter == 0 || cancelDue < res.RequeueAfter) {
+	if err != nil {
+		return res, err
+	}
+	// Once the run's status establishes whether its reserved scan stopped
+	// at the provider, the binding's reservation records it (owner decision
+	// 2026-12-05): a later scan of the binding starts only after a
+	// confirmed termination or an acknowledgement of an unconfirmed one.
+	// It is recorded in the reconcile that established it, which may also
+	// close the run.
+	switch err := r.recordScanTermination(ctx, run, runScanTermination(run)); {
+	case apierrors.IsConflict(err):
+		cancelDue = time.Second
+	case err != nil:
+		return ctrl.Result{}, err
+	}
+	if cancelDue > 0 && (res.RequeueAfter == 0 || cancelDue < res.RequeueAfter) {
 		res.RequeueAfter = cancelDue
 	}
-	return res, err
+	return res, nil
 }
 
 // reconcileRun advances a run that Reconcile read.
@@ -727,8 +742,12 @@ func (r *AssessmentRunReconciler) reconcileRun(ctx context.Context, run *v1alpha
 	}
 	if !run.DeletionTimestamp.IsZero() && run.Status.Phase != v1alpha1.RunPublishing {
 		// Deleted before closing collection: nothing reached storage. A
-		// running scan gets one best-effort Cancel first.
-		r.cancelOnDelete(ctx, run)
+		// running scan gets one best-effort Cancel first, and the binding's
+		// reservation records whether it is known to have stopped.
+		answer := r.cancelOnDelete(ctx, run)
+		if err := r.recordScanTermination(ctx, run, deletedScanTermination(run, answer)); err != nil {
+			return ctrl.Result{}, err
+		}
 		_ = os.RemoveAll(r.staging(run))
 		return ctrl.Result{}, r.release(ctx, run)
 	}

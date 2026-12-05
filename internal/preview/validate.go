@@ -90,6 +90,9 @@ var (
 	digestPattern   = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 	durationPattern = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`)
 	contractPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*/v[1-9][0-9]{0,8}$`)
+	// operationIDPattern is the CRD's pattern of a provider operation
+	// identity.
+	operationIDPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$`)
 )
 
 // ValidateProfileSpec reports every violation of the ComplianceProfile CRD
@@ -331,6 +334,14 @@ func validateScan(sc *v1alpha1.ScanAuthorization) []fieldProblem {
 		}
 	case enabled:
 		bad(".limits", "limits is required when mode is Enabled; use {} for the defaults")
+	}
+	if a := sc.AcknowledgedUnconfirmedScan; a != nil {
+		if len(a.RunUID) < 1 || len(a.RunUID) > 128 {
+			bad(".acknowledgedUnconfirmedScan.runUID", "must be 1 to 128 characters: the run UID of status.assessment.scanReservation")
+		}
+		if id := a.OperationID; id != "" && (len(id) > 253 || !operationIDPattern.MatchString(id)) {
+			bad(".acknowledgedUnconfirmedScan.operationID", "must be at most 253 characters matching %s", operationIDPattern)
+		}
 	}
 	return out
 }

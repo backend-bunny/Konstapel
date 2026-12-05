@@ -156,6 +156,40 @@ spec:
                       administrators write bindings; requests, runs, content and provider
                       registrations cannot enable, broaden or parameterize a scan.
                     properties:
+                      acknowledgedUnconfirmedScan:
+                        description: |-
+                          acknowledgedUnconfirmedScan is the explicit administrative recovery
+                          of a binding whose previous scan is not known to have stopped at the
+                          provider (owner decision 2026-12-05): while
+                          status.assessment.scanReservation.termination is Unconfirmed, the
+                          binding starts no further scan. Naming that scan exactly, by the run
+                          that reserved it and the provider's operation identity when one was
+                          recorded, lets later scans start without the provider's
+                          confirmation. It never confirms that the scan stopped, never bypasses
+                          minInterval, and releases only the named reservation: a later
+                          unconfirmed scan blocks again until it is named. The reservation that
+                          relies on it records it.
+                        properties:
+                          operationID:
+                            description: |-
+                              operationID is the provider's operation identity of that scan:
+                              status.assessment.scanReservation.termination.operationID. It must
+                              be set when the status records one and omitted when it does not
+                              (Start may have been sent without an answer).
+                            maxLength: 253
+                            minLength: 1
+                            pattern: ^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$
+                            type: string
+                          runUID:
+                            description: |-
+                              runUID is the UID of the run that reserved the scan:
+                              status.assessment.scanReservation.runUID.
+                            maxLength: 128
+                            minLength: 1
+                            type: string
+                        required:
+                        - runUID
+                        type: object
                       checks:
                         description: |-
                           checks restricts scans to these checks of the binding's content for
@@ -859,29 +893,130 @@ spec:
                       scanReservation enforces spec.assessment.scan.limits.minInterval
                       across runs, triggers and controller replicas.
                     properties:
+                      acknowledgedUnconfirmedScan:
+                        description: |-
+                          acknowledgedUnconfirmedScan is the acknowledgement this reservation
+                          relied on to replace a previous reservation whose scan's termination
+                          was unconfirmed: the scan it named and the binding generation that
+                          carried it. Absent when the previous scan's termination was
+                          confirmed.
+                        properties:
+                          bindingGeneration:
+                            description: |-
+                              bindingGeneration is the binding generation whose spec carried the
+                              acknowledgement.
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          operationID:
+                            description: |-
+                              operationID is the acknowledged scan's operation identity, when one
+                              was recorded.
+                            maxLength: 253
+                            minLength: 1
+                            pattern: ^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$
+                            type: string
+                          runUID:
+                            description: runUID is the run that reserved the acknowledged
+                              scan.
+                            maxLength: 128
+                            minLength: 1
+                            type: string
+                        required:
+                        - bindingGeneration
+                        - runUID
+                        type: object
                       deadline:
                         description: |-
                           deadline is the reserved scan's deadline (reservedAt plus the run's
-                          frozen timeout, at most its maximum deadline), which the provider
-                          enforces. A later scan of the binding becomes eligible only after it
-                          and after minInterval, so two scans never run at once even when a
-                          cancellation is unconfirmed. Absent on reservations taken before it
-                          was recorded.
+                          frozen timeout, at most its maximum deadline), which Start carries.
+                          Its passing does not establish that the scan stopped; only
+                          termination does. Absent on reservations taken before it was
+                          recorded.
                         format: date-time
                         type: string
                       reservedAt:
                         description: reservedAt is when the reservation was taken.
                         format: date-time
                         type: string
+                      runName:
+                        description: |-
+                          runName is the name of the run holding the reservation. Absent on
+                          reservations taken before it was recorded.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
                       runUID:
                         description: runUID is the UID of the run holding the reservation.
                         maxLength: 128
                         minLength: 1
                         type: string
+                      termination:
+                        description: |-
+                          termination is whether the reserved scan is known to have stopped at
+                          the provider, recorded once when the controller establishes it.
+                          Absent while the scan or its cancellation is in progress.
+                        properties:
+                          observedAt:
+                            description: observedAt is when the controller recorded
+                              it.
+                            format: date-time
+                            type: string
+                          operationID:
+                            description: |-
+                              operationID is the provider's operation identity the run recorded,
+                              when it recorded one: what an acknowledgement names. Like the run's
+                              status.scan.operation, it is a deliberate exception to keeping
+                              provider identifiers out of status: bindings are readable only by
+                              compliance administrators and viewers.
+                            maxLength: 253
+                            minLength: 1
+                            pattern: ^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$
+                            type: string
+                          reason:
+                            description: reason is how the state was established.
+                            enum:
+                            - NotDispatched
+                            - ProviderTerminal
+                            - CancelConfirmed
+                            - AttemptsExhausted
+                            - Uncertain
+                            - NotFound
+                            - Unreachable
+                            - NoOperation
+                            - NotFollowed
+                            - RunDeleted
+                            type: string
+                          state:
+                            description: |-
+                              ScanTerminationState is whether a reserved scan is known to have stopped
+                              at the provider.
+                            enum:
+                            - Confirmed
+                            - Unconfirmed
+                            type: string
+                        required:
+                        - observedAt
+                        - reason
+                        - state
+                        type: object
+                        x-kubernetes-validations:
+                        - message: a Confirmed termination is NotDispatched, ProviderTerminal
+                            or CancelConfirmed; an Unconfirmed one has another reason
+                          rule: (self.state == 'Confirmed') == (self.reason in ['NotDispatched',
+                            'ProviderTerminal', 'CancelConfirmed'])
                     required:
                     - reservedAt
                     - runUID
                     type: object
+                    x-kubernetes-validations:
+                    - message: the reserved scan's termination is recorded once
+                      rule: self.runUID != oldSelf.runUID || !has(oldSelf.termination)
+                        || (has(self.termination) && self.termination == oldSelf.termination)
+                    - message: acknowledgedUnconfirmedScan is recorded with the reservation
+                      rule: self.runUID != oldSelf.runUID || (has(self.acknowledgedUnconfirmedScan)
+                        == has(oldSelf.acknowledgedUnconfirmedScan) && (!has(self.acknowledgedUnconfirmedScan)
+                        || self.acknowledgedUnconfirmedScan == oldSelf.acknowledgedUnconfirmedScan))
                   schedule:
                     description: schedule is the persisted snapshot schedule.
                     properties:

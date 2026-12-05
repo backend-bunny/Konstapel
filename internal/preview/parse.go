@@ -483,6 +483,12 @@ func explicitEmpty(kind string, spec map[string]any) string {
 						return "spec.assessment.scan.limits." + k
 					}
 				}
+				ack, _ := sc["acknowledgedUnconfirmedScan"].(map[string]any)
+				for _, k := range []string{"runUID", "operationID"} {
+					if s, ok := ack[k].(string); ok && s == "" {
+						return "spec.assessment.scan.acknowledgedUnconfirmedScan." + k
+					}
+				}
 			}
 		}
 	case KindProfile:
