@@ -586,3 +586,84 @@ func (s *stream) SetTrailer(metadata.MD)       {}
 func (s *stream) Context() context.Context     { return s.ctx }
 func (s *stream) SendMsg(any) error            { return nil }
 func (s *stream) RecvMsg(any) error            { return nil }
+
+// slowResume is a cluster whose resume takes a while: the clock moves
+// before the Job controller sees the patch, which counts the Job's
+// activeDeadlineSeconds from there.
+type slowResume struct {
+	*fakeCluster
+	c       *clock
+	latency time.Duration
+
+	resumedAt time.Time
+	bound     time.Time
+}
+
+func (s *slowResume) ResumeJob(ctx context.Context, name, rv string, deadline int64) (*scan.Job, error) {
+	s.c.add(s.latency)
+	j, err := s.fakeCluster.ResumeJob(ctx, name, rv, deadline)
+	if err == nil {
+		s.resumedAt = s.c.Now()
+		s.bound = s.resumedAt.Add(time.Duration(deadline) * time.Second)
+	}
+	return j, err
+}
+
+func (s *slowResume) ShortenJobDeadline(ctx context.Context, name, rv string, deadline int64) (*scan.Job, error) {
+	j, err := s.fakeCluster.ShortenJobDeadline(ctx, name, rv, deadline)
+	if err == nil {
+		s.bound = s.resumedAt.Add(time.Duration(deadline) * time.Second)
+	}
+	return j, err
+}
+
+func TestResumeLatencyNeverExtendsTheBound(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deadline time.Duration
+		latency  time.Duration
+		failed   bool
+	}{
+		{"deadline nearer than the timeout", 30 * time.Minute, 5 * time.Second, false},
+		{"timeout nearer than the deadline", 5 * time.Hour, 5 * time.Second, false},
+		{"fractional latency", 30 * time.Minute, 1500 * time.Millisecond, false},
+		{"deadline passes during the resume", 30 * time.Second, time.Minute, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := newFakeCluster(), &clock{now: t0}
+			sr := &slowResume{fakeCluster: f, c: c}
+			cfg := provider.ScanConfig(sr, scan.PodTemplate{Image: scanImage, ServiceAccount: "ref-scan"})
+			cfg.Now = c.Now
+			sc, err := scan.New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := provider.ScanWorkerService(release, provider.New(provider.Source()), sc)
+			srv, err := providerkit.NewServer(svc.Description, svc.Handlers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			deadline := t0.Add(tc.deadline)
+			sr.latency = tc.latency
+			id := start(t, srv, startRequest(t, "run-1", input(t), deadline)).GetOperationId()
+			op := get(t, srv, id)
+			// The timeout is counted from Start; the input's is two hours.
+			limit := t0.Add(2 * time.Hour)
+			if deadline.Before(limit) {
+				limit = deadline
+			}
+			if tc.failed {
+				wantState(t, op, providerv1.OperationState_OPERATION_STATE_FAILED)
+			}
+			if !tc.failed && sr.bound.IsZero() {
+				t.Fatalf("the Job was not resumed: %v", op.GetState())
+			}
+			if j := f.job(id); tc.failed && j != nil && !j.Deleting {
+				t.Fatal("the Job of an operation whose deadline passed is not being deleted")
+			}
+			if !tc.failed && sr.bound.After(limit) {
+				t.Fatalf("the Job may run until %s, past %s", sr.bound, limit)
+			}
+		})
+	}
+}
