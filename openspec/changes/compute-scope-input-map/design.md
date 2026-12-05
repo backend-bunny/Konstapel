@@ -161,6 +161,16 @@ would instead have shipped a stale file that failed `checks` on later PRs.
 which the existing fail-closed path turns into a full run with the cause in the
 diagnostics, never a network fetch.
 
+"A go is on the PATH" is not enough. Hosted runners ship their own, older Go, and
+under `GOTOOLCHAIN=local` it cannot read a newer `go.mod`; before the offline
+setting it quietly downloaded the pinned toolchain. The classifier therefore
+compares `go env GOVERSION` with the `go` and `toolchain` directives. If the Go on
+the PATH is too old, it keeps the other selected steps, runs all Go tests, sets
+`needs-go` and tells the reader to run it in the pinned Devbox environment, which
+the workflow does by rerunning the classifier there. The first scratch run after
+merge (task 2.4) found this: every PR that needed the closure fell back to a full
+run until the check was fixed.
+
 ## Risks / Trade-offs
 
 - The union and the wildcard fallback select more tests than a perfect map would
