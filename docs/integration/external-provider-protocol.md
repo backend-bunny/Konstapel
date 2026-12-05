@@ -260,6 +260,15 @@ also to a registration with `newRequests: Disabled`. A provider must keep
 `SUCCEEDED` after a cancellation is never read: its result expires at the
 end of its handoff window.
 
+The host does not assume that an operation stopped at the deadline that
+`Start` carries. A provider should stop its work at that deadline, but the
+protocol does not prove it. The host starts no further scan of the binding
+until the provider reports the operation `SUCCEEDED`, `FAILED` or
+`CANCELED`. Without that answer, a compliance administrator must acknowledge
+the operation ([unconfirmed termination](assessment-contract.md#unconfirmed-termination)).
+Answer `Get` and `Cancel` with the terminal state, so that the scans of a
+binding continue.
+
 #### Scan input version 1
 
 `StartRequest.input` is exactly the RFC 8785 (JCS) serialization, in UTF-8,

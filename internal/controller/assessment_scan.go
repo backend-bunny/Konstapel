@@ -36,7 +36,10 @@ package controller
 // a run held back by another run's reservation waits (Pending,
 // nextEligibleAt) within its own collection deadline, which waiting never
 // extends, and otherwise records the scan NotPerformed and assesses
-// existing evidence under the normal freshness rules. The run records its
+// existing evidence under the normal freshness rules. A reservation is also
+// replaced only once its scan is known to have stopped at the provider, or
+// a compliance administrator acknowledged that it is not
+// (assessment_scan_termination.go, owner decision 2026-12-05). The run records its
 // reservation once (status.scan.dispatch: reservedAt and the scan deadline,
 // reservedAt + timeout), then sends Start under its one ScanKey {run UID,
 // registration UID, revision, inputDigest} with the staged bytes and that
@@ -852,26 +855,37 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 	if st.Dispatch == nil {
 		deadline := eligibilityDeadline(st, legacy)
 		if !now.Before(deadline) {
+			if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); c != nil && c.Reason == v1alpha1.ReasonPreviousScanUnterminated {
+				// It waited for the binding's previous scan to stop.
+				return end(scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonPreviousScanUnterminated,
+					msg: fmt.Sprintf("scan not performed: the binding's previous scan was not known to have stopped at the provider by the run's eligibility deadline %s; existing evidence is assessed under the normal freshness rules",
+						deadline.UTC().Format(time.RFC3339))})
+			}
 			return end(scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonScanRunEnded,
 				msg: fmt.Sprintf("the run's eligibility deadline %s passed before the scan was reserved; existing evidence is assessed", deadline.UTC().Format(time.RFC3339))})
 		}
-		reservedAt, next, err := r.reserveScan(ctx, run, now)
+		res, err := r.reserveScan(ctx, run, now)
 		switch {
 		case apierrors.IsConflict(err):
 			// Another writer changed the binding: read it again.
 			return ctrl.Result{RequeueAfter: time.Second}, true, nil
 		case err != nil:
 			return ctrl.Result{}, true, err
-		case reservedAt.IsZero() && !next.Before(deadline):
+		case res.previous != nil && res.previous.final():
+			// The previous scan may still run and nothing will establish
+			// otherwise: no overlapping scan starts (owner decision
+			// 2026-12-05).
+			return end(scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonPreviousScanUnterminated, msg: previousScanMessage(*res.previous, deadline)})
+		case res.reservedAt.IsZero() && !res.next.IsZero() && !res.next.Before(deadline):
 			return end(scanEnd{state: v1alpha1.RunScanNotPerformed, reason: v1alpha1.ReasonMinIntervalNotElapsed,
-				msg: fmt.Sprintf("scan not performed: the binding's previous scan reservation allows the next scan at %s (minInterval %s, and not before the previous scan's deadline), after this run's eligibility deadline %s; existing evidence is assessed under the normal freshness rules",
-					next.UTC().Format(time.RFC3339), st.Limits.MinInterval, deadline.UTC().Format(time.RFC3339))})
-		case reservedAt.IsZero():
+				msg: fmt.Sprintf("scan not performed: the binding's previous scan reservation allows the next scan at %s (minInterval %s), after this run's eligibility deadline %s; existing evidence is assessed under the normal freshness rules",
+					res.next.UTC().Format(time.RFC3339), st.Limits.MinInterval, deadline.UTC().Format(time.RFC3339))})
+		case res.reservedAt.IsZero() && !res.next.IsZero():
 			// Authorized but too early: wait, within the run's deadline.
 			// Rate limiting never changes the authorization.
-			at := metav1.NewTime(next)
-			msg := fmt.Sprintf("waiting until %s for the binding's minInterval %s since its previous scan reservation (and the previous scan's deadline); the run's eligibility deadline %s is not extended",
-				next.UTC().Format(time.RFC3339), st.Limits.MinInterval, deadline.UTC().Format(time.RFC3339))
+			at := metav1.NewTime(res.next)
+			msg := fmt.Sprintf("waiting until %s for the binding's minInterval %s since its previous scan reservation; the run's eligibility deadline %s is not extended",
+				res.next.UTC().Format(time.RFC3339), st.Limits.MinInterval, deadline.UTC().Format(time.RFC3339))
 			if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); st.NextEligibleAt == nil || !st.NextEligibleAt.Equal(&at) ||
 				c == nil || c.Reason != v1alpha1.ReasonMinIntervalNotElapsed {
 				st.NextEligibleAt = &at
@@ -881,22 +895,38 @@ func (r *AssessmentRunReconciler) dispatchScan(ctx context.Context, run *v1alpha
 					return ctrl.Result{}, true, err
 				}
 			}
-			return ctrl.Result{RequeueAfter: next.Sub(now) + time.Second}, true, nil
+			return ctrl.Result{RequeueAfter: res.next.Sub(now) + time.Second}, true, nil
+		case res.reservedAt.IsZero():
+			// The previous scan or its cancellation is still in progress:
+			// wait for its termination, within the run's deadline.
+			msg := truncateMsg(previousScanMessage(*res.previous, deadline))
+			if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScanDispatched); st.NextEligibleAt != nil || c == nil || c.Message != msg {
+				st.NextEligibleAt = nil
+				meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionUnknown,
+					Reason: v1alpha1.ReasonPreviousScanUnterminated, Message: msg})
+				if err := r.Client.Status().Update(ctx, run); err != nil {
+					return ctrl.Result{}, true, err
+				}
+			}
+			return ctrl.Result{RequeueAfter: min(scanCancelRetry, max(deadline.Sub(now), time.Second))}, true, nil
 		}
-		dl, err := scanDeadline(st, reservedAt)
+		dl, err := scanDeadline(st, res.reservedAt)
 		if err != nil {
 			return ctrl.Result{}, true, err
 		}
 		// The reservation is recorded once, before the first Start: a
 		// successor that finds the reservation on the binding records the
-		// same reservedAt and deadline, and every Start carries it. It
-		// starts the scan phase, whose deadline bounds dispatch, retries,
-		// polling and result retrieval.
-		st.Dispatch = &v1alpha1.ScanDispatch{ReservedAt: metav1.NewTime(reservedAt), Deadline: metav1.NewTime(dl)}
+		// same reservedAt, deadline and acknowledgement, and every Start
+		// carries the deadline. It starts the scan phase, whose deadline
+		// bounds dispatch, retries, polling and result retrieval.
+		st.Dispatch = &v1alpha1.ScanDispatch{ReservedAt: metav1.NewTime(res.reservedAt), Deadline: metav1.NewTime(dl), AcknowledgedUnconfirmedScan: res.acknowledged}
 		st.NextEligibleAt = nil
+		msg := fmt.Sprintf("reserved at %s; Start is sent with deadline %s", res.reservedAt.UTC().Format(time.RFC3339), st.Dispatch.Deadline.UTC().Format(time.RFC3339))
+		if a := res.acknowledged; a != nil {
+			msg += fmt.Sprintf("; the binding's previous scan (run UID %s) was not known to have stopped, and binding generation %d acknowledged it", a.RunUID, a.BindingGeneration)
+		}
 		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionScanDispatched, Status: metav1.ConditionUnknown,
-			Reason: v1alpha1.ReasonScanDispatchPending, Message: fmt.Sprintf("reserved at %s; Start is sent with deadline %s",
-				reservedAt.UTC().Format(time.RFC3339), st.Dispatch.Deadline.UTC().Format(time.RFC3339))})
+			Reason: v1alpha1.ReasonScanDispatchPending, Message: msg})
 		if err := r.Client.Status().Update(ctx, run); err != nil {
 			return ctrl.Result{}, true, err
 		}
@@ -995,57 +1025,99 @@ func scanIncompatible(err error) bool {
 	return errors.As(err, &fe)
 }
 
+// scanReservationResult is what reserveScan found or took.
+type scanReservationResult struct {
+	// reservedAt is set when the run holds the binding's reservation, and
+	// acknowledged when it was taken over a previous scan whose
+	// termination was unconfirmed.
+	reservedAt   time.Time
+	acknowledged *v1alpha1.AcknowledgedScan
+	// next is set while minInterval holds the scan back.
+	next time.Time
+	// previous is set while the previous scan's termination holds it back:
+	// final (blocked until acknowledged) or in progress (wait).
+	previous *scanTermination
+}
+
 // reserveScan takes, or finds, the run's minInterval reservation on its
 // binding (design 4E): the binding is read uncached, and the reservation
 // is written with its resourceVersion as a precondition, so of two
 // replicas only one succeeds and the other reads again. A reservation of
-// another run holds the scan back until next: minInterval after it, and
-// not before that scan's deadline, so two scans of a binding never run at
-// once (design 4K). The reservation is never released: a failed, revoked
-// or timed-out scan still counts.
-func (r *AssessmentRunReconciler) reserveScan(ctx context.Context, run *v1alpha1.AssessmentRun, now time.Time) (reservedAt, next time.Time, err error) {
+// another run holds the scan back until minInterval after it, and until
+// that scan is known to have stopped at the provider (owner decision
+// 2026-12-05): its deadline passing does not establish it. A previous scan
+// whose termination is Unconfirmed blocks the binding's scans until the
+// binding's acknowledgedUnconfirmedScan names it, and the reservation
+// records the acknowledgement it relied on. The reservation is never
+// released: a failed, revoked or timed-out scan still counts.
+func (r *AssessmentRunReconciler) reserveScan(ctx context.Context, run *v1alpha1.AssessmentRun, now time.Time) (scanReservationResult, error) {
+	var out scanReservationResult
 	_, interval, err := frozenDurations(run.Status.Scan)
 	if err != nil {
-		return time.Time{}, time.Time{}, err
+		return out, err
 	}
 	b := &v1alpha1.ComplianceBinding{}
 	if err := r.reader().Get(ctx, client.ObjectKey{Name: run.Spec.BindingRef.Name}, b); err != nil {
-		return time.Time{}, time.Time{}, err
+		return out, err
 	}
 	if run.Status.Binding == nil || string(b.UID) != run.Status.Binding.UID {
-		return time.Time{}, time.Time{}, apierrors.NewConflict(v1alpha1.GroupVersion.WithResource("compliancebindings").GroupResource(), b.Name,
+		return out, apierrors.NewConflict(v1alpha1.GroupVersion.WithResource("compliancebindings").GroupResource(), b.Name,
 			errors.New("the binding was replaced; the scan is re-checked"))
 	}
 	var held *v1alpha1.ScanReservation
 	if b.Status.Assessment != nil {
 		held = b.Status.Assessment.ScanReservation
 	}
-	switch {
-	case held != nil && held.RunUID == string(run.UID):
-		return held.ReservedAt.Time, time.Time{}, nil
-	case held != nil:
-		next := held.ReservedAt.Add(interval)
-		if held.Deadline != nil && held.Deadline.After(next) {
-			next = held.Deadline.Time
+	if held != nil && held.RunUID == string(run.UID) {
+		out.reservedAt, out.acknowledged = held.ReservedAt.Time, held.AcknowledgedUnconfirmedScan
+		return out, nil
+	}
+	if held != nil {
+		t, err := r.heldScanTermination(ctx, b, held)
+		if err != nil {
+			return out, err
 		}
-		if now.Before(next) {
-			return time.Time{}, next, nil
+		if t.state == v1alpha1.ScanTerminationUnconfirmed {
+			if out.acknowledged = acknowledgement(b, held, t); out.acknowledged == nil {
+				out.previous = &t
+				if held.Termination == nil {
+					// Recorded on the binding, so its ScanReady reports the
+					// block also when the reserving run is gone.
+					held.Termination = t.record(now)
+					if err := r.Client.Status().Update(ctx, b); err != nil {
+						return scanReservationResult{}, err
+					}
+				}
+				return out, nil
+			}
+		}
+		if next := held.ReservedAt.Add(interval); now.Before(next) {
+			return scanReservationResult{next: next}, nil
+		}
+		if !t.final() {
+			return scanReservationResult{previous: &t}, nil
 		}
 	}
 	dl, err := scanDeadline(run.Status.Scan, now)
 	if err != nil {
-		return time.Time{}, time.Time{}, err
+		return scanReservationResult{}, err
 	}
 	if b.Status.Assessment == nil {
 		b.Status.Assessment = &v1alpha1.BindingAssessmentStatus{}
 	}
 	deadline := metav1.NewTime(dl)
-	b.Status.Assessment.ScanReservation = &v1alpha1.ScanReservation{RunUID: string(run.UID), ReservedAt: metav1.NewTime(now), Deadline: &deadline}
+	b.Status.Assessment.ScanReservation = &v1alpha1.ScanReservation{RunUID: string(run.UID), RunName: run.Name, ReservedAt: metav1.NewTime(now), Deadline: &deadline,
+		AcknowledgedUnconfirmedScan: out.acknowledged}
 	if err := r.Client.Status().Update(ctx, b); err != nil {
-		return time.Time{}, time.Time{}, err
+		return scanReservationResult{}, err
 	}
-	log.FromContext(ctx).Info("scan reserved", "run", run.Name, "binding", b.Name, "reservedAt", now, "deadline", dl)
-	return now, time.Time{}, nil
+	logger := log.FromContext(ctx)
+	if a := out.acknowledged; a != nil {
+		logger.Info("scan reserved over a previous scan whose termination is unconfirmed, as the binding acknowledged", "run", run.Name, "binding", b.Name,
+			"previousRunUID", a.RunUID, "bindingGeneration", a.BindingGeneration)
+	}
+	logger.Info("scan reserved", "run", run.Name, "binding", b.Name, "reservedAt", now, "deadline", dl)
+	return scanReservationResult{reservedAt: now, acknowledged: out.acknowledged}, nil
 }
 
 // scanRevoked re-reads the binding and the registration and explains why

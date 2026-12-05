@@ -20,6 +20,10 @@ package controller
 //     unbound user and users of the built-in admin, edit and view roles (in
 //     a namespace and cluster-wide) are denied (real requests and
 //     SubjectAccessReview);
+//   - the acknowledgement of an unconfirmed scan (owner decision
+//     2026-12-05) is validated with the block, and only the compliance
+//     admin sets it; only the controller records a reservation's
+//     termination, once;
 //   - only the controller writes binding status (the scan reservation) and
 //     run status (status.scan); status sent through the main resource is
 //     ignored. A run's frozen status.scan settings, dispatch and operation
@@ -193,6 +197,10 @@ func TestLiveBindingScanAPI(t *testing.T) {
 		"timeout above 24h":        {map[string]any{"limits": map[string]any{"timeout": "25h"}}, scan + ".limits.timeout", "must be at most 24h"},
 		"minInterval below 1h":     {map[string]any{"limits": map[string]any{"minInterval": "30m"}}, scan + ".limits.minInterval", "must be at least 1h"},
 		"six attempts":             {map[string]any{"limits": map[string]any{"maxAttempts": int64(6)}}, scan + ".limits.maxAttempts", "less than or equal to 5"},
+		"acknowledgement without run": {map[string]any{"acknowledgedUnconfirmedScan": map[string]any{"operationID": "scan-1"}},
+			scan + ".acknowledgedUnconfirmedScan.runUID", "Required value"},
+		"acknowledgement, bad operation": {map[string]any{"acknowledgedUnconfirmedScan": map[string]any{"runUID": "uid-run", "operationID": "-scan"}},
+			scan + ".acknowledgedUnconfirmedScan.operationID", "should match"},
 	} {
 		deny("create with "+name, adminC.Create(l.ctx, binding("scan-live-invalid", enabled(c.extra)), client.DryRunAll), apierrors.IsInvalid, c.path, c.want)
 	}
@@ -307,6 +315,10 @@ func TestLiveBindingScanAPI(t *testing.T) {
 		})
 	}
 	patch := client.RawPatch(types.MergePatchType, []byte(`{"spec":{"assessment":{"scan":{"triggers":["Scheduled","Request"],"targets":{"namespaceSelector":{"matchLabels":{"team":"any"}}}}}}}`))
+	// The administrative recovery of an unconfirmed scan (owner decision
+	// 2026-12-05) is part of the block: only the compliance admin sets it.
+	ackPatch := client.RawPatch(types.MergePatchType,
+		[]byte(`{"spec":{"assessment":{"scan":{"acknowledgedUnconfirmedScan":{"runUID":"0b1c2d3e-4f50-4617-8899-aabbccddeeff","operationID":"scan-0123abcd"}}}}}`))
 	for _, who := range denied {
 		c := clients[who]
 		deny(who+" creates a binding with a scan block", c.Create(l.ctx, binding("scan-live-denied", enabled(nil)), client.DryRunAll), apierrors.IsForbidden, "forbidden")
@@ -314,7 +326,17 @@ func TestLiveBindingScanAPI(t *testing.T) {
 		edit.Spec.Assessment.Scan.Triggers = append(edit.Spec.Assessment.Scan.Triggers, v1alpha1.TriggerRequest)
 		deny(who+" updates the scan block", c.Update(l.ctx, edit, client.DryRunAll), apierrors.IsForbidden, "forbidden")
 		deny(who+" patches the scan block", c.Patch(l.ctx, l.binding(name), patch, client.DryRunAll), apierrors.IsForbidden, "forbidden")
+		deny(who+" acknowledges an unconfirmed scan", c.Patch(l.ctx, l.binding(name), ackPatch, client.DryRunAll), apierrors.IsForbidden, "forbidden")
 	}
+	if err := adminC.Patch(l.ctx, l.binding(name), ackPatch, client.FieldValidation("Strict")); err != nil {
+		t.Fatalf("compliance admin cannot acknowledge an unconfirmed scan: %v", err)
+	}
+	if a := l.binding(name).Spec.Assessment.Scan.AcknowledgedUnconfirmedScan; a == nil || a.RunUID != "0b1c2d3e-4f50-4617-8899-aabbccddeeff" || a.OperationID != "scan-0123abcd" {
+		t.Fatalf("acknowledgement not stored: %s", toJSON(l.binding(name).Spec.Assessment.Scan))
+	}
+	deny("compliance admin acknowledges with an unknown field (strict)", adminC.Patch(l.ctx, l.binding(name),
+		client.RawPatch(types.MergePatchType, []byte(`{"spec":{"assessment":{"scan":{"acknowledgedUnconfirmedScan":{"runUID":"x","force":true}}}}}`)),
+		client.DryRunAll, client.FieldValidation("Strict")), anyError, `unknown field "spec.assessment.scan.acknowledgedUnconfirmedScan.force"`)
 	edit := l.binding(name)
 	edit.Spec.Assessment.Scan.Checks = []v1alpha1.ScanCheckName{"check-a"}
 	if err := adminC.Update(l.ctx, edit); err != nil {
@@ -377,6 +399,24 @@ func TestLiveBindingScanAPI(t *testing.T) {
 	deny("controller writes an empty reservation", ctlC.Status().Patch(l.ctx, l.binding(name),
 		client.RawPatch(types.MergePatchType, []byte(`{"status":{"assessment":{"scanReservation":{"runUID":""}}}}`)), client.DryRunAll),
 		apierrors.IsInvalid, "status.assessment.scanReservation")
+	// The reserved scan's termination (owner decision 2026-12-05): only
+	// the controller records it, once per reservation.
+	termination := func(state, reason string) client.Patch {
+		return client.RawPatch(types.MergePatchType, []byte(fmt.Sprintf(
+			`{"status":{"assessment":{"scanReservation":{"termination":{"state":%q,"reason":%q,"operationID":"scan-0123abcd","observedAt":%q}}}}}`,
+			state, reason, time.Now().UTC().Truncate(time.Second).Format(time.RFC3339))))
+	}
+	for _, who := range []string{complianceAdmin, providerAdmin, operator} {
+		deny(who+" records a scan termination", clients[who].Status().Patch(l.ctx, l.binding(name), termination("Confirmed", "CancelConfirmed"), client.DryRunAll),
+			apierrors.IsForbidden, "forbidden")
+	}
+	deny("controller records a Confirmed termination with a cancellation reason", ctlC.Status().Patch(l.ctx, l.binding(name),
+		termination("Confirmed", "Unreachable"), client.DryRunAll), apierrors.IsInvalid, "a Confirmed termination")
+	if err := ctlC.Status().Patch(l.ctx, l.binding(name), termination("Unconfirmed", "Unreachable")); err != nil {
+		t.Fatalf("the controller cannot record the termination: %v", err)
+	}
+	deny("controller rewrites the recorded termination", ctlC.Status().Patch(l.ctx, l.binding(name), termination("Confirmed", "CancelConfirmed"), client.DryRunAll),
+		apierrors.IsInvalid, "recorded once")
 	l.record("status", map[string]any{"reservation": l.binding(name).Status.Assessment.ScanReservation, "writer": controllerUser})
 
 	// A run's status.scan (task 4.1.2): only the controller writes it, its

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -16,10 +17,12 @@ import (
 )
 
 // scanReady is the binding's ScanReady condition (design 4D): nil while the
-// binding does not enable scans, False with a ScanRefusalReason while its
-// enabled authorization cannot currently be honored, False with
-// DispatchUnavailable when only this controller's scan dispatch is off
-// (the default), True otherwise.
+// binding does not enable scans, False with PreviousScanUnterminated while
+// its previous scan is not known to have stopped at the provider and no
+// acknowledgement names it (owner decision 2026-12-05), False with a
+// ScanRefusalReason while its enabled authorization cannot currently be
+// honored, False with DispatchUnavailable when only this controller's scan
+// dispatch is off (the default), True otherwise.
 // Admission cannot see registrations, so the controller reports it. It
 // never contacts a provider: each run's freeze also checks the endpoint's
 // check kinds and the input's bounds, and refuses the run's scan itself.
@@ -32,6 +35,26 @@ func (r *BindingReconciler) scanReady(ctx context.Context, b *v1alpha1.Complianc
 	no := func(reason v1alpha1.ScanRefusalReason, format string, a ...any) (*metav1.Condition, error) {
 		c.Reason, c.Message = string(reason), truncate(fmt.Sprintf(format, a...))
 		return c, nil
+	}
+	// The previous scan's termination comes first: it holds back every
+	// later scan, whatever else changes, until it is resolved.
+	acknowledged := ""
+	if b.Status.Assessment != nil && b.Status.Assessment.ScanReservation != nil && b.Status.Assessment.ScanReservation.Termination != nil {
+		held := b.Status.Assessment.ScanReservation
+		t := held.Termination
+		if t.State == v1alpha1.ScanTerminationUnconfirmed {
+			if acknowledgement(b, held, scanTermination{state: t.State, reason: t.Reason, operationID: t.OperationID}) == nil {
+				op := "no operation identity was recorded, so the acknowledgement names runUID only"
+				if t.OperationID != "" {
+					op = "the acknowledgement names runUID and termination.operationID"
+				}
+				c.Reason = v1alpha1.ReasonPreviousScanUnterminated
+				c.Message = truncate(fmt.Sprintf("the binding's previous scan (status.assessment.scanReservation, run UID %s reserved at %s) is not known to have stopped at the provider (termination Unconfirmed: %s); its deadline passing does not establish that it stopped, so no further scan starts until the provider confirms it or a compliance administrator names that scan in spec.assessment.scan.acknowledgedUnconfirmedScan (%s)",
+					held.RunUID, held.ReservedAt.UTC().Format(time.RFC3339), t.Reason, op))
+				return c, nil
+			}
+			acknowledged = fmt.Sprintf("; the previous scan (run UID %s) is not known to have stopped, and spec.assessment.scan.acknowledgedUnconfirmedScan acknowledges it", held.RunUID)
+		}
 	}
 	contract := ""
 	if snap.content != nil {
@@ -107,7 +130,7 @@ func (r *BindingReconciler) scanReady(ctx context.Context, b *v1alpha1.Complianc
 		return c, nil
 	}
 	c.Status, c.Reason = metav1.ConditionTrue, v1alpha1.ReasonScanReady
-	c.Message = truncate(fmt.Sprintf("scans of %s through registration %s (revision %d) are authorized for %d of the binding's %d target namespaces; each run re-checks them before Start",
-		block.Contract, ap.Name, ap.Generation, n, len(br.Targets)))
+	c.Message = truncate(fmt.Sprintf("scans of %s through registration %s (revision %d) are authorized for %d of the binding's %d target namespaces; each run re-checks them before Start%s",
+		block.Contract, ap.Name, ap.Generation, n, len(br.Targets), acknowledged))
 	return c, nil
 }

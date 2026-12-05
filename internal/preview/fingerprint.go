@@ -165,6 +165,9 @@ type canonScan struct {
 	Triggers []string    `json:"triggers"`
 	Checks   []string    `json:"checks"`
 	Limits   *canonLimit `json:"limits"`
+	// Acknowledged is absent without an acknowledgement, so blocks
+	// without one keep their fingerprints.
+	Acknowledged *v1alpha1.UnconfirmedScanAcknowledgement `json:"acknowledgedUnconfirmedScan,omitempty"`
 }
 
 type canonLimit struct {
@@ -203,5 +206,6 @@ func canonicalScan(s *v1alpha1.ScanAuthorization, dur func(v1alpha1.Duration) st
 	if l := s.Limits; l != nil {
 		out.Limits = &canonLimit{dur(l.Timeout), dur(l.MinInterval), l.MaxAttempts}
 	}
+	out.Acknowledged = s.AcknowledgedUnconfirmedScan
 	return out
 }

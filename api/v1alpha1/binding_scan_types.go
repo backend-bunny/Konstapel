@@ -91,6 +91,41 @@ type ScanAuthorization struct {
 	// object takes every default.
 	// +optional
 	Limits *ScanLimits `json:"limits,omitempty"`
+
+	// acknowledgedUnconfirmedScan is the explicit administrative recovery
+	// of a binding whose previous scan is not known to have stopped at the
+	// provider (owner decision 2026-12-05): while
+	// status.assessment.scanReservation.termination is Unconfirmed, the
+	// binding starts no further scan. Naming that scan exactly, by the run
+	// that reserved it and the provider's operation identity when one was
+	// recorded, lets later scans start without the provider's
+	// confirmation. It never confirms that the scan stopped, never bypasses
+	// minInterval, and releases only the named reservation: a later
+	// unconfirmed scan blocks again until it is named. The reservation that
+	// relies on it records it.
+	// +optional
+	AcknowledgedUnconfirmedScan *UnconfirmedScanAcknowledgement `json:"acknowledgedUnconfirmedScan,omitempty"`
+}
+
+// UnconfirmedScanAcknowledgement names one reserved scan whose termination
+// at the provider is unconfirmed, exactly as the binding's status reports
+// it.
+type UnconfirmedScanAcknowledgement struct {
+	// runUID is the UID of the run that reserved the scan:
+	// status.assessment.scanReservation.runUID.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	RunUID string `json:"runUID"`
+	// operationID is the provider's operation identity of that scan:
+	// status.assessment.scanReservation.termination.operationID. It must
+	// be set when the status records one and omitted when it does not
+	// (Start may have been sent without an answer).
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$`
+	OperationID string `json:"operationID,omitempty"`
 }
 
 // ScanTargets selects the namespaces a binding's scans may cover.
@@ -132,33 +167,140 @@ type ScanLimits struct {
 }
 
 // ScanReservation is the binding's minInterval reservation: the run that
-// last reserved a scan start, when, and that scan's deadline. Only the
-// controller writes it, with
+// last reserved a scan start, when, that scan's deadline and, once known,
+// whether it stopped at the provider. Only the controller writes it, with
 // an optimistic-concurrency update, so replicas cannot both reserve. A
 // reservation counts even when the scan it reserved failed, was revoked or
-// timed out.
+// timed out. A later run replaces it only after minInterval and only when
+// the reserved scan's termination is Confirmed, or Unconfirmed and named by
+// spec.assessment.scan.acknowledgedUnconfirmedScan (owner decision
+// 2026-12-05): its deadline passing never establishes that it stopped, so
+// two scans of a binding never run at once.
+// +kubebuilder:validation:XValidation:rule="self.runUID != oldSelf.runUID || !has(oldSelf.termination) || (has(self.termination) && self.termination == oldSelf.termination)",message="the reserved scan's termination is recorded once"
+// +kubebuilder:validation:XValidation:rule="self.runUID != oldSelf.runUID || (has(self.acknowledgedUnconfirmedScan) == has(oldSelf.acknowledgedUnconfirmedScan) && (!has(self.acknowledgedUnconfirmedScan) || self.acknowledgedUnconfirmedScan == oldSelf.acknowledgedUnconfirmedScan))",message="acknowledgedUnconfirmedScan is recorded with the reservation"
 type ScanReservation struct {
 	// runUID is the UID of the run holding the reservation.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	RunUID string `json:"runUID"`
+	// runName is the name of the run holding the reservation. Absent on
+	// reservations taken before it was recorded.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	RunName string `json:"runName,omitempty"`
 	// reservedAt is when the reservation was taken.
 	// +required
 	ReservedAt metav1.Time `json:"reservedAt"`
 	// deadline is the reserved scan's deadline (reservedAt plus the run's
-	// frozen timeout, at most its maximum deadline), which the provider
-	// enforces. A later scan of the binding becomes eligible only after it
-	// and after minInterval, so two scans never run at once even when a
-	// cancellation is unconfirmed. Absent on reservations taken before it
-	// was recorded.
+	// frozen timeout, at most its maximum deadline), which Start carries.
+	// Its passing does not establish that the scan stopped; only
+	// termination does. Absent on reservations taken before it was
+	// recorded.
 	// +optional
 	Deadline *metav1.Time `json:"deadline,omitempty"`
+	// termination is whether the reserved scan is known to have stopped at
+	// the provider, recorded once when the controller establishes it.
+	// Absent while the scan or its cancellation is in progress.
+	// +optional
+	Termination *ScanTermination `json:"termination,omitempty"`
+	// acknowledgedUnconfirmedScan is the acknowledgement this reservation
+	// relied on to replace a previous reservation whose scan's termination
+	// was unconfirmed: the scan it named and the binding generation that
+	// carried it. Absent when the previous scan's termination was
+	// confirmed.
+	// +optional
+	AcknowledgedUnconfirmedScan *AcknowledgedScan `json:"acknowledgedUnconfirmedScan,omitempty"`
+}
+
+// ScanTerminationState is whether a reserved scan is known to have stopped
+// at the provider.
+// +kubebuilder:validation:Enum=Confirmed;Unconfirmed
+type ScanTerminationState string
+
+const (
+	// ScanTerminationConfirmed: no Start was sent, or the provider reported
+	// a terminal state for the operation.
+	ScanTerminationConfirmed ScanTerminationState = "Confirmed"
+	// ScanTerminationUnconfirmed: Start was or may have been sent, and the
+	// provider did not confirm that the operation stopped. The binding
+	// starts no further scan until an acknowledgement names it.
+	ScanTerminationUnconfirmed ScanTerminationState = "Unconfirmed"
+)
+
+// Scan termination reasons (status.assessment.scanReservation.termination)
+// besides the run's Unconfirmed cancellation reasons.
+const (
+	// ScanTerminationNotDispatched: the run never sent Start.
+	ScanTerminationNotDispatched = "NotDispatched"
+	// ScanTerminationProviderTerminal: the provider reported the operation
+	// succeeded, failed or cancelled while the run followed it.
+	ScanTerminationProviderTerminal = "ProviderTerminal"
+	// ScanTerminationCancelConfirmed: the run's cancellation is Confirmed.
+	ScanTerminationCancelConfirmed = "CancelConfirmed"
+	// ScanTerminationNotFollowed: the run closed without following its
+	// operation (a run of a controller that did not poll scans).
+	ScanTerminationNotFollowed = "NotFollowed"
+	// ScanTerminationRunDeleted: the run was deleted before its scan's
+	// termination was established.
+	ScanTerminationRunDeleted = "RunDeleted"
+)
+
+// ScanTermination records whether a reserved scan stopped at the provider
+// (owner decision 2026-12-05). An Unconfirmed one keeps the run's
+// cancellation reason (AttemptsExhausted, Uncertain, NotFound, Unreachable
+// or NoOperation), NotFollowed or RunDeleted.
+// +kubebuilder:validation:XValidation:rule="(self.state == 'Confirmed') == (self.reason in ['NotDispatched', 'ProviderTerminal', 'CancelConfirmed'])",message="a Confirmed termination is NotDispatched, ProviderTerminal or CancelConfirmed; an Unconfirmed one has another reason"
+type ScanTermination struct {
+	// +required
+	State ScanTerminationState `json:"state"`
+	// reason is how the state was established.
+	// +required
+	// +kubebuilder:validation:Enum=NotDispatched;ProviderTerminal;CancelConfirmed;AttemptsExhausted;Uncertain;NotFound;Unreachable;NoOperation;NotFollowed;RunDeleted
+	Reason string `json:"reason"`
+	// operationID is the provider's operation identity the run recorded,
+	// when it recorded one: what an acknowledgement names. Like the run's
+	// status.scan.operation, it is a deliberate exception to keeping
+	// provider identifiers out of status: bindings are readable only by
+	// compliance administrators and viewers.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$`
+	OperationID string `json:"operationID,omitempty"`
+	// observedAt is when the controller recorded it.
+	// +required
+	ObservedAt metav1.Time `json:"observedAt"`
+}
+
+// AcknowledgedScan is an acknowledgement a reservation relied on: the
+// unconfirmed scan it named and the binding generation that carried it.
+type AcknowledgedScan struct {
+	// runUID is the run that reserved the acknowledged scan.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	RunUID string `json:"runUID"`
+	// operationID is the acknowledged scan's operation identity, when one
+	// was recorded.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9]([A-Za-z0-9._:-]*[A-Za-z0-9])?$`
+	OperationID string `json:"operationID,omitempty"`
+	// bindingGeneration is the binding generation whose spec carried the
+	// acknowledgement.
+	// +required
+	// +kubebuilder:validation:Minimum=1
+	BindingGeneration int64 `json:"bindingGeneration"`
 }
 
 // ConditionScanReady is a ComplianceBinding condition. It is False, with a
 // ScanRefusalReason, when the binding's enabled scan authorization cannot
-// currently be honored. Admission cannot see registrations, so only the
+// currently be honored, and with ReasonPreviousScanUnterminated while the
+// binding's previous scan is not known to have stopped and no
+// acknowledgement names it. Admission cannot see registrations, so only the
 // controller reports it.
 const ConditionScanReady = "ScanReady"
 

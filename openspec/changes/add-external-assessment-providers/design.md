@@ -454,7 +454,8 @@ On observing revocation the controller immediately stops further dispatch,
 Start retries and polling-driven reads of the scan's result, and records
 `ScanRevoked` with the cause. It requests Cancel at the next reconcile with
 the recorded operation identity, with a bounded number of attempts (the
-documented constant of 4K: at most 5 Cancel or Get exchanges). The protocol cannot cancel part of an
+documented constant of 4K: at most 5 Cancel or Get exchanges, each
+recorded before it is sent). The protocol cannot cancel part of an
 operation, so narrowing cancels the whole operation. Cancel and Get are sent
 even when the registration is disabled. `status.scan.cancellation` records:
 
@@ -464,7 +465,9 @@ even when the registration is disabled. `status.scan.cancellation` records:
 - `Unconfirmed`: attempts exhausted, the provider reported uncertain, the
   provider is unreachable, or no operation identity was recorded.
 
-The host never reports a scan as stopped without the provider's confirmation.
+The host never reports a scan as stopped without the provider's confirmation,
+and an unconfirmed termination blocks the binding's later scans until a
+compliance administrator acknowledges it (4K, owner decision 2026-12-05).
 The affected subject-check pairs (the whole scan, since the operation is
 cancelled whole) carry a `ScanRevoked` limitation, so coverage is incomplete
 and never a pass. Evidence the run accepted before the revocation and its
@@ -742,14 +745,88 @@ the package is frozen.
 **Scheduling.** A binding has one active run, so a long scan run holds the
 binding's slot until it closes, at the latest by `maximum`. Scheduled times
 that pass meanwhile coalesce into one later run (no catch-up burst), and
-that run's scan is held by minInterval from the previous reservation. So
-that no two scans of a binding can run at once, even when a cancellation is
-unconfirmed, a reservation also waits for the previous reservation's scan
-deadline, which the provider enforces (Start carries it): the binding's
-`scanReservation` records `deadline` with `reservedAt`, and the next scan
-becomes eligible at the later of `reservedAt + minInterval` and that
-deadline. With the defaults (minInterval 24h, timeout 2h) only minInterval
-matters.
+that run's scan is held by minInterval from the previous reservation. No two
+scans of a binding run at once: a reservation also waits until the previous
+reservation's scan is known to have stopped (below). The binding's
+`scanReservation` records `deadline` with `reservedAt` for information; the
+deadline passing does not release the next scan.
+
+**Termination before the next scan (owner decision 2026-12-05).** The
+earlier rule, that the next scan waits for the previous scan deadline
+"which the provider enforces", is withdrawn. A previous operation's
+deadline passing does not establish termination at the provider: the
+protocol only carries the deadline in Start and requires no provider to
+stop work at it (the reference worker's `activeDeadlineSeconds` is its own
+behaviour, not a protocol guarantee), and a cancellation may stay
+`Unconfirmed`. That uncertainty is preserved, never assumed away:
+
+- The binding's reservation is replaced by a later run only when the
+  reserved scan's termination is `Confirmed`: no Start was sent (no
+  `status.scan.dispatch`), the provider reported `SUCCEEDED`, `FAILED` or
+  `CANCELED` while the run followed the operation (a scan phase that ended
+  with an operation and no cancellation request), or the run's
+  cancellation is `Confirmed`. Nothing else, deadlines included, confirms
+  it.
+- The reserving run records the termination once on the binding,
+  `status.assessment.scanReservation.termination` (`state`
+  `Confirmed`/`Unconfirmed`, `reason`, `operationID` when one was recorded,
+  `observedAt`), in the reconcile that establishes it, so the block holds
+  across controller restarts and replicas and after the run is gone. An
+  `Unconfirmed` reason is the run's cancellation reason
+  (`AttemptsExhausted`, `Uncertain`, `NotFound`, `Unreachable`,
+  `NoOperation`), `NotFollowed` (a run closed without following its
+  operation, from a controller that did not poll) or `RunDeleted` (the run
+  was deleted before termination was established; its one best-effort
+  Cancel confirms termination only on a terminal answer). A Start the
+  provider refused is `Unconfirmed` (`NoOperation`): an earlier Start whose
+  answer was lost may have created an operation the run cannot name. A run
+  that finds no record reads the reserving run's status itself (uncached),
+  records an `Unconfirmed` result it finds, and treats a reserving run that
+  no longer exists as `RunDeleted`.
+- While the previous scan or its cancellation is still in progress, a new
+  run's scan waits, `Pending` with `ScanDispatched=Unknown`
+  (`PreviousScanUnterminated`), within its eligibility deadline, which
+  waiting never extends. Once the termination is `Unconfirmed`, the new
+  run's scan is `NotPerformed` (`PreviousScanUnterminated`) at once; the
+  run assesses existing evidence under the normal freshness rules and its
+  package's disposition names the reason. The binding reports
+  `ScanReady=False` (`PreviousScanUnterminated`) before any other reason;
+  the binding reconciler is triggered by reservation changes.
+- **Administrative recovery.** Only a compliance administrator releases the
+  block, by naming the exact scan in the binding's scan block,
+  `spec.assessment.scan.acknowledgedUnconfirmedScan` (`runUID`, and
+  `operationID` exactly when the termination records one). The field is the
+  narrowest mechanism consistent with the existing API: the scan block is
+  already the only scan authority, writable only by
+  `konstapel-compliance-admin` (requesters, provider administrators,
+  operators and the built-in roles are denied binding writes), CEL-validated
+  under strict field validation, reporting-only for the enforcement epoch,
+  and visible in GitOps history and the API audit log. An annotation was
+  rejected (no schema or validation, not discoverable) and a dedicated
+  request CRD (as for signing recovery) was not needed for one bounded
+  acknowledgement. The acknowledgement never confirms that the scan stopped
+  (the run's cancellation stays `Unconfirmed`), never bypasses minInterval,
+  and releases only the named reservation: a later unconfirmed scan blocks
+  again although an old acknowledgement remains in the spec. The
+  reservation that relied on it records it
+  (`scanReservation.acknowledgedUnconfirmedScan` and the run's
+  `status.scan.dispatch.acknowledgedUnconfirmedScan`, with the binding
+  generation), written once with the reservation.
+- With the defaults (minInterval 24h, timeout 2h) a scan whose termination
+  is confirmed releases the next one after minInterval as before; a
+  confirmed termination may release it before the previous scan's deadline.
+
+**Budgets across restarts (owner decision 2026-12-05).** The documented
+constants stay: Get at most every 15 seconds within the scan deadline, and
+at most 5 Cancel or Get exchanges of one cancellation, at least 10 seconds
+apart. Both live in run status: the scan deadline is written once, and each
+cancellation exchange is recorded (`attempts`, `lastAttemptAt`) before it
+is sent, so a restart, a crash between sending an exchange and recording
+its answer, or a new leader never resets or exceeds the bound. With the
+dispatch gate off, the controller starts no new dispatch (no reservation,
+no Start, no Start retry) but keeps reconciling existing operations: a
+running operation is cancelled and followed with Cancel and Get, and its
+termination is recorded on the binding.
 
 **A scan narrower than the run (owner decision 2026-12-04, on 4.3.c).** A
 scan's effective scope is the binding's targets AND the scan selector, with
@@ -788,7 +865,15 @@ expectations outside it have no evidence in the scan's result.
 `requestedAt`, `attempts`, `lastAttemptAt`, `operationState`, `reason`) with
 CEL rules that keep each written once and a final cancellation state
 unchanged; `Retrieved` and `Completed` states; the `ScanCompleted` and
-`ScanCanceled` conditions; the binding's `scanReservation.deadline`. The
+`ScanCanceled` conditions; the binding's `scanReservation.deadline`, and
+(owner decision 2026-12-05) its `runName`, `termination` and
+`acknowledgedUnconfirmedScan`, each written once per reservation (CEL), the
+spec's `acknowledgedUnconfirmedScan` and the run's
+`status.scan.dispatch.acknowledgedUnconfirmedScan`. The termination rules
+are `internal/controller/assessment_scan_termination.go`
+(`runScanTermination`, `recordScanTermination`, `heldScanTermination`,
+`acknowledgement`), used by `reserveScan`, the run reconciler and the
+binding's `ScanReady`. The
 scan phase is `internal/controller/assessment_scan_phase.go` (`pollScan`,
 `retrieveScan`, `advanceCancellation`, `cancelOnDelete`); `Get`, `Cancel`,
 the result transfer and its collection are `external.GetScan`,

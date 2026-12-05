@@ -31,7 +31,15 @@ package controller
 //     (DispatchUnavailable): no reservation, no Start at the worker;
 //   - a second binding's scan revoked right after Start (mode Disabled) is
 //     never read: the run records ScanRevoked, cancels the operation and
-//     confirms it from the worker's answer, and its package is incomplete.
+//     confirms it from the worker's answer, and its package is incomplete;
+//   - a third binding's scan whose operation the worker no longer knows
+//     (its record is deleted while the Job runs) ends Lost with an
+//     Unconfirmed cancellation (NotFound), which the binding's reservation
+//     records (owner decision 2026-12-05): a later run sends no Start and
+//     records PreviousScanUnterminated, until the binding's
+//     acknowledgedUnconfirmedScan names exactly that scan; the next run,
+//     past minInterval, then starts its scan and records the
+//     acknowledgement.
 // The in-process reconcilers run with the gate on, as no installed chart
 // can turn it on.
 
@@ -44,8 +52,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -144,15 +154,19 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 	// for these in-process reconcilers.
 	catalog := &ProviderCatalog{Reader: l.c, BuiltIn: installed.Registry(), External: true, ScanDispatch: true}
 	probe := &AssessmentProviderReconciler{Client: l.c, Catalog: catalog, Dialer: dialer, Interval: time.Minute, Timeout: 20 * time.Second}
-	l.eventually("registration scan-dispatch Ready with Scan", func() (bool, string) {
-		if _, err := probe.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: ap.Name}}); err != nil {
-			return false, err.Error()
-		}
-		got := &v1alpha1.AssessmentProvider{}
-		_ = l.c.Get(l.ctx, client.ObjectKey{Name: ap.Name}, got)
-		c := meta.FindStatusCondition(got.Status.Conditions, v1alpha1.ProviderConditionReady)
-		return c != nil && c.Status == metav1.ConditionTrue && external.ServesScan(got), toJSON(got.Status)
-	})
+	reprobe := func() {
+		t.Helper()
+		l.eventually("registration scan-dispatch Ready with Scan", func() (bool, string) {
+			if _, err := probe.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: ap.Name}}); err != nil {
+				return false, err.Error()
+			}
+			got := &v1alpha1.AssessmentProvider{}
+			_ = l.c.Get(l.ctx, client.ObjectKey{Name: ap.Name}, got)
+			c := meta.FindStatusCondition(got.Status.Conditions, v1alpha1.ProviderConditionReady)
+			return c != nil && c.Status == metav1.ConditionTrue && external.ServesScan(got), toJSON(got.Status)
+		})
+	}
+	reprobe()
 
 	src := newFrozenReportingFor(t, "example-reporting/v1", refCheckKind, "workload-owner")
 	pub := fake.New(time.Now)
@@ -432,4 +446,126 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		_, err := c.Cancel(ctx, v.Status.Scan.Operation.ID)
 		return err
 	})
+
+	// Unconfirmed termination (owner decision 2026-12-05). A third binding
+	// dispatches; the worker then loses the operation's record, so it can
+	// no longer say whether the scan stopped: the run's scan ends Lost and
+	// its cancellation Unconfirmed (NotFound). The reconciler's clock is
+	// moved forward for the run after the acknowledgement, past minInterval
+	// (24h), instead of waiting.
+	var skew atomic.Int64
+	clocked := &AssessmentRunReconciler{Client: l.c, Assess: assess, Runtime: rt, Instance: "live-scan-unconfirmed",
+		Now: func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }}
+	stepAt := func(what, name string) *v1alpha1.AssessmentRun {
+		t.Helper()
+		if _, err := clocked.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); err != nil {
+			t.Fatalf("%s: %v\n%s", what, err, l.podDiagnostics(scanNS))
+		}
+		r := &v1alpha1.AssessmentRun{}
+		if err := l.c.Get(l.ctx, client.ObjectKey{Name: name}, r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	reprobe()
+	ub := b.DeepCopy()
+	ub.ObjectMeta = metav1.ObjectMeta{Name: "scan-unconfirmed"}
+	ub.Status = v1alpha1.ComplianceBindingStatus{}
+	ub.Spec.Assessment.Scan.Mode = v1alpha1.ScanModeEnabled
+	if err := l.c.Create(l.ctx, ub); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.c.Delete(context.Background(), ub) })
+	b = ub
+	un := admit("unconfirmed")
+	u := stepAt("unconfirmed freeze", un)
+	for i := 0; i < 5 && u.Status.Scan.State != v1alpha1.RunScanDispatched && !runDone(u); i++ {
+		u = stepAt("unconfirmed dispatch", un)
+	}
+	if u.Status.Scan.State != v1alpha1.RunScanDispatched {
+		t.Fatalf("unconfirmed run not dispatched: %s", toJSON(u.Status))
+	}
+	op := u.Status.Scan.Operation.ID
+	if err := l.c.DeleteAllOf(l.ctx, &batchv1.Job{}, client.InNamespace(scanNS), client.MatchingLabels{"scan.reporting.example.test/operation": op},
+		client.PropagationPolicy(metav1.DeletePropagationBackground)); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.c.Delete(l.ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: scanNS, Name: op}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10 && (!runDone(u) || u.Status.Scan.Cancellation == nil || u.Status.Scan.Cancellation.State == v1alpha1.ScanCancelRequested); i++ {
+		u = stepAt("unconfirmed cancellation", un)
+	}
+	uc := u.Status.Scan.Cancellation
+	if u.Status.Scan.State != v1alpha1.RunScanLost || uc == nil || uc.State != v1alpha1.ScanCancelUnconfirmed || uc.Reason != "NotFound" || !runDone(u) {
+		t.Fatalf("unconfirmed cancellation: %s", toJSON(u.Status))
+	}
+	held := binding().Status.Assessment.ScanReservation
+	if held == nil || held.RunUID != string(u.UID) || held.RunName != un || held.Termination == nil ||
+		held.Termination.State != v1alpha1.ScanTerminationUnconfirmed || held.Termination.OperationID != op {
+		t.Fatalf("reservation %s", toJSON(held))
+	}
+	l.record("scan termination unconfirmed", map[string]any{"run": un, "cancellation": uc, "reservation": held})
+	// A later manual run of the binding starts no scan.
+	before = operations()
+	manualOf := func(name string) string {
+		m := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: name},
+			Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: b.Name}, Scope: v1alpha1.RunScopeBinding}}
+		if err := l.c.Create(l.ctx, m); err != nil {
+			t.Fatal(err)
+		}
+		if got := admit(name); got != name {
+			t.Fatalf("admitted %s", got)
+		}
+		return name
+	}
+	blocked := stepAt("blocked freeze", manualOf("scan-unconfirmed-blocked"))
+	for i := 0; i < 10 && !runDone(blocked); i++ {
+		blocked = stepAt("blocked", blocked.Name)
+	}
+	if bs := blocked.Status.Scan; bs == nil || bs.State != v1alpha1.RunScanNotPerformed || bs.Dispatch != nil ||
+		meta.FindStatusCondition(blocked.Status.Conditions, v1alpha1.ConditionScanDispatched).Reason != v1alpha1.ReasonPreviousScanUnterminated {
+		t.Fatalf("blocked run: %s", toJSON(blocked.Status))
+	}
+	if got := binding().Status.Assessment.ScanReservation; got.RunUID != string(u.UID) || operations() != before {
+		t.Fatalf("a blocked run reserved or started a scan: %s, %d operations (was %d)", toJSON(got), operations(), before)
+	}
+	if sc := packaged(blocked); sc.Disposition != publication.ScanNotPerformed || sc.Reason != v1alpha1.ReasonPreviousScanUnterminated {
+		t.Fatalf("packaged scan %s", toJSON(sc))
+	}
+	l.record("scan blocked", map[string]any{"run": blocked.Name, "scan": blocked.Status.Scan})
+	// The compliance administrator's acknowledgement names exactly that
+	// scan: the next run starts its scan and records what it relied on.
+	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		got := binding()
+		got.Spec.Assessment.Scan.AcknowledgedUnconfirmedScan = &v1alpha1.UnconfirmedScanAcknowledgement{RunUID: held.RunUID, OperationID: op}
+		return l.c.Update(l.ctx, got)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	generation := binding().Generation
+	skew.Add(int64(25 * time.Hour))
+	reprobe()
+	ack := manualOf("scan-unconfirmed-acknowledged")
+	a := stepAt("acknowledged freeze", ack)
+	for i := 0; i < 5 && a.Status.Scan.State != v1alpha1.RunScanDispatched && !runDone(a); i++ {
+		a = stepAt("acknowledged dispatch", ack)
+	}
+	want := v1alpha1.AcknowledgedScan{RunUID: held.RunUID, OperationID: op, BindingGeneration: generation}
+	switch got := binding().Status.Assessment.ScanReservation; {
+	case a.Status.Scan.State != v1alpha1.RunScanDispatched || operations() != before+1:
+		t.Fatalf("acknowledged run: %s, %d operations (was %d)", toJSON(a.Status), operations(), before)
+	case got.RunUID != string(a.UID) || got.AcknowledgedUnconfirmedScan == nil || *got.AcknowledgedUnconfirmedScan != want:
+		t.Fatalf("reservation %s", toJSON(got))
+	case a.Status.Scan.Dispatch.AcknowledgedUnconfirmedScan == nil || *a.Status.Scan.Dispatch.AcknowledgedUnconfirmedScan != want:
+		t.Fatalf("dispatch %s", toJSON(a.Status.Scan.Dispatch))
+	}
+	l.eventually("the acknowledged run's scan completes and the run closes", func() (bool, string) {
+		a = stepAt("acknowledged scan", ack)
+		return runDone(a), toJSON(a.Status.Scan)
+	})
+	if a.Status.Scan.State != v1alpha1.RunScanCompleted {
+		t.Fatalf("acknowledged scan: %s", toJSON(a.Status.Scan))
+	}
+	l.record("scan acknowledged", map[string]any{"run": ack, "scan": a.Status.Scan, "reservation": binding().Status.Assessment.ScanReservation})
 }

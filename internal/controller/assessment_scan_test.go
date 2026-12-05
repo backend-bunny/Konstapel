@@ -1204,6 +1204,16 @@ func TestScanMinIntervalAcrossRunsAndTriggers(t *testing.T) {
 func TestScanReservationRaceBetweenReplicas(t *testing.T) {
 	e := newScanEnv(t, scanAuth())
 	name := e.started()
+	// The other replica's run, whose scan is being dispatched.
+	peer := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: "other-replicas-run", Labels: map[string]string{LabelRunBinding: "uid-rep"}},
+		Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: "rep"}, Scope: v1alpha1.RunScopeBinding}}
+	if err := e.c.Create(context.Background(), peer); err != nil {
+		t.Fatal(err)
+	}
+	peer.Status = v1alpha1.AssessmentRunStatus{Phase: v1alpha1.RunCollecting, Scan: &v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanAuthorized, State: v1alpha1.RunScanPending}}
+	if err := e.c.Status().Update(context.Background(), peer); err != nil {
+		t.Fatal(err)
+	}
 	var once sync.Once
 	other := metav1.NewTime(e.now)
 	// The other replica's run reserves first, between this replica's read
@@ -1216,7 +1226,7 @@ func TestScanReservationRaceBetweenReplicas(t *testing.T) {
 		once.Do(func() {
 			fresh := &v1alpha1.ComplianceBinding{}
 			_ = c.Get(ctx, client.ObjectKeyFromObject(b), fresh)
-			fresh.Status.Assessment.ScanReservation = &v1alpha1.ScanReservation{RunUID: "uid-other-replicas-run", ReservedAt: other}
+			fresh.Status.Assessment.ScanReservation = &v1alpha1.ScanReservation{RunUID: "uid-other-replicas-run", RunName: peer.Name, ReservedAt: other}
 			if err := c.Status().Update(ctx, fresh); err != nil {
 				t.Errorf("other replica: %v", err)
 			}

@@ -177,6 +177,15 @@ func conformanceCases() []conformanceCase {
 		{name: "scan-min-interval-empty", doc: scanBind("limits: {minInterval: ''}")},
 		{name: "scan-attempts-zero", doc: scanBind("limits: {maxAttempts: 0}")},
 		{name: "scan-attempts-six", doc: scanBind("limits: {maxAttempts: 6}")},
+		// Owner decision 2026-12-05: the acknowledgement of an unconfirmed
+		// previous scan.
+		{name: "scan-acknowledgement", doc: scanBind("acknowledgedUnconfirmedScan: {runUID: 0b1c2d3e-4f50-4617-8899-aabbccddeeff, operationID: scan-0123abcd}")},
+		{name: "scan-acknowledgement-run-only", doc: scanBind("acknowledgedUnconfirmedScan: {runUID: uid-run}")},
+		{name: "scan-acknowledgement-no-run", doc: scanBind("acknowledgedUnconfirmedScan: {operationID: scan-1}")},
+		{name: "scan-acknowledgement-long-run", doc: scanBind("acknowledgedUnconfirmedScan: {runUID: '" + strings.Repeat("u", 129) + "'}")},
+		{name: "scan-acknowledgement-bad-operation", doc: scanBind("acknowledgedUnconfirmedScan: {runUID: uid-run, operationID: '-scan'}")},
+		{name: "scan-acknowledgement-empty-operation", doc: scanBind("acknowledgedUnconfirmedScan: {runUID: uid-run, operationID: ''}")},
+		{name: "scan-acknowledgement-empty-run", doc: scanBind("acknowledgedUnconfirmedScan: {runUID: ''}")},
 		{name: "scan-selector-bad-key", doc: bind("  namespaceSelector: {}\n  assessment: {scan: {mode: Enabled, contract: example-scan/v1, targets: {namespaceSelector: {matchLabels: {'a b': x}}}, limits: {}}}\n")},
 		// Execution configuration is an unknown field: the server prunes it
 		// (or rejects it under strict field validation), the preview rejects.

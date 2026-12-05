@@ -374,7 +374,9 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 		ScanDispatch: opts.ExternalProviders.Enabled() && opts.ExternalProviders.ScanDispatch}
 	bb := builder.ControllerManagedBy(mgr).
 		Named("compliancebinding").
-		For(&v1alpha1.ComplianceBinding{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		// A recorded scan termination changes the binding's ScanReady, so a
+		// scan reservation change reconciles it too.
+		For(&v1alpha1.ComplianceBinding{}, builder.WithPredicates(predicate.Or[client.Object](predicate.GenerationChangedPredicate{}, scanReservationChanged()))).
 		Watches(&v1alpha1.ComplianceProfile{}, handler.EnqueueRequestsFromMapFunc(bindingsForProfile(mgr.GetClient())), builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&corev1.Namespace{}, namespaceHandler(mgr.GetClient())).
 		WatchesRawSource(source.Channel(deliveryEvents, &handler.EnqueueRequestForObject{}))

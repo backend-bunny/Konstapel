@@ -71,8 +71,10 @@ const (
 	// RunScanNotPerformed: the scan was never dispatched: this controller's
 	// scan dispatch is disabled (DispatchUnavailable, the default until the
 	// owner accepts task 4.3), the run's eligibility deadline came before
-	// minInterval allowed it, or the run ended before dispatch. Existing
-	// evidence is assessed under the normal freshness rules.
+	// minInterval allowed it, the binding's previous scan is not known to
+	// have stopped (PreviousScanUnterminated), or the run ended before
+	// dispatch. Existing evidence is assessed under the normal freshness
+	// rules.
 	RunScanNotPerformed RunScanState = "NotPerformed"
 	// RunScanRevoked: a re-check found the authorization revoked or the
 	// provider disabled; no further Start, Get or result read is sent, and
@@ -121,6 +123,13 @@ const (
 	// holds the scan back (Unknown while waiting, False when the run's
 	// collection deadline came first).
 	ReasonMinIntervalNotElapsed = "MinIntervalNotElapsed"
+	// ReasonPreviousScanUnterminated: the binding's previous scan is not
+	// known to have stopped at the provider (owner decision 2026-12-05).
+	// ScanDispatched is Unknown while its scan or cancellation is still in
+	// progress and False once its termination is Unconfirmed; the binding's
+	// ScanReady is False with it until the provider confirms termination
+	// or spec.assessment.scan.acknowledgedUnconfirmedScan names the scan.
+	ReasonPreviousScanUnterminated = "PreviousScanUnterminated"
 	// ReasonScanDispatchUnavailable: this controller does not dispatch
 	// scans. Scan dispatch is off unless the controller runs with the
 	// experimental --experimental-scan-dispatch flag, until the owner
@@ -261,6 +270,13 @@ type ScanDispatch struct {
 	ReservedAt metav1.Time `json:"reservedAt"`
 	// +required
 	Deadline metav1.Time `json:"deadline"`
+	// acknowledgedUnconfirmedScan is the binding's acknowledgement this
+	// reservation relied on: the previous scan whose termination was
+	// unconfirmed and the binding generation that named it (owner decision
+	// 2026-12-05). Absent when the previous scan's termination was
+	// confirmed.
+	// +optional
+	AcknowledgedUnconfirmedScan *AcknowledgedScan `json:"acknowledgedUnconfirmedScan,omitempty"`
 }
 
 // ScanOperationReference is the provider's operation identity, recorded as
