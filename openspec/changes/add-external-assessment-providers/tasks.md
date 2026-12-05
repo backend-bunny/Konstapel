@@ -153,3 +153,5 @@ requirement is traced to the task that implements and tests it:
 - [x] 6.3.2 Scan providers: the scan steps of the guide (S1 to S6 of `docs/integration/external-provider-authoring.md`: kit Scanner and `ReadResult`, the scan conformance suite and its honest gaps, `scan.enabled=true`, `Scan` registration, `spec.assessment.scan` via the scan walkthrough, replay, drain and unconfirmed termination). Marked experimental (`--experimental-scan-dispatch`, 4.3.a open, `ScanScopeNarrower`, 4.5). `scripts/examples/external-provider.sh` runs the scan test and conformance commands from the independent copy and fails if the guide stops quoting them; cluster scan steps are exercised by the `providers` group (`TestLiveReferenceProviderScans`).
   <!-- agent: tier=standard risk=medium -->
 
+- [ ] 6.4 Run pinned Devbox checks, affected live acceptance, strict OpenSpec and task-routing validation; reconcile prerequisite specs without marking deferred real providers supported, retain sanitized evidence and clean all task-owned infrastructure.
+  <!-- agent: tier=standard risk=medium -->
