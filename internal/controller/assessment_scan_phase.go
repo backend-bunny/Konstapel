@@ -216,36 +216,36 @@ type scanLimitation struct {
 
 func (l *scanLimitation) String() string { return l.Reason + ": " + l.Message }
 
+// scanPartition is the part of the run's inventory its staged scan input
+// was authorized for (external.ScanPartition). A scan input that is no
+// longer staged as it was frozen is an error: the scope a retrieved
+// result may be attributed within is then unknown.
+func (r *AssessmentRunReconciler) scanPartition(run *v1alpha1.AssessmentRun, p *externalPlan) (external.Inventory, error) {
+	in, _, err := r.stagedScanInput(run)
+	switch {
+	case err != nil:
+		return external.Inventory{}, err
+	case in == nil:
+		return external.Inventory{}, errors.New("the frozen scan input is no longer staged as it was frozen, so the scan's authorized scope is unknown")
+	}
+	return external.ScanPartition(p.Inventory, in), nil
+}
+
 // narrowerScan explains the expectations of the run's inventory that a
 // retrieved scan result cannot cover, because the scan's authorized scope
-// (its namespaces and checks, in the staged input) is narrower than the
-// run's (interim limitation, owner decision 2026-12-04): the retrieved
-// result is the run's only capture, so they stay missing. nil when the
-// scan covers every expectation.
-func (r *AssessmentRunReconciler) narrowerScan(run *v1alpha1.AssessmentRun, p *externalPlan) *scanLimitation {
-	in, _, err := r.stagedScanInput(run)
-	covered := map[[2]string]bool{}
-	if err == nil && in != nil {
-		for _, s := range in.Subjects {
-			for _, c := range s.Checks {
-				covered[[2]string{s.UID, c}] = true
-			}
-		}
-	}
-	outside, total := 0, 0
-	for _, s := range p.Inventory.Subjects {
-		for _, c := range s.Checks {
-			total++
-			if !covered[[2]string{s.UID, c}] {
-				outside++
-			}
-		}
-	}
+// (its namespaces and checks, in the staged input; part, its partition of
+// the inventory) is narrower than the run's (interim limitation, owner
+// decision 2026-12-04): the retrieved result is the run's only capture and
+// is attributed within part only, so they stay missing. nil when the scan
+// covers every expectation.
+func narrowerScan(p *externalPlan, part external.Inventory) *scanLimitation {
+	total := p.expected()
+	outside := total - part.Expectations()
 	if outside == 0 {
 		return nil
 	}
 	return &scanLimitation{Reason: v1alpha1.ReasonScanScopeNarrower, Message: fmt.Sprintf(
-		"%d of %d expected observations are outside the scan's authorized scope (its namespace selector or checks are narrower than the binding's targets and checks); the scan's result is this run's only capture, so they have no evidence in this run and the run is incomplete (interim limitation: existing evidence is not collected for them)",
+		"%d of %d expected observations are outside the scan's authorized scope (its namespace selector or checks are narrower than the binding's targets and checks); the scan's result is this run's only capture and counts only within that scope, so they have no evidence in this run and the run is incomplete (interim limitation: existing evidence is not collected for them)",
 		outside, total)}
 }
 

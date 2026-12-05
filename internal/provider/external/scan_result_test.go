@@ -91,12 +91,13 @@ func TestRetrieveScanResultStops(t *testing.T) {
 }
 
 // The scan's collection is the verified bytes attributed against the
-// run's whole inventory: expectations the result does not cover stay
-// missing, and bytes that are not the reference's are refused.
+// run's whole inventory when the scan covers it: expectations the result
+// does not cover stay missing, and bytes that are not the reference's are
+// refused.
 func TestScanCollectionAttributesAgainstTheInventory(t *testing.T) {
 	c, _ := newTransfer(t, goodDoc(t), &reads{})
 	ref := c.st.ref()
-	got, err := external.ScanCollection(c.frozen, c.inv, ref, []byte(c.st.doc))
+	got, err := external.ScanCollection(c.frozen, c.inv, c.inv, ref, []byte(c.st.doc))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +106,7 @@ func TestScanCollectionAttributesAgainstTheInventory(t *testing.T) {
 	}
 	// A well-formed result, but not the reference's bytes.
 	other := document(t, map[string]any{"evidence": []any{evidence("e-web-b", "2026-11-27T10:00:00Z", [2]string{webB, imagePosture})}})
-	if _, err := external.ScanCollection(c.frozen, c.inv, ref, []byte(other)); err == nil {
+	if _, err := external.ScanCollection(c.frozen, c.inv, c.inv, ref, []byte(other)); err == nil {
 		t.Fatal("bytes that are not the reference's were used")
 	}
 }

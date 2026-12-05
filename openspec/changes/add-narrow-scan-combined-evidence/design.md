@@ -25,8 +25,10 @@ sources?"](../add-external-assessment-providers/design.md#4k-phased-deadlines-po
   never look at, any other inventoried file, and never compare the record's
   result digest with the capture.
 - 0.3.0 and 0.4.0 refuse every registered package.
-- The interim scan collection attributes the scan result against the run's
-  whole inventory, not the scan's authorized expectations.
+- The interim scan collection attributed the scan result against the run's
+  whole inventory, not the scan's authorized expectations. Task 2.1 fixes
+  this: it attributes within the scan's partition (`OutsideScanScope`
+  diagnostics) and packages the projection to it.
 
 The provider protocol already allows `Collect` with an inventory whose
 subjects list only some of their checks, and `Evaluate` with any inventory

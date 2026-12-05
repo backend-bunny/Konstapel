@@ -125,13 +125,7 @@ type externalPlan struct {
 }
 
 // expected is the number of the inventory's expected observations.
-func (p *externalPlan) expected() int {
-	n := 0
-	for _, s := range p.Inventory.Subjects {
-		n += len(s.Checks)
-	}
-	return n
-}
+func (p *externalPlan) expected() int { return p.Inventory.Expectations() }
 
 // externalClosure is a closed external collection.
 type externalClosure struct {
@@ -151,6 +145,10 @@ type externalClosure struct {
 	// after its reservation, or a retrieved result narrower than the
 	// inventory. The package records it as a stale scope.
 	ScanLimitation *scanLimitation `json:"scanLimitation,omitempty"`
+	// ScanPartition is the part of the inventory a retrieved scan result
+	// was attributed within (external.ScanPartition), which its capture
+	// is projected to; nil when the capture is not a scan's result.
+	ScanPartition *external.Inventory `json:"scanPartition,omitempty"`
 	// Result identifies the captured result at the provider, for its
 	// acknowledgement once the capture is durable; nil when there is no
 	// capture.
@@ -414,16 +412,23 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 	case scanAuthorized(st) && st.State == v1alpha1.RunScanRetrieved:
 		// The retrieved scan result is the run's collection result: no
 		// Collect is sent, and it is attributed against the frozen
-		// inventory, which stays the denominator (design 4K).
+		// inventory, which stays the denominator, within the scan's
+		// authorized scope only: what the provider reports outside it is
+		// withheld (design 4K; add-narrow-scan-combined-evidence 2.1).
 		ref, payload, err := r.retrievedScan(run)
+		var part external.Inventory
 		if err == nil {
-			c, err = external.ScanCollection(p.Frozen, p.Inventory, ref, payload)
+			part, err = r.scanPartition(run, &p)
+		}
+		if err == nil {
+			c, err = external.ScanCollection(p.Frozen, p.Inventory, part, ref, payload)
 		}
 		if err != nil {
 			return true, ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, v1alpha1.ReasonCaptureLost,
 				"the retrieved scan result is no longer staged as it was verified: "+truncate(err.Error()))
 		}
-		if closed.ScanLimitation = r.narrowerScan(run, &p); closed.ScanLimitation != nil {
+		closed.ScanPartition = &part
+		if closed.ScanLimitation = narrowerScan(&p, part); closed.ScanLimitation != nil {
 			closed.Scan.Reason = v1alpha1.ReasonScanScopeNarrower
 		}
 	case len(p.Inventory.Subjects) > 0:

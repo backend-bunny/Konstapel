@@ -167,7 +167,20 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, v1alpha1.ReasonCaptureLost, "the staged capture no longer reads back: "+err.Error()+expires)
 	}
-	payload, err := external.Project(p.Inventory, doc.Payload)
+	// A scan's result is projected to its authorized scope, within which
+	// it was attributed; a closure of a scan's result that does not
+	// record that scope is never published (add-narrow-scan-combined-
+	// evidence task 2.1).
+	var payload []byte
+	switch {
+	case c.ScanPartition != nil:
+		payload, err = external.ProjectWithin(p.Inventory, *c.ScanPartition, doc.Payload)
+	case c.Scan != nil && c.Scan.Disposition == publication.ScanCompleted:
+		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed",
+			"the scan's result was closed without its authorized scope, so it cannot be attributed within it; nothing is published or acknowledged"+expires)
+	default:
+		payload, err = external.Project(p.Inventory, doc.Payload)
+	}
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the capture cannot be projected to its accepted items: "+err.Error()+expires)
 	}
