@@ -100,6 +100,9 @@ guide_documented=(
   'go vet -mod=readonly ./...'
   'go test -mod=readonly -count=1 ./...'
   'go build -mod=readonly -o "$work/" ./cmd/...'
+  'go test -mod=readonly -count=1 ./scan'
+  "go test -mod=readonly -count=1 ./scan -run 'TestReferenceScanWorkerConforms|TestScanConformanceCatchesBrokenReferenceWorkers'"
+  'helm install ref chart --namespace providers --set scan.enabled=true'
   'devbox run -- scripts/examples/reference-provider-image.sh /absolute/fresh/dir'
   "helm install ref chart --namespace providers"
   'kubectl get assessmentprovider example-reporting'
@@ -128,6 +131,8 @@ cp -R "$example/." "$indep/"
   go mod tidy -diff
   go vet -mod=readonly ./...
   go test -mod=readonly -count=1 ./...
+  go test -mod=readonly -count=1 ./scan
+  go test -mod=readonly -count=1 ./scan -run 'TestReferenceScanWorkerConforms|TestScanConformanceCatchesBrokenReferenceWorkers'
   go build -mod=readonly -o "$work/" ./cmd/...
   "$work/quickstart-certs" -out "$work/tls"
   "$work/reporting-provider" -tls-dir "$work/tls/server" -listen 127.0.0.1:18453 -health-listen 127.0.0.1:18454 &
