@@ -538,7 +538,18 @@ Cosign's documented keyless verification.
   ends `Failed` and publishes nothing; with the worker gone a run is a
   `CollectionIncomplete` Diagnostic or, once the installed probe reports the
   worker unavailable, refused at selection; after it returns a run
-  completes again.
+  completes again. Scans (task 6.2.2), with `scan.enabled=true`: only a
+  compliance administrator authorizes them. With the chart's defaults the
+  controller records the scan `NotPerformed` (`DispatchUnavailable`) and
+  starts no Job. The test then adds the experimental
+  `--experimental-scan-dispatch` flag by patching the installed controller
+  Deployment, because the flag is not a chart value. A scan then runs as one
+  disposable Job, across a replaced worker Pod, and is captured, evaluated,
+  exported, published and downloaded as `Completed`. After controller leader
+  loss mid-scan the run is `CaptureLost` and its operation is cancelled and
+  confirmed. A Job deleted outside the provider leaves the operation
+  `Uncertain`. Later scans of that binding are blocked until the exact
+  acknowledgement.
 - `internal/controller/assessment_external_lifecycle_test.go` (`task test`)
   covers the same lifecycle over mutual TLS with two releases served
   behind separate Services:
