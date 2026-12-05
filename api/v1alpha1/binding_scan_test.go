@@ -591,3 +591,28 @@ func TestOnlyComplianceAdministratorsAuthorizeScans(t *testing.T) {
 		}
 	}
 }
+
+// The walkthrough's binding (docs/examples/scan-walkthrough, task 4.4) is a
+// valid Enabled authorization with no unknown field, so strict field
+// validation accepts it as written; TestLiveReferenceProviderScans applies
+// it to a real API server.
+func TestScanWalkthroughBindingExample(t *testing.T) {
+	crds := crdtest.Load(t, "../../config/crd/bases")
+	raw, err := os.ReadFile("../../docs/examples/scan-walkthrough/binding.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := obj(t, string(raw))
+	if unknown := crds["ComplianceBinding"].UnknownFields(o); len(unknown) > 0 {
+		t.Fatalf("strict field validation would reject %v", unknown)
+	}
+	if errs := crds["ComplianceBinding"].Validate(o); len(errs) > 0 {
+		t.Fatalf("example rejected: %v", errs.ToAggregate())
+	}
+	want := map[string]any{"mode": "Enabled", "contract": "example-reporting/v1", "targets": map[string]any{"namespaceSelector": map[string]any{}},
+		"triggers": []any{"Scheduled", "Manual"}, "checks": []any{"workload-owner"},
+		"limits": map[string]any{"timeout": "30m", "minInterval": "1h", "maxAttempts": int64(2)}}
+	if s := scanBlock(t, o); !reflect.DeepEqual(s, want) {
+		t.Fatalf("scan block %v, want %v", s, want)
+	}
+}

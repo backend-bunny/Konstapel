@@ -39,7 +39,9 @@ package controller
 //     records PreviousScanUnterminated, until the binding's
 //     acknowledgedUnconfirmedScan names exactly that scan; the next run,
 //     past minInterval, then starts its scan and records the
-//     acknowledgement.
+//     acknowledgement;
+//   - the synthetic scan walkthrough (docs/integration/scan-walkthrough.md,
+//     task 4.4) runs as written (scan_walkthrough_live_test.go).
 // The in-process reconcilers run with the gate on, as no installed chart
 // can turn it on.
 
@@ -568,4 +570,9 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		t.Fatalf("acknowledged scan: %s", toJSON(a.Status.Scan))
 	}
 	l.record("scan acknowledged", map[string]any{"run": ack, "scan": a.Status.Scan, "reservation": binding().Status.Assessment.ScanReservation})
+
+	// The documented walkthrough (task 4.4), run as written on its own
+	// binding (scan_walkthrough_live_test.go).
+	l.scanWalkthrough(scanWalkthroughEnv{catalog: catalog, dialer: dialer, runtime: rt, content: src, packaged: packaged,
+		reprobe: reprobe, operations: operations})
 }

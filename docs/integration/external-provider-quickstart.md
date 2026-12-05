@@ -274,6 +274,10 @@ Passing the suite shows protocol conformance for the tested case only. It
 does not make a provider supported, or show that its evidence is right for
 any real source or scanner.
 
+The [synthetic scan walkthrough](scan-walkthrough.md) runs a scan of this
+worker through a binding, behind the experimental, default-off dispatch
+gate. It also describes the future Prowler shape and its prerequisites.
+
 ## What to change for your own provider
 
 - Pick your own provider name, contract version, payload version and

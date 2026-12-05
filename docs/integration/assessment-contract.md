@@ -350,7 +350,9 @@ block authorizes one, within the binding's targets.
 > has not accepted them yet. Until then, the controller flag
 > `--experimental-scan-dispatch` (off by default, not a chart value) turns
 > dispatch on for development and tests only. Removing the gate (task
-> 4.3.a) needs that acceptance.
+> 4.3.a) needs that acceptance. The
+> [synthetic scan walkthrough](scan-walkthrough.md) shows the gate, a
+> completed scan and a revocation with the example provider.
 
 ```yaml
 spec:

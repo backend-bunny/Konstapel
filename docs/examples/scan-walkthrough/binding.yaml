@@ -1,0 +1,27 @@
+# EXPERIMENTAL: the synthetic scan walkthrough
+# (docs/integration/scan-walkthrough.md). Only a compliance administrator
+# applies it. The controller sends no Start unless it runs with
+# --experimental-scan-dispatch, which is off by default and not a chart value.
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceBinding
+metadata:
+  name: scan-walkthrough
+spec:
+  profileRef:
+    name: scan-walkthrough
+  mode: Audit
+  namespaceSelector:
+    matchLabels:
+      scan-walkthrough: selected
+  assessment:
+    scan:
+      mode: Enabled
+      contract: example-reporting/v1
+      targets:
+        namespaceSelector: {}
+      triggers: [Scheduled, Manual]
+      checks: [workload-owner]
+      limits:
+        timeout: 30m
+        minInterval: 1h
+        maxAttempts: 2
