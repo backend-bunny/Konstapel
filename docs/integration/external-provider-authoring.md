@@ -19,8 +19,8 @@ default and is not a chart value. No release supports scan dispatch (the
 gate and [task 4.3.a](../../openspec/changes/add-external-assessment-providers/tasks.md)
 stay open). A scan narrower than its run carries the `ScanScopeNarrower`
 limitation, which stays until
-[task 4.5](../../openspec/changes/add-external-assessment-providers/tasks.md)
-lands.
+[add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/tasks.md)
+lands (planned in task 4.5).
 
 ## What CI runs
 

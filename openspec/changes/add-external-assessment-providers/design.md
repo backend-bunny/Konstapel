@@ -835,7 +835,8 @@ every check. With `{}` and no `checks` list they are equal, and the
 retrieved result covers every expectation. When the scan is narrower, the
 expectations outside it have no evidence in the scan's result.
 
-- **Target** (separately tracked, task 4.5, not part of 4.3): keep the full
+- **Target** (separately tracked, task 4.5, not part of 4.3; planned as
+  [add-narrow-scan-combined-evidence](../add-narrow-scan-combined-evidence/proposal.md)): keep the full
   frozen run inventory as the denominator; assess the retrieved result for
   the namespaces and checks it was authorized to scan; collect existing
   evidence for the expectations outside that scope under the normal
@@ -858,6 +859,102 @@ expectations outside it have no evidence in the scan's result.
   open.
 - **Rejected**: (b) reading and acknowledging the result without assessing
   it, leaving the disposition `Started`.
+
+**Can one package carry both sources? (task 4.5 investigation,
+2026-12-05).** Conclusion (B): a package-contract revision is needed. It is
+planned as the separately tracked change
+[add-narrow-scan-combined-evidence](../add-narrow-scan-combined-evidence/proposal.md),
+readers before writers. The version 3 capture envelope itself does not
+change: each source stays one ordinary version 3 envelope.
+
+What the contract represents today:
+
+- *Capture envelope version 3* (`internal/collector/envelope.go`). Fixed,
+  strictly decoded members (`version`, `provider`, `payloadVersion`,
+  `evaluatorVersion`, `registration`, `payload`). For a registered provider
+  the payload is exactly one provider result's bytes (their digest is the
+  `ResultReference`'s), or the host's projection of them when attribution
+  withheld items (3.3). 0.5.0 writes these envelopes (CHANGELOG 0.5.0,
+  tasks 3.1 and 3.3), so the exception Decision 10 used (no release writes
+  version 3) no longer holds: a new member needs a new envelope version.
+  The Kyverno payloads 2 and 3 belong to the built-in provider, which
+  serves no scans.
+- *Provider result* (`CollectionResult`, protocol revision 2): evidence
+  items (`id`, (subject, check) attributions, `observed`, opaque `details`),
+  supplements and per-subject or per-check limitations. The kit parser
+  refuses unknown members and repeated ids. Nothing records which operation
+  produced an item.
+- *Attribution and freshness*: the host attributes items per (subject,
+  check) against a frozen inventory (Decision 9); freshness is the
+  evaluator's (evaluation time not after the closure, its stale scopes);
+  limitations stay per expectation.
+- *Provider record version 1* (`provider-record.json`): one result identity
+  (`resultSizeBytes`, `resultSha256`, `projected`), one attribution summary
+  (`withheld`, `diagnostics`), one evaluator answer and assessment, one
+  `uncaptured` reason. Strict, and version 1 only.
+- *Scan disposition* (`konstapel.io/scan-disposition/v1`, `summary.json`):
+  informational, open reason set, not parsed by 0.5.0 readers.
+
+What released readers do (the 0.5.0 sources of `envelope.go`, `record.go`,
+`attribution.go`, `evaluate.go` and the replay paths are unchanged on main):
+
+- 0.3.0 refuses every registered package (`unsupported capture version 3`)
+  and 0.4.0 too (`UnknownProvider`: only Kyverno is installed), both checked
+  with their `s3store.ValidatePackage` on the retained package
+  `testdata/providers/replay/package`.
+- 0.5.0 and main validate and replay a registered package from
+  `capture.json`, `provider-record.json` and `evaluation.json` only
+  (`validateRegistered`, `external.ReplayPackage`, `c2p.ReplayPackage`).
+  `publication.VerifyDir` accepts any inventoried file. No reader compares
+  `resultSha256` with the captured payload.
+
+Probes (tests that change no behavior; identical results on main and on a
+v0.5.0 worktree):
+
+- `TestRegisteredPackageReadersAndASecondSource`
+  (`internal/controller`): a second inventoried capture beside a version 1
+  record, even one that is not a capture at all, is validated and replayed
+  without error and never read. A combined package with record version 1
+  would be published and replayed as the scan result alone: unsafe. A
+  record of version 2 is refused by storage validation and replay: a safe
+  gate.
+- `TestRecordReadersRefuseALaterRecordShape` (`internal/provider/external`):
+  `ReadRecord` refuses version 2 and unknown members such as `sources`.
+- `TestCollectionResultRefusesPerItemProvenance`: an evidence item with a
+  `source` member is refused, so provenance inside a result needs protocol
+  revision 3 on both sides.
+- `TestMergedResultsReadAsOneResult`: one host-merged payload of the two
+  results is attributed and assessed as a single result with no source, its
+  digest is neither result's, and two results that reuse an item id cannot
+  be merged without renaming the provider's items. Released readers would
+  read it silently as one result: unsafe.
+
+So one envelope cannot carry both sources with per-observation provenance
+without a new envelope version or protocol revision, and a second envelope
+cannot be added without a record version that released readers refuse. Two
+collection operations then need two capture documents, not two top-level
+payloads in one document, and one new provider record version that binds
+them: the plan in add-narrow-scan-combined-evidence (Decision 1).
+
+Overlapping observations (owner product choice, recorded there as Decision
+2 and its task 1.1): recommended, partition the expectations so the scan's
+result is attributed only to the scan's authorized expectations and
+`Collect` is sent only for the others, each expectation then having
+exactly one source (no overwrite, no double count; crossing items withheld
+whole with a diagnostic), and no fallback to existing evidence inside the
+scan's scope. Alternatives: collect everything and prefer the scan with
+superseded existing evidence recorded; freshest observation wins
+(rejected for v1).
+
+Found on the way: the interim collection attributes a retrieved scan
+result against the run's whole inventory (`external.ScanCollection` is
+given `p.Inventory`), not against the scan input's expectations. A provider
+that reports evidence for a run expectation outside the scan's authorized
+scope has it accepted as scan evidence, while the `ScanScopeNarrower`
+message, computed from the scan input, says those expectations have no
+evidence. The interim stays as merged (owner instruction for this task);
+the fix is add-narrow-scan-combined-evidence task 2.1, which changes no
+package shape and can ship with its reading release or earlier.
 
 **As implemented (task 4.3, except 4.3.a).** `status.scan.deadlines`
 (`collectionTimeout`, `eligibility`, `maximum`, then `scanEnded` and
