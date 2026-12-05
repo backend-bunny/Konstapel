@@ -297,7 +297,7 @@ kubectl get assessmentrun scan-walkthrough-1 -o jsonpath='{.status.scan}' | jq .
   "state": "Completed",
   "dispatch": {"reservedAt": "<time>", "deadline": "<reservedAt + 30m>"},
   "operation": {"id": "<operation>"},
-  "deadlines": {"collectionTimeout": "5m", "eligibility": "<time>", "maximum": "<time>",
+  "deadlines": {"collectionTimeout": "5m0s", "eligibility": "<time>", "maximum": "<time>",
     "scanEnded": "<time>", "collection": "<time>"}
 }
 ```
