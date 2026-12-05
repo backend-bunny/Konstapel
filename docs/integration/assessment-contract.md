@@ -579,7 +579,11 @@ expectations stay missing, and the run is incomplete. The run records the
 limitation `ScanScopeNarrower` in its evidence message and in its package
 (a stale scope, and the disposition reason). To get complete evidence, use
 the selector `{}` and no `checks` list, or a separate binding. A later
-change (task 4.5) will collect existing evidence for these expectations.
+change,
+[add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/proposal.md),
+plans to collect existing evidence for these expectations. Packages that
+combine both sources need a newer provider record, which 0.5.0 and earlier
+readers refuse.
 
 #### Revocation and cancellation
 
