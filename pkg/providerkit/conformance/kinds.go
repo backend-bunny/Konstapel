@@ -32,10 +32,45 @@ const (
 	KindDuplicate Kind = "duplicate-operation"
 	// KindDeterminism: the same captured payload evaluated differently.
 	KindDeterminism Kind = "deterministic-evaluation"
+
+	// Scan rules (Scan, CheckScan).
+
+	// KindInput: a Start whose input is not scan input version 1 exactly
+	// for the provider's contract, or whose scope is not the input's
+	// namespace subjects, was not refused with its protocol reason, or a
+	// refused Start started work.
+	KindInput Kind = "scan-input"
+	// KindIdempotency: a repeated or concurrent Start of one key returned
+	// another operation, or started a second logical scan.
+	KindIdempotency Kind = "idempotent-start"
+	// KindConflict: a Start of a recorded key with another input digest
+	// was not ERROR_REASON_OPERATION_CONFLICT, or changed the operation.
+	KindConflict Kind = "conflicting-input"
+	// KindOperation: an operation's state moved backwards or out of a
+	// terminal state, its key or creation changed, it did not report the
+	// success of its work, or an unknown operation was not
+	// ERROR_REASON_NOT_FOUND.
+	KindOperation Kind = "operation-state"
+	// KindCancel: a Cancel failed when repeated, reported CANCELED while
+	// the operation's work still ran, left a running operation running,
+	// or changed a terminal operation.
+	KindCancel Kind = "cancellation"
+	// KindBudget: an operation's work may run past the frozen deadline or
+	// the input's timeout, or the operation reports or runs more attempts
+	// than the input's maxAttempts.
+	KindBudget Kind = "scan-budget"
 )
 
 // AllKinds lists every Kind.
-var AllKinds = []Kind{KindSetup, KindCredential, KindRequest, KindResponse, KindScope, KindTransfer, KindDuplicate, KindDeterminism}
+var AllKinds = []Kind{KindSetup, KindCredential, KindRequest, KindResponse, KindScope, KindTransfer, KindDuplicate, KindDeterminism,
+	KindInput, KindIdempotency, KindConflict, KindOperation, KindCancel, KindBudget}
+
+// ReportingKinds are the Kinds Check reports for a Reporting case.
+var ReportingKinds = []Kind{KindSetup, KindCredential, KindRequest, KindResponse, KindScope, KindTransfer, KindDuplicate, KindDeterminism}
+
+// ScanKinds are the Kinds CheckScan reports for a Scan case.
+var ScanKinds = []Kind{KindSetup, KindCredential, KindRequest, KindResponse, KindScope, KindTransfer, KindDuplicate,
+	KindInput, KindIdempotency, KindConflict, KindOperation, KindCancel, KindBudget}
 
 // Violation is one failed check.
 type Violation struct {

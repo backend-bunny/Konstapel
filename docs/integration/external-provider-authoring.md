@@ -129,4 +129,5 @@ from your module's tests against your provider endpoint. It plays the host
 and checks credentials, malformed requests and responses, negative scope,
 bounded transfer, duplicate operations and deterministic evaluation over the
 wire, and imports only public packages. The steps above do not depend on it.
-Scan providers have no conformance coverage yet.
+Its scan section checks Start, Get and Cancel of a scan provider
+([scan providers](external-provider-quickstart.md#scan-providers)).

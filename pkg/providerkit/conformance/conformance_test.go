@@ -181,13 +181,19 @@ func TestSuiteCatchesEveryMutation(t *testing.T) {
 }
 
 // TestEveryKindHasAMutation keeps the catalogue honest: each rule the
-// suite checks, other than setup, is broken by at least one mutation.
+// reporting suite checks, other than setup, is broken by at least one
+// mutation, and every Kind is a reporting or a scan Kind.
 func TestEveryKindHasAMutation(t *testing.T) {
 	covered := map[conformance.Kind]bool{}
 	for _, k := range conformance.Mutations() {
 		covered[k] = true
 	}
 	for _, k := range conformance.AllKinds {
+		if !slices.Contains(conformance.ReportingKinds, k) && !slices.Contains(conformance.ScanKinds, k) {
+			t.Errorf("%s is checked by neither suite", k)
+		}
+	}
+	for _, k := range conformance.ReportingKinds {
 		if k != conformance.KindSetup && !covered[k] {
 			t.Errorf("no mutation breaks %s", k)
 		}
