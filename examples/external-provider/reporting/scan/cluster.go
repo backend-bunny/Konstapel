@@ -113,7 +113,8 @@ type Cluster interface {
 	ResumeJob(ctx context.Context, name, resourceVersion string, activeDeadlineSeconds int64) (*Job, error)
 	// ShortenJobDeadline lowers the activeDeadlineSeconds of the running
 	// name if its resourceVersion is still resourceVersion, else
-	// ErrConflict.
+	// ErrConflict. It is a call of its own after ResumeJob: until it
+	// lands, the Job's Pods are bounded by the value ResumeJob set.
 	ShortenJobDeadline(ctx context.Context, name, resourceVersion string, activeDeadlineSeconds int64) (*Job, error)
 	// DeleteJob deletes name if it still has uid, in the foreground: the
 	// Job is gone only after its Pods are.

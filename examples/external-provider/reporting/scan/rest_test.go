@@ -193,3 +193,35 @@ func TestRESTConfigMapsAndErrors(t *testing.T) {
 		t.Errorf("result %+v", last.body)
 	}
 }
+
+// TestRESTShortenJobDeadline keys its responses by method and path, so it
+// does not depend on the order of requests.
+func TestRESTShortenJobDeadline(t *testing.T) {
+	const jobPath = "/apis/batch/v1/namespaces/providers/jobs/scan-1"
+	r, calls := fakeAPI(t, func(c apiCall) (int, string) {
+		switch c.method + " " + c.path {
+		case "PATCH " + jobPath:
+			if path(c.body, "metadata", "resourceVersion") == "stale" {
+				return 409, `{"reason":"Conflict","message":"the object has been modified"}`
+			}
+			return 200, `{"metadata":{"name":"scan-1","uid":"job-uid","resourceVersion":"9"},"spec":{"suspend":false,"activeDeadlineSeconds":5}}`
+		}
+		return 500, `{}`
+	})
+	ctx := context.Background()
+	job, err := r.ShortenJobDeadline(ctx, "scan-1", "8", 5)
+	if err != nil || job.ResourceVersion != "9" || job.ActiveDeadlineSeconds != 5 {
+		t.Fatalf("shorten %+v %v", job, err)
+	}
+	p := (*calls)[0]
+	if p.method != http.MethodPatch || p.path != jobPath || p.contentType != "application/merge-patch+json" ||
+		path(p.body, "metadata", "resourceVersion") != "8" || path(p.body, "spec", "activeDeadlineSeconds") != float64(5) {
+		t.Errorf("shorten patch %+v", p)
+	}
+	if _, has := p.body["spec"].(map[string]any)["suspend"]; has {
+		t.Errorf("shorten patch touches suspend: %+v", p.body)
+	}
+	if _, err := r.ShortenJobDeadline(ctx, "scan-1", "stale", 5); !errors.Is(err, ErrConflict) {
+		t.Errorf("stale resourceVersion: got %v, want ErrConflict", err)
+	}
+}

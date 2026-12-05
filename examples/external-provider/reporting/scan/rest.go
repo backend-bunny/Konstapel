@@ -323,7 +323,10 @@ func (r *REST) ResumeJob(ctx context.Context, name, resourceVersion string, acti
 	return out.job(), err
 }
 
-// ShortenJobDeadline sets activeDeadlineSeconds under resourceVersion.
+// ShortenJobDeadline sets activeDeadlineSeconds under resourceVersion: a
+// merge patch carrying the resourceVersion is refused (ErrConflict) when
+// the Job changed. It is a second API call after ResumeJob, so between the
+// two the Pods are bounded by the pre-resume value.
 func (r *REST) ShortenJobDeadline(ctx context.Context, name, resourceVersion string, activeDeadlineSeconds int64) (*Job, error) {
 	patch := map[string]any{"metadata": map[string]any{"resourceVersion": resourceVersion},
 		"spec": map[string]any{"activeDeadlineSeconds": activeDeadlineSeconds}}
