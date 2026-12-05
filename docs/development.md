@@ -484,3 +484,5 @@ check can be run locally without publishing changes:
 ```sh
 devbox run -- renovate --platform=local --dry-run=extract
 ```
+
+<!-- scratch: docs-only edit made before the reader landed on the base -->
