@@ -346,11 +346,24 @@ func (a Attribution) Clean() bool {
 // and the evaluator evaluates when the provider returned anything outside
 // the frozen scope, so withheld data is never packaged or evaluated.
 func Project(inv Inventory, payload []byte) ([]byte, error) {
+	return project(inv, nil, payload)
+}
+
+// ProjectWithin is Project for the result of a scan authorized for within,
+// a partition of inv (AttributeWithin): what the scan was not authorized
+// for is never packaged or evaluated. Attributed against inv, the
+// projection accepts exactly what AttributeWithin accepted, so a package
+// that records inv as its inventory replays to the same assessment.
+func ProjectWithin(inv, within Inventory, payload []byte) ([]byte, error) {
+	return project(inv, &within, payload)
+}
+
+func project(inv Inventory, within *Inventory, payload []byte) ([]byte, error) {
 	res, err := providerkit.ParseCollectionResult(payload, nil)
 	if err != nil {
 		return nil, err
 	}
-	attr := Attribute(inv, res)
+	attr, kept := attribute(inv, within, res)
 	if attr.Clean() {
 		return payload, nil
 	}
@@ -361,17 +374,6 @@ func Project(inv Inventory, payload []byte) ([]byte, error) {
 	supplements := map[string]bool{}
 	for _, s := range attr.Supplements {
 		supplements[s.ID] = true
-	}
-	expected := map[string]map[string]bool{}
-	for _, s := range inv.Subjects {
-		expected[s.UID] = map[string]bool{}
-		for _, c := range s.Checks {
-			expected[s.UID][c] = true
-		}
-	}
-	parent := map[string]string{}
-	for _, s := range attr.Supplements {
-		parent[s.ID] = s.Parent
 	}
 	out := &providerv1.CollectionResult{}
 	for _, s := range res.GetSupplements() {
@@ -384,12 +386,8 @@ func Project(inv Inventory, payload []byte) ([]byte, error) {
 			out.Evidence = append(out.Evidence, e)
 		}
 	}
-	for _, l := range res.GetLimitations() {
-		subject := l.GetSubject()
-		if p, ok := parent[subject]; ok {
-			subject = p
-		}
-		if checks, ok := expected[subject]; ok && (l.GetCheck() == "" || checks[l.GetCheck()]) {
+	for i, l := range res.GetLimitations() {
+		if kept[i] {
 			out.Limitations = append(out.Limitations, l)
 		}
 	}

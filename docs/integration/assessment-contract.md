@@ -574,10 +574,16 @@ has every target and every check. When the scan is narrower, its result
 has no evidence for the other expectations.
 
 The interim rule (owner decision 2026-12-04) is: the retrieved result is
-the run's only capture, and the inventory stays the denominator. The other
-expectations stay missing, and the run is incomplete. The run records the
-limitation `ScanScopeNarrower` in its evidence message and in its package
-(a stale scope, and the disposition reason). To get complete evidence, use
+the run's only capture, and the inventory stays the denominator. The
+result counts only for the expectations the scan was authorized for. The
+host withholds anything the provider reports for another expectation:
+evidence items, limitations, and supplements of workloads outside the
+scan. Each one gets the diagnostic `OutsideScanScope`, and the package
+keeps only the host's projection of the result (so the result is not
+acknowledged). The other expectations stay missing, and the run is
+incomplete. The run records the limitation `ScanScopeNarrower` in its
+evidence message and in its package (a stale scope, and the disposition
+reason). To get complete evidence, use
 the selector `{}` and no `checks` list, or a separate binding. A later
 change,
 [add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/proposal.md),

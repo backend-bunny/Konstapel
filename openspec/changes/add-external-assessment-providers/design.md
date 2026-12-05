@@ -952,9 +952,14 @@ given `p.Inventory`), not against the scan input's expectations. A provider
 that reports evidence for a run expectation outside the scan's authorized
 scope has it accepted as scan evidence, while the `ScanScopeNarrower`
 message, computed from the scan input, says those expectations have no
-evidence. The interim stays as merged (owner instruction for this task);
-the fix is add-narrow-scan-combined-evidence task 2.1, which changes no
-package shape and can ship with its reading release or earlier.
+evidence. The interim stayed as merged for this investigation (owner
+instruction for this task); add-narrow-scan-combined-evidence task 2.1
+fixes it without a package shape change: `ScanCollection` attributes
+within the scan's partition of the inventory (`ScanPartition`,
+`AttributeWithin`), the inventory stays the denominator, items outside
+the partition are withheld with an `OutsideScanScope` diagnostic, and the
+package retains the projection to the partition (`ProjectWithin`), so a
+replay against the recorded inventory accepts the same evidence.
 
 **As implemented (task 4.3, except 4.3.a).** `status.scan.deadlines`
 (`collectionTimeout`, `eligibility`, `maximum`, then `scanEnded` and

@@ -31,6 +31,11 @@ const (
 	// DiagnosticSupplementCollision: a supplement whose id is an inventory
 	// subject's UID.
 	DiagnosticSupplementCollision DiagnosticReason = "SupplementCollision"
+	// DiagnosticOutsideScanScope: an attribution or limitation names an
+	// expectation of the run's inventory that the scan was not authorized
+	// for, or a supplement's parent is no subject of the scan (a scan
+	// narrower than its run, AttributeWithin).
+	DiagnosticOutsideScanScope DiagnosticReason = "OutsideScanScope"
 )
 
 // Diagnostic is one withheld item. Item locates it in the result, for
@@ -115,6 +120,30 @@ func (a *Attribution) diagnose(reason DiagnosticReason, item, format string, arg
 //
 // Withheld items and limitations are diagnostics, never evidence.
 func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
+	a, _ := attribute(inv, nil, res)
+	return a
+}
+
+// AttributeWithin attributes the result of a scan authorized for part of
+// inv only (add-narrow-scan-combined-evidence task 2.1): within is the
+// scan's partition of inv (ScanPartition), its subjects with the checks
+// the scan was authorized for. Attribute's rules apply against inv, and
+// in addition an evidence item is accepted only when every attribution
+// names an expectation of within (for a supplement, of its parent), a
+// supplement only when its parent is a subject of within, and a
+// limitation is kept only for a subject of within and, when it names one,
+// a check of within. Everything else is withheld or ignored with an
+// OutsideScanScope diagnostic. inv stays the denominator: each of its
+// expectations without an accepted item is missing, so an expectation
+// outside the scan's scope is always missing.
+func AttributeWithin(inv, within Inventory, res *providerv1.CollectionResult) Attribution {
+	a, _ := attribute(inv, &within, res)
+	return a
+}
+
+// attribute is Attribute, or AttributeWithin when within is set; kept
+// reports which of res's limitations it kept.
+func attribute(inv Inventory, within *Inventory, res *providerv1.CollectionResult) (Attribution, []bool) {
 	a := Attribution{Evidence: []Evidence{}, Missing: []Missing{}}
 	expected := map[string]map[string]bool{}
 	workload := map[string]bool{}
@@ -126,6 +155,19 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 		expected[s.UID] = checks
 		workload[s.UID] = s.Resource != providerkit.NamespaceResource
 	}
+	// authorized is within's checks by subject, nil when every
+	// expectation of inv may be attributed.
+	var authorized map[string]map[string]bool
+	if within != nil {
+		authorized = map[string]map[string]bool{}
+		for _, s := range within.Subjects {
+			checks := map[string]bool{}
+			for _, c := range s.Checks {
+				checks[c] = true
+			}
+			authorized[s.UID] = checks
+		}
+	}
 	parent := map[string]string{}
 	for i, s := range res.GetSupplements() {
 		item := fmt.Sprintf("supplements[%d]", i)
@@ -136,10 +178,20 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 			a.diagnose(DiagnosticSupplementCollision, item, "withheld: its id is an inventory subject's uid")
 		case !workload[s.GetParent()]:
 			a.diagnose(DiagnosticOrphanSupplement, item, "withheld: its parent is not a workload subject of the inventory")
+		case authorized != nil && authorized[s.GetParent()] == nil:
+			a.diagnose(DiagnosticOutsideScanScope, item, "withheld: its parent is outside the scan's authorized scope")
 		default:
 			parent[s.GetId()] = s.GetParent()
 			a.Supplements = append(a.Supplements, Supplement{ID: s.GetId(), Parent: s.GetParent(), Kind: s.GetKind(), Name: s.GetName()})
 		}
+	}
+	// owner is the inventory subject a known subject stands for: itself,
+	// or a supplement's parent.
+	owner := func(subject string) string {
+		if p, ok := parent[subject]; ok {
+			return p
+		}
+		return subject
 	}
 	// checksOf is the expected checks of a known subject, nil otherwise.
 	checksOf := func(subject string) map[string]bool {
@@ -151,6 +203,15 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 		}
 		return nil
 	}
+	// inScan reports whether the scan was authorized for check of a known
+	// subject, or for the subject at all when check is empty.
+	inScan := func(subject, check string) bool {
+		if authorized == nil {
+			return true
+		}
+		checks, ok := authorized[owner(subject)]
+		return ok && (check == "" || checks[check])
+	}
 	covered := map[Expectation]bool{}
 	for i, e := range res.GetEvidence() {
 		ok := true
@@ -161,6 +222,8 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 				a.diagnose(DiagnosticOutOfScope, fmt.Sprintf("evidence[%d]", i), "withheld: attribution %d names a subject outside the inventory", j)
 			case !checks[at.GetCheck()]:
 				a.diagnose(DiagnosticUnexpectedCheck, fmt.Sprintf("evidence[%d]", i), "withheld: attribution %d names a check not expected for its subject", j)
+			case !inScan(at.GetSubject(), at.GetCheck()):
+				a.diagnose(DiagnosticOutsideScanScope, fmt.Sprintf("evidence[%d]", i), "withheld: attribution %d names an expectation outside the scan's authorized scope", j)
 			default:
 				continue
 			}
@@ -180,6 +243,7 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 		a.Evidence = append(a.Evidence, ev)
 	}
 	limited := map[Expectation]string{}
+	kept := make([]bool, len(res.GetLimitations()))
 	for i, l := range res.GetLimitations() {
 		checks := checksOf(l.GetSubject())
 		switch {
@@ -189,7 +253,11 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 		case l.GetCheck() != "" && !checks[l.GetCheck()]:
 			a.diagnose(DiagnosticUnexpectedCheck, fmt.Sprintf("limitations[%d]", i), "ignored: it names a check not expected for its subject")
 			continue
+		case !inScan(l.GetSubject(), l.GetCheck()):
+			a.diagnose(DiagnosticOutsideScanScope, fmt.Sprintf("limitations[%d]", i), "ignored: it names a subject or check outside the scan's authorized scope")
+			continue
 		}
+		kept[i] = true
 		key := Expectation{Subject: l.GetSubject(), Check: l.GetCheck()}
 		if _, seen := limited[key]; !seen {
 			limited[key] = bound(l.GetMessage(), 256)
@@ -218,5 +286,5 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 	}
 	sortExpectations(a.Missing)
 	sortExpectations(a.SupplementalMissing)
-	return a
+	return a, kept
 }

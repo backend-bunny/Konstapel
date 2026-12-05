@@ -23,8 +23,9 @@ import (
 // a frozen operation also when the registration no longer accepts new
 // requests. A succeeded operation's result is read through the durable
 // transfer of Decision 13 (RetrieveScanResult) and becomes the run's
-// collection result (ScanCollection), attributed against the run's frozen
-// inventory like a Collect result.
+// collection result (ScanCollection), attributed like a Collect result
+// against the run's frozen inventory, but only for the part of it the scan
+// was authorized for (ScanPartition, AttributeWithin).
 
 // DispatchReason is why a frozen scan may not be dispatched any more.
 type DispatchReason string
@@ -229,14 +230,65 @@ func RetrieveScanResult(ctx context.Context, d *Dialer, f Frozen, ref *providerv
 	return data, nil, nil
 }
 
+// ScanPartition is the part of inv that the frozen scan input in was
+// authorized for: inv's subjects that are subjects of in, in inv's order,
+// each with those of its checks that in expects for it. A scan narrower
+// than its run (its namespace selector or checks) has a partition smaller
+// than inv; one that covers the run has inv's subjects and checks.
+func ScanPartition(inv Inventory, in *providerkit.ScanInput) Inventory {
+	scanned := map[string][]string{}
+	for _, s := range in.Subjects {
+		scanned[s.UID] = s.Checks
+	}
+	out := Inventory{Scope: provider.Scope{Cluster: inv.Scope.Cluster}, Subjects: []Subject{}, Supplements: inv.Supplements, CheckKinds: slices.Clone(inv.CheckKinds)}
+	namespaces := map[string]bool{}
+	for _, s := range inv.Subjects {
+		checks, ok := scanned[s.UID]
+		if !ok {
+			continue
+		}
+		sub := s
+		sub.Checks = []string{}
+		for _, c := range s.Checks {
+			if slices.Contains(checks, c) {
+				sub.Checks = append(sub.Checks, c)
+			}
+		}
+		out.Subjects = append(out.Subjects, sub)
+		namespaces[s.NamespaceUID] = true
+	}
+	for _, n := range inv.Scope.Namespaces {
+		if namespaces[n.UID] {
+			out.Scope.Namespaces = append(out.Scope.Namespaces, n)
+		}
+	}
+	return out
+}
+
+// Expectations counts inv's expected observations.
+func (inv Inventory) Expectations() int {
+	n := 0
+	for _, s := range inv.Subjects {
+		n += len(s.Checks)
+	}
+	return n
+}
+
 // ScanCollection is the collection of a retrieved scan result (payload,
 // verified by RetrieveScanResult against ref): its capture document for
-// f and its attribution against the run's frozen inventory inv, exactly
-// as Collect attributes a Collect result. The inventory is the
-// denominator: expectations outside the scan's scope stay missing.
-func ScanCollection(f Frozen, inv Inventory, ref *providerv1.ResultReference, payload []byte) (*Collection, error) {
+// f and its attribution against the run's frozen inventory inv within
+// the scan's partition of it (ScanPartition, AttributeWithin), so the scan
+// counts as evidence only for what it was authorized to scan. The
+// inventory is the denominator: expectations outside the scan's scope
+// stay missing, and items the provider reports for them are withheld with
+// an OutsideScanScope diagnostic (add-narrow-scan-combined-evidence task
+// 2.1). within must be a partition of inv.
+func ScanCollection(f Frozen, inv, within Inventory, ref *providerv1.ResultReference, payload []byte) (*Collection, error) {
 	if ref == nil || uint64(len(payload)) != ref.GetSizeBytes() || providerkit.Digest(payload) != ref.GetSha256() {
 		return nil, errors.New("the scan result is not the recorded reference's bytes")
+	}
+	if err := partitionOf(inv, within); err != nil {
+		return nil, err
 	}
 	res, err := providerkit.ParseCollectionResult(payload, nil)
 	if err != nil {
@@ -250,8 +302,29 @@ func ScanCollection(f Frozen, inv Inventory, ref *providerv1.ResultReference, pa
 		return nil, err
 	}
 	c := &Collection{Frozen: f, Inventory: inv.clone(), Result: ref, Payload: payload, Capture: capture, Limitations: slices.Clone(ref.GetLimitations())}
-	c.Attribution = Attribute(c.Inventory, res)
+	c.Attribution = AttributeWithin(c.Inventory, within, res)
 	return c, nil
+}
+
+// partitionOf reports why within is not a partition of inv: a subject
+// that is not inv's, or a check not expected for it.
+func partitionOf(inv, within Inventory) error {
+	expected := map[string][]string{}
+	for _, s := range inv.Subjects {
+		expected[s.UID] = s.Checks
+	}
+	for _, s := range within.Subjects {
+		checks, ok := expected[s.UID]
+		if !ok {
+			return fmt.Errorf("the scan's subject %s is not a subject of the run's inventory", s.UID)
+		}
+		for _, c := range s.Checks {
+			if !slices.Contains(checks, c) {
+				return fmt.Errorf("the scan's check %s of subject %s is not expected by the run's inventory", c, s.UID)
+			}
+		}
+	}
+	return nil
 }
 
 // RevokesScan reports why the registration as it is now (current, nil when

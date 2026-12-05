@@ -205,7 +205,9 @@ not repeat it.
 ### S5. Replay
 
 A scan's retained package replays as in step 5. A narrower scan carries the
-`ScanScopeNarrower` limitation, and a revoked or unfinished scan is
+`ScanScopeNarrower` limitation. Report only the scan input's subjects and
+checks: the host withholds anything else with the diagnostic
+`OutsideScanScope`, and it never counts. A revoked or unfinished scan is
 disposed `Started`, not `Completed`
 ([dispositions](scan-walkthrough.md#dispositions-in-this-walkthrough)).
 

@@ -338,8 +338,9 @@ it:
 and the only check. When the scan selector or the `checks` list is
 narrower than the run, the scan result has no evidence for the other
 expectations. In this version, those expectations stay missing and the run
-is incomplete. The run and the package record the limitation
-`ScanScopeNarrower`.
+is incomplete. Evidence that the provider reports for them is withheld
+with the diagnostic `OutsideScanScope` and does not count. The run and the
+package record the limitation `ScanScopeNarrower`.
 
 To get complete evidence, use the selector `{}` and no
 `checks` list, or use a separate binding. Task 4.5 will collect the
