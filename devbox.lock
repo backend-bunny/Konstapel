@@ -486,8 +486,8 @@
       }
     },
     "github:NixOS/nixpkgs/nixpkgs-unstable": {
-      "last_modified": "2026-11-29T13:33:18Z",
-      "resolved": "github:NixOS/nixpkgs/d9479961b0aad699cf4ab2f6b5b4d8751dabeaea?lastModified=1795959198&narHash=sha256-HunDlGCH5bjca3BHwRWYAEysLtHazGhqteeKXWH04Pk%3D"
+      "last_modified": "2026-12-01T11:01:33Z",
+      "resolved": "github:NixOS/nixpkgs/0239e8531fa85b5e6c75eb4bac462c20a9aae230?lastModified=1796122893&narHash=sha256-yWdn0ZJynCd2MH6Phnh4CBRNBgvkEQt07eGAvPh0yQ8%3D"
     },
     "gnused@4.10": {
       "last_modified": "2026-11-28T20:25:06Z",
@@ -1439,8 +1439,8 @@
       }
     },
     "renovate@44.247.1": {
-      "last_modified": "2026-11-28T20:25:06Z",
-      "resolved": "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#renovate",
+      "last_modified": "2026-12-01T11:01:33Z",
+      "resolved": "github:NixOS/nixpkgs/0239e8531fa85b5e6c75eb4bac462c20a9aae230#renovate",
       "source": "devbox-search",
       "version": "44.247.1",
       "systems": {
@@ -1448,31 +1448,31 @@
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/7ng706hyvxvi7pkcl0kc999k93f41iw3-renovate-44.247.1",
+              "path": "/nix/store/mb9j4zk9qp7x53bff8357wxklgaxl2nj-renovate-44.247.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/7ng706hyvxvi7pkcl0kc999k93f41iw3-renovate-44.247.1"
+          "store_path": "/nix/store/mb9j4zk9qp7x53bff8357wxklgaxl2nj-renovate-44.247.1"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/cnbapjnmxlnqgj8h1p8whskkl64qmva2-renovate-44.247.1",
+              "path": "/nix/store/jrsjyx5qqagv69q5afmzabzcqp2njbn4-renovate-44.247.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/cnbapjnmxlnqgj8h1p8whskkl64qmva2-renovate-44.247.1"
+          "store_path": "/nix/store/jrsjyx5qqagv69q5afmzabzcqp2njbn4-renovate-44.247.1"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/88lr3vrysajfvfyjf61l596sdzngn02a-renovate-44.247.1",
+              "path": "/nix/store/5cwx8klywm61milbrzx5i24ylqjfgp0q-renovate-44.247.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/88lr3vrysajfvfyjf61l596sdzngn02a-renovate-44.247.1"
+          "store_path": "/nix/store/5cwx8klywm61milbrzx5i24ylqjfgp0q-renovate-44.247.1"
         }
       }
     },
