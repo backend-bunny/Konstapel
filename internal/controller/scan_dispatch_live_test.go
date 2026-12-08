@@ -26,9 +26,11 @@ package controller
 //   - the published packages record the scans informationally: completed
 //     with the operation and its timing, and not performed
 //     (MinIntervalNotElapsed);
-//   - a run of a controller without the experimental dispatch gate (the
-//     default) records its authorized scan NotPerformed
-//     (DispatchUnavailable): no reservation, no Start at the worker;
+//   - with no dispatch gate (task 4.3.a, owner decision 2026-12-08), only
+//     the binding authorizes: a run of the binding with its scan mode
+//     Disabled records the scan NotAuthorized (ScanDisabled), and a run of
+//     the binding without the block records no scan; neither reserves nor
+//     sends Start to the worker, and both collect existing evidence;
 //   - a second binding's scan revoked right after Start (mode Disabled) is
 //     never read: the run records ScanRevoked, cancels the operation and
 //     confirms it from the worker's answer, and its package is incomplete;
@@ -42,8 +44,9 @@ package controller
 //     acknowledgement;
 //   - the synthetic scan walkthrough (docs/integration/scan-walkthrough.md,
 //     task 4.4) runs as written (scan_walkthrough_live_test.go).
-// The in-process reconcilers run with the gate on, as no installed chart
-// can turn it on.
+// The in-process reconcilers run with the controller's default
+// configuration; the Helm-installed controller is exercised by
+// helm_external_scans_live_test.go.
 
 import (
 	"bufio"
@@ -152,9 +155,7 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.c.Delete(context.Background(), ap) })
-	// The experimental dispatch gate (--experimental-scan-dispatch) is on
-	// for these in-process reconcilers.
-	catalog := &ProviderCatalog{Reader: l.c, BuiltIn: installed.Registry(), External: true, ScanDispatch: true}
+	catalog := &ProviderCatalog{Reader: l.c, BuiltIn: installed.Registry(), External: true}
 	probe := &AssessmentProviderReconciler{Client: l.c, Catalog: catalog, Dialer: dialer, Interval: time.Minute, Timeout: 20 * time.Second}
 	reprobe := func() {
 		t.Helper()
@@ -347,9 +348,10 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 	}
 	l.record("manual within minInterval", map[string]any{"run": manual.Name, "scan": m.Status.Scan})
 
-	// A controller with scan dispatch off, the default: the authorized scan
-	// is NotPerformed (DispatchUnavailable) at once, and nothing is
-	// reserved or sent to the worker.
+	// Only the binding authorizes a scan (no dispatch gate): with its scan
+	// mode Disabled, and then without the block, a run of the same binding
+	// against the same Ready, Scan-serving registration reserves nothing
+	// and sends no Start to the worker, and collects existing evidence.
 	operations := func() int {
 		list := &corev1.ConfigMapList{}
 		if err := l.c.List(l.ctx, list, client.InNamespace(scanNS)); err != nil {
@@ -364,33 +366,54 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		return n
 	}
 	before := operations()
-	offCatalog := *catalog
-	offCatalog.ScanDispatch = false
-	assess.External = &ExternalCollection{Catalog: &offCatalog, Dialer: dialer}
-	off := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: "scan-dispatch-off"},
-		Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: b.Name}, Scope: v1alpha1.RunScopeBinding}}
-	if err := l.c.Create(l.ctx, off); err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		run   string
+		block func(*v1alpha1.ScanAuthorization) *v1alpha1.ScanAuthorization
+	}{
+		{"scan-dispatch-disabled", func(s *v1alpha1.ScanAuthorization) *v1alpha1.ScanAuthorization {
+			s.Mode = v1alpha1.ScanModeDisabled
+			return s
+		}},
+		{"scan-dispatch-no-block", func(*v1alpha1.ScanAuthorization) *v1alpha1.ScanAuthorization { return nil }},
+	} {
+		if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+			got := binding()
+			got.Spec.Assessment.Scan = c.block(got.Spec.Assessment.Scan)
+			return l.c.Update(l.ctx, got)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		off := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: c.run},
+			Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: b.Name}, Scope: v1alpha1.RunScopeBinding}}
+		if err := l.c.Create(l.ctx, off); err != nil {
+			t.Fatal(err)
+		}
+		if got := admit(c.run); got != off.Name {
+			t.Fatalf("admitted %s", got)
+		}
+		o := step(c.run+" freeze", off.Name)
+		for i := 0; i < 10 && !runDone(o); i++ {
+			o = step(c.run, off.Name)
+		}
+		ost := o.Status.Scan
+		switch {
+		case o.Status.Phase != v1alpha1.RunCompleted:
+			t.Fatalf("%s: %s", c.run, toJSON(o.Status))
+		case c.run == "scan-dispatch-disabled" && (ost == nil || ost.Authorization != v1alpha1.RunScanNotAuthorized || ost.Reason != v1alpha1.ScanNotAuthorizedDisabled || ost.Dispatch != nil):
+			t.Fatalf("%s: %s", c.run, toJSON(o.Status))
+		case c.run == "scan-dispatch-no-block" && ost != nil:
+			t.Fatalf("%s: a run of a binding without a scan block records a scan: %s", c.run, toJSON(ost))
+		}
+		if got := binding().Status.Assessment.ScanReservation; got.RunUID != string(r.UID) || operations() != before {
+			t.Fatalf("%s reserved or started a scan: %s, %d operations (was %d)", c.run, toJSON(got), operations(), before)
+		}
+		if c.run == "scan-dispatch-disabled" {
+			if sc := packaged(o); sc.Disposition != publication.ScanNotPerformed || sc.Reason != string(v1alpha1.ScanNotAuthorizedDisabled) {
+				t.Fatalf("packaged scan %s", toJSON(sc))
+			}
+		}
+		l.record(c.run, map[string]any{"run": off.Name, "scan": o.Status.Scan})
 	}
-	if got := admit("dispatch off"); got != off.Name {
-		t.Fatalf("admitted %s", got)
-	}
-	o := step("dispatch off freeze", off.Name)
-	dc := meta.FindStatusCondition(o.Status.Conditions, v1alpha1.ConditionScanDispatched)
-	if ost := o.Status.Scan; ost == nil || ost.Authorization != v1alpha1.RunScanAuthorized || ost.State != v1alpha1.RunScanNotPerformed || ost.Dispatch != nil ||
-		dc == nil || dc.Reason != v1alpha1.ReasonScanDispatchUnavailable {
-		t.Fatalf("dispatch off: %s", toJSON(o.Status))
-	}
-	for i := 0; i < 10 && !runDone(o); i++ {
-		o = step("dispatch off", off.Name)
-	}
-	if got := binding().Status.Assessment.ScanReservation; got.RunUID != string(r.UID) || operations() != before {
-		t.Fatalf("a run without scan dispatch reserved or started a scan: %s, %d operations (was %d)", toJSON(got), operations(), before)
-	}
-	if sc := packaged(o); sc.Disposition != publication.ScanNotPerformed || sc.Reason != v1alpha1.ReasonScanDispatchUnavailable {
-		t.Fatalf("packaged scan %s", toJSON(sc))
-	}
-	l.record("dispatch off", map[string]any{"run": off.Name, "scan": o.Status.Scan})
 
 	// Revocation after Start (design 4H): a second binding of the same
 	// namespace, with its own reservation, dispatches; its authorization is

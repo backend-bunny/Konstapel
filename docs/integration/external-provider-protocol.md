@@ -204,11 +204,8 @@ These RPCs make up the optional scan capability, for fresh evidence the host
 explicitly requested. A host requests a scan only when the registration
 allows `Scan` and a `ComplianceBinding`'s `spec.assessment.scan` authorizes
 it ([scan authorization](assessment-contract.md#scan-authorization)); an
-`AssessmentRequest` never enables one. The controller sends no `Start` by
-default: scan dispatch is gated behind the experimental
-`--experimental-scan-dispatch` flag until the owner accepts polling,
-cancellation and result retrieval (task 4.3). With the flag, the controller
-sends `Start` before a run's collection. Then it polls the operation with
+`AssessmentRequest` never enables one. No controller setting turns scan
+dispatch on or off. The controller sends `Start` before a run's collection. Then it polls the operation with
 `Get` and reads a succeeded operation's result with `ReadResult`. It sends
 `Cancel` when the scan is revoked, times out or ends early
 ([scan phases](assessment-contract.md#scan-phases-and-deadlines)). It

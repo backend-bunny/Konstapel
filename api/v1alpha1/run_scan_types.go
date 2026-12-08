@@ -68,13 +68,13 @@ const (
 	// RunScanCompleted: the package that captures and assesses the
 	// retrieved result was published.
 	RunScanCompleted RunScanState = "Completed"
-	// RunScanNotPerformed: the scan was never dispatched: this controller's
-	// scan dispatch is disabled (DispatchUnavailable, the default until the
-	// owner accepts task 4.3), the run's eligibility deadline came before
-	// minInterval allowed it, the binding's previous scan is not known to
-	// have stopped (PreviousScanUnterminated), or the run ended before
-	// dispatch. Existing evidence is assessed under the normal freshness
-	// rules.
+	// RunScanNotPerformed: the scan was never dispatched: the run's
+	// eligibility deadline came before minInterval allowed it, the
+	// binding's previous scan is not known to have stopped
+	// (PreviousScanUnterminated), or the run ended before dispatch. Runs of
+	// earlier builds may also record DispatchUnavailable (their removed
+	// dispatch gate was off). Existing evidence is assessed under the
+	// normal freshness rules.
 	RunScanNotPerformed RunScanState = "NotPerformed"
 	// RunScanRevoked: a re-check found the authorization revoked or the
 	// provider disabled; no further Start, Get or result read is sent, and
@@ -130,12 +130,14 @@ const (
 	// ScanReady is False with it until the provider confirms termination
 	// or spec.assessment.scan.acknowledgedUnconfirmedScan names the scan.
 	ReasonPreviousScanUnterminated = "PreviousScanUnterminated"
-	// ReasonScanDispatchUnavailable: this controller does not dispatch
-	// scans. Scan dispatch is off unless the controller runs with the
-	// experimental --experimental-scan-dispatch flag, until the owner
-	// accepts polling, cancellation and result retrieval (task 4.3). The
-	// authorization is recorded unchanged: ScanDispatched=False on a run
-	// whose scan is NotPerformed, and the binding's ScanReady=False.
+	// ReasonScanDispatchUnavailable is no longer written. Earlier builds,
+	// whose scan dispatch was gated behind the removed
+	// --experimental-scan-dispatch flag (task 4.3.a, owner decision
+	// 2026-12-08), wrote it with the gate off: ScanDispatched=False on a
+	// NotPerformed scan, ScanCompleted=False and the cancellation cause of
+	// a scan they stopped following, and the binding's ScanReady=False.
+	// Readers keep accepting it in existing run status, cancellation
+	// causes and package scan dispositions.
 	ReasonScanDispatchUnavailable = "DispatchUnavailable"
 	// ReasonScanDispatched is ScanDispatched=True: Start returned an
 	// operation. The scan is started; it is complete only once its result
@@ -186,8 +188,7 @@ const (
 	// authorization can currently be honored, as far as the controller can
 	// tell without contacting the provider (each run's freeze also checks
 	// the endpoint's check kinds and bounds). ScanReady=False uses a
-	// ScanRefusalReason, or ReasonScanDispatchUnavailable when everything
-	// else is ready but this controller does not dispatch scans.
+	// ScanRefusalReason or ReasonPreviousScanUnterminated.
 	ReasonScanReady = "Ready"
 )
 

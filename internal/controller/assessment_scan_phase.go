@@ -59,10 +59,6 @@ func (r *AssessmentRunReconciler) pollScan(ctx context.Context, run *v1alpha1.As
 	end := func(e scanEnd) (ctrl.Result, bool, error) {
 		return ctrl.Result{}, false, r.endScanPhase(ctx, run, e)
 	}
-	if !x.scanDispatchEnabled() {
-		return end(scanEnd{state: v1alpha1.RunScanLost, reason: v1alpha1.ReasonScanDispatchUnavailable, cancel: v1alpha1.ReasonScanDispatchUnavailable,
-			msg: "this controller does not dispatch scans (--experimental-scan-dispatch is off): the operation is not polled or read, and it is cancelled"})
-	}
 	if !now.Before(deadline) {
 		// A timeout ends at its deadline, however late it is observed. An
 		// operation whose result reference is recorded reported success:

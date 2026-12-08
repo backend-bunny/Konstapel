@@ -10,11 +10,12 @@ package controller
 // cluster, and each documented output is compared with the real output.
 // The page's binding (docs/examples/scan-walkthrough/binding.yaml) is
 // applied with kubectl as written. Between the blocks, the assessment and
-// run reconcilers run in process, as a controller would: with the
-// experimental dispatch gate off (the default) for the first scheduled
-// run, and on from the page's step 3. The test checks:
-//   - with the gate off, the authorized scan is NotPerformed
-//     (DispatchUnavailable), reserves nothing and starts no operation;
+// run reconcilers run in process, as a controller with its default
+// configuration would (no dispatch gate: task 4.3.a, owner decision
+// 2026-12-08). The test checks:
+//   - the binding authorizes manual scans only, so its first scheduled run
+//     does not scan (NotAuthorized, TriggerNotAuthorized), reserves nothing
+//     and starts no operation;
 //   - an AssessmentRequest with spec.scan is rejected by strict field
 //     validation, and a request run of a binding without the Request
 //     trigger does not scan (NotAuthorized, TriggerNotAuthorized);
@@ -45,7 +46,7 @@ import (
 )
 
 // scanWalkthroughEnv is what the walkthrough shares with scanDispatch: the
-// probed registration's catalog (gate on), the dialer, the run runtime, the
+// probed registration's catalog, the dialer, the run runtime, the
 // frozen content and the package reader of its publisher.
 type scanWalkthroughEnv struct {
 	catalog  *ProviderCatalog
@@ -123,10 +124,8 @@ func (l *live) scanWalkthrough(env scanWalkthroughEnv) {
 	t.Cleanup(func() { _ = l.c.Delete(context.Background(), profile) })
 	env.reprobe()
 
-	offCatalog := *env.catalog
-	offCatalog.ScanDispatch = false
 	assess := &AssessmentReconciler{Client: l.c, Reader: l.c, Content: env.content, Cluster: "live", Boundaries: NewBoundaryTracker(), Runtime: env.runtime,
-		External: &ExternalCollection{Catalog: &offCatalog, Dialer: env.dialer}}
+		External: &ExternalCollection{Catalog: env.catalog, Dialer: env.dialer}}
 	var skew atomic.Int64
 	runs := &AssessmentRunReconciler{Client: l.c, Assess: assess, Runtime: env.runtime, Instance: "live-scan-walkthrough",
 		Now: func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }}
@@ -190,20 +189,18 @@ func (l *live) scanWalkthrough(env scanWalkthroughEnv) {
 	run("namespace")
 	run("apply")
 
-	// Step 2: the default controller (gate off).
+	// Step 2: the binding does not authorize scheduled scans.
 	before := env.operations()
 	scheduled := admit("scheduled")
 	r := until("scheduled run closes", scheduled, runDone)
-	if got := binding().Status.Assessment.ScanReservation; got != nil || env.operations() != before {
-		t.Fatalf("with the gate off the run reserved or started a scan: %s, %d operations (was %d)", toJSON(got), env.operations(), before)
+	if got := binding().Status.Assessment.ScanReservation; got != nil || env.operations() != before || r.Status.Scan == nil || r.Status.Scan.Dispatch != nil {
+		t.Fatalf("a scheduled run the binding does not authorize reserved or started a scan: %s, %d operations (was %d), %s",
+			toJSON(got), env.operations(), before, toJSON(r.Status.Scan))
 	}
-	run("dispatch-off")
-	disposition(r, string(publication.ScanNotPerformed), v1alpha1.ReasonScanDispatchUnavailable)
+	run("scheduled")
+	disposition(r, string(publication.ScanNotPerformed), string(v1alpha1.ScanNotAuthorizedTrigger))
 
-	// Step 3: the experimental gate on.
-	assess.External = &ExternalCollection{Catalog: env.catalog, Dialer: env.dialer}
-
-	// Step 4: a request cannot enable a scan.
+	// Step 3: a request cannot enable a scan.
 	if _, stderr := run("request-scan-field"); !strings.Contains(stderr, `unknown field "spec.scan"`) {
 		t.Fatalf("the request with spec.scan was not refused by strict field validation: %s", stderr)
 	}
@@ -216,7 +213,7 @@ func (l *live) scanWalkthrough(env scanWalkthroughEnv) {
 	run("request-run")
 	disposition(r, string(publication.ScanNotPerformed), string(v1alpha1.ScanNotAuthorizedTrigger))
 
-	// Step 5: a manual run scans.
+	// Step 4: a manual run scans.
 	run("scan-run")
 	if got := admit("manual"); got != "scan-walkthrough-1" {
 		t.Fatalf("admitted %s, want the documented scan-walkthrough-1", got)
@@ -227,7 +224,7 @@ func (l *live) scanWalkthrough(env scanWalkthroughEnv) {
 	disposition(r, string(publication.ScanCompleted), string(publication.ScanReasonResultAssessed))
 	l.record("walkthrough scan completed", map[string]any{"scan": r.Status.Scan, "reservation": binding().Status.Assessment.ScanReservation})
 
-	// Step 6: past minInterval (1h), a second scan is revoked after Start.
+	// Step 5: past minInterval (1h), a second scan is revoked after Start.
 	skew.Add(int64(2 * time.Hour))
 	env.reprobe()
 	run("second-run")

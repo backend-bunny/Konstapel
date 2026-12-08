@@ -1274,10 +1274,12 @@ func (r *AssessmentRunReconciler) release(ctx context.Context, run *v1alpha1.Ass
 // retain reconciles a terminal run: uncommitted attempts are cleaned up,
 // a published package is kept until its recorded expiry and then deleted
 // from storage, and the finalizer is released only when nothing owned
-// remains. Expiry comes from the immutable receipt, never from the binding.
+// remains and the binding records whether the run's scan stopped
+// (releaseDone). Expiry comes from the immutable receipt, never from the
+// binding.
 func (r *AssessmentRunReconciler) retain(ctx context.Context, run *v1alpha1.AssessmentRun) (ctrl.Result, error) {
 	if run.Status.Scope == nil || run.Status.Binding == nil {
-		return ctrl.Result{}, r.release(ctx, run) // never staged anything
+		return r.releaseDone(ctx, run) // never staged anything
 	}
 	store, err := r.publisherFor(ctx, run)
 	if err != nil {
@@ -1296,10 +1298,10 @@ func (r *AssessmentRunReconciler) retain(ctx context.Context, run *v1alpha1.Asse
 	}
 	pub := run.Status.Publication
 	if (run.Status.Phase != v1alpha1.RunCompleted && !retained) || pub == nil || pub.ExpiresAt == nil {
-		return ctrl.Result{}, r.release(ctx, run)
+		return r.releaseDone(ctx, run)
 	}
 	if pub.Cleanup.State == v1alpha1.CleanupState(publication.CleanupDeleted) {
-		return ctrl.Result{}, r.release(ctx, run)
+		return r.releaseDone(ctx, run)
 	}
 	now := r.now()
 	if now.Before(pub.ExpiresAt.Time) {
@@ -1355,7 +1357,7 @@ func (r *AssessmentRunReconciler) retain(ctx context.Context, run *v1alpha1.Asse
 		return ctrl.Result{}, err
 	}
 	if pub.Cleanup.State == v1alpha1.CleanupState(publication.CleanupDeleted) {
-		return ctrl.Result{}, r.release(ctx, run)
+		return r.releaseDone(ctx, run)
 	}
 	return res, nil
 }

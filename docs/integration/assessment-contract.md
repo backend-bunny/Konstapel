@@ -340,19 +340,12 @@ registered external provider
 An `AssessmentProvider` that lists `Scan` makes scans available; only this
 block authorizes one, within the binding's targets.
 
-> **Unfinished: dispatch is off.** The API is accepted and every run of a
-> binding with a block freezes and reports its scan. By default the
-> controller sends no `Start` (owner decision 2026-12-04). An `Enabled`
-> authorization is recorded `Authorized` with its scan `NotPerformed`
-> (`DispatchUnavailable`), and the binding reports `ScanReady=False`
-> (`DispatchUnavailable`). Polling, cancellation and result retrieval are
-> implemented ([scan phases](#scan-phases-and-deadlines)), but the owner
-> has not accepted them yet. Until then, the controller flag
-> `--experimental-scan-dispatch` (off by default, not a chart value) turns
-> dispatch on for development and tests only. Removing the gate (task
-> 4.3.a) needs that acceptance. The
-> [synthetic scan walkthrough](scan-walkthrough.md) shows the gate, a
-> completed scan and a revocation with the example provider.
+> **Status.** The controller has no scan dispatch gate (owner decision
+> 2026-12-08). An `Enabled` block alone authorizes a scan, and a controller
+> with registered providers dispatches it. An omitted block or
+> `mode: Disabled` authorizes no scan. No Konstapel release has scans yet.
+> The [synthetic scan walkthrough](scan-walkthrough.md) shows a completed
+> scan and a revocation with the example provider.
 
 ```yaml
 spec:
@@ -420,8 +413,7 @@ The binding status has two controller-owned scan fields. The first is
 scan is not known to have stopped. It is `False` with a reason
 (`ContractMismatch`, `ProviderUnavailable`, `ScanNotAvailable`,
 `UnknownCheck`, `NoTargets` or `LimitExceeded`) when an enabled
-authorization cannot be honored. It is `False` with `DispatchUnavailable`
-when only the controller's scan dispatch is off. `ScanReady` is `True`
+authorization cannot be honored. `ScanReady` is `True`
 (`Ready`) when the controller can honor the authorization without
 contacting the provider; each run's freeze also checks the endpoint's check
 kinds and bounds. It is absent while the block is missing or `Disabled`.
@@ -455,23 +447,19 @@ scans, so its runs record `Refused` (`ContractMismatch`, or
 `ScanNotAvailable` when the pin names the built-in contract) or
 `NotAuthorized`, and its packages say the scan was not performed.
 
-With scan dispatch off (the default), an `Authorized` scan is
-`NotPerformed` from the freeze on: `ScanAuthorized=True`,
-`ScanDispatched=False` (`DispatchUnavailable`), no input is staged, nothing
-is reserved and no `Start` is sent. A run frozen by a controller with
-dispatch on and continued by one with it off sends no `Start`:
-`NotPerformed` before its reservation, `Lost` after it (an operation the
-provider may have created is not tracked). The controller still follows the
-operations it started. It cancels a running operation with `Cancel` and
-`Get`, and it records the termination on the binding.
+The controller dispatches an `Authorized` scan before collection. No
+controller setting turns dispatch on or off. Before each `Start`, the
+controller reads the binding and the registration again. These changes end
+the scan `Revoked` with no `Start`:
 
-With `--experimental-scan-dispatch`, an `Authorized` scan is dispatched
-before collection. Every reconcile that
-may send `Start` reads the binding and the registration again; a disabled or
-removed block, another contract pin, a removed trigger, a frozen namespace
-that left the effective scope, a frozen check no longer authorized, or a
-registration that is gone, replaced, revised, disabled, without `Scan` or not
-Ready ends the scan `Revoked` with no `Start`. Expansion, selector rewrites
+- The block is disabled or removed, the contract pin changes, or the
+  trigger is removed.
+- A frozen namespace left the effective scope, or a frozen check is no
+  longer authorized.
+- The registration is gone, replaced, revised, disabled, without `Scan` or
+  not Ready.
+
+Expansion, selector rewrites
 that keep every frozen namespace, limit and unrelated edits and deleted
 namespaces do not revoke and never widen the frozen scope.
 
@@ -565,8 +553,8 @@ The `ScanCompleted` condition reports the operation. It is `Unknown`
 retrieval, and `False` with the reason otherwise
 (`ScanFailed`, `ScanCanceled`, `OperationUncertain`, `ResultLost`,
 `ScanTimedOut`, `ScanRevoked`, `ScanLost`, `RunEnded`,
-`DispatchUnavailable`, `ProtocolViolation`). `ScanCanceled` is described
-below.
+`ProtocolViolation`, or `DispatchUnavailable` from an earlier build).
+`ScanCanceled` is described below.
 
 **A scan narrower than the run.** The scan's scope is the binding's targets
 that the scan selector selects, with the scan checks. The run's inventory
@@ -620,7 +608,7 @@ resumes a revoked operation: only a new run scans again.
 
 A scan that ends while its operation can still run requests cancellation.
 This includes a revocation, a timeout, a protocol violation, an uncertain
-operation, a run that ends, and dispatch turned off on the controller. The
+operation and a run that ends. The
 controller sends `Cancel`, then `Get`, at most 5 times and at least 10
 seconds apart. `status.scan.cancellation` records the result:
 
@@ -639,6 +627,36 @@ published package. A run that is deleted during its scan sends one
 
 Revocation is asynchronous. It cannot undo source access or scanning that
 the provider did before it stopped.
+
+#### Run failures and the operation
+
+A run and its scan operation have two separate lifecycles. A failure of the
+run does not stop the operation at the provider.
+
+**The assessment.** A run can fail during its scan phase. For example, a
+new leader on another pod has no staging of the old leader, so the run ends
+`Failed` with `CaptureLost`. The run publishes no package and acknowledges
+no result. A later run assesses the current state.
+
+**The operation.** The operation can still run at the provider after the
+run failed. Thus the run keeps `status.scan.operation`,
+`status.scan.dispatch` and its reservation on the binding. The scan ends
+`Lost` (`RunEnded`), and the controller requests cancellation. It sends
+`Cancel` and `Get` within the [budgets](#polling-and-cancellation-budgets),
+also after the run closed. The binding records the
+[termination](#unconfirmed-termination) when the cancellation ends:
+
+- `Confirmed`: the next scan of the binding can start after `minInterval`.
+- `Unconfirmed`: the binding starts no further scan until a compliance
+  administrator acknowledges that run and operation.
+
+While the cancellation is in progress, the next run of the binding waits
+and sends no `Start`. Thus no replacement scan overlaps the operation.
+
+The controller keeps the finalizer of a failed run until the binding
+records the termination. If you delete the run during its cancellation, the
+cancellation stops. The binding then records the termination as
+`Unconfirmed` (`RunDeleted`), with the operation identity.
 
 #### Polling and cancellation budgets
 
@@ -730,15 +748,15 @@ The run's package records, informationally, what became of its scan, as the
   "version": "konstapel.io/scan-disposition/v1",
   "disposition": "NotPerformed",
   "authorization": "Authorized",
-  "reason": "DispatchUnavailable"
+  "reason": "MinIntervalNotElapsed"
 }
 ```
 
 | `disposition` | Meaning |
 | --- | --- |
-| `NotPerformed` | No `Start` was sent. `reason` is the `NotAuthorized` or `Refused` reason, or why an authorized scan was not dispatched: `DispatchUnavailable`, `MinIntervalNotElapsed`, `PreviousScanUnterminated` (the previous scan of the binding is not known to have stopped), `ScanRevoked`, `ScanLost`, `StartFailed` (the provider refused it) or `RunEnded`. |
+| `NotPerformed` | No `Start` was sent. `reason` is the `NotAuthorized` or `Refused` reason, or why an authorized scan was not dispatched: `MinIntervalNotElapsed`, `PreviousScanUnterminated` (the previous scan of the binding is not known to have stopped), `ScanRevoked`, `ScanLost`, `StartFailed` (the provider refused it) or `RunEnded`. Packages of earlier builds can also have `DispatchUnavailable`. |
 | `Requested` | `Start` was, or may have been, sent and no operation was confirmed (`ScanTimedOut`, `ScanLost`, `ScanRevoked` after the reservation, `ProtocolViolation` without a usable identity). The provider may hold an operation the run does not track. |
-| `Started` | The provider confirmed an operation, but its result is not the package's capture. `reason` says why the scan ended: `ScanFailed`, `ScanCanceled`, `OperationUncertain`, `ResultLost`, `ScanTimedOut`, `ScanRevoked`, `ScanLost`, `RunEnded`, `DispatchUnavailable` or `ProtocolViolation`. The assessment uses existing evidence. |
+| `Started` | The provider confirmed an operation, but its result is not the package's capture. `reason` says why the scan ended: `ScanFailed`, `ScanCanceled`, `OperationUncertain`, `ResultLost`, `ScanTimedOut`, `ScanRevoked`, `ScanLost`, `RunEnded` or `ProtocolViolation`. Packages of earlier builds can also have `DispatchUnavailable`. The assessment uses existing evidence. |
 | `Completed` | The scan's result was retrieved and is the package's capture, assessed in it. `reason` is `ResultAssessed`, or `ScanScopeNarrower` when the scan covered only part of the run's expectations. |
 
 `reservedAt` and `deadline` record the reservation taken before the first
@@ -783,8 +801,9 @@ SubjectAccessReviews. Freeze and dispatch: the `TestScan*`,
 `TestRequestRunScanScope`, `TestConcurrentReplicasDispatchOneScan`,
 `TestBuiltInRunsRefuseScans` and `TestBindingScanReady` tests of
 `internal/controller` (`assessment_scan_test.go`), with
-`TestScanDispatchIsOffByDefault`, `TestScanDispatchTurnedOffAfterFreeze` and
-`TestScanDispositionOfEachRunScan` for the gate and the package disposition;
+`TestScanNeedsTheBindingsAuthorization`, `TestScanRecordsOfEarlierGateOffBuilds`
+and `TestScanDispositionOfEachRunScan` for binding-only authorization, the
+records of earlier builds and the package disposition;
 `TestScanDispositionValidation`, `TestParseScanDisposition` and
 `TestScanDispositionAbsentFromEarlierPackages` (`internal/publication`) and
 `TestScanDispositionReadersBeforeWriters` (`internal/collector`, storage
@@ -806,13 +825,15 @@ Scan phases and cancellation (task 4.3): `TestScanPhaseBoundaries`,
 `TestDeletedReservingRunsLeaveTheirTermination`,
 `TestScanTerminationRecordRaceBetweenReplicas`,
 `TestRunScanTerminationOfEachStatus`,
-`TestBindingScanReadyReportsAnUnconfirmedPreviousScan` and
-`TestScanBudgetsSurviveRestarts` (`internal/controller`,
+`TestBindingScanReadyReportsAnUnconfirmedPreviousScan`,
+`TestScanBudgetsSurviveRestarts` and
+`TestLeaderLossKeepsTheOperationAndBlocksOverlap` (`internal/controller`,
 `assessment_scan_termination_test.go`),
 `TestScanReservationRecordsTerminationOnce` (`api/v1alpha1`), and `TestRetrieveScanResult*`,
 `TestScanCollectionAttributesAgainstTheInventory` and `TestRevokesScan`
 (`internal/provider/external`).
-Live: `TestLiveReferenceProviderScans` (acceptance group `providers`).
+Live: `TestLiveReferenceProviderScans` (acceptance group `providers`) and
+`TestLiveHelmExternalProviders` (acceptance group `external-providers`).
 
 ## Scheduling and run execution
 

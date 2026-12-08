@@ -47,6 +47,15 @@ func TestRunScanStatusIsWrittenOnce(t *testing.T) {
 		"not authorized": run(map[string]any{"authorization": "NotAuthorized", "reason": "TriggerNotAuthorized", "bindingGeneration": 1, "trigger": "Request"}),
 		"refused": run(map[string]any{"authorization": "Refused", "reason": "ContractMismatch", "bindingGeneration": 1, "trigger": "Scheduled",
 			"contract": map[string]any{"name": "example-scan", "version": 1}, "limits": map[string]any{"timeout": "2h", "minInterval": "24h", "maxAttempts": 3}}),
+		// Earlier builds gated dispatch behind the removed
+		// --experimental-scan-dispatch flag (task 4.3.a): what they wrote
+		// with the gate off stays valid, so its cancellation can advance.
+		"not performed by an earlier gate-off build": run(authorized(func(s map[string]any) { s["state"] = "NotPerformed" })),
+		"cancelled by an earlier gate-off build": run(authorized(dispatched, func(s map[string]any) {
+			s["state"] = "Lost"
+			s["cancellation"] = map[string]any{"state": "Requested", "cause": "DispatchUnavailable", "requestedAt": "2026-12-04T10:30:00Z", "attempts": 1,
+				"lastAttemptAt": "2026-12-04T10:30:00Z"}
+		})),
 	} {
 		if errs := v.Validate(o); len(errs) > 0 {
 			t.Errorf("%s rejected: %v", name, errs.ToAggregate())

@@ -13,14 +13,12 @@ detail and this one holds the order.
 here makes a provider supported or part of a Konstapel release. The example
 is a test/demo provider.
 
-**Scans are experimental.** The controller sends `Start`, `Get` and `Cancel`
-only when it runs with `--experimental-scan-dispatch`. The flag is off by
-default and is not a chart value. No release supports scan dispatch (the
-gate and [task 4.3.a](../../openspec/changes/add-external-assessment-providers/tasks.md)
-stay open). A scan narrower than its run carries the `ScanScopeNarrower`
-limitation, which stays until
+**Scans are not in a release yet.** The controller sends `Start`, `Get` and
+`Cancel` when a binding authorizes a scan. It needs no other setting. No
+Konstapel release has scan dispatch yet. A scan narrower than its run carries
+the `ScanScopeNarrower` limitation. The limitation stays until
 [add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/tasks.md)
-lands (planned in task 4.5).
+is complete (planned in task 4.5).
 
 ## What CI runs
 
@@ -136,8 +134,8 @@ Retained packages still validate and replay their stored evaluation.
 
 A scan provider also serves `CAPABILITY_SCAN`: it runs a scan on request, for
 a scope that a binding authorized, and the host reads the result. Steps 1 to
-6 still apply; these steps add to them. Cluster steps run with the controller
-flag `--experimental-scan-dispatch` (see the scope note above).
+6 still apply. These steps add to them. The cluster steps need no controller
+flag, because the binding alone authorizes a scan (see the scope note above).
 
 ### S1. Implement and test
 

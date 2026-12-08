@@ -610,7 +610,7 @@ func TestScanWalkthroughBindingExample(t *testing.T) {
 		t.Fatalf("example rejected: %v", errs.ToAggregate())
 	}
 	want := map[string]any{"mode": "Enabled", "contract": "example-reporting/v1", "targets": map[string]any{"namespaceSelector": map[string]any{}},
-		"triggers": []any{"Scheduled", "Manual"}, "checks": []any{"workload-owner"},
+		"triggers": []any{"Manual"}, "checks": []any{"workload-owner"},
 		"limits": map[string]any{"timeout": "30m", "minInterval": "1h", "maxAttempts": int64(2)}}
 	if s := scanBlock(t, o); !reflect.DeepEqual(s, want) {
 		t.Fatalf("scan block %v, want %v", s, want)

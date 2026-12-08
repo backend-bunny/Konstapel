@@ -39,8 +39,9 @@ before writers.
   (record version), never read them as one source.
 - Release order: one release ships the version 2 readers (storage
   validation, replay, namespace validation) and writes none. A later release
-  writes combined packages, behind the scan dispatch gate while scans stay
-  experimental.
+  writes combined packages, off by default behind its own writer setting
+  until a release with the readers has shipped (the scan dispatch gate first
+  named here was removed by add-external-assessment-providers 4.3.a).
 - `ScanScopeNarrower` stays for a run whose existing-evidence collection did
   not happen (a readers-only build, a stopped `Collect` or a window that
   ended). A completed combined run records the scan `Completed` with the new

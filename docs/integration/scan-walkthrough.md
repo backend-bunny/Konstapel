@@ -1,14 +1,13 @@
 # Synthetic scan walkthrough and the future Prowler shape
 
-> **Experimental. Not enabled by default.** Scan dispatch is behind the
-> controller flag `--experimental-scan-dispatch`. The flag is off by
-> default, and it is not a chart value. No Konstapel release turns it on,
-> and no release supports scans.
+> **Status.** Scan dispatch is on `main`, but no Konstapel release has it
+> yet. Release 0.5.0 has no scans. Only a binding authorizes a scan. A
+> binding without `spec.assessment.scan`, or with `mode: Disabled`, never
+> scans.
 
-Scan dispatch is not finished. The owner has not accepted the scan phase
-yet, so the gate stays (task 4.3.a). The provider on this page is the
-example provider, a test/demo provider. Nothing on this page makes a
-provider or a scanner supported.
+The provider on this page is the example provider, a test/demo provider.
+Nothing on this page makes a provider or a scanner supported. A scan that
+is narrower than the run leaves some expectations missing (see step 4).
 
 This page follows one scan of the
 [reference scan worker](../../examples/external-provider/reporting/scan)
@@ -30,9 +29,9 @@ The test runs each command block that has a `scan-walkthrough` marker as
 written, with `bash`, from the repository root. It compares each output
 block with the real output. It uses a disposable kind cluster, a real API
 server and the reference chart with `scan.enabled=true`. The assessment
-reconcilers of the controller run in the test process, because no chart
-can turn the gate on. They run with the gate off in step 2 and with the
-gate on after step 3.
+reconcilers of the controller run in the test process, with the default
+configuration. Acceptance group `external-providers` runs scans through
+the Helm-installed controller.
 
 ```sh
 task acceptance GROUP=providers OUTPUT=/absolute/fresh/path
@@ -40,8 +39,6 @@ task acceptance GROUP=providers OUTPUT=/absolute/fresh/path
 
 The check does not run these parts:
 
-- The controller command of step 3. The test starts the reconcilers
-  itself.
 - The `ScanReady` condition of the binding. The binding reconciler does not
   run in this test. `TestBindingScanReady` and
   `TestBindingScanReadyReportsAnUnconfirmedPreviousScan` test the condition.
@@ -56,6 +53,7 @@ You need these items:
 
 - A cluster with the Konstapel CRDs and roles, and a controller with the
   [external provider client](../charts.md#external-assessment-providers).
+  The controller needs no other setting for scans.
 - The [reference provider chart](external-provider-chart.md#install),
   installed with `--set scan.enabled=true`. The worker then serves `Start`,
   `Get` and `Cancel`, and it runs each scan as one disposable Job.
@@ -92,10 +90,10 @@ bindings. Thus only that role can authorize a scan. The binding
 is:
 
 ```yaml
-# EXPERIMENTAL: the synthetic scan walkthrough
-# (docs/integration/scan-walkthrough.md). Only a compliance administrator
-# applies it. The controller sends no Start unless it runs with
-# --experimental-scan-dispatch, which is off by default and not a chart value.
+# The synthetic scan walkthrough (docs/integration/scan-walkthrough.md).
+# Only a compliance administrator applies it. This block alone authorizes
+# the scans: manual runs only, of the selected namespaces, for one check.
+# Without the block, or with mode: Disabled, no run of the binding scans.
 apiVersion: compliance.erenius.io/v1alpha1
 kind: ComplianceBinding
 metadata:
@@ -113,7 +111,7 @@ spec:
       contract: example-reporting/v1
       targets:
         namespaceSelector: {}
-      triggers: [Scheduled, Manual]
+      triggers: [Manual]
       checks: [workload-owner]
       limits:
         timeout: 30m
@@ -125,7 +123,7 @@ spec:
 | --- | --- |
 | `contract` | The contract pin. Each run resolves it to the exact registration and contract version, and freezes them. |
 | `targets.namespaceSelector` | `{}` selects every namespace that the binding selects, and nothing more. The scan namespaces are always a subset of the binding targets. |
-| `triggers` | Scheduled runs and manual runs can scan. `Request` is not in the list, so a run of an `AssessmentRequest` cannot scan. |
+| `triggers` | Only manual runs can scan. `Scheduled` and `Request` are not in the list, so a scheduled run and a run of an `AssessmentRequest` cannot scan. If you omit the list, only scheduled runs can scan. |
 | `checks` | The scan checks. Omit the list to scan every scan-capable check of the content. |
 | `limits` | The total budget of one scan (`timeout`), the minimum time between two scan starts of the binding (`minInterval`), and the provider attempts (`maxAttempts`). |
 
@@ -148,45 +146,40 @@ Apply the binding:
 kubectl apply -f docs/examples/scan-walkthrough/binding.yaml
 ```
 
-## 2. The default controller does not scan
+## 2. Scheduled runs do not scan
 
-The controller starts the first scheduled run of the binding at once. Without
-`--experimental-scan-dispatch`, the run freezes the authorization as
-`Authorized`. It sends no `Start` and reserves nothing. The scan is
-`NotPerformed` with the reason `DispatchUnavailable`:
+The controller starts the first scheduled run of the binding at once. The
+binding does not list the `Scheduled` trigger, so this run does not scan.
+Its scan is `NotAuthorized` with the reason `TriggerNotAuthorized`. The run
+sends no `Start` and reserves nothing:
 
-<!-- scan-walkthrough: dispatch-off -->
+<!-- scan-walkthrough: scheduled -->
 ```sh
 kubectl get assessmentruns -l compliance.erenius.io/binding-uid="$(kubectl get compliancebinding scan-walkthrough -o jsonpath='{.metadata.uid}')" \
-  -o jsonpath='{range .items[*]}{.spec.trigger.type} {.status.scan.authorization} {.status.scan.state} {.status.conditions[?(@.type=="ScanDispatched")].reason}{"\n"}{end}'
+  -o jsonpath='{range .items[*]}{.spec.trigger.type} {.status.scan.authorization} {.status.scan.reason}{"\n"}{end}'
 ```
 
-<!-- scan-walkthrough-output: dispatch-off -->
+<!-- scan-walkthrough-output: scheduled -->
 ```text
-Scheduled Authorized NotPerformed DispatchUnavailable
+Scheduled NotAuthorized TriggerNotAuthorized
 ```
 
-The binding reports `ScanReady=False` with the reason `DispatchUnavailable`:
+The run assesses the existing evidence, as a run without a scan block does.
+A scan that is not performed never makes fresh evidence incomplete. The
+package records the scan as `NotPerformed` (`TriggerNotAuthorized`).
+
+The binding reports `ScanReady=True` when the controller can honor the
+authorization. The reason is `Ready`:
 
 ```sh
 kubectl get compliancebinding scan-walkthrough -o jsonpath='{.status.conditions[?(@.type=="ScanReady")].reason}'
 ```
 
-The run assesses the existing evidence, as a run without a scan block does.
-A scan that is not performed never makes fresh evidence incomplete. The
-package records the scan as `NotPerformed` (`DispatchUnavailable`).
+No controller setting enables a scan. A binding without
+`spec.assessment.scan`, or with `mode: Disabled`, never scans. Its runs
+send no `Start` and reserve nothing.
 
-## 3. Turn on the experimental dispatch
-
-Use this step on a development cluster only. Start the controller with the
-flag. The flag needs the client certificate of the external provider
-client:
-
-```sh
-konstapel controller --external-provider-client-cert-dir <directory> --experimental-scan-dispatch
-```
-
-## 4. A request cannot enable a scan
+## 3. A request cannot enable a scan
 
 A namespace user asks for a run with an `AssessmentRequest`. A request has
 no scan field. Strict field validation rejects a request that has one, with
@@ -222,8 +215,8 @@ EOF
 ```
 
 The binding does not list the `Request` trigger. Thus the request run does
-not scan, also with the dispatch on. When the run is complete, its scan is
-`NotAuthorized` (`TriggerNotAuthorized`):
+not scan. When the run is complete, its scan is `NotAuthorized`
+(`TriggerNotAuthorized`):
 
 <!-- scan-walkthrough: request-run -->
 ```sh
@@ -236,7 +229,7 @@ kubectl get assessmentrun "$run" -o jsonpath='{.spec.trigger.type} {.status.scan
 Request NotAuthorized TriggerNotAuthorized
 ```
 
-## 5. Run a scan
+## 4. Run a scan
 
 An assessment operator starts a manual run:
 
@@ -346,7 +339,7 @@ To get complete evidence, use the selector `{}` and no
 `checks` list, or use a separate binding. Task 4.5 will collect the
 existing evidence for the other expectations.
 
-## 6. Revoke a scan
+## 5. Revoke a scan
 
 The minimum interval of this binding is one hour. At least one hour after
 the first reservation, start a second manual run:
@@ -429,7 +422,7 @@ the exact scan. Follow the
 [unconfirmed termination runbook](assessment-contract.md#unconfirmed-termination)
 first.
 
-## 7. Clean up
+## 6. Clean up
 
 <!-- scan-walkthrough: cleanup -->
 ```sh
@@ -444,10 +437,10 @@ The runs stay until their retention ends, as other runs do.
 
 | Run | Package disposition | Reason |
 | --- | --- | --- |
-| Scheduled, dispatch off (step 2) | `NotPerformed` | `DispatchUnavailable` |
-| Request (step 4) | `NotPerformed` | `TriggerNotAuthorized` |
-| `scan-walkthrough-1` (step 5) | `Completed` | `ResultAssessed` |
-| `scan-walkthrough-2` (step 6) | `Started` | `ScanRevoked` |
+| Scheduled (step 2) | `NotPerformed` | `TriggerNotAuthorized` |
+| Request (step 3) | `NotPerformed` | `TriggerNotAuthorized` |
+| `scan-walkthrough-1` (step 4) | `Completed` | `ResultAssessed` |
+| `scan-walkthrough-2` (step 5) | `Started` | `ScanRevoked` |
 
 Other dispositions are `Requested` (a `Start` was or can have been sent,
 and the provider reported no operation) and the other reasons in the

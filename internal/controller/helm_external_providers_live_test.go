@@ -32,9 +32,10 @@ package controller
 //     worker gone a run is never a pass (a published Diagnostic, or a
 //     selection refused once the installed probe sees the worker gone), and
 //     after the worker returns a run completes again.
-//   - scans through disposable Jobs, including the dispatch gate, leader
-//     loss, a replaced worker and a Job deleted outside the provider:
-//     helm_external_scans_live_test.go (6.2.2).
+//   - scans through disposable Jobs, including binding-only authorization
+//     (no dispatch gate), leader loss, a replaced worker, a Job deleted
+//     outside the provider and the removed --experimental-scan-dispatch
+//     flag on upgrade: helm_external_scans_live_test.go (6.2.2, 4.3.a).
 // No private key is written to the evidence. Run through scripts/targeting-live.sh
 // (acceptance group "external-providers").
 
@@ -343,7 +344,7 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 		t.Fatalf("the first package after the failovers: %+v %v", rp, err)
 	}
 
-	// 9-13. Scans (6.2.2).
+	// 9-14. Scans (6.2.2) and the removed scan dispatch flag (4.3.a).
 	l.hxScans(hxScanEnv{refImage: refImage, release: release, profile: p.Name, dest: ed, dl: dl})
 }
 
