@@ -1274,14 +1274,13 @@ collect at its endpoint and are evaluated at its evaluator endpoint
 ([protocol](integration/external-provider-protocol.md)). The release-required
 acceptance group `external-providers` proves this end to end against the
 Helm-installed controller and the reference provider chart, with
-`docs/examples/charts/external-providers.yaml`. Scan requests are not
-supported (`add-external-assessment-providers` group 4): the chart never
-passes the controller's experimental `--experimental-scan-dispatch` flag,
-so a binding's `spec.assessment.scan` is recorded but no scan is started
+`docs/examples/charts/external-providers.yaml`. Scans have no chart value
+and no controller flag. Only a binding's `spec.assessment.scan` authorizes
+a scan
 ([scan authorization](integration/assessment-contract.md#scan-authorization)).
-The same acceptance group shows this with the chart's defaults. It then
-adds the flag by patching the installed Deployment, a test-only step, to
-exercise scan dispatch against the reference chart's disposable Jobs.
+A binding without the block, or with `mode: Disabled`, never scans. The
+same acceptance group runs scans with the chart's defaults, through the
+reference chart's disposable Jobs. No Konstapel release has scans yet.
 
 With `externalProviders.enabled: false` (the default), the render is
 byte-identical to a chart without this section. The controller has no
@@ -1433,6 +1432,28 @@ controller stops probing, and non-built-in contracts resolve to
 `UnknownProvider`. Registration status is no longer updated. Registrations,
 trust ConfigMaps, the client Secret and the provider workloads stay until
 you remove them.
+
+**The removed scan dispatch flag.** Builds of `main` before the removal of
+the scan dispatch gate (task 4.3.a, owner decision 2026-12-08) had the
+controller flag `--experimental-scan-dispatch`. No release had it, and the
+chart never passed it. A Deployment that you patched to pass it still
+starts:
+
+- `--experimental-scan-dispatch` (or `=true`): the controller ignores the
+  flag and logs a deprecation warning at startup. Remove the flag before a
+  later release removes it. That release refuses it as an unknown flag.
+- `--experimental-scan-dispatch=false`: the controller does not start. The
+  error tells you to remove the flag. Ignoring it would start the scans
+  that you turned off.
+
+After the upgrade, every binding with an `Enabled` scan block scans. To
+keep scans off, set `mode: Disabled` on the binding, or remove the block.
+You can also remove `Scan` from the registration.
+
+Runs and packages of the earlier build keep the reason `DispatchUnavailable`. The controller does not
+dispatch those scans later. It continues a cancellation that the earlier
+build requested. A rollback to an earlier build without the flag dispatches
+no new scan, and it can leave a running operation without cancellation.
 
 **Probe timing is not configurable.** Each registration is probed when it
 changes and then every minute, with a 10 second deadline. New work relies

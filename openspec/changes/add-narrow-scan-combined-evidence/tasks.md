@@ -10,8 +10,11 @@ released before any release contains group 3 (writers). Until group 3
 ships, narrower scans keep the interim `ScanScopeNarrower` behavior of that
 change's 4.3. Revocation, phased deadlines, overlap and termination rules,
 the capture envelope version 3, the provider protocol revision 2 and the
-scan disposition version stay unchanged. Combined writing stays behind
-`--experimental-scan-dispatch` until that change's 4.3.a accepts scans.
+scan disposition version stay unchanged. Combined writing stays off by
+default, behind its own explicit writer setting, until a release with the
+readers has shipped. The `--experimental-scan-dispatch` gate this plan first
+named was removed by that change's task 4.3.a (owner decision 2026-12-08);
+the writer setting's shape is an open choice for group 3.
 
 ## 1. Decisions
 

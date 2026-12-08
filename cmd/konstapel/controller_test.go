@@ -156,3 +156,52 @@ func TestCollectionFlags(t *testing.T) {
 		t.Fatal("--collection-max-bytes=1Gi parsed")
 	}
 }
+
+// The removed --experimental-scan-dispatch gate (add-external-assessment-
+// providers task 4.3.a, owner decision 2026-12-08): a Deployment that still
+// passes it starts, with a deprecation warning, and the flag changes
+// nothing; =false is refused at startup with an explanation, because
+// ignoring it would start scans its operator explicitly turned off.
+func TestRemovedScanDispatchFlag(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		args          []string
+		warn, wantErr string
+	}{
+		{name: "absent"},
+		{name: "set", args: []string{"--experimental-scan-dispatch"}, warn: "--experimental-scan-dispatch is deprecated and ignored"},
+		{name: "true", args: []string{"--experimental-scan-dispatch=true"}, warn: "--experimental-scan-dispatch is deprecated and ignored"},
+		{name: "false", args: []string{"--experimental-scan-dispatch=false"}, wantErr: "--experimental-scan-dispatch=false is no longer supported"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := flag.NewFlagSet("controller", flag.ContinueOnError)
+			fs.SetOutput(io.Discard)
+			v := addRemovedScanDispatchFlag(fs)
+			if err := fs.Parse(tc.args); err != nil {
+				t.Fatalf("a Deployment passing %v does not start: %v", tc.args, err)
+			}
+			warning, err := removedScanDispatch(fs, *v)
+			switch {
+			case tc.wantErr != "":
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), "spec.assessment.scan.mode: Disabled") {
+					t.Fatalf("error %v, want %q with how to keep scans off", err, tc.wantErr)
+				}
+			case err != nil:
+				t.Fatal(err)
+			case tc.warn == "" && warning != "":
+				t.Fatalf("a warning without the flag: %s", warning)
+			case tc.warn != "" && (!strings.Contains(warning, tc.warn) || !strings.Contains(warning, "spec.assessment.scan")):
+				t.Fatalf("warning %q, want %q", warning, tc.warn)
+			}
+		})
+	}
+	// The controller's own flag set: the flag parses and startup goes on
+	// past it (here to the next, deliberately invalid flag, before any
+	// cluster access); =false stops startup at the flag.
+	if err := runController([]string{"--experimental-scan-dispatch", "--collection-max-objects=0"}); err == nil || !strings.HasPrefix(err.Error(), "collection limits: ") {
+		t.Fatalf("startup with the deprecated flag: %v", err)
+	}
+	if err := runController([]string{"--experimental-scan-dispatch=false"}); err == nil || !strings.Contains(err.Error(), "--experimental-scan-dispatch=false is no longer supported") {
+		t.Fatalf("startup with --experimental-scan-dispatch=false: %v", err)
+	}
+}

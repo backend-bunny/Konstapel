@@ -64,8 +64,9 @@ const (
 	// ScanNotPerformed: no Start was sent. Reason says why: the binding did
 	// not authorize the run's scan (authorization NotAuthorized), the
 	// authorization could not be honored (Refused), or the authorized scan
-	// was not dispatched (for example DispatchUnavailable or
-	// MinIntervalNotElapsed).
+	// was not dispatched (for example MinIntervalNotElapsed, or
+	// DispatchUnavailable in packages of earlier builds, whose dispatch
+	// gate was off).
 	ScanNotPerformed ScanOutcome = "NotPerformed"
 )
 

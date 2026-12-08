@@ -20,7 +20,7 @@ const (
 // scanWalkthroughSteps are the marked command blocks, in page order. The
 // live test runs each one exactly once, in this order.
 var scanWalkthroughSteps = []string{
-	"namespace", "apply", "dispatch-off", "request-scan-field", "request", "request-run", "scan-run", "scan-status",
+	"namespace", "apply", "scheduled", "request-scan-field", "request", "request-run", "scan-run", "scan-status",
 	"reservation", "second-run", "second-run-state", "revoke", "revoked-status", "cleanup",
 }
 
@@ -89,16 +89,27 @@ func TestScanWalkthroughDocumentIsRunnable(t *testing.T) {
 	if !strings.Contains(doc, "```yaml\n"+string(raw)+"```\n") {
 		t.Errorf("%s does not quote %s verbatim", scanWalkthroughDoc, scanWalkthroughBinding)
 	}
-	// What the walkthrough must say (task 4.4 and the owner's conditions).
+	// The page's prose, with line breaks and block quote markers as spaces.
+	prose := strings.Join(strings.Fields(strings.ReplaceAll(doc, "\n> ", "\n")), " ")
+	// What the walkthrough must say (task 4.4 and the owner's conditions;
+	// 4.3.a removed the dispatch gate, owner decision 2026-12-08).
 	for _, want := range []string{
-		"--experimental-scan-dispatch", "not a chart value", "Not enabled by default", "no release supports scans", "4.3.a",
+		"Only a binding authorizes a scan", "A binding without `spec.assessment.scan`, or with `mode: Disabled`, never scans",
+		"No controller setting enables a scan", "no Konstapel release has it", "`TriggerNotAuthorized`",
 		"no provider parameters", "Namespace selection never implies a cloud scope", "`ScanScopeNarrower`",
 		"**Revocation is asynchronous.** It cannot undo source access or scanning", "`spec.assessment.scan.acknowledgedUnconfirmedScan`",
 		"assessment-contract.md#unconfirmed-termination", "`Requested`", "`Started`", "`Completed`", "`NotPerformed`",
 		"**AWS scope**", "**IAM**", "**Report compatibility**", "**Live Prowler acceptance**",
 	} {
-		if !strings.Contains(doc, want) {
+		if !strings.Contains(prose, want) {
 			t.Errorf("%s does not say %q", scanWalkthroughDoc, want)
+		}
+	}
+	// The removed gate is gone from the page and its example: no flag, no
+	// experimental step, no gate-off disposition.
+	for _, gone := range []string{"experimental-scan-dispatch", "DispatchUnavailable", "Experimental", "dispatch off"} {
+		if strings.Contains(doc, gone) || strings.Contains(string(raw), gone) {
+			t.Errorf("%s or %s still says %q", scanWalkthroughDoc, scanWalkthroughBinding, gone)
 		}
 	}
 }

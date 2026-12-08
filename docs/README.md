@@ -57,7 +57,7 @@ gates. OpenSpec planning completion does not mean a feature has shipped.
   [reference provider chart](integration/external-provider-chart.md)
   (test/demo), and the
   [synthetic scan walkthrough](integration/scan-walkthrough.md)
-  (experimental, with scan dispatch off by default). The walkthrough also
+  (scans are not in a release yet). The walkthrough also
   describes the future Prowler shape and its separate prerequisites.
   Registrations are probed only with the chart's
   [external provider client](charts.md#external-assessment-providers), and

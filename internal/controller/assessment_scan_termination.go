@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -159,6 +160,49 @@ func (r *AssessmentRunReconciler) recordScanTermination(ctx context.Context, run
 	log.FromContext(ctx).Info("scan termination recorded on the binding's reservation", "run", run.Name, "binding", b.Name,
 		"state", t.state, "reason", t.reason)
 	return nil
+}
+
+// scanTerminationUnrecorded reports whether run holds its binding's scan
+// reservation and the binding does not record yet whether the reserved scan
+// stopped: Start was or may have been sent, and no termination is on the
+// reservation.
+func (r *AssessmentRunReconciler) scanTerminationUnrecorded(ctx context.Context, run *v1alpha1.AssessmentRun) (bool, error) {
+	st := run.Status.Scan
+	if !scanAuthorized(st) || st.Dispatch == nil || run.Status.Binding == nil {
+		return false, nil
+	}
+	b := &v1alpha1.ComplianceBinding{}
+	switch err := r.Client.Get(ctx, client.ObjectKey{Name: run.Spec.BindingRef.Name}, b); {
+	case apierrors.IsNotFound(err):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	if string(b.UID) != run.Status.Binding.UID || b.Status.Assessment == nil {
+		return false, nil
+	}
+	held := b.Status.Assessment.ScanReservation
+	return held != nil && held.RunUID == string(run.UID) && held.Termination == nil, nil
+}
+
+// releaseDone releases a terminal run's retention finalizer, but not while
+// the run holds its binding's scan reservation without a recorded
+// termination (owner decision 2026-12-08). A run that failed after Start
+// (for example CaptureLost after a leader change) keeps its operation
+// identity and its cancellation in its status: deleting it before the
+// termination is recorded would end the cancellation and leave the binding
+// to find the run gone, Unconfirmed (RunDeleted) without the operation
+// identity that an exact acknowledgement names. Held, a deleted run records
+// its termination (RunDeleted, with the operation identity) first, and the
+// finalizer is released at the next reconcile.
+func (r *AssessmentRunReconciler) releaseDone(ctx context.Context, run *v1alpha1.AssessmentRun) (ctrl.Result, error) {
+	switch pending, err := r.scanTerminationUnrecorded(ctx, run); {
+	case err != nil:
+		return ctrl.Result{}, err
+	case pending:
+		return ctrl.Result{RequeueAfter: scanCancelRetry}, nil
+	}
+	return ctrl.Result{}, r.release(ctx, run)
 }
 
 // reservedRun reads the run that holds a reservation, uncached; nil when

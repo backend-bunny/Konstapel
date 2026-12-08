@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
@@ -558,21 +560,21 @@ func TestBindingScanReadyReportsAnUnconfirmedPreviousScan(t *testing.T) {
 	for name, c := range map[string]struct {
 		reservation *v1alpha1.ScanReservation
 		ack         *v1alpha1.UnconfirmedScanAcknowledgement
-		dispatchOff bool
 		reason      string
 	}{
-		"in progress":               {held("", "", ""), nil, false, v1alpha1.ReasonScanReady},
-		"confirmed":                 {held(v1alpha1.ScanTerminationConfirmed, "CancelConfirmed", "scan-1"), nil, false, v1alpha1.ReasonScanReady},
-		"unconfirmed":               {held(v1alpha1.ScanTerminationUnconfirmed, "Unreachable", "scan-1"), nil, false, v1alpha1.ReasonPreviousScanUnterminated},
-		"unconfirmed, dispatch off": {held(v1alpha1.ScanTerminationUnconfirmed, "Unreachable", "scan-1"), nil, true, v1alpha1.ReasonPreviousScanUnterminated},
+		"in progress": {held("", "", ""), nil, v1alpha1.ReasonScanReady},
+		"confirmed":   {held(v1alpha1.ScanTerminationConfirmed, "CancelConfirmed", "scan-1"), nil, v1alpha1.ReasonScanReady},
+		"unconfirmed": {held(v1alpha1.ScanTerminationUnconfirmed, "Unreachable", "scan-1"), nil, v1alpha1.ReasonPreviousScanUnterminated},
+		"unconfirmed after a leader loss": {held(v1alpha1.ScanTerminationUnconfirmed, "AttemptsExhausted", "scan-1"), nil,
+			v1alpha1.ReasonPreviousScanUnterminated},
 		"another run acknowledged": {held(v1alpha1.ScanTerminationUnconfirmed, "Unreachable", "scan-1"),
-			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-other", OperationID: "scan-1"}, false, v1alpha1.ReasonPreviousScanUnterminated},
+			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-other", OperationID: "scan-1"}, v1alpha1.ReasonPreviousScanUnterminated},
 		"operation missing": {held(v1alpha1.ScanTerminationUnconfirmed, "Unreachable", "scan-1"),
-			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-previous"}, false, v1alpha1.ReasonPreviousScanUnterminated},
+			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-previous"}, v1alpha1.ReasonPreviousScanUnterminated},
 		"acknowledged": {held(v1alpha1.ScanTerminationUnconfirmed, "Unreachable", "scan-1"),
-			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-previous", OperationID: "scan-1"}, false, v1alpha1.ReasonScanReady},
+			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-previous", OperationID: "scan-1"}, v1alpha1.ReasonScanReady},
 		"acknowledged without an operation": {held(v1alpha1.ScanTerminationUnconfirmed, "NoOperation", ""),
-			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-previous"}, false, v1alpha1.ReasonScanReady},
+			&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: "uid-previous"}, v1alpha1.ReasonScanReady},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
@@ -583,8 +585,7 @@ func TestBindingScanReadyReportsAnUnconfirmedPreviousScan(t *testing.T) {
 			b.Status.Assessment = &v1alpha1.BindingAssessmentStatus{ScanReservation: c.reservation}
 			e := newEnv(t, nsObj("team", "t", "x"), p, b, scanReg.DeepCopy())
 			e.r.Content = &reportingSource{ref: ref}
-			e.r.Providers = &ProviderCatalog{Reader: e.c, BuiltIn: installed.Registry(), External: true, Now: func() time.Time { return providersNow },
-				ScanDispatch: !c.dispatchOff}
+			e.r.Providers = &ProviderCatalog{Reader: e.c, BuiltIn: installed.Registry(), External: true, Now: func() time.Time { return providersNow }}
 			e.reconcile("rep")
 			got := meta.FindStatusCondition(e.binding("rep").Status.Conditions, v1alpha1.ConditionScanReady)
 			want, status := c.reason, metav1.ConditionFalse
@@ -731,6 +732,156 @@ func TestScanBudgetsSurviveRestarts(t *testing.T) {
 		if _, n, _, _ := e.sc.counts(); n != before || r.Status.Scan.Cancellation.State != v1alpha1.ScanCancelUnconfirmed ||
 			r.Status.Scan.Cancellation.Reason != "AttemptsExhausted" {
 			t.Fatalf("%d more Cancels, %+v", n-before, r.Status.Scan.Cancellation)
+		}
+	})
+}
+
+// A controller leader change mid-scan whose successor has no staging fails
+// the run CaptureLost (an assessment failure of the run, Decision 13). The
+// external operation is a separate lifecycle (owner decision 2026-12-08):
+// it may still run at the provider, so the run keeps its operation
+// identity, reservation and scan deadline in status, requests its
+// cancellation, and the binding's reservation stays the run's until the
+// provider confirms termination. No replacement scan overlaps it: the next
+// run waits while the cancellation is in progress, starts only after a
+// confirmed termination, and, when the termination stays unconfirmed, is
+// blocked until a compliance administrator names exactly that run and
+// operation. Deleting the failed run before its termination is recorded
+// keeps the operation identity on the binding.
+func TestLeaderLossKeepsTheOperationAndBlocksOverlap(t *testing.T) {
+	// canceling acknowledges Cancel without stopping: the cancellation
+	// stays requested while the provider still reports the operation.
+	canceling := func(_ *extScanner, op *providerv1.Operation, call string) error {
+		if !opTerminal(op) {
+			op.State = providerv1.OperationState_OPERATION_STATE_CANCELING
+		}
+		return nil
+	}
+	leaderLost := func(t *testing.T) (*scanEnv, string, *v1alpha1.AssessmentRun) {
+		e := newScanEnv(t, scanAuth(func(s *v1alpha1.ScanAuthorization) {
+			s.Triggers = []v1alpha1.TriggerType{v1alpha1.TriggerScheduled, v1alpha1.TriggerManual}
+			s.Limits = &v1alpha1.ScanLimits{Timeout: "30m", MinInterval: "1h"}
+		}))
+		e.setBinding(func(b *v1alpha1.ComplianceBinding) { b.Spec.Assessment.Interval = "720h" })
+		first, before := e.dispatched()
+		// The successor: another Pod, whose staging is empty.
+		if err := os.RemoveAll(e.rr.staging(before)); err != nil {
+			t.Fatal(err)
+		}
+		e.restart()
+		e.sc.setProgress(canceling)
+		e.now = e.now.Add(time.Minute)
+		e.step(first)
+		r := e.cancelSteps(first, 1)
+		st := r.Status.Scan
+		switch {
+		case r.Status.Phase != v1alpha1.RunFailed || condOf(r, v1alpha1.ConditionPublished).Reason != v1alpha1.ReasonCaptureLost:
+			t.Fatalf("the run after the leader change: %s %+v", r.Status.Phase, r.Status.Conditions)
+		case st.Operation == nil || st.Operation.ID != before.Status.Scan.Operation.ID || *st.Dispatch != *before.Status.Scan.Dispatch:
+			t.Fatalf("the operation identity or the reservation changed: %+v %+v", st.Operation, st.Dispatch)
+		case st.State != v1alpha1.RunScanLost || condOf(r, v1alpha1.ConditionScanCompleted).Reason != v1alpha1.ReasonScanRunEnded:
+			t.Fatalf("scan %+v", st)
+		case st.Cancellation == nil || st.Cancellation.State != v1alpha1.ScanCancelRequested || st.Cancellation.Cause != v1alpha1.ReasonScanRunEnded ||
+			st.Cancellation.OperationState != "Canceling":
+			t.Fatalf("cancellation %+v", st.Cancellation)
+		case len(e.sc.sent()) != 1:
+			t.Fatalf("%d Starts: the successor started the scan again", len(e.sc.sent()))
+		}
+		if res := e.reservation(); res.RunUID != string(r.UID) || res.Termination != nil {
+			t.Fatalf("reservation %+v", res)
+		}
+		return e, first, r
+	}
+	// next starts a manual run after the first scan's deadline and
+	// minInterval, while the first scan's cancellation is in progress: it
+	// waits, and sends no Start.
+	next := func(t *testing.T, e *scanEnv, first *v1alpha1.AssessmentRun) string {
+		e.now = first.Status.Scan.Dispatch.Deadline.Add(time.Hour)
+		name := e.manualRun("after-leader-loss")
+		e.step(name)
+		r := e.run(name)
+		dc := condOf(r, v1alpha1.ConditionScanDispatched)
+		if r.Status.Scan.State != v1alpha1.RunScanPending || dc.Status != metav1.ConditionUnknown || dc.Reason != v1alpha1.ReasonPreviousScanUnterminated ||
+			len(e.sc.sent()) != 1 || e.reservation().RunUID != string(first.UID) {
+			t.Fatalf("the next run while the cancellation is in progress: %+v %+v, %d Starts", r.Status.Scan, dc, len(e.sc.sent()))
+		}
+		return name
+	}
+	t.Run("termination confirmed", func(t *testing.T) {
+		e, first, r := leaderLost(t)
+		name := next(t, e, r)
+		e.sc.setProgress(func(_ *extScanner, op *providerv1.Operation, call string) error {
+			op.State = providerv1.OperationState_OPERATION_STATE_CANCELED
+			return nil
+		})
+		r = e.cancelSteps(first, 1)
+		res := e.reservation()
+		switch {
+		case r.Status.Scan.Cancellation.State != v1alpha1.ScanCancelConfirmed:
+			t.Fatalf("cancellation %+v", r.Status.Scan.Cancellation)
+		case res.RunUID != string(r.UID) || res.Termination == nil || res.Termination.State != v1alpha1.ScanTerminationConfirmed ||
+			res.Termination.OperationID != r.Status.Scan.Operation.ID:
+			t.Fatalf("reservation %+v %+v", res, res.Termination)
+		}
+		e.sc.setProgress(running)
+		e.step(name)
+		if n := e.run(name); n.Status.Scan.State != v1alpha1.RunScanDispatched || len(e.sc.sent()) != 2 || e.reservation().RunUID != string(n.UID) {
+			t.Fatalf("after the confirmed termination: %+v, %d Starts", n.Status.Scan, len(e.sc.sent()))
+		}
+	})
+	t.Run("termination unconfirmed", func(t *testing.T) {
+		e, first, r := leaderLost(t)
+		name := next(t, e, r)
+		e.sc.setProgress(unreachable)
+		r = e.cancelSteps(first, scanCancelAttempts)
+		op := r.Status.Scan.Operation.ID
+		res := e.reservation()
+		switch {
+		case r.Status.Scan.Cancellation.State != v1alpha1.ScanCancelUnconfirmed:
+			t.Fatalf("cancellation %+v", r.Status.Scan.Cancellation)
+		case res.RunUID != string(r.UID) || res.Termination == nil || res.Termination.State != v1alpha1.ScanTerminationUnconfirmed || res.Termination.OperationID != op:
+			t.Fatalf("reservation %+v %+v", res, res.Termination)
+		}
+		if b := e.finish(name); !blocked(b) || len(e.sc.sent()) != 1 {
+			t.Fatalf("the next run: %+v, %d Starts", b.Status.Scan, len(e.sc.sent()))
+		}
+		// Only the exact acknowledgement releases the block.
+		e.setAcknowledgement(&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: res.RunUID})
+		e.now = e.now.Add(time.Hour)
+		if b := e.finish(e.manualRun("run-only")); !blocked(b) {
+			t.Fatalf("an acknowledgement without the operation released the block: %+v", b.Status.Scan)
+		}
+		e.setAcknowledgement(&v1alpha1.UnconfirmedScanAcknowledgement{RunUID: res.RunUID, OperationID: op})
+		e.sc.setProgress(running)
+		e.now = e.now.Add(time.Hour)
+		name = e.manualRun("acknowledged")
+		e.step(name)
+		if n := e.run(name); n.Status.Scan.State != v1alpha1.RunScanDispatched || len(e.sc.sent()) != 2 {
+			t.Fatalf("after the exact acknowledgement: %+v, %d Starts", n.Status.Scan, len(e.sc.sent()))
+		}
+	})
+	t.Run("failed run deleted during its cancellation", func(t *testing.T) {
+		e, first, r := leaderLost(t)
+		if !controllerutil.ContainsFinalizer(r, RetentionFinalizer) {
+			t.Fatal("the failed run released its finalizer before its scan's termination was recorded")
+		}
+		if err := e.c.Delete(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		e.step(first)
+		res := e.reservation()
+		if res.Termination == nil || res.Termination.State != v1alpha1.ScanTerminationUnconfirmed || res.Termination.Reason != v1alpha1.ScanTerminationRunDeleted ||
+			res.Termination.OperationID != r.Status.Scan.Operation.ID {
+			t.Fatalf("termination of the deleted run %+v", res.Termination)
+		}
+		e.step(first)
+		if err := e.c.Get(context.Background(), client.ObjectKey{Name: first}, &v1alpha1.AssessmentRun{}); err == nil {
+			t.Fatal("the deleted run was kept after its termination was recorded")
+		}
+		name := e.manualRun("after-deletion")
+		e.step(name)
+		if b := e.finish(name); !blocked(b) || len(e.sc.sent()) != 1 {
+			t.Fatalf("the next run: %+v, %d Starts", b.Status.Scan, len(e.sc.sent()))
 		}
 	})
 }

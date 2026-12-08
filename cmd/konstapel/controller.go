@@ -110,6 +110,35 @@ func (c collectionFlags) limits() (provider.Limits, error) {
 	return l, nil
 }
 
+// removedScanDispatchFlag is the removed --experimental-scan-dispatch gate
+// (add-external-assessment-providers task 4.3.a, owner decision
+// 2026-12-08). Scan dispatch needs only a binding's spec.assessment.scan
+// authorization now. Builds of main before the removal (never a release)
+// may still pass the flag, so it is accepted for one release: set (true),
+// it is ignored with a deprecation warning; set to false, startup fails,
+// because ignoring it would start scans its operator explicitly turned
+// off. Bindings and registrations, not the controller, now turn scans off.
+const removedScanDispatchFlag = "experimental-scan-dispatch"
+
+func addRemovedScanDispatchFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool(removedScanDispatchFlag, false, "DEPRECATED and ignored for one release, then removed: scan dispatch has no controller gate. A binding's spec.assessment.scan alone authorizes scans; without the block, or with mode Disabled, no scan runs. --experimental-scan-dispatch=false is refused")
+}
+
+// removedScanDispatch reports the deprecation warning for the removed
+// scan dispatch flag, or the error that refuses it, after fs is parsed.
+func removedScanDispatch(fs *flag.FlagSet, value bool) (warning string, err error) {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == removedScanDispatchFlag })
+	switch {
+	case !set:
+		return "", nil
+	case !value:
+		return "", fmt.Errorf("--%s=false is no longer supported: the controller has no scan dispatch gate, and a binding's spec.assessment.scan alone authorizes scans. "+
+			"Remove the flag. To keep scans off, set spec.assessment.scan.mode: Disabled (or remove the block) on each binding, or remove Scan from the AssessmentProvider registrations", removedScanDispatchFlag)
+	}
+	return fmt.Sprintf("--%s is deprecated and ignored, and a later release removes it: scan dispatch has no controller gate, and a binding's spec.assessment.scan alone authorizes scans (without the block, or with mode Disabled, no scan runs); remove the flag", removedScanDispatchFlag), nil
+}
+
 // noReaders is the --protected-package-readers value for an installation
 // without a Konstapel download service.
 const noReaders = "none"
@@ -154,7 +183,7 @@ func runController(args []string) error {
 	revocation := fs.Bool("exception-revocation-processing", false, "persist ComplianceException revocation records and release their finalizer; needs --webhook-cert-dir, the exception admission webhooks registered with failurePolicy Fail, and the gated config/rbac/controller/exception-revocation.yaml grant. Off by default")
 	leaderNS := fs.String("leader-election-namespace", os.Getenv("POD_NAMESPACE"), "namespace of the leader-election Lease (defaults to the pod namespace)")
 	externalCerts := fs.String("external-provider-client-cert-dir", "", "directory with tls.crt and tls.key: the controller's client certificate for registered external assessment providers (AssessmentProvider). Setting it probes registrations over mutual TLS and lets new work select them; empty (the default) watches, contacts and selects no external provider")
-	scanDispatch := fs.Bool("experimental-scan-dispatch", false, "EXPERIMENTAL, not yet accepted, not a chart value: dispatch binding-authorized scans of registered external providers (needs --external-provider-client-cert-dir): Start, polling within the scan deadline, result retrieval and cancellation. A scan is completed only when its result is retrieved and captured. Off (the default), every authorized scan is recorded NotPerformed (DispatchUnavailable)")
+	scanDispatch := addRemovedScanDispatchFlag(fs)
 	readers := fs.String("protected-package-readers", "", "the download Deployment (in the pod namespace) that must run this controller's image before platform packages carry supporting evidence, or \"none\" without a download service; empty carries none")
 	bundleOpts := addBundleFlags(fs)
 	collection := addCollectionFlags(fs)
@@ -164,6 +193,12 @@ func runController(args []string) error {
 		return err
 	}
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zopts)))
+	switch warning, err := removedScanDispatch(fs, *scanDispatch); {
+	case err != nil:
+		return err
+	case warning != "":
+		ctrl.Log.Info(warning, "flag", "--"+removedScanDispatchFlag, "deprecated", true)
+	}
 	bundles, err := bundleOpts.options(fs, os.Getenv("POD_NAMESPACE"))
 	if err != nil {
 		return err
@@ -228,7 +263,7 @@ func runController(args []string) error {
 		LocalBundle:             VendoredBundle,
 		Bundles:                 bundles,
 		CollectionLimits:        collectionLimits,
-		ExternalProviders:       controller.ExternalProviders{ClientCertDir: *externalCerts, ScanDispatch: *scanDispatch},
+		ExternalProviders:       controller.ExternalProviders{ClientCertDir: *externalCerts},
 		Observability:           hub,
 	})
 	if err != nil {

@@ -21,8 +21,9 @@ import (
 // its previous scan is not known to have stopped at the provider and no
 // acknowledgement names it (owner decision 2026-12-05), False with a
 // ScanRefusalReason while its enabled authorization cannot currently be
-// honored, False with DispatchUnavailable when only this controller's scan
-// dispatch is off (the default), True otherwise.
+// honored, True otherwise. No controller setting turns dispatch off (owner
+// decision 2026-12-08): a binding condition that earlier builds wrote with
+// DispatchUnavailable is replaced at the next reconcile.
 // Admission cannot see registrations, so the controller reports it. It
 // never contacts a provider: each run's freeze also checks the endpoint's
 // check kinds and the input's bounds, and refuses the run's scan itself.
@@ -120,14 +121,6 @@ func (r *BindingReconciler) scanReady(ctx context.Context, b *v1alpha1.Complianc
 	}
 	if n == 0 {
 		return no(v1alpha1.ScanRefusedNoTargets, "the scan namespace selector selects none of the binding's %d target namespaces", len(br.Targets))
-	}
-	if !r.Providers.ScanDispatch {
-		// Everything else is ready: only this controller's dispatch is
-		// missing, so the authorization is reported unchanged.
-		c.Reason = v1alpha1.ReasonScanDispatchUnavailable
-		c.Message = truncate(fmt.Sprintf("scans of %s through registration %s (revision %d) are authorized for %d of the binding's %d target namespaces, but this controller does not dispatch scans (scan dispatch is off unless it runs with the experimental --experimental-scan-dispatch flag, until scan completion is accepted); runs record their scans not performed",
-			block.Contract, ap.Name, ap.Generation, n, len(br.Targets)))
-		return c, nil
 	}
 	c.Status, c.Reason = metav1.ConditionTrue, v1alpha1.ReasonScanReady
 	c.Message = truncate(fmt.Sprintf("scans of %s through registration %s (revision %d) are authorized for %d of the binding's %d target namespaces; each run re-checks them before Start%s",

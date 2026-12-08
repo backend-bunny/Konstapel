@@ -49,7 +49,8 @@ and payload of the frozen registration.
 - No capture envelope version 4, no provider protocol revision, no CRD
   field and no scan disposition version 2.
 - No change to revocation, phased deadlines, overlap and termination rules,
-  or the dispatch gate (task 4.3.a of add-external-assessment-providers).
+  or scan dispatch (add-external-assessment-providers task 4.3.a removed its
+  dispatch gate on 2026-12-08).
 - No combined packages for the built-in Kyverno provider, which serves no
   scans.
 
@@ -203,8 +204,11 @@ and both partitions against the namespace.
    retained fixtures. It writes no combined package, and its narrower scans
    keep the interim `ScanScopeNarrower` behavior.
 2. Writing release (a later minor release): the scan-scope attribution fix,
-   partitioned `Collect`, two evaluations and combined packages, behind
-   `--experimental-scan-dispatch` until scans are supported.
+   partitioned `Collect`, two evaluations and combined packages, off by
+   default behind its own writer setting until a release with the readers
+   has shipped. (The `--experimental-scan-dispatch` gate first named here was
+   removed by add-external-assessment-providers task 4.3.a, owner decision
+   2026-12-08.)
 3. Rollback from the writing release to the reading release: published
    combined packages stay readable. A run in progress stages its combined
    closure under a new staging name that the reading release does not read;

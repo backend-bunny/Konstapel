@@ -205,37 +205,52 @@ existing evidence only, and enforcement SHALL NOT change.
 - **AND** its package records the scan not performed with that reason
 - **AND** the binding reports `ScanReady=False`
 
-### Requirement: Scan dispatch stays off until scans can complete
+### Requirement: Only the binding gates scan dispatch
 
-The host SHALL NOT dispatch scans by default while polling, cancellation,
-retry and result retrieval are missing; dispatch SHALL require an explicit,
-default-off controller setting that no chart value turns on. With dispatch
-off, an enabled authorization SHALL still be frozen and reported unchanged,
-the scan SHALL be recorded not performed because dispatch is unavailable,
-and no reservation or Start SHALL be made.
+The host SHALL NOT have a controller setting that turns scan dispatch on or
+off (owner decision 2026-12-08, task 4.3.a). A binding's `Enabled` scan block
+SHALL be the only authorization, and a binding without a block, or with mode
+`Disabled`, SHALL NOT scan.
 
-#### Scenario: Dispatch is off
+#### Scenario: A binding authorizes a scan
 
-- **WHEN** a binding enables scans and the controller runs with its default configuration
-- **THEN** the run records `ScanAuthorized=True` and its scan not performed (`DispatchUnavailable`), sends no Start, takes no reservation and assesses existing evidence as without a scan
-- **AND** the binding reports `ScanReady=False` (`DispatchUnavailable`)
+- **WHEN** a binding enables scans for its contract and the controller runs with its default configuration
+- **THEN** the run's scan is dispatched after the authorization re-check and the reservation, with no further setting
 
-#### Scenario: Dispatch is turned off after a run froze its scan
+#### Scenario: A binding does not authorize scans
 
-- **WHEN** a run's scan was frozen with dispatch on and the controller that continues it has dispatch off
-- **THEN** no further Start is sent; the scan is not performed when nothing was reserved, and lost otherwise
-- **AND** a running operation is cancelled and followed until its cancellation is confirmed or unconfirmed
+- **WHEN** a binding has no scan block, or its block has mode `Disabled`, and a scheduled, manual or request run freezes against a Ready registration that allows Scan
+- **THEN** the run stages no scan input, takes no reservation and sends no Start, and it assesses existing evidence as a run without scans does
 
-### Requirement: Dispatch off still follows started operations
+### Requirement: Records of earlier gate-off builds stay readable
 
-With scan dispatch off, Konstapel SHALL still reconcile the operations it
-already started: cancel them, follow them with Cancel and Get, and record
-their termination on the binding.
+Run status, cancellation causes, binding conditions and packages that earlier
+builds wrote with the reason `DispatchUnavailable` SHALL stay valid and
+readable, and a scan recorded not performed SHALL NOT be dispatched later.
 
-#### Scenario: Dispatch turns off while an operation runs
+#### Scenario: A run frozen by an earlier gate-off build
 
-- **WHEN** a controller with dispatch off continues a run whose operation runs
-- **THEN** it sends no Start, cancels the operation, records the cancellation state and records the termination on the binding
+- **WHEN** a controller continues a run whose scan an earlier build recorded not performed (`DispatchUnavailable`), or whose operation it stopped following with a cancellation caused by `DispatchUnavailable`
+- **THEN** no Start is sent for that run, its cancellation advances to a confirmed or unconfirmed termination, and its package records the recorded reason
+
+### Requirement: The removed dispatch flag does not break upgrades
+
+For one release, the controller SHALL accept the removed
+`--experimental-scan-dispatch` flag, ignore it and log a deprecation warning,
+so a Deployment that still passes it starts. It SHALL refuse
+`--experimental-scan-dispatch=false` at startup with an error that names
+how to keep scans off, because ignoring it would start scans its operator
+turned off.
+
+#### Scenario: A Deployment still passes the flag
+
+- **WHEN** the controller starts with `--experimental-scan-dispatch`
+- **THEN** every replica becomes Ready, logs the deprecation warning and dispatches only binding-authorized scans
+
+#### Scenario: A Deployment passes the flag as false
+
+- **WHEN** the controller starts with `--experimental-scan-dispatch=false`
+- **THEN** it exits with an error that tells the operator to remove the flag and to disable scans in the bindings or registrations
 
 ### Requirement: Started scans are never reported completed
 
@@ -245,9 +260,9 @@ presented as the scan's result. Waiting for eligibility SHALL be bounded by
 the run's original collection deadline, and dispatch, retries, polling and
 result retrieval by the scan deadline, which none of them SHALL extend.
 
-#### Scenario: Experimental dispatch
+#### Scenario: A dispatched scan whose result is not retrieved
 
-- **WHEN** dispatch is turned on explicitly and Start returns an operation
+- **WHEN** Start returns an operation and the scan ends without a retrieved result
 - **THEN** the scan is reported started, not completed, and the run assesses the existing evidence it collects
 
 ### Requirement: Packages record scan dispositions informationally
@@ -740,6 +755,32 @@ after the run closed SHALL change only run status.
 
 - **WHEN** the scan deadline passes while the operation runs
 - **THEN** cancellation is requested with the cause `ScanTimedOut`, the run enters its collection window at once, and the cancellation continues after the run closes without changing its package
+
+### Requirement: A run failure does not end its operation
+
+A run that fails during its scan phase, for example `CaptureLost` when a
+successor controller has no staging, SHALL be reported as an assessment
+failure separately from its external operation. The run SHALL keep the
+operation identity, its dispatch and the binding's reservation, and SHALL
+request cancellation. No later scan of the binding SHALL start before that
+termination is confirmed or exactly acknowledged.
+
+#### Scenario: The controller leader is lost mid-scan
+
+- **WHEN** a successor without the run's staging fails the run `CaptureLost` while its operation runs
+- **THEN** the run keeps `status.scan.operation` and `status.scan.dispatch`, its cancellation is requested with the cause `RunEnded`, and the binding's reservation stays the run's
+- **AND** the next run of the binding waits while the cancellation is in progress, starts only after a confirmed termination, and is blocked after an unconfirmed one until an acknowledgement names that run and operation
+
+### Requirement: A failed run is kept until its termination is recorded
+
+A terminal run that holds its binding's scan reservation SHALL keep its
+retention finalizer until the binding records the scan's termination, so
+deleting it never loses the operation identity.
+
+#### Scenario: The failed run is deleted during its cancellation
+
+- **WHEN** an operator deletes the failed run before the binding records its scan's termination
+- **THEN** the binding records the termination as unconfirmed (`RunDeleted`) with the operation identity before the run's finalizer is released
 
 ### Requirement: Revoked scans leave coverage incomplete
 

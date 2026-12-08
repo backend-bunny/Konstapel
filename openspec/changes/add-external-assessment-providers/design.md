@@ -329,11 +329,12 @@ cancellation (4H). At the deadline the host stops retries and cancels
 collection starts after the scan ends or its deadline passes. 4K defines the
 phases and their deadlines (owner decision 2026-12-04).
 
-**Dispatch gate (owner decision 2026-12-04, 4J).** Until task 4.3 exists,
-the controller dispatches only with the experimental
-`--experimental-scan-dispatch` flag. Without it (the default) an
-`Authorized` scan is `NotPerformed` from the freeze on, with
-`ScanDispatched=False` (`DispatchUnavailable`), and nothing below happens.
+**Dispatch gate (owner decision 2026-12-04, 4J; removed 2026-12-08, 4L).**
+Until task 4.3 existed, the controller dispatched only with the experimental
+`--experimental-scan-dispatch` flag. Without it an `Authorized` scan was
+`NotPerformed` from the freeze on, with `ScanDispatched=False`
+(`DispatchUnavailable`), and nothing below happened. 4L removed the gate:
+the binding's authorization alone decides.
 
 **Dispatch progress (task 4.1.2).** `status.scan.state` is `Pending` until
 dispatch ends as `Dispatched` (Start returned an operation), `NotPerformed`
@@ -540,7 +541,7 @@ Owner decisions 2026-12-04, on the 4.1.2 pull request:
   (`DispatchUnavailable`); the binding reports `ScanReady=False`
   (`DispatchUnavailable`) once nothing else is missing. Authorization stays
   distinct from availability and eligibility. Removing the gate is task 4.3
-  work. The API is accepted in the release; dispatch is unfinished.
+  work (done as 4.3.a, owner decision 2026-12-08, 4L). The API is accepted in the release; dispatch is unfinished.
 - **Deadline.** Scans use the run's collection deadline, the existing phase
   contract, and never extend it. The 5m default `collectionTimeout` and the
   separate scan budget (`limits.timeout`, default 2h) must be reconciled in
@@ -614,8 +615,8 @@ phases, each with its own deadline:
    freezes its assessment inputs and closes (below).
 
 A run that never dispatches (no reservation was recorded: not authorized,
-refused, not eligible in time, revoked or lost before its reservation, or
-dispatch off) keeps its original collection deadline, `start + ct`, and
+refused, not eligible in time, revoked or lost before its reservation, or,
+before 4L, dispatch off) keeps its original collection deadline, `start + ct`, and
 gets no second window. Runs of a binding without a scan block are
 unchanged.
 
@@ -699,8 +700,8 @@ A scan revoked before its reservation was not performed and adds none
 
 **Cancellation.** A scan phase that ends while the operation may still run
 (revoked, timed out, a protocol violation, an operation the provider no
-longer finds or reports uncertain, the run ended, or dispatch turned off on
-the controller that continues the run) records `status.scan.cancellation`
+longer finds or reports uncertain, the run ended, or, before 4L, dispatch
+turned off on the controller that continues the run) records `status.scan.cancellation`
 once with `state: Requested`, its `cause` and `requestedAt`, and sends
 Cancel at the next reconcile, then Get until the operation is terminal: at
 most 5 exchanges in all (the bounded constant of 4H), at least 10 seconds
@@ -738,7 +739,8 @@ reports the cancellation (`Unknown` while requested, `True` confirmed,
 operation whose result was not used, with the reason `ScanFailed`,
 `ScanCanceled`, `OperationUncertain`, `ScanTimedOut`, `ScanRevoked`,
 `ProtocolViolation`, `ResultLost`, `ScanLost`, `RunEnded` or
-`DispatchUnavailable`; `Requested` and `NotPerformed` as in 4J. The
+`DispatchUnavailable` (written only before 4L); `Requested` and
+`NotPerformed` as in 4J. The
 cancellation state stays in run status only, because it can change after
 the package is frozen.
 
@@ -822,11 +824,11 @@ at most 5 Cancel or Get exchanges of one cancellation, at least 10 seconds
 apart. Both live in run status: the scan deadline is written once, and each
 cancellation exchange is recorded (`attempts`, `lastAttemptAt`) before it
 is sent, so a restart, a crash between sending an exchange and recording
-its answer, or a new leader never resets or exceeds the bound. With the
-dispatch gate off, the controller starts no new dispatch (no reservation,
-no Start, no Start retry) but keeps reconciling existing operations: a
-running operation is cancelled and followed with Cancel and Get, and its
-termination is recorded on the binding.
+its answer, or a new leader never resets or exceeds the bound. Until 4L
+removed the gate, a controller with the dispatch gate off started no new
+dispatch (no reservation, no Start, no Start retry) but kept reconciling
+existing operations: a running operation was cancelled and followed with
+Cancel and Get, and its termination recorded on the binding.
 
 **A scan narrower than the run (owner decision 2026-12-04, on 4.3.c).** A
 scan's effective scope is the binding's targets AND the scan selector, with
@@ -983,8 +985,61 @@ the result transfer and its collection are `external.GetScan`,
 revocation is `Frozen.RevokesScan`. The constants are `scanPollInterval`
 (15s), `scanCancelAttempts` (5) and `scanCancelRetry` (10s). A run whose
 scan collection window passed before collection started closes at once
-with an incomplete collection (`deadline`). The dispatch gate stays
-(4.3.a).
+with an incomplete collection (`deadline`). The dispatch gate stayed until
+4.3.a (4L).
+
+#### 4L. Removing the dispatch gate (owner decision 2026-12-08)
+
+The owner decided on 2026-12-08 to remove `--experimental-scan-dispatch`
+(task 4.3.a) once the prerequisite changes were merged (#492, #494, #495,
+#496, #497, #498, #501) and validated together without the flag.
+
+- **Authorization only.** No controller setting turns dispatch on or off.
+  A binding's `Enabled` block is the only authorization. An omitted block
+  or `mode: Disabled` never scans: no staged input, no reservation, no
+  Start, for every trigger. Removing the gate enables nothing a binding
+  does not authorize. `ExternalProviders.ScanDispatch` and
+  `ProviderCatalog.ScanDispatch` are removed, and with them the gate-off
+  paths: `NotPerformed`/`DispatchUnavailable` at the freeze, `Lost`/
+  `DispatchUnavailable` for a run continued with the gate off, and the
+  binding's `ScanReady=False` (`DispatchUnavailable`).
+- **Readers keep the old values.** `ReasonScanDispatchUnavailable` stays a
+  constant, the cancellation cause enum keeps `DispatchUnavailable`, and
+  the disposition reason grammar is open, so run status, cancellations and
+  packages written by earlier builds stay valid and readable. A scan an
+  earlier build recorded `NotPerformed` is never dispatched later; a
+  cancellation it requested advances as any other. A binding condition with
+  `DispatchUnavailable` is replaced at the next binding reconcile.
+- **Upgrades with the removed flag.** Chosen: accept and ignore for one
+  release (conservative). `--experimental-scan-dispatch` (or `=true`) is
+  accepted, ignored and logged as deprecated; a later release refuses it
+  as an unknown flag. `--experimental-scan-dispatch=false` fails startup
+  with an error that names how to keep scans off (binding `mode: Disabled`,
+  no block, or no `Scan` on the registration), because ignoring it would
+  start scans the operator turned off. Rejected: failing fast for `true`
+  too (a Deployment patched for a main build would crash loop on an
+  upgrade that changes nothing for it), and treating `=false` as a
+  remaining off switch (it would keep a gate-off path). Only builds of main
+  had the flag; no release and no chart value.
+- **Assessment failure and the operation are separate.** A run that fails
+  during its scan phase, for example `CaptureLost` when a successor has no
+  staging (Decision 13), is an assessment outcome: no package, no
+  acknowledgement. Its operation keeps its own lifecycle: the run keeps
+  `status.scan.operation`, `dispatch` and the binding's reservation, ends
+  the scan `Lost` (`RunEnded`) and requests cancellation; the binding records
+  the termination when the cancellation ends, and the next scan waits for a
+  confirmed termination or the exact acknowledgement (4K). Verified on the
+  way: a failed run released its retention finalizer at once, so an
+  operator who deleted it during its cancellation ended the cancellation
+  and left the binding to find the run gone, `Unconfirmed` (`RunDeleted`)
+  without the operation identity. Fixed: a terminal run keeps its
+  finalizer while it holds the binding's reservation without a recorded
+  termination (`releaseDone`), so a deleted run records `RunDeleted` with
+  the operation identity first.
+- **Unchanged.** `ScanScopeNarrower` stays in status and packages until
+  add-narrow-scan-combined-evidence: a narrow scan can leave otherwise
+  covered expectations missing. The overlap block for an unconfirmed
+  termination, the budgets and the phased deadlines are unchanged.
 
 ### 5. Frozen results, evaluation and C2P
 

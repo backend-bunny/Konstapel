@@ -149,7 +149,10 @@ earlier record versions SHALL refuse it by its record version.
 
 A release SHALL read combined packages before any release writes them. The
 reading release SHALL write none, and the writing release SHALL keep combined
-writing behind the scan dispatch gate until scans are supported.
+writing off by default, behind its own explicit writer setting, until a
+release with the readers has shipped. (The scan dispatch gate this change
+first named was removed by add-external-assessment-providers task 4.3.a,
+owner decision 2026-12-08.)
 
 #### Scenario: A rollback to the reading release
 

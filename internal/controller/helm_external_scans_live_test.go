@@ -9,14 +9,13 @@ package controller
 // disposable Job. Nothing runs in process.
 //   - authorization: only a user bound to konstapel-compliance-admin sets a
 //     binding's spec.assessment.scan (a provider administrator is
-//     Forbidden), and the scheduled run of a controller with the chart's
-//     defaults records the authorized scan NotPerformed
-//     (DispatchUnavailable): no reservation, no operation, no Job;
-//   - the experimental gate: the runtime chart has no value for
-//     --experimental-scan-dispatch (it stays default-off and is not a chart
-//     value), so the test turns it on by patching the installed controller
-//     Deployment's arguments, the narrowest test-only mechanism, and waits
-//     for the rollout;
+//     Forbidden); the controller has no dispatch gate (task 4.3.a, owner
+//     decision 2026-12-08) and the chart passes no scan flag, so the
+//     binding alone decides: its block authorizes manual scans only, and
+//     its scheduled run records the scan NotAuthorized
+//     (TriggerNotAuthorized) with no reservation, no operation and no Job,
+//     as no earlier run of a binding without a block started one, while
+//     the binding reports ScanReady True with the chart's defaults;
 //   - request -> Job -> capture -> evaluation -> OSCAL export -> S3 ->
 //     authorized download: a manual run reserves the scan, Starts it, and
 //     the worker creates the operation's Job (image, ServiceAccount and
@@ -38,7 +37,11 @@ package controller
 //     an acknowledgement naming another operation leaves it blocked, and
 //     the exact acknowledgedUnconfirmedScan lifts the block (ScanReady
 //     True; the next run is then held only by minInterval, which the test
-//     cannot wait out).
+//     cannot wait out);
+//   - upgrade with the removed flag: --experimental-scan-dispatch added to
+//     the installed controller Deployment (as a build from before the
+//     removal may still pass it) rolls out to two Ready replicas, which log
+//     the deprecation warning and elect a leader: no crash loop.
 // While a scan must still be running when a fault is injected, a
 // ValidatingAdmissionPolicy owned by the test admits no Pod of the
 // scanner in the provider namespace: the Job exists and is resumed, but
@@ -54,6 +57,7 @@ import (
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -70,7 +74,8 @@ import (
 const (
 	hxComplianceAdmin = "hx-compliance-admin"
 	hxProviderAdmin   = "hx-provider-admin"
-	// hxScanFlag is the controller's experimental scan dispatch gate.
+	// hxScanFlag is the removed scan dispatch gate, accepted and ignored
+	// for one release.
 	hxScanFlag = "--experimental-scan-dispatch"
 	// hxHold names the test's admission policy that holds scan Pods.
 	hxHold = "hx-hold-scan-pods"
@@ -109,35 +114,43 @@ func (l *live) hxScans(e hxScanEnv) {
 	l.bind(hxProviderAdmin, hxProviderAdmin, clusterRole("konstapel-assessment-provider-admin"), "")
 	admin, providerAdmin := l.as(hxComplianceAdmin, "system:authenticated"), l.as(hxProviderAdmin, "system:authenticated")
 
-	// 9. The chart's defaults: the controller does not dispatch scans.
+	// 9. The chart's defaults, which pass no scan flag: only the binding
+	// authorizes a scan.
 	for _, p := range l.podsReady(hxNS, "controller") {
-		if slices.Contains(p.Spec.Containers[0].Args, hxScanFlag) {
+		if slices.ContainsFunc(p.Spec.Containers[0].Args, func(a string) bool { return strings.HasPrefix(a, hxScanFlag) }) {
 			t.Fatalf("the runtime chart passes %s to %s: %v", hxScanFlag, p.Name, p.Spec.Containers[0].Args)
 		}
 	}
-	const scanned = "hx-scan"
-	l.hxScanBinding(admin, providerAdmin, scanned, e)
-	off := l.hxFinished(scanned, "")
-	offDir := e.dl.assessment("scan authorized, dispatch off", off)
-	dc := meta.FindStatusCondition(off.Status.Conditions, v1alpha1.ConditionScanDispatched)
-	if st := off.Status.Scan; st == nil || st.Authorization != v1alpha1.RunScanAuthorized || st.State != v1alpha1.RunScanNotPerformed ||
-		st.Dispatch != nil || st.Operation != nil || dc == nil || dc.Reason != v1alpha1.ReasonScanDispatchUnavailable {
-		t.Fatalf("dispatch off: run %s: %s", off.Name, toJSON(off.Status))
+	// No run so far had a scan block, and none started a scan.
+	if js, rs := l.hxScanJobs(), l.hxScanRecords(); len(js) != 0 || len(rs) != 0 {
+		t.Fatalf("runs of bindings without a scan block: %d scan Jobs and %d operations at the provider", len(js), len(rs))
 	}
-	l.hxPackagedScan("dispatch off", offDir, publication.ScanNotPerformed, v1alpha1.ReasonScanDispatchUnavailable, "")
-	l.hxScanReady(scanned, metav1.ConditionFalse, v1alpha1.ReasonScanDispatchUnavailable, 0)
+	const scanned = "hx-scan"
+	l.hxScanBinding(admin, providerAdmin, scanned, e, v1alpha1.TriggerManual)
+	off := l.hxFinished(scanned, "")
+	offDir := e.dl.assessment("scheduled run, scan not authorized", off)
+	if st := off.Status.Scan; st == nil || st.Authorization != v1alpha1.RunScanNotAuthorized || st.Reason != v1alpha1.ScanNotAuthorizedTrigger ||
+		st.Dispatch != nil || st.Operation != nil || meta.FindStatusCondition(off.Status.Conditions, v1alpha1.ConditionScanDispatched) != nil {
+		t.Fatalf("scheduled run %s of a binding that authorizes manual scans: %s", off.Name, toJSON(off.Status))
+	}
+	if desc, err := s3store.ValidatePackage(offDir); err != nil {
+		t.Fatal(err)
+	} else if sc, err := publication.ReadScanDisposition(offDir, desc); err != nil || sc == nil || sc.Disposition != publication.ScanNotPerformed ||
+		sc.Authorization != string(v1alpha1.RunScanNotAuthorized) || sc.Reason != string(v1alpha1.ScanNotAuthorizedTrigger) || sc.ReservedAt != nil {
+		t.Fatalf("packaged scan %s (%v)", toJSON(sc), err)
+	}
+	l.hxScanReady(scanned, metav1.ConditionTrue, v1alpha1.ReasonScanReady, 0)
 	if b := l.binding(scanned); b.Status.Assessment != nil && b.Status.Assessment.ScanReservation != nil {
-		t.Fatalf("dispatch off reserved a scan: %s", toJSON(b.Status.Assessment))
+		t.Fatalf("a scan the binding does not authorize was reserved: %s", toJSON(b.Status.Assessment))
 	}
 	if js, rs := l.hxScanJobs(), l.hxScanRecords(); len(js) != 0 || len(rs) != 0 {
-		t.Fatalf("dispatch off: %d scan Jobs and %d operations at the provider", len(js), len(rs))
+		t.Fatalf("a scan the binding does not authorize: %d scan Jobs and %d operations at the provider", len(js), len(rs))
 	}
-	l.record("scan not performed with dispatch off (chart default)", map[string]any{"run": off.Name, "scan": off.Status.Scan})
+	l.record("scheduled scan not authorized by the binding (chart defaults)", map[string]any{"run": off.Name, "scan": off.Status.Scan})
 
-	// 10. The experimental gate on, for this installation only.
-	l.hxEnableScanDispatch()
-	l.hxRegistrationReady("registration Ready with scan dispatch on", e.release)
-	l.hxScanReady(scanned, metav1.ConditionTrue, v1alpha1.ReasonScanReady, 0)
+	// 10. The binding authorizes manual scans: the chart's defaults
+	// dispatch them.
+	l.hxRegistrationReady("registration Ready with Scan", e.release)
 
 	// 11. A scan through a disposable Job; the provider's worker Pod is
 	// replaced while the Job runs.
@@ -279,15 +292,21 @@ func (l *live) hxScans(e hxScanEnv) {
 	after := l.hxNoScan(unconfirmed, "hx-scan-acknowledged", v1alpha1.ReasonMinIntervalNotElapsed, operations, held, e)
 	l.record("the exact acknowledgement lifts the block; minInterval still holds", map[string]any{"run": after.Name, "scan": after.Status.Scan,
 		"acknowledgement": exact, "generation": generation})
+
+	// 14. Upgrade with the removed flag still on the Deployment.
+	l.hxRemovedScanFlag()
 }
 
 // hxScanBinding creates, as the compliance administrator, a binding of the
 // reporting profile over both namespaces and, once it resolved them,
-// configures its assessment with an authorized scan (Scheduled and Manual,
-// every target, the default limits): its first scheduled run starts. With
-// denied set, that identity's attempt to authorize the scan is checked to
-// be Forbidden first.
-func (l *live) hxScanBinding(admin, denied client.Client, name string, e hxScanEnv) {
+// configures its assessment with an authorized scan (the triggers, Scheduled
+// and Manual when none are given; every target; the default limits): its
+// first scheduled run starts. With denied set, that identity's attempt to
+// authorize the scan is checked to be Forbidden first.
+func (l *live) hxScanBinding(admin, denied client.Client, name string, e hxScanEnv, triggers ...v1alpha1.TriggerType) {
+	if len(triggers) == 0 {
+		triggers = []v1alpha1.TriggerType{v1alpha1.TriggerScheduled, v1alpha1.TriggerManual}
+	}
 	t := l.t
 	t.Helper()
 	b := &v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: v1alpha1.ComplianceBindingSpec{
@@ -312,7 +331,7 @@ func (l *live) hxScanBinding(admin, denied client.Client, name string, e hxScanE
 			DestinationRef: &v1alpha1.DestinationReference{Name: e.dest.Name, UID: string(e.dest.UID)},
 			Scan: &v1alpha1.ScanAuthorization{Mode: v1alpha1.ScanModeEnabled, Contract: "example-reporting/v1",
 				Targets:  &v1alpha1.ScanTargets{NamespaceSelector: &v1alpha1.NamespaceSelector{}},
-				Triggers: []v1alpha1.TriggerType{v1alpha1.TriggerScheduled, v1alpha1.TriggerManual}, Limits: &v1alpha1.ScanLimits{}}}
+				Triggers: triggers, Limits: &v1alpha1.ScanLimits{}}}
 		return c.Update(l.ctx, got)
 	}
 	if denied != nil {
@@ -327,10 +346,12 @@ func (l *live) hxScanBinding(admin, denied client.Client, name string, e hxScanE
 	l.record("scan authorized by the compliance administrator", map[string]any{"binding": name, "scan": l.binding(name).Spec.Assessment.Scan})
 }
 
-// hxEnableScanDispatch adds the experimental scan dispatch flag to the
-// installed controller Deployment (the chart has no value for it) and waits
-// until both replicas run with it and one of them leads.
-func (l *live) hxEnableScanDispatch() {
+// hxRemovedScanFlag adds the removed scan dispatch flag to the installed
+// controller Deployment, as a Deployment written for a build from before
+// its removal may still pass it, and waits until both replicas run with it
+// and are Ready, each has logged the deprecation warning, and one of them
+// leads: the flag is accepted and ignored, never a crash loop.
+func (l *live) hxRemovedScanFlag() {
 	t := l.t
 	t.Helper()
 	d := &appsv1.Deployment{}
@@ -348,16 +369,16 @@ func (l *live) hxEnableScanDispatch() {
 		t.Fatal(err)
 	}
 	generation := d.Generation
-	l.eventually("both controller replicas run with "+hxScanFlag, func() (bool, string) {
+	var pods corev1.PodList
+	l.eventually("both controller replicas Ready with "+hxScanFlag, func() (bool, string) {
 		got := &appsv1.Deployment{}
 		if err := l.c.Get(l.ctx, client.ObjectKeyFromObject(d), got); err != nil {
 			return false, err.Error()
 		}
 		s := got.Status
 		if s.ObservedGeneration < generation || s.Replicas != 2 || s.UpdatedReplicas != 2 || s.ReadyReplicas != 2 || s.AvailableReplicas != 2 {
-			return false, toJSON(s)
+			return false, toJSON(s) + "\n" + l.podDiagnostics(hxNS)
 		}
-		var pods corev1.PodList
 		if err := l.c.List(l.ctx, &pods, client.InNamespace(hxNS), client.MatchingLabels{"app.kubernetes.io/component": "controller"}); err != nil {
 			return false, err.Error()
 		}
@@ -365,11 +386,32 @@ func (l *live) hxEnableScanDispatch() {
 			if !slices.Contains(p.Spec.Containers[0].Args, hxScanFlag) {
 				return false, "pod " + p.Name + " runs without the flag"
 			}
+			for _, cs := range p.Status.ContainerStatuses {
+				if cs.RestartCount > 0 {
+					t.Fatalf("controller pod %s restarted %d times with %s: %s", p.Name, cs.RestartCount, hxScanFlag, l.podDiagnostics(hxNS))
+				}
+			}
 		}
 		return len(pods.Items) == 2, fmt.Sprintf("%d controller pods", len(pods.Items))
 	})
-	leader := l.leaderPod(hxNS, "")
-	l.record("experimental scan dispatch enabled by patching the controller Deployment", map[string]any{"flag": hxScanFlag, "leader": leader})
+	logged := map[string]bool{}
+	for _, p := range pods.Items {
+		out, err := l.podLogs(hxNS, p.Name)
+		if err != nil || !strings.Contains(out, hxScanFlag+" is deprecated and ignored") {
+			t.Fatalf("controller pod %s did not log the deprecation warning (%v):\n%s", p.Name, err, out)
+		}
+		logged[p.Name] = true
+	}
+	var leader string
+	l.eventually("a replica with "+hxScanFlag+" leads", func() (bool, string) {
+		lease := &coordinationv1.Lease{}
+		if err := l.c.Get(l.ctx, client.ObjectKey{Namespace: hxNS, Name: LeaderElectionID}, lease); err != nil || lease.Spec.HolderIdentity == nil {
+			return false, fmt.Sprint(err)
+		}
+		leader, _, _ = strings.Cut(*lease.Spec.HolderIdentity, "_")
+		return logged[leader], leader
+	})
+	l.record("removed scan dispatch flag accepted and ignored on upgrade", map[string]any{"flag": hxScanFlag, "leader": leader, "pods": logged})
 }
 
 // hxHoldScanPods admits no Pod of the reference scanner in the provider

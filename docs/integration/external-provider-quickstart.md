@@ -275,8 +275,8 @@ does not make a provider supported, or show that its evidence is right for
 any real source or scanner.
 
 The [synthetic scan walkthrough](scan-walkthrough.md) runs a scan of this
-worker through a binding, behind the experimental, default-off dispatch
-gate. It also describes the future Prowler shape and its prerequisites.
+worker through a binding. Only the binding authorizes the scan. The page
+also describes the future Prowler shape and its prerequisites.
 
 ## What to change for your own provider
 

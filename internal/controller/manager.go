@@ -370,8 +370,7 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 	// Every binding resolution selects its provider from the built-in
 	// registry and, when enabled, the current registrations.
 	ext := opts.ExternalProviders.withDefaults()
-	br.Providers = &ProviderCatalog{Reader: mgr.GetClient(), BuiltIn: installed.Registry(), External: opts.ExternalProviders.Enabled(), MaxStatusAge: ext.MaxStatusAge,
-		ScanDispatch: opts.ExternalProviders.Enabled() && opts.ExternalProviders.ScanDispatch}
+	br.Providers = &ProviderCatalog{Reader: mgr.GetClient(), BuiltIn: installed.Registry(), External: opts.ExternalProviders.Enabled(), MaxStatusAge: ext.MaxStatusAge}
 	bb := builder.ControllerManagedBy(mgr).
 		Named("compliancebinding").
 		// A recorded scan termination changes the binding's ScanReady, so a

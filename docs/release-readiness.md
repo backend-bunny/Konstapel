@@ -27,6 +27,31 @@ the checklist before that, written for 0.1.0 and still current at 0.2.0, is
 the [v0.2.0 tag's copy](https://github.com/backend-bunny/Konstapel/blob/v0.2.0/docs/release-readiness.md).
 Every claim from them that still applies is carried forward below.
 
+## After 0.5.0: unreleased changes on main
+
+> **Not part of 0.5.0.** This section records changes on `main` after the
+> 0.5.0 release, for the next release's readiness review. No release has
+> them yet. Everything else on this page describes 0.5.0 and stays correct
+> for it. The next release's readiness page replaces this section.
+
+- **Scan dispatch has no controller gate**
+  (add-external-assessment-providers task 4.3.a, owner decision
+  2026-12-08). A binding's `spec.assessment.scan` alone authorizes a scan.
+  A binding without the block, or with `mode: Disabled`, never scans. The
+  scan API and dispatch arrived on `main` after 0.5.0. 0.5.0 has neither
+  ([scan authorization](integration/assessment-contract.md#scan-authorization)).
+- **Upgrade note: the removed `--experimental-scan-dispatch` flag.** Only
+  builds of `main` had the flag, and no chart passed it. The next release
+  accepts it, ignores it and logs a deprecation warning. It refuses
+  `--experimental-scan-dispatch=false` at startup. A later release refuses
+  the flag as unknown
+  ([the removed scan dispatch flag](charts.md#external-assessment-providers)).
+- **Limits that stay.** The example provider is a test/demo provider. A scan
+  narrower than its run leaves expectations missing (`ScanScopeNarrower`)
+  until add-narrow-scan-combined-evidence is complete. No Prowler or cloud
+  provider exists. The final validation of the change (task 6.4) is still
+  open. Thus the next readiness review must classify scans.
+
 ## What ships
 
 | Artifact | Reference | Contents |

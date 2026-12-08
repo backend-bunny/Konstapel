@@ -725,8 +725,9 @@ func TestScanNarrowerThanTheRunIsAnExplicitLimitation(t *testing.T) {
 }
 
 // Runs that never dispatch keep their original collection deadline with
-// no second window: dispatch off, a minInterval wait that would pass the
-// eligibility deadline, and a revocation before the reservation. Collect
+// no second window: a previous scan whose termination is unconfirmed, a
+// minInterval wait that would pass the eligibility deadline, and a
+// revocation before the reservation. Collect
 // carries that deadline. A scan that is not authorized has no deadlines.
 func TestScanNoDispatchKeepsTheOriginalDeadline(t *testing.T) {
 	check := func(t *testing.T, e *scanEnv, name string, state v1alpha1.RunScanState) {
@@ -751,9 +752,19 @@ func TestScanNoDispatchKeepsTheOriginalDeadline(t *testing.T) {
 			t.Fatalf("a scan that was not performed made evidence %s", r.Status.Summary.Evidence.Completeness)
 		}
 	}
-	t.Run("dispatch off", func(t *testing.T) {
-		e := newScanEnv(t, scanAuth(), dispatchOff)
-		check(t, e, e.started(), v1alpha1.RunScanNotPerformed)
+	t.Run("previous scan unterminated", func(t *testing.T) {
+		e := newScanEnv(t, scanAuth(func(s *v1alpha1.ScanAuthorization) {
+			s.Triggers, s.Limits.MinInterval = []v1alpha1.TriggerType{v1alpha1.TriggerScheduled, v1alpha1.TriggerManual}, "1h"
+		}))
+		first, _ := e.dispatched()
+		e.unconfirmed(first)
+		e.now = e.now.Add(2 * time.Hour)
+		name := e.manualRun("manual-1")
+		e.now = e.now.Add(time.Second)
+		check(t, e, name, v1alpha1.RunScanNotPerformed)
+		if !blocked(e.run(name)) || len(e.sc.sent()) != 1 {
+			t.Fatalf("scan %+v, %d Starts", e.run(name).Status.Scan, len(e.sc.sent()))
+		}
 	})
 	t.Run("revoked before the reservation", func(t *testing.T) {
 		e := newScanEnv(t, scanAuth())
@@ -865,8 +876,7 @@ func TestLongScanRunsNeitherOverlapNorBurst(t *testing.T) {
 }
 
 // A run deleted while its operation runs sends one best-effort Cancel
-// before its finalizer is released; a controller that turns dispatch off
-// while an operation runs stops polling and cancels it.
+// before its finalizer is released.
 func TestScanRunEndsWhileTheOperationRuns(t *testing.T) {
 	t.Run("run deleted", func(t *testing.T) {
 		e := newScanEnv(t, scanAuth())
@@ -880,60 +890,6 @@ func TestScanRunEndsWhileTheOperationRuns(t *testing.T) {
 		}
 		if err := e.c.Get(context.Background(), client.ObjectKey{Name: name}, &v1alpha1.AssessmentRun{}); err == nil {
 			t.Fatal("the deleted run was kept")
-		}
-	})
-	t.Run("dispatch turned off", func(t *testing.T) {
-		// With the gate off, the controller starts no new scan but still
-		// follows the existing operation: it cancels it with Cancel and
-		// Get, records the confirmed termination on the binding, and a new
-		// run of the binding reserves and sends nothing (owner decision
-		// 2026-12-05: keep the gate; no new dispatch, existing operations
-		// reconciled and cancelled).
-		e := newScanEnv(t, scanAuth(func(s *v1alpha1.ScanAuthorization) {
-			s.Triggers = []v1alpha1.TriggerType{v1alpha1.TriggerScheduled, v1alpha1.TriggerManual}
-		}))
-		name, _ := e.dispatched()
-		e.sc.setProgress(func(_ *extScanner, op *providerv1.Operation, call string) error {
-			if call == "cancel" {
-				op.State = providerv1.OperationState_OPERATION_STATE_CANCELING
-			} else if op.GetState() == providerv1.OperationState_OPERATION_STATE_CANCELING {
-				op.State = providerv1.OperationState_OPERATION_STATE_CANCELED
-			}
-			return nil
-		})
-		gets, _, _, _ := e.sc.counts()
-		e.ar.External.Catalog.ScanDispatch = false
-		e.now = e.now.Add(time.Minute)
-		e.finish(name)
-		r := e.cancelSteps(name, 2)
-		st := r.Status.Scan
-		if st.State != v1alpha1.RunScanLost || condOf(r, v1alpha1.ConditionScanCompleted).Reason != v1alpha1.ReasonScanDispatchUnavailable ||
-			st.Cancellation.State != v1alpha1.ScanCancelConfirmed || st.Cancellation.Cause != v1alpha1.ReasonScanDispatchUnavailable || st.Cancellation.Attempts != 2 {
-			t.Fatalf("scan %+v %+v", st, st.Cancellation)
-		}
-		if g, cancels, reads, _ := e.sc.counts(); g != gets+1 || cancels != 1 || reads != 0 {
-			t.Fatalf("%d Gets after the gate turned off (the cancellation's), %d Cancels, %d reads", g-gets, cancels, reads)
-		}
-		if got := e.packagedScan(r); got.Disposition != publication.ScanStarted || got.Reason != v1alpha1.ReasonScanDispatchUnavailable {
-			t.Fatalf("packaged scan %+v", got)
-		}
-		res := e.reservation()
-		if res.RunUID != string(r.UID) || res.Termination == nil || res.Termination.State != v1alpha1.ScanTerminationConfirmed {
-			t.Fatalf("reservation %+v", res)
-		}
-		e.now = e.now.Add(time.Hour)
-		m := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: "manual-1", Labels: map[string]string{LabelRunBinding: "uid-rep"}},
-			Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: "rep"}, Scope: v1alpha1.RunScopeBinding}}
-		if err := e.c.Create(context.Background(), m); err != nil {
-			t.Fatal(err)
-		}
-		if got := e.next(); got != m.Name {
-			t.Fatalf("admitted %s", got)
-		}
-		m = e.finish(m.Name)
-		if m.Status.Scan.State != v1alpha1.RunScanNotPerformed || condOf(m, v1alpha1.ConditionScanDispatched).Reason != v1alpha1.ReasonScanDispatchUnavailable ||
-			len(e.sc.sent()) != 1 || e.reservation().RunUID != res.RunUID {
-			t.Fatalf("a new run with the gate off: %+v, %d starts, reservation %+v", m.Status.Scan, len(e.sc.sent()), e.reservation())
 		}
 	})
 }

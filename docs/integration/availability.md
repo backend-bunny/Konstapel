@@ -731,7 +731,8 @@ service levels.
 | Kyverno API or permission loss | reported in binding conditions, no crash, recovers without restart | `KonstapelEngineUnavailable` |
 | Evidence ages out with no new run | the current view turns stale; it is never shown healthy | `konstapel_binding_current_evidence_expiry_timestamp_seconds`, `KonstapelAssessmentOverdue` |
 | Packages past expiry cannot be deleted | retention blocks deletion | `KonstapelCleanupBlocked`, `konstapel_cleanup_blocked` |
-| Scan provider stops answering during a scan (experimental scan dispatch) | the scan ends at its deadline and the run closes with existing evidence. Cancellation stays `Unconfirmed` after 5 exchanges, and the binding starts no further scan | the binding's `ScanReady` (`PreviousScanUnterminated`) and `status.assessment.scanReservation.termination`. Release it only as in [unconfirmed termination](assessment-contract.md#unconfirmed-termination) |
+| Leader pod lost during a scan | the run ends `Failed` with `CaptureLost`, because the successor has no staging. The provider's operation is separate: the run keeps its identity and cancels it. The binding starts no further scan until the provider reports a terminal state for the operation | the run's `status.scan.cancellation` and the binding's `status.assessment.scanReservation.termination` ([scans across restarts](#scans-across-restarts-and-leader-changes)) |
+| Scan provider stops answering during a scan | the scan ends at its deadline and the run closes with existing evidence. Cancellation stays `Unconfirmed` after 5 exchanges, and the binding starts no further scan | the binding's `ScanReady` (`PreviousScanUnterminated`) and `status.assessment.scanReservation.termination`. Release it only as in [unconfirmed termination](assessment-contract.md#unconfirmed-termination) |
 
 Per-pod staging is not shared: a capture that was never staged in S3 is lost
 with its pod and reported as `CaptureLost`. Retries repeat the whole download
@@ -739,16 +740,21 @@ with fresh authorization; there is no resumable download.
 
 ### Scans across restarts and leader changes
 
-Scan dispatch is experimental and off by default
-(`--experimental-scan-dispatch`). With it on, the scan budgets are in run
-status ([polling and cancellation budgets](assessment-contract.md#polling-and-cancellation-budgets)):
+The scan budgets are in run status
+([polling and cancellation budgets](assessment-contract.md#polling-and-cancellation-budgets)):
 
 - The new leader polls a running operation at once, then at most every 15
   seconds, until the persisted scan deadline. It never extends the deadline.
 - It continues a cancellation from the recorded exchanges: at least 10
   seconds after the last one, and at most 5 exchanges in all.
-- With the flag turned off, the controller starts no new scan. It still
-  cancels and follows the operations that it started.
+
+A new leader on another pod has no staging of the old leader. Thus a run
+in its scan phase ends `Failed` with `CaptureLost`. That is the result of
+the assessment. The operation at the provider is a separate lifecycle
+([run failures and the operation](assessment-contract.md#run-failures-and-the-operation)).
+The run keeps the operation identity and its reservation, and the new
+leader cancels the operation. The binding starts no replacement scan until
+the provider reports a terminal state for the operation.
 
 A scan whose termination is `Unconfirmed` blocks later scans of its binding
 on every replica until a compliance administrator acknowledges it
