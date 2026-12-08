@@ -64,7 +64,7 @@ gates. OpenSpec planning completion does not mean a feature has shipped.
   no assessment run uses an external provider yet.
 - [Images](images.md): melange/apko, SBOMs, license notices, signing, and verification.
 - [Releases](releases.md): release-please, required acceptance, and publication.
-- [v0.4.0 readiness](release-readiness.md): what release 0.4.0 ships, the test
+- [v0.6.0 readiness](release-readiness.md): what release 0.6.0 ships, the test
   behind each claim, upgrade and rollback constraints, and known limitations.
 - [Contributor instructions](../AGENTS.md): branch/PR workflow and tooling rules.
 - [Glossary](glossary.md): the terms of Konstapel, with one preferred term for each thing.
