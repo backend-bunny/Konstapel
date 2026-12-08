@@ -1,0 +1,75 @@
+{
+  "system-security-plan": {
+    "control-implementation": {
+      "description": "Partial technical evidence only. posture (ac-6_smt): Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction.",
+      "implemented-requirements": [
+        {
+          "control-id": "ac-6",
+          "remarks": "Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction.",
+          "statements": [
+            {
+              "remarks": "Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction.",
+              "statement-id": "ac-6_smt",
+              "uuid": "936e86a0-e604-4fcd-a027-5a534e9f3903"
+            }
+          ],
+          "uuid": "449dcb56-4036-46f2-8600-de22368d27e1"
+        }
+      ]
+    },
+    "import-profile": {
+      "href": "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"
+    },
+    "metadata": {
+      "last-modified": "2026-12-03T13:02:17Z",
+      "oscal-version": "1.1.3",
+      "title": "Generated assessment context for a Konstapel-assessed cluster; not an authored system security plan.",
+      "version": "1.0.0"
+    },
+    "system-characteristics": {
+      "authorization-boundary": {
+        "description": "Namespaces selected by the assessed binding in cluster kube-system:test"
+      },
+      "description": "Generated assessment context for a Konstapel-assessed cluster; not an authored system security plan.",
+      "status": {
+        "state": "operational"
+      },
+      "system-ids": [
+        {
+          "id": "kube-system:test"
+        }
+      ],
+      "system-information": {
+        "information-types": [
+          {
+            "description": "Workloads selected by ComplianceBindings.",
+            "title": "Cluster workloads",
+            "uuid": "ccde0e11-e304-4c24-a59f-b29799727280"
+          }
+        ]
+      },
+      "system-name": "Kubernetes cluster kube-system:test"
+    },
+    "system-implementation": {
+      "components": [
+        {
+          "description": "kube-system:test",
+          "status": {
+            "state": "operational"
+          },
+          "title": "Assessed cluster",
+          "type": "this-system",
+          "uuid": "2d346d68-04d3-4460-8997-06c569e50348"
+        }
+      ],
+      "users": [
+        {
+          "description": "Operates the assessed cluster.",
+          "title": "Platform operator",
+          "uuid": "9a69eb50-e509-42cf-98aa-8fb2d1457750"
+        }
+      ]
+    },
+    "uuid": "076b4a48-3362-4456-98a5-af96a763e48e"
+  }
+}

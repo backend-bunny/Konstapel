@@ -793,7 +793,9 @@ func LoadCredentials(ctx context.Context, r client.Reader, namespace string, ref
 // an evaluator), an assessment's OSCAL and packaged content verify, and a
 // namespace package discloses only its namespace: a projected view, a
 // payload whose every item belongs to the namespace instance, no withheld
-// counts and a namespace diagnostic's fixed text.
+// counts and a namespace diagnostic's fixed text. A combined package
+// (provider record version 2) is read with both captures and checked for
+// both sources (validateCombinedNamespace).
 func validateRegistered(dir string, d publication.Descriptor) error {
 	if _, err := external.ReplayPackage(context.Background(), dir, nil); err != nil {
 		return err
@@ -818,6 +820,9 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 	raw, err := os.ReadFile(filepath.Join(dir, collector.RegisteredRecordFile))
 	if err != nil {
 		return err
+	}
+	if v, err := external.RecordVersionOf(raw); err == nil && v == external.RecordVersionCombined {
+		return validateCombinedNamespace(dir, d, raw)
 	}
 	rec, err := external.ReadRecord(raw)
 	if err != nil {
@@ -855,6 +860,67 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 	for _, s := range rec.Inventory.Subjects {
 		if s.NamespaceUID != q.NamespaceUID {
 			return errors.New("namespace scope: the inventory names another namespace")
+		}
+	}
+	if err := collector.ValidateNamespaceDiagnostic(d.Diagnostic); err != nil {
+		return fmt.Errorf("namespace scope: %w", err)
+	}
+	return nil
+}
+
+// validateCombinedNamespace is validateRegistered's namespace check of a
+// combined package (provider record version 2,
+// add-narrow-scan-combined-evidence design Decision 6), which
+// external.ReplayPackage already read: the view is this namespace's
+// projection; no source counts or locates withheld items or names the
+// scan's operation identity; the run's inventory and both partitions name
+// only this namespace; each captured payload discloses only it; and the
+// diagnostic is the namespace's fixed text.
+func validateCombinedNamespace(dir string, d publication.Descriptor, raw []byte) error {
+	rec, err := external.ReadCombinedRecord(raw)
+	if err != nil {
+		return err
+	}
+	q := d.Scope.Request
+	if p := rec.View.Projection; q == nil || p == nil || p.NamespaceUID != q.NamespaceUID || p.Namespace != q.Namespace {
+		return errors.New("namespace scope: the provider record's view is not this namespace's projection")
+	}
+	if err := collector.ValidateProjection(rec.View); err != nil {
+		return fmt.Errorf("namespace scope: %w", err)
+	}
+	inventories := []external.Inventory{rec.Inventory}
+	for _, s := range rec.Sources {
+		switch {
+		case s.Withheld != 0 || len(s.Diagnostics) > 0:
+			return fmt.Errorf("namespace scope: the %s source counts or locates withheld items", s.Source)
+		case s.OperationID != "":
+			return fmt.Errorf("namespace scope: the %s source names an operation identity", s.Source)
+		}
+		inventories = append(inventories, s.Inventory)
+		if s.Uncaptured != nil {
+			continue
+		}
+		capture, err := os.ReadFile(filepath.Join(dir, s.CaptureFile))
+		if err != nil {
+			return err
+		}
+		doc, err := collector.ReadCapture(capture, rec.Registration.CaptureReaders())
+		if err != nil {
+			return err
+		}
+		items, err := external.Disclosures(s.Inventory, doc.Payload)
+		if err == nil {
+			err = projection.Check(projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, items)
+		}
+		if err != nil {
+			return fmt.Errorf("namespace scope: the %s capture: %w", s.Source, err)
+		}
+	}
+	for _, inv := range inventories {
+		for _, s := range inv.Subjects {
+			if s.NamespaceUID != q.NamespaceUID {
+				return errors.New("namespace scope: an inventory names another namespace")
+			}
 		}
 	}
 	if err := collector.ValidateNamespaceDiagnostic(d.Diagnostic); err != nil {

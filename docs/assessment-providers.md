@@ -1395,6 +1395,7 @@ for signing destinations, are in
 | Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). Runs of registered providers stage one with a `registration`; nothing publishes it yet | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
 | Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the installed descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
 | Descriptor, file roles and content record | Unchanged since 0.3.0 | Read | 0.3.0 reads them. 0.2.0 refuses the `coverage-summary`, `coverage-summary-text` and `supporting-*` roles 0.3.0 added as unknown roles |
+| Provider record version 2 (combined package: `capture.json` and `existing-capture.json`) | No release yet: a later release writes it for a scan narrower than its run | Read: storage validation, replay and namespace validation of both sources ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Refused explicitly, as by 0.4.0 and 0.5.0: their record reader reads version 1 only |
 
 The file roles are a closed set, so a descriptor reader that predates a role
 refuses the package instead of ignoring the file (`TestDescriptorValidation`).
@@ -1495,6 +1496,15 @@ written by earlier releases would pass them too.
 ]
 ```
 
+- **Combined packages are read here and written nowhere.** Provider
+  record version 2 binds two captures of a registered provider's run
+  (add-narrow-scan-combined-evidence). This build reads it and writes none.
+  The release that writes it may ship only after a release with these
+  readers. A rollback from that release is supported only to a release
+  with these readers. 0.5.0 and earlier refuse such a package explicitly,
+  never as the scan result alone
+  (`TestRegisteredPackageReadersAndASecondSource`). This build also refuses
+  a second capture beside a version 1 record, which 0.5.0 ignored.
 - **Version 2 never grows envelope fields.** An earlier reader ignores an
   appended `evaluatorVersion`, and would read the capture as evaluator 1
   whatever it says (`TestReadersBeforeWriters`). So version 2 captures

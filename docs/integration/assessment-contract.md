@@ -579,6 +579,48 @@ plans to collect existing evidence for these expectations. Packages that
 combine both sources need a newer provider record, which 0.5.0 and earlier
 readers refuse.
 
+**Combined packages (readers only).** This release reads combined packages
+and writes none. Its narrower scans keep the interim rule above. A later
+release writes them; readers ship first, so a rollback to this release
+still reads them. The contract they follow (owner decision 2026-12-08):
+
+- **Partition.** The run's frozen inventory is divided before collection.
+  The scan's partition is the expectations the frozen scan input
+  authorized, by target and by check: a workload can have scanned checks
+  and other checks. The existing evidence's partition is the rest. Each
+  expectation has exactly one source, and the whole inventory stays the
+  denominator.
+- **No fallback.** An expectation in the scan's partition uses the scan
+  result only. When that evidence is missing, stale, rejected or not
+  accepted, the expectation stays incomplete, also when fresh existing
+  evidence for it exists. A revoked scan contributes nothing, and the run
+  keeps the explicit `ScanRevoked` limitation.
+- **No double count.** Each source's result is attributed against its own
+  partition. The host withholds, whole, an item for the other source's
+  expectations and an item whose attributions cross both partitions, with
+  a diagnostic. The provider protocol does not define how to split an item
+  without changing its meaning, so the host never splits one. The
+  affected expectations stay in the denominator. They are never out of
+  scope.
+- **Provenance.** `capture.json` retains the scan result and
+  `existing-capture.json` the existing evidence. Provider record version 2
+  records each source's partition, result identity, attribution
+  diagnostics, evaluator answer and assessment, and names the source of
+  each result. A binding package records the scan's operation identity. A
+  namespace package and the existing evidence never record one. The record
+  holds every input of both evaluations, so replay never reads live
+  configuration.
+- **Readers refuse ambiguity.** Storage validation and replay refuse
+  overlapping or incomplete partitions, a capture that retains anything its
+  partition does not accept, a result assessed from the wrong source or
+  twice, a stored evaluation that is not the combination, and a second
+  capture beside a version 1 record. They never choose a source by order or
+  freshness. The checks are listed in the
+  [protocol reference](external-provider-protocol.md#combined-packages-provider-record-version-2).
+- **Older releases.** 0.5.0 and earlier refuse combined packages
+  explicitly: their record reader reads version 1 only. They never read
+  one as the scan result alone.
+
 #### Revocation and cancellation
 
 The controller checks the authorization again before each `Get` and each

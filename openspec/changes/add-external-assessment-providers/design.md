@@ -931,6 +931,11 @@ v0.5.0 worktree):
   be merged without renaming the provider's items. Released readers would
   read it silently as one result: unsafe.
 
+(Since add-narrow-scan-combined-evidence task 2.3 this build reads record
+version 2 and refuses a second capture beside a version 1 record; the
+first two probes now pin that, and the 0.5.0 behavior above was checked
+again against a v0.5.0 worktree.)
+
 So one envelope cannot carry both sources with per-observation provenance
 without a new envelope version or protocol revision, and a second envelope
 cannot be added without a record version that released readers refuse. Two

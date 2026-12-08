@@ -289,6 +289,28 @@ Other versions are untested, not known to be broken.
 | S3 | RustFS 1.0.3, all three versioning modes. AWS S3 and other services are untested ([S3 evidence](integration/s3-evidence.md#tested-compatibility)) |
 | OCI registries (bundles) | distribution `registry` 3.1.2 (tag-schema fallback) and zot v2.1.23 (referrers API); official bundles are published to ghcr.io |
 
+## After 0.5.0: combined package readers
+
+This section is for the next release. It changes nothing in 0.5.0.
+
+The next release reads combined packages: provider record version 2,
+with the scan result in `capture.json` and existing evidence in
+`existing-capture.json`
+([add-narrow-scan-combined-evidence](../openspec/changes/add-narrow-scan-combined-evidence/proposal.md)).
+It writes none, and its narrower scans keep the `ScanScopeNarrower`
+limitation. A later release writes combined packages.
+
+- **Rollback.** Combined packages need a release with these readers. 0.5.0
+  and earlier refuse them explicitly, because their record reader reads
+  version 1 only. They never read one as the scan result alone.
+- **Stricter single-source packages.** A version 1 record beside a second
+  capture is now refused. 0.5.0 read such a package as its first capture
+  alone. No release writes one.
+- **Tests.** `TestCombinedReplayFixture`,
+  `TestCombinedPackageMutationsAreRefused`, `TestCombinedNamespacePackage`,
+  `TestRegisteredPackageReadersAndASecondSource` and the `TestCombinedRecord*`
+  tests in `internal/provider/external`.
+
 ## Upgrading from 0.4.0
 
 No CRD or chart change ships in 0.5.0 (the charts differ only by version and

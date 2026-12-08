@@ -178,6 +178,18 @@ type Replayer struct {
 	Timeout time.Duration
 }
 
+// compatible reports why rp cannot recompute captures of want.
+func (rp *Replayer) compatible(want Frozen) error {
+	switch {
+	case rp.Frozen.Contract() != want.Contract() || rp.Frozen.EvaluatorVersion != want.EvaluatorVersion:
+		return fmt.Errorf("replay unavailable: the evaluator of registration %s evaluates %s with evaluator %d; the capture needs %s evaluator %d",
+			rp.Frozen.Registration, rp.Frozen.Contract(), rp.Frozen.EvaluatorVersion, want.Contract(), want.EvaluatorVersion)
+	case rp.Timeout <= 0:
+		return errors.New("replay: no evaluation timeout")
+	}
+	return nil
+}
+
 // Replayed is a registered package's replay.
 type Replayed struct {
 	Header collector.CaptureHeader
@@ -194,6 +206,9 @@ type Replayed struct {
 	Implementation string
 	EvaluatedAt    time.Time
 	Reason         error
+	// Sources are a combined package's sources (provider record version
+	// 2), in the record's order; nil for a single-source package.
+	Sources []ReplayedSource
 }
 
 // ReplayPackage replays the registered package in dir. Its files must be
@@ -204,6 +219,13 @@ type Replayed struct {
 // With rp the retained payload is evaluated again at the recorded
 // evaluation time by rp's evaluator only; an incompatible or unavailable
 // evaluator, or one whose results differ, is an explicit error.
+//
+// A provider record of version 2 is a combined package's (CombinedRecord,
+// add-narrow-scan-combined-evidence): both captures are read and checked
+// against their sources' partitions, and the stored evaluation must be
+// the combination of both sources' assessments. A version 1 record binds
+// at most capture.json; a package that also retains another capture is
+// refused. Every other record version is refused.
 func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, error) {
 	d, err := publication.LoadDescriptor(dir)
 	if err != nil {
@@ -217,9 +239,26 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 	if err != nil {
 		return Replayed{}, err
 	}
+	switch version, err := RecordVersionOf(raw); {
+	case err != nil:
+		return Replayed{}, err
+	case version == RecordVersionCombined:
+		return replayCombined(ctx, dir, d, raw, rp)
+	case version != RecordVersion:
+		return Replayed{}, fmt.Errorf("%s version %d is not %d or %d", collector.RegisteredRecordFile, version, RecordVersion, RecordVersionCombined)
+	}
 	rec, err := ReadRecord(raw)
 	if err != nil {
 		return Replayed{}, err
+	}
+	// A version 1 record binds one capture at most: a second one beside
+	// it is never read as part of the package or ignored (0.5.0 ignored
+	// it; add-narrow-scan-combined-evidence).
+	for _, f := range d.Files {
+		if f.Path == collector.ExistingCaptureFile || (f.Role == publication.RoleCapture && f.Path != collector.CaptureFile) {
+			return Replayed{}, fmt.Errorf("%s binds one capture, but the package also retains %s: only a provider record of version %d binds two sources",
+				collector.RegisteredRecordFile, f.Path, RecordVersionCombined)
+		}
 	}
 	var doc collector.CaptureDocument
 	if rec.Uncaptured != nil {
@@ -269,13 +308,8 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 		out.Reason = fmt.Errorf("%w: %s is recomputed only by a compatible evaluator the operator installed, and none was given", collector.ErrReevaluationUnavailable, doc.Header)
 		return out, nil
 	}
-	want := rec.Registration
-	switch {
-	case rp.Frozen.Contract() != want.Contract() || rp.Frozen.EvaluatorVersion != want.EvaluatorVersion:
-		return Replayed{}, fmt.Errorf("replay unavailable: the evaluator of registration %s evaluates %s with evaluator %d; the capture needs %s evaluator %d",
-			rp.Frozen.Registration, rp.Frozen.Contract(), rp.Frozen.EvaluatorVersion, want.Contract(), want.EvaluatorVersion)
-	case rp.Timeout <= 0:
-		return Replayed{}, errors.New("replay: no evaluation timeout")
+	if err := rp.compatible(rec.Registration); err != nil {
+		return Replayed{}, err
 	}
 	again, stop, err := EvaluateCapture(ctx, rp.Dialer, rp.Frozen, rec.Input(doc.Payload), rp.Timeout)
 	switch {

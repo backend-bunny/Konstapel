@@ -74,6 +74,8 @@ replay_documented=(
   'go build -mod=readonly -o "$work/konstapel" ./cmd/konstapel'
   'KUBECONFIG=/nonexistent HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 "$work/konstapel" replay --package testdata/providers/replay/package'
   "go test -mod=readonly -count=1 ./internal/controller -run 'TestExternalReplayFixture|TestExternalReplayRefusesUnsupportedVersions'"
+  'KUBECONFIG=/nonexistent HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 "$work/konstapel" replay --package testdata/providers/replay/combined-package'
+  "go test -mod=readonly -count=1 ./internal/controller -run 'TestCombinedReplayFixture|TestCombinedPackageMutationsAreRefused'"
 )
 for line in "${replay_documented[@]}"; do
   if ! grep -qF -- "$line" "$protocol"; then
@@ -89,6 +91,15 @@ if [ "$status" -ne 2 ] || ! grep -q '"status": "Unavailable"' <<<"$out"; then
   exit 1
 fi
 go test -mod=readonly -count=1 ./internal/controller -run 'TestExternalReplayFixture|TestExternalReplayRefusesUnsupportedVersions'
+# The combined package (add-narrow-scan-combined-evidence): both sources
+# are reported, and its stored evaluation is never presented as recomputed.
+status=0
+out=$(KUBECONFIG=/nonexistent HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 "$work/konstapel" replay --package testdata/providers/replay/combined-package) || status=$?
+if [ "$status" -ne 2 ] || ! grep -q '"status": "Unavailable"' <<<"$out" || ! grep -q '"source": "Existing"' <<<"$out"; then
+  echo "combined replay did not report both sources and Unavailable with exit 2 (exit $status)" >&2
+  exit 1
+fi
+go test -mod=readonly -count=1 ./internal/controller -run 'TestCombinedReplayFixture|TestCombinedPackageMutationsAreRefused'
 echo "external provider replay walkthrough: ok"
 
 # Authoring guide (docs/integration/external-provider-authoring.md), step 1:

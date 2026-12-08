@@ -55,6 +55,10 @@ type Replay struct {
 	// Reason explains an Unavailable status. It wraps
 	// collector.ErrReevaluationUnavailable.
 	Reason error
+	// Sources are a registered combined package's sources (provider
+	// record version 2): the scan, then the existing evidence. Nil for
+	// every other package.
+	Sources []external.ReplayedSource
 }
 
 // ReplayPackage replays the continuous package in dir: its files must be
@@ -69,7 +73,8 @@ type Replay struct {
 //
 // A registered provider's package (one with a provider record) is replayed
 // by ReplayRegistered without an evaluator: its stored evaluation, status
-// Unavailable.
+// Unavailable. A combined package (provider record version 2) also
+// reports its two sources.
 func ReplayPackage(dir string) (Replay, error) {
 	if _, err := os.Stat(filepath.Join(dir, collector.RegisteredRecordFile)); err == nil {
 		return ReplayRegistered(context.Background(), dir, nil)
@@ -133,7 +138,7 @@ func ReplayRegistered(ctx context.Context, dir string, rp *external.Replayer) (R
 	if err != nil {
 		return Replay{}, err
 	}
-	out := Replay{Capture: r.Header, Stored: r.Stored, EvaluatedAt: r.EvaluatedAt, Status: Unavailable, Reason: r.Reason}
+	out := Replay{Capture: r.Header, Stored: r.Stored, EvaluatedAt: r.EvaluatedAt, Status: Unavailable, Reason: r.Reason, Sources: r.Sources}
 	if r.Recomputed != nil {
 		out.Status, out.Recomputed, out.Reason = Recomputed, r.Recomputed, nil
 	}
@@ -149,6 +154,9 @@ type ReplayReport struct {
 	EvaluatedAt  time.Time          `json:"evaluatedAt"`
 	Stored       StoredReport       `json:"stored"`
 	Reevaluation ReevaluationReport `json:"reevaluation"`
+	// Sources are a combined package's sources, each with its capture,
+	// result identity and stored counts; absent for every other package.
+	Sources []external.ReplayedSource `json:"sources,omitempty"`
 }
 
 // StoredReport summarizes the evaluation stored at closure.
@@ -180,7 +188,7 @@ type ReevaluationReport struct {
 func (r Replay) Report() ReplayReport {
 	out := ReplayReport{Capture: r.Capture, EvaluatedAt: r.EvaluatedAt,
 		Stored:       StoredReport{Source: collector.EvaluationFile, Evidence: r.Stored.Evidence, Outcomes: r.Stored.Outcomes},
-		Reevaluation: ReevaluationReport{Status: r.Status}}
+		Reevaluation: ReevaluationReport{Status: r.Status}, Sources: r.Sources}
 	switch {
 	case r.Status == Recomputed && r.Recomputed != nil && r.Inputs == nil:
 		// A registered capture recomputed by its evaluator.

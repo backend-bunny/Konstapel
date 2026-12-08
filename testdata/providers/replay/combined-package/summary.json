@@ -1,0 +1,30 @@
+{
+  "evidence": {
+    "completeness": "Complete",
+    "expected": 2,
+    "attributable": 2,
+    "missing": 0,
+    "rejected": 0,
+    "unresolved": 0
+  },
+  "export": "Assessment",
+  "outcomes": {
+    "pass": 2,
+    "fail": 0,
+    "error": 0,
+    "skip": 0,
+    "acceptedRisk": 0,
+    "notApplicable": 0,
+    "unknown": 0
+  },
+  "scan": {
+    "version": "konstapel.io/scan-disposition/v1",
+    "disposition": "Completed",
+    "authorization": "Authorized",
+    "reason": "ResultAssessedWithExistingEvidence",
+    "reservedAt": "2026-12-03T13:02:17Z",
+    "deadline": "2026-12-03T15:02:17Z",
+    "operationID": "op-0001"
+  },
+  "scope": "Binding"
+}

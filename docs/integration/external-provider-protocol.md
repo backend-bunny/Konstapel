@@ -950,6 +950,66 @@ A run without a capture is a `Diagnostic` package (`CollectionIncomplete`) or
 the `NoTargets` Assessment (zero subjects); both retain the record and no
 `capture.json`, and replay reports their re-evaluation `Unavailable`.
 
+### Combined packages (provider record version 2)
+
+A combined package holds two sources for one run: the retrieved result
+of a scan narrower than the run, and existing evidence (`Collect`) for the
+run's other expectations
+([add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/design.md)).
+This release reads combined packages. It writes none: no release writes
+them before a release with these readers has shipped. Packages with one
+source keep provider record version 1 and are unchanged.
+
+| File | Content |
+| --- | --- |
+| `capture.json` | The scan source: the scan result's version 3 envelope, the result's bytes or the host's projection of them to the scan's partition. |
+| `existing-capture.json` | The existing-evidence source: the `Collect` result's version 3 envelope, role `capture`, projected to its partition. Absent when the existing evidence was not captured. |
+| `provider-record.json` | Version 2: the registration identity, the run's inventory, the scope view, the evaluation time, content and check definitions, the host's limitations, then `sources` (the scan, then the existing evidence) and the combined `assessed`, in which each result names its `source`. |
+| `evaluation.json` | The stored evaluation of the combined assessment over the run's whole inventory. |
+
+Each entry of `sources` records `source` (`Scan` or `Existing`),
+`captureFile`, the source's partition `inventory`, the result identity
+(`resultSizeBytes`, `resultSha256`, `projected`), its attribution
+diagnostics (`withheld`, `diagnostics`; binding packages only),
+`uncaptured` with its reason when the source has no capture, the
+evaluator's answer for the source (`evaluation`) and the host's
+assessment of it (`assessed`). The scan source of a binding package also
+records `operationID`, the scan's operation identity. Namespace packages
+and the existing evidence never record one.
+
+Readers (`s3store.ValidatePackage`, `c2p.ReplayPackage`,
+`konstapel replay`) check, before they use any evidence:
+
+- the record has exactly the two sources, the scan first. The scan source
+  is always captured;
+- the partitions are not empty, do not overlap, and together are exactly
+  the run's inventory. Each partition names the run's subjects with the
+  same identity and revision, checks the run expects of them, and only
+  their namespaces;
+- the package's `capture`-role files are exactly the captured sources'
+  capture documents. Each reads back under the recorded registration, is
+  the result's bytes unless recorded as `projected`, and retains nothing
+  its partition does not accept;
+- each source's `assessed` is the host's assessment of its `evaluation`
+  against its partition, the combined `assessed` takes each expectation
+  from its own source, and `evaluation.json` is the combination's
+  evaluation of the view. The view counts the evaluator stale scopes of
+  both sources;
+- `summary.json` records the scan `Completed`, with the scan source's
+  operation identity in a binding package. The view names
+  `ScanScopeNarrower` only when the existing evidence was not captured;
+- a namespace package names only its namespace in every inventory and
+  payload, and records no withheld items or operation identity.
+
+A version 1 record beside a second capture, a record of any other version,
+and every failure above are refused, never read as one source. Replay with
+an operator evaluator (`external.Replayer`) evaluates each captured source
+again with its recorded input only: its payload, its partition's scope
+and the check definitions that its partition expects, at the recorded
+evaluation time. Live bindings, scan selectors and registrations are never
+read. 0.5.0 and earlier refuse combined packages: their strict record
+reader does not read version 2.
+
 ### C2P setup
 
 Nothing is configured per provider for C2P. Start the controller with
@@ -990,7 +1050,9 @@ Explicit failures (never an equivalent-looking result):
   observations;
 - an evaluator of another contract or evaluator version (`replay
   unavailable`, refused before any call), an unreachable one, or one whose
-  results are not equivalent to the stored evaluation.
+  results are not equivalent to the stored evaluation;
+- a combined package that fails a check of
+  [Combined packages](#combined-packages-provider-record-version-2).
 
 ### Replay walkthrough
 
@@ -1018,6 +1080,23 @@ unsupported versions are refused:
 
 ```sh
 go test -mod=readonly -count=1 ./internal/controller -run 'TestExternalReplayFixture|TestExternalReplayRefusesUnsupportedVersions'
+```
+
+Replay the retained combined package
+(`testdata/providers/replay/combined-package`: a scan of `team-a` and
+existing evidence for `team-b`). Its exit status is 2, and the report
+lists both sources under `sources`:
+
+```sh
+KUBECONFIG=/nonexistent HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 "$work/konstapel" replay --package testdata/providers/replay/combined-package
+```
+
+Recompute each source with a local evaluator of another release at a later
+registration revision, and check that inconsistent combined packages are
+refused:
+
+```sh
+go test -mod=readonly -count=1 ./internal/controller -run 'TestCombinedReplayFixture|TestCombinedPackageMutationsAreRefused'
 ```
 
 ## What is not specified here
