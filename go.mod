@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.27
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.8
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
-	github.com/aws/smithy-go v1.28.13
+	github.com/aws/smithy-go v1.29.0
 	github.com/defenseunicorns/go-oscal v0.7.3
 	github.com/google/cel-go v0.30.0
 	github.com/google/go-containerregistry v0.22.1
@@ -38,7 +38,7 @@ require (
 	k8s.io/apiserver v0.37.3
 	k8s.io/client-go v0.37.3
 	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4
-	oras.land/oras-go/v2 v2.7.0
+	oras.land/oras-go/v2 v2.7.1
 	sigs.k8s.io/controller-runtime v0.25.3
 	sigs.k8s.io/yaml v1.6.0
 )
