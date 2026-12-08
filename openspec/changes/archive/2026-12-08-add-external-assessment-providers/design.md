@@ -838,7 +838,7 @@ retrieved result covers every expectation. When the scan is narrower, the
 expectations outside it have no evidence in the scan's result.
 
 - **Target** (separately tracked, task 4.5, not part of 4.3; planned as
-  [add-narrow-scan-combined-evidence](../add-narrow-scan-combined-evidence/proposal.md)): keep the full
+  [add-narrow-scan-combined-evidence](../../add-narrow-scan-combined-evidence/proposal.md)): keep the full
   frozen run inventory as the denominator; assess the retrieved result for
   the namespaces and checks it was authorized to scan; collect existing
   evidence for the expectations outside that scope under the normal
@@ -865,7 +865,7 @@ expectations outside it have no evidence in the scan's result.
 **Can one package carry both sources? (task 4.5 investigation,
 2026-12-05).** Conclusion (B): a package-contract revision is needed. It is
 planned as the separately tracked change
-[add-narrow-scan-combined-evidence](../add-narrow-scan-combined-evidence/proposal.md),
+[add-narrow-scan-combined-evidence](../../add-narrow-scan-combined-evidence/proposal.md),
 readers before writers. The version 3 capture envelope itself does not
 change: each source stays one ordinary version 3 envelope.
 

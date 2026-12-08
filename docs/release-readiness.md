@@ -152,7 +152,7 @@ Not in these artifacts:
 ### New in 0.6.0: scan authorization API (Partial)
 
 Task 4.1.1 of
-[add-external-assessment-providers](../openspec/changes/add-external-assessment-providers/tasks.md).
+[add-external-assessment-providers](../openspec/changes/archive/2026-12-08-add-external-assessment-providers/tasks.md).
 The rules are in [scan authorization](integration/assessment-contract.md#scan-authorization).
 
 | Claim | Evidence |
@@ -670,8 +670,8 @@ and status.
   scan. Scans cover namespaces and workloads in the binding's targets only.
   Namespace selection never implies a cloud account or region, and AWS or
   other cloud scope is not supported. The block takes no provider
-  parameters. The change's final validation (task 6.4) was not merged when
-  this page was written (`main` at `c5cb0e4`).
+  parameters. The change's final validation (task 6.4) is done and the
+  change is archived.
 - **Narrower scans leave expectations missing.** A scan narrower than its
   run (a selector narrower than the binding's targets, or a `checks` list)
   counts only for its authorized expectations. The other expectations stay

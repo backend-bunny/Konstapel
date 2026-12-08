@@ -887,7 +887,7 @@ one, and the readers of a registered provider (`external.Frozen.CaptureReaders`)
 refuse a capture without it, or one frozen to another registration UID,
 revision or release (`TestRegisteredCaptureIdentity`). It was added to
 version 3, not as a version 4
-([external providers design Decision 10](../openspec/changes/add-external-assessment-providers/design.md#10-frozen-registration-identity-in-the-capture-envelope)),
+([external providers design Decision 10](../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#10-frozen-registration-identity-in-the-capture-envelope)),
 because no retained capture can depend on the earlier shape:
 
 - 0.3.0 and earlier read versions 1 and 2 only, so they refuse every version
@@ -1392,7 +1392,7 @@ for signing destinations, are in
 | --- | --- | --- | --- |
 | Capture version 1 | The prototype `konstapel convert` only | Read with evaluator 1, only in a binding-scope package. The C2P plugin converts it with the prototype provider | Read by the prototype and the C2P plugin |
 | Capture version 2 | The controller through 0.4.0, and every package written before this release | Read with evaluator 1, unchanged | Read |
-| Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). Runs of registered providers stage one with a `registration`; nothing publishes it yet | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
+| Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). Runs of registered providers stage one with a `registration` and publish it with the package | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
 | Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the installed descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
 | Descriptor, file roles and content record | Unchanged since 0.3.0 | Read | 0.3.0 reads them. 0.2.0 refuses the `coverage-summary`, `coverage-summary-text` and `supporting-*` roles 0.3.0 added as unknown roles |
 | Provider record version 2 (combined package: `capture.json` and `existing-capture.json`) | No release yet: a later release writes it for a scan narrower than its run | Read: storage validation, replay and namespace validation of both sources ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Refused explicitly, as by 0.4.0 and 0.5.0: their record reader reads version 1 only |
@@ -2159,9 +2159,10 @@ Kyverno-only today, and a real provider adds each in its own change:
   selection, not at bundle verification, and a provider's check definitions
   are [reporting-only check
   content](policy-bundles.md#reporting-only-check-content). Registering a
-  provider never reverifies an unrelated bundle. External providers cannot
-  be used by assessment runs yet (group 3 of
-  `add-external-assessment-providers` is pending).
+  provider never reverifies an unrelated bundle. Assessment runs evaluate
+  registered external providers
+  ([runs of registered providers](integration/external-provider-protocol.md#assessment-runs-of-registered-providers));
+  no real Trivy, Prowler or cloud-scope provider is supported yet.
 - **Permissions.** Add its reads to the controller ClusterRole
   (`config/rbac/controller/role.yaml`) and the charts.
   `TestReadersAreNarrowerThanTheControllerRole` then requires every
@@ -2200,7 +2201,7 @@ of every retained version stay installed:
 - the external provider protocol `konstapel.provider.v1`
   ([`provider.proto`](../proto/konstapel/provider/v1/provider.proto),
   [protocol reference](integration/external-provider-protocol.md), from
-  [`add-external-assessment-providers`](../openspec/changes/add-external-assessment-providers/proposal.md))
+  [`add-external-assessment-providers`](../openspec/changes/archive/2026-12-08-add-external-assessment-providers/proposal.md))
   and its wire fixtures. Its provider contract, payload and evaluator
   versions are this guide's descriptor version, `capture` versions and
   `evaluatorVersion`, not parallel ones; its protocol revision is a fourth,

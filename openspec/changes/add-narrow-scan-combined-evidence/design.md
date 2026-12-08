@@ -5,7 +5,7 @@
 See proposal.md for motivation. The investigation that led to this change
 is recorded in
 [add-external-assessment-providers design 4K, "Can one package carry both
-sources?"](../add-external-assessment-providers/design.md#4k-phased-deadlines-polling-result-retrieval-and-cancellation)
+sources?"](../archive/2026-12-08-add-external-assessment-providers/design.md#4k-phased-deadlines-polling-result-retrieval-and-cancellation)
 (task 4.5). Its results, which this design builds on:
 
 - The version 3 capture envelope (`internal/collector/envelope.go`) is

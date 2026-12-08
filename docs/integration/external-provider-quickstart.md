@@ -17,7 +17,7 @@ worker and a credential-free evaluator, installed by the
 [reference provider chart](external-provider-chart.md). Run integration and
 the full authoring guide with conformance, packaging and replay are later
 tasks of
-[`add-external-assessment-providers`](../../openspec/changes/add-external-assessment-providers/tasks.md).
+[`add-external-assessment-providers`](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/tasks.md).
 The example provider is not supported. This walkthrough reads no real
 evidence source; in the chart, the worker reads Namespace labels.
 

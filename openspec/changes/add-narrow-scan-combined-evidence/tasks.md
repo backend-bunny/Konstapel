@@ -2,7 +2,7 @@
 
 ## Execution boundaries
 
-Planned from [add-external-assessment-providers](../add-external-assessment-providers/tasks.md)
+Planned from [add-external-assessment-providers](../archive/2026-12-08-add-external-assessment-providers/tasks.md)
 task 4.5 (owner decision 2026-12-04; investigation in that change's design 4K,
 "Can one package carry both sources?"). It extends that change's scan phase
 and archives after it. Readers ship before writers: group 2 (readers) is

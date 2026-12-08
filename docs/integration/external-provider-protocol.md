@@ -3,7 +3,7 @@
 This is the reference for `konstapel.provider.v1`, the wire contract between
 Konstapel (the *host*) and an independently installed assessment provider
 service. It comes from the
-[`add-external-assessment-providers`](../../openspec/changes/add-external-assessment-providers/proposal.md)
+[`add-external-assessment-providers`](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/proposal.md)
 change. To build a provider that speaks it, follow the
 [reporting quickstart](external-provider-quickstart.md).
 
@@ -646,7 +646,7 @@ provider. Content and assessment runs do not use registrations yet.
 
 A registration names up to two endpoints, each its own Service with its own
 `serverName` and `serverTrust`
-([design Decision 11](../../openspec/changes/add-external-assessment-providers/design.md#11-separate-evaluator-endpoint)):
+([design Decision 11](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#11-separate-evaluator-endpoint)):
 
 | Endpoint | Required | Serves | The host sends |
 | --- | --- | --- | --- |
@@ -767,7 +767,7 @@ evaluator version
 `external.Collect(ctx, dialer, frozen, inventory, limits, deadline)` in
 `internal/provider/external` is the host's whole read-only collection from
 one registered provider
-([design Decision 12](../../openspec/changes/add-external-assessment-providers/design.md#12-self-contained-collection-seam)).
+([design Decision 12](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#12-self-contained-collection-seam)).
 It is tested over real mutual TLS endpoints (`externaltest`), and assessment
 runs call it ([runs](#assessment-runs-of-registered-providers)). In order,
 it:

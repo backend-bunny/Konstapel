@@ -552,10 +552,11 @@ Toggling the external-provider extension changes the acceptance revision
 once, which causes one re-acceptance of bundles; later registration changes
 do not.
 
-**External providers cannot be used by runs yet.** Group 3 of
-`add-external-assessment-providers` is pending, so a registered external
-provider's bindings can be selected and reported but no assessment run
-evaluates them. See the [provider guide](assessment-providers.md#what-a-production-provider-still-needs).
+**External providers in runs.** Assessment runs evaluate a registered external
+provider's bindings through the controller's provider client (the
+`add-external-assessment-providers` change, archived). Real Trivy and Prowler
+providers and cloud scopes are not supported yet. See the
+[provider guide](assessment-providers.md#what-a-production-provider-still-needs).
 
 ## Resolved-content handle and verification receipt
 
