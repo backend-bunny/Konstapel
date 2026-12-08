@@ -16,9 +16,9 @@ of a Prowler provider and the work that must come before it. The rules are
 in [scan authorization](assessment-contract.md#scan-authorization) and in
 the [protocol reference](external-provider-protocol.md#start-get-and-cancel).
 The design is
-[design 4](../../openspec/changes/add-external-assessment-providers/design.md#4-optional-scans-and-distributed-ownership)
+[design 4](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#4-optional-scans-and-distributed-ownership)
 and
-[design 7](../../openspec/changes/add-external-assessment-providers/design.md#7-reference-providers-and-future-prowler-shape).
+[design 7](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#7-reference-providers-and-future-prowler-shape).
 
 ## What the check runs
 

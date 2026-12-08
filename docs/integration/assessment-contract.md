@@ -336,7 +336,7 @@ behavior without the policy.
 
 `spec.assessment.scan` authorizes scans for fresh evidence through a
 registered external provider
-([design 4A-4I](../../openspec/changes/add-external-assessment-providers/design.md#4-optional-scans-and-distributed-ownership)).
+([design 4A-4I](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#4-optional-scans-and-distributed-ownership)).
 An `AssessmentProvider` that lists `Scan` makes scans available; only this
 block authorizes one, within the binding's targets.
 
@@ -501,7 +501,7 @@ of one binding never run at the same time.
 #### Scan phases and deadlines
 
 The owner decided phased deadlines on 2026-12-04
-([design 4K](../../openspec/changes/add-external-assessment-providers/design.md#4k-phased-deadlines-polling-result-retrieval-and-cancellation)).
+([design 4K](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#4k-phased-deadlines-polling-result-retrieval-and-cancellation)).
 They reconcile the `5m` default `collectionTimeout` with the `2h` default
 scan budget. A run with an `Authorized` scan has three phases:
 
