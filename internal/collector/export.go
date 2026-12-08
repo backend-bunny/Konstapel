@@ -112,6 +112,13 @@ type RegisteredCapture struct {
 // package.
 const RegisteredRecordFile = "provider-record.json"
 
+// ExistingCaptureFile is the second capture document of a combined
+// registered package (add-narrow-scan-combined-evidence): the version 3
+// envelope of the existing evidence collected beside a narrower scan,
+// role capture. Only a provider record of version 2 names it; this
+// release reads it and writes none.
+const ExistingCaptureFile = "existing-capture.json"
+
 // writeSnapshot writes the package's capture and evaluation. With frozen
 // inputs the capture is a payload 3 envelope, written only when the inputs
 // reproduce the evaluation: a package never records inputs its stored

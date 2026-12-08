@@ -26,6 +26,12 @@ attribution and freshness rules, within the scan's collection window.
 - **WHEN** the scan is authorized for check `image-posture` and the run also expects `owner-label` for the same workloads
 - **THEN** `image-posture` is assessed from the scan result and `owner-label` from existing evidence
 
+#### Scenario: Both results report both checks of one workload
+
+- **WHEN** the scan result and the existing-evidence result each report `image-posture` and `owner-label` for a workload whose `image-posture` the scan is authorized for
+- **THEN** `image-posture` is assessed from the scan result only and `owner-label` from the existing evidence only
+- **AND** each result's item for the other source's check is withheld with a diagnostic
+
 #### Scenario: The scan covers the whole inventory
 
 - **WHEN** the scan's authorized expectations are all of the run's expectations
@@ -33,11 +39,17 @@ attribution and freshness rules, within the scan's collection window.
 
 ### Requirement: Each expectation has exactly one evidence source
 
-Konstapel SHALL assign each expectation of a combined run to exactly one source:
-the scan for its authorized expectations, existing evidence for the rest. An
-evidence item SHALL be accepted only when every attribution names an
-expectation of its own source; any other item SHALL be withheld whole with a
-diagnostic, never moved to the other source or counted twice.
+Konstapel SHALL partition a combined run's frozen expectations before
+collection, by target and check identity: the scan's authorized expectations
+use the scan, the rest existing evidence. An item SHALL be accepted only when
+every attribution names an expectation of its own source; any other item SHALL
+be withheld whole with a diagnostic, never moved to the other source or counted
+twice.
+
+#### Scenario: Both results report the same expectation
+
+- **WHEN** the scan result and the existing-evidence result both carry evidence for an expectation inside the scan's authorized scope
+- **THEN** only the scan's evidence is accepted for it, the existing evidence's item is withheld with a diagnostic, and the expectation counts once in the denominator
 
 #### Scenario: Existing evidence also reports a scanned expectation
 
@@ -48,6 +60,22 @@ diagnostic, never moved to the other source or counted twice.
 
 - **WHEN** both results report a supplement with the same id under the same workload
 - **THEN** each source's supplement is kept separately with that source's checks and neither result's evidence completes the other's expectations
+
+### Requirement: An item across both partitions is never split silently
+
+An evidence item whose attributions name expectations of both sources SHALL be
+projected into per-expectation observations only when the provider contract
+explicitly defines that projection without changing the item's meaning, with
+each observation's source provenance kept. Otherwise Konstapel SHALL withhold
+the item whole in both sources with an actionable diagnostic, SHALL keep every
+affected expectation in the denominator, and SHALL NOT mark any of them out of
+scope.
+
+#### Scenario: An item covers a scanned and a collected check
+
+- **WHEN** an item of either result is attributed to `image-posture` (scanned) and `owner-label` (existing evidence) of the same workload, and the provider protocol defines no split of an item
+- **THEN** the item is withheld whole with a diagnostic that says it crosses both sources
+- **AND** both expectations stay in the denominator, incomplete unless their own source has other accepted evidence for them
 
 ### Requirement: Scan results are attributed only to the scan's authorized expectations
 
@@ -79,12 +107,18 @@ Existing evidence SHALL NOT be attributed to the scan.
 In a combined run, an expectation without accepted evidence from its source,
 with stale evidence, or with unattributable evidence SHALL stay incomplete,
 with the source's limitation when one was given. Evidence from the other source
-SHALL NOT complete it.
+SHALL NOT complete it: missing, stale, invalid or revoked scan evidence SHALL
+NOT fall back silently to existing evidence.
 
 #### Scenario: The scan result lacks one of its expectations
 
 - **WHEN** the scan result has no accepted evidence for an expectation inside the scan's authorized scope
 - **THEN** that expectation is missing and the run is incomplete, even when existing evidence for it would have been available
+
+#### Scenario: The scan's evidence is stale or rejected
+
+- **WHEN** the evaluator reports the scan's evidence for an expectation inside the scan's authorized scope stale or rejected, and fresh existing evidence for it exists
+- **THEN** the expectation stays incomplete with the scan's state and the existing evidence is not used for it
 
 #### Scenario: Existing evidence is stale
 
@@ -93,7 +127,8 @@ SHALL NOT complete it.
 
 ### Requirement: Combined evidence never overrides revocation
 
-A combined run SHALL NOT change revocation semantics. A scan whose result is
+A combined run SHALL NOT change revocation semantics, and no source SHALL
+change the denominator or expand the scan's authorization. A scan whose result is
 not used because of revocation SHALL contribute no evidence, existing
 evidence SHALL then be collected and assessed as in a run without a completed
 scan, and no source SHALL remove an expectation from the denominator.
@@ -134,6 +169,21 @@ SHALL keep the provider record version they had.
 - **WHEN** storage validation or replay reads a combined package
 - **THEN** it reads both captures under the recorded registration, checks that the two partitions are disjoint and together equal the inventory, and checks the stored evaluation against both recorded evaluations
 
+#### Scenario: Readers refuse an ambiguous assignment
+
+- **WHEN** a combined package's partitions overlap or do not cover the inventory, a capture retains evidence its partition does not accept, a result is assessed twice or from the other source, or the stored evaluation is not the combination of both sources
+- **THEN** storage validation and replay refuse the package and never choose a source by arrival order or freshness
+
+#### Scenario: Replay after a live configuration change
+
+- **WHEN** the binding's scan selector, its scan checks or the provider registration changed after the combined package was published, and an operator replays it with a compatible evaluator
+- **THEN** each source is evaluated again with only the payload, partition, check definitions and evaluation time its record froze, and the result equals the stored evaluation
+
+#### Scenario: A second capture beside a single-source record
+
+- **WHEN** a package with provider record version 1 also retains a second capture
+- **THEN** storage validation and replay refuse it instead of reading the first capture alone
+
 ### Requirement: Older readers refuse combined packages explicitly
 
 A combined package SHALL be refused explicitly by every reader that cannot read
@@ -143,7 +193,7 @@ earlier record versions SHALL refuse it by its record version.
 #### Scenario: A 0.5.0 reader meets a combined package
 
 - **WHEN** a 0.5.0 storage validation or replay reads a combined package
-- **THEN** it refuses the package because the provider record version is not 1, and never publishes or replays it as the scan result alone
+- **THEN** it refuses the package because its provider record is not a version 1 record, and never publishes or replays it as the scan result alone
 
 ### Requirement: Combined readers ship before combined writers
 

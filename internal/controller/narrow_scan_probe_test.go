@@ -12,15 +12,21 @@ import (
 
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
+	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/s3store"
 )
 
 // Package-level reader probes for a scan narrower than the run
 // (add-external-assessment-providers task 4.5, design 4K "Can one package
-// carry both sources?"). They run this build's package readers, the 0.5.0
-// readers unchanged, on the retained registered package with the two
-// shapes a combined package could take. They change no behavior.
+// carry both sources?"). They ran the 0.5.0 package readers, then
+// unchanged on main, on the retained registered package with the shapes a
+// combined package could take. add-narrow-scan-combined-evidence task 2.3
+// changed this build's readers: they read provider record version 2 and
+// refuse a second capture beside a version 1 record. The 0.5.0 behavior
+// they documented is kept where this build can still show it (its record
+// reader, external.ReadRecord, is unchanged) and was checked against a
+// v0.5.0 worktree for the pull request.
 
 // probeFile writes name with raw into the package in dir and inventories
 // it in the descriptor with role, replacing an existing entry.
@@ -64,11 +70,14 @@ func readPackage(dir string) error {
 	return err
 }
 
-// A second, inventoried capture beside a version 1 provider record is
-// read without error and never looked at: released readers would publish
-// and replay such a package as the first capture alone. A combined
-// package therefore needs a record version these readers refuse, which
-// they do.
+// A second, inventoried capture beside a version 1 provider record was
+// read without error and never looked at by 0.5.0, which would publish
+// and replay such a package as the first capture alone. This build
+// refuses it. A combined package therefore binds its captures in provider
+// record version 2, which this build reads and 0.5.0 refuses: 0.5.0's
+// storage validation and replay read the record with ReadRecord first,
+// which refuses every record that is not of version 1 (here the version 2
+// member sources).
 func TestRegisteredPackageReadersAndASecondSource(t *testing.T) {
 	base := t.TempDir()
 	copyTree(t, replayFixture, base)
@@ -80,21 +89,36 @@ func TestRegisteredPackageReadersAndASecondSource(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Run("a second capture is ignored", func(t *testing.T) {
-		dir := t.TempDir()
-		copyTree(t, base, dir)
-		probeFile(t, dir, "existing-capture.json", string(publication.RoleCapture), capture)
-		if err := readPackage(dir); err != nil {
-			t.Fatalf("refused: %v", err)
-		}
-		// Not even a second capture that is no capture at all is noticed.
-		probeFile(t, dir, "existing-capture.json", string(publication.RoleCapture), []byte(`{"version":3}`))
-		if err := readPackage(dir); err != nil {
-			t.Fatalf("refused: %v", err)
+	t.Run("a second capture beside a version 1 record is refused", func(t *testing.T) {
+		for name, raw := range map[string][]byte{"a capture": capture, "no capture at all": []byte(`{"version":3}`)} {
+			dir := t.TempDir()
+			copyTree(t, base, dir)
+			probeFile(t, dir, collector.ExistingCaptureFile, string(publication.RoleCapture), raw)
+			if _, err := s3store.ValidatePackage(dir); err == nil {
+				t.Errorf("%s: storage validation read it", name)
+			}
+			if _, err := c2p.ReplayPackage(dir); err == nil {
+				t.Errorf("%s: replay read it", name)
+			}
 		}
 	})
 
-	t.Run("a later record version is refused", func(t *testing.T) {
+	t.Run("version 2 is read here and refused by the version 1 reader", func(t *testing.T) {
+		if err := readPackage(combinedFixture); err != nil {
+			t.Fatalf("this build: %v", err)
+		}
+		raw, err := os.ReadFile(filepath.Join(combinedFixture, collector.RegisteredRecordFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The strict decoder refuses the first member version 1 does not
+		// have, before the version check.
+		if _, err := external.ReadRecord(raw); err == nil || !strings.Contains(err.Error(), `unknown field "sources"`) {
+			t.Fatalf("the 0.5.0 record reader: %v", err)
+		}
+	})
+
+	t.Run("a version 1 record relabeled version 2 is refused", func(t *testing.T) {
 		dir := t.TempDir()
 		copyTree(t, base, dir)
 		raw, err := os.ReadFile(filepath.Join(dir, collector.RegisteredRecordFile))
@@ -112,10 +136,10 @@ func TestRegisteredPackageReadersAndASecondSource(t *testing.T) {
 		}
 		probeFile(t, dir, collector.RegisteredRecordFile, string(publication.RoleEvidenceExtract), b)
 		if _, err := s3store.ValidatePackage(dir); err == nil {
-			t.Fatal("storage validation read a version 2 record")
+			t.Fatal("storage validation read it")
 		}
 		if _, err := c2p.ReplayPackage(dir); err == nil {
-			t.Fatal("replay read a version 2 record")
+			t.Fatal("replay read it")
 		}
 	})
 }

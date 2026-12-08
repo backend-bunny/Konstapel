@@ -15,9 +15,11 @@ import (
 
 // Reader-compatibility probes for a scan narrower than the run
 // (add-external-assessment-providers task 4.5, design 4K "Can one package
-// carry both sources?"). They pin what this build's readers, which are the
-// 0.5.0 readers unchanged, do with the shapes a combined capture could
-// take. They change no behavior.
+// carry both sources?"). They pin what the 0.5.0 readers do with the
+// shapes a combined capture could take. ReadRecord, the provider result
+// parser and Attribute are unchanged since 0.5.0; this build reads
+// provider record version 2 with ReadCombinedRecord instead
+// (add-narrow-scan-combined-evidence task 2.2, combined_test.go).
 
 func narrowInventory() external.Inventory {
 	return external.Inventory{Scope: provider.Scope{Cluster: "c", Namespaces: []provider.Namespace{{Name: "a", UID: "ns-a"}, {Name: "b", UID: "ns-b"}}},
@@ -28,10 +30,12 @@ func narrowInventory() external.Inventory {
 		}}
 }
 
-// A provider record of another shape is refused explicitly: a later
-// version, or a member this reader does not know, such as per-observation
-// sources. A record revision is therefore a safe gate for released
-// readers: they refuse the package instead of reading it as one result.
+// A provider record of another shape is refused explicitly by the version
+// 1 reader that 0.5.0's package readers call first: a later version, or a
+// member it does not know, such as sources. A record revision is
+// therefore a safe gate for released readers: they refuse the package
+// instead of reading it as one result. The version 2 reader refuses these
+// shapes too: none is a complete version 2 record.
 func TestRecordReadersRefuseALaterRecordShape(t *testing.T) {
 	raw, err := json.Marshal(external.Record{Version: external.RecordVersion, Inventory: narrowInventory()})
 	if err != nil {
@@ -62,6 +66,9 @@ func TestRecordReadersRefuseALaterRecordShape(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if _, err := external.ReadRecord(doc); err == nil {
 				t.Fatal("a record of another shape was read")
+			}
+			if _, err := external.ReadCombinedRecord(doc); err == nil {
+				t.Fatal("a record of another shape was read as version 2")
 			}
 		})
 	}
