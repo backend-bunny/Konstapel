@@ -81,6 +81,18 @@ type CheckKind struct {
 	Modes []v1alpha1.EnforcementMode `json:"modes"`
 	// Parameters is the kind's parameter contract.
 	Parameters ParameterContract `json:"parameters"`
+	// WorkloadExceptions is true when the kind accepts SelfService exception
+	// eligibility: time-bounded ComplianceExceptions that target workloads
+	// by workloadSelector. Only a delivered (engine) kind can declare it;
+	// workload-selector exceptions are Kyverno-only. A kind without it is
+	// exception-ineligible: selection rejects SelfService eligibility for
+	// its checks (ReasonIneligibleExceptions, reported as
+	// InvalidConfiguration), so the setting is never ignored or downgraded
+	// to Forbidden, and Forbidden, the default, is the only eligibility
+	// that resolves. Exception targets for reporting-only kinds (accepted
+	// vulnerability risk) are add-vulnerability-risk-governance, not this
+	// field.
+	WorkloadExceptions bool `json:"workloadExceptions,omitempty"`
 }
 
 // ParameterSource says who defines a check's parameter contract.
@@ -247,6 +259,9 @@ func (k CheckKind) validate() error {
 		case m == v1alpha1.ModeDeny && !k.Delivery:
 			return fmt.Errorf("a reporting-only kind (delivery false) cannot accept Deny")
 		}
+	}
+	if k.WorkloadExceptions && !k.Delivery {
+		return fmt.Errorf("a reporting-only kind (delivery false) cannot accept workload-selector exceptions")
 	}
 	switch k.Parameters.Source {
 	case ParametersNone, ParametersFromContent:

@@ -106,6 +106,11 @@ func TestNewRejectsInconsistentRegistries(t *testing.T) {
 			r := d.Reads[0]
 			d.Requires = []provider.Prerequisite{{Group: r.Group, Version: r.Version, Resource: r.Resource, Kind: r.Kind, Namespaced: r.Namespaced, Verbs: r.Verbs}}
 		}), "is also a read"},
+		"reporting workload exceptions": {"engine/v1", func() []provider.Descriptor {
+			d := reporting()
+			d.Checks[0].WorkloadExceptions = true
+			return []provider.Descriptor{enforcing(), d}
+		}, "cannot accept workload-selector exceptions"},
 		"schema not object":   {"engine/v1", reportingWith(`{"type":"string"}`), "must describe an object"},
 		"schema remote ref":   {"engine/v1", reportingWith(`{"type":"object","properties":{"a":{"$ref":"https://example.com/s.json"}}}`), "not allowed"},
 		"schema invalid json": {"engine/v1", reportingWith(`{"type":`), "parameters.schema"},
@@ -399,6 +404,60 @@ func TestDescriptorParametersMatchBundleSemantics(t *testing.T) {
 	}
 }
 
+// Exception eligibility is the descriptor's (add-trivy-vulnerability-assessment
+// 2.5): a kind that does not declare WorkloadExceptions rejects SelfService
+// for that check alone, naming it, whatever its delivery; Forbidden and an
+// unset eligibility select; and a kind that declares it accepts SelfService
+// exactly as before.
+func TestSelectRejectsSelfServiceForExceptionIneligibleKinds(t *testing.T) {
+	eligible := enforcing()
+	eligible.Checks[0].WorkloadExceptions = true
+	ineligibleEngine := enforcing()
+	ineligibleEngine.Name = "engine-ineligible"
+	ineligibleEngine.Checks[0].Kind = "policies.example.io/v1/OtherEnginePolicy"
+	r, err := provider.New("engine/v1", eligible, ineligibleEngine, reporting())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name     string
+		provider string
+		mode     v1alpha1.EnforcementMode
+		kind     string
+		ex       v1alpha1.ExceptionEligibility
+		rejected bool
+	}{
+		{"reporting SelfService", "posture/v3", v1alpha1.ModeAudit, reportKind, v1alpha1.ExceptionsSelfService, true},
+		{"reporting Forbidden", "posture/v3", v1alpha1.ModeAudit, reportKind, v1alpha1.ExceptionsForbidden, false},
+		{"reporting unset", "posture/v3", v1alpha1.ModeAudit, reportKind, "", false},
+		{"engine without exceptions SelfService", "engine-ineligible/v1", v1alpha1.ModeDeny, ineligibleEngine.Checks[0].Kind, v1alpha1.ExceptionsSelfService, true},
+		{"engine with exceptions SelfService", "engine/v1", v1alpha1.ModeDeny, enforceKind, v1alpha1.ExceptionsSelfService, false},
+		{"engine with exceptions Forbidden", "engine/v1", v1alpha1.ModeAudit, enforceKind, v1alpha1.ExceptionsForbidden, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sel := provider.Selection{Provider: c.provider, Mode: c.mode, Checks: []provider.CheckSelection{
+				{Name: "target", Kind: c.kind, Exceptions: c.ex},
+				{Name: "sibling", Kind: c.kind},
+			}}
+			plan, errs := r.Select(sel)
+			if !c.rejected {
+				if len(errs) > 0 || plan == nil {
+					t.Fatalf("rejected: %v", errs)
+				}
+				return
+			}
+			if plan != nil || len(errs) != 1 {
+				t.Fatalf("plan %+v, errors %v; want one rejection", plan, errs)
+			}
+			e := errs[0]
+			if e.Reason != provider.ReasonIneligibleExceptions || e.Check != "target" || !strings.Contains(e.Message, `"target"`) ||
+				e.Reason.BindingReason() != v1alpha1.ReasonInvalidConfiguration {
+				t.Fatalf("error %+v", e)
+			}
+		})
+	}
+}
+
 // Selection is independent per binding: a rejected selection does not
 // change how another one resolves.
 func TestSelectionsAreIndependent(t *testing.T) {
@@ -425,6 +484,10 @@ func TestBindingReasonsAreExistingConditionReasons(t *testing.T) {
 		provider.ReasonUnsupportedMode:     v1alpha1.ReasonInvalidConfiguration,
 		provider.ReasonInvalidParameters:   v1alpha1.ReasonInvalidConfiguration,
 		provider.ReasonInvalidSelection:    v1alpha1.ReasonInvalidConfiguration,
+
+		// Never Forbidden: exception eligibility a kind cannot honour is
+		// configuration the binding reports.
+		provider.ReasonIneligibleExceptions: v1alpha1.ReasonInvalidConfiguration,
 		// Registered external providers that cannot be selected.
 		provider.ReasonProviderDisabled:      v1alpha1.ReasonContentUnavailable,
 		provider.ReasonAmbiguousProvider:     v1alpha1.ReasonContentUnavailable,

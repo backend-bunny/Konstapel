@@ -37,6 +37,11 @@ const (
 	ReasonUnsupportedMode SelectionReason = "UnsupportedMode"
 	// ReasonInvalidParameters: the parameters violate the check's contract.
 	ReasonInvalidParameters SelectionReason = "InvalidParameters"
+	// ReasonIneligibleExceptions: the profile sets SelfService exception
+	// eligibility for a check whose kind does not declare
+	// CheckKind.WorkloadExceptions. The check is rejected, never resolved
+	// as Forbidden.
+	ReasonIneligibleExceptions SelectionReason = "IneligibleExceptions"
 
 	// Registered external providers (add-external-assessment-providers
 	// 2.2). Each is a reason new work cannot select a registration; none
@@ -72,6 +77,10 @@ func (r SelectionReason) BindingReason() string {
 		return v1alpha1.ReasonContentUnavailable
 	case ReasonUnsupportedCheck:
 		return v1alpha1.ReasonUnsupportedScope
+	case ReasonIneligibleExceptions:
+		// Exception eligibility the kind cannot honour is configuration,
+		// named on the check, never a silent Forbidden.
+		return v1alpha1.ReasonInvalidConfiguration
 	default:
 		return v1alpha1.ReasonInvalidConfiguration
 	}
@@ -115,6 +124,9 @@ type CheckSelection struct {
 	// Content is the verified content's parameter contract for the check,
 	// used by kinds whose parameters come from content.
 	Content ContentParameters
+	// Exceptions is the profile's exception eligibility for the check as
+	// set (empty when unset, which means Forbidden).
+	Exceptions v1alpha1.ExceptionEligibility
 }
 
 // ContentParameters is what verified content and delivery state about a
@@ -210,6 +222,10 @@ func (r *Registry) Select(sel Selection) (*Plan, []SelectionError) {
 		if msg := parameterProblem(k, c); msg != "" {
 			fail(ReasonInvalidParameters, c.Name, "%s", msg)
 		}
+		if c.Exceptions == v1alpha1.ExceptionsSelfService && !k.WorkloadExceptions {
+			fail(ReasonIneligibleExceptions, c.Name, "check %q (%s) is exception-ineligible: it does not accept %s exception eligibility; set %s or leave eligibility unset",
+				c.Name, c.Kind, v1alpha1.ExceptionsSelfService, v1alpha1.ExceptionsForbidden)
+		}
 		plan.Delivery = plan.Delivery && k.Delivery
 		plan.Checks = append(plan.Checks, PlannedCheck{Name: c.Name, Kind: c.Kind})
 	}
@@ -287,7 +303,8 @@ func (r *Registry) TargetingSelector() targeting.ProviderSelector {
 	return func(req targeting.SelectionRequest) targeting.SelectionVerdict {
 		sel := Selection{Provider: req.Provider, Mode: req.Mode}
 		for _, c := range req.Checks {
-			sel.Checks = append(sel.Checks, CheckSelection{Name: c.Name, Kind: c.Kind, Parameters: c.Parameters, Content: ContentParameters{Rendered: c.Rendered}})
+			sel.Checks = append(sel.Checks, CheckSelection{Name: c.Name, Kind: c.Kind, Parameters: c.Parameters, Content: ContentParameters{Rendered: c.Rendered},
+				Exceptions: c.Exceptions})
 		}
 		plan, errs := r.Select(sel)
 		v := Verdict(errs)

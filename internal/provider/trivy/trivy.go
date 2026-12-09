@@ -92,7 +92,11 @@ func Descriptor() provider.Descriptor {
 		// content-chosen name, and a threshold on the coverage check is
 		// rejected because its kind accepts no parameters. Reporting-only
 		// kinds deliver nothing (no engine policy, scanner job or workload
-		// write) and accept Audit only.
+		// write) and accept Audit only. Neither declares WorkloadExceptions:
+		// Trivy checks are exception-ineligible (task 2.5, design Decision
+		// 6), so selection rejects SelfService eligibility for them with
+		// InvalidConfiguration naming the check. Vulnerability exception
+		// targets are add-vulnerability-risk-governance.
 		Checks: []provider.CheckKind{
 			{
 				Kind:       CoverageKind,
