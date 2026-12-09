@@ -40,6 +40,10 @@ type SelectedCheck struct {
 	Parameters *apiextensionsv1.JSON
 	// Rendered is BundlePolicy.Parameters.
 	Rendered bool
+	// Exceptions is the profile's exception eligibility for the check as
+	// set: the provider rejects SelfService for a kind that does not accept
+	// exceptions, rather than the resolver treating it as Forbidden.
+	Exceptions v1alpha1.ExceptionEligibility
 }
 
 // SelectionVerdict is a provider's decision on a selection.

@@ -240,7 +240,8 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 		req := SelectionRequest{Provider: bundle.Provider, Mode: b.Spec.Mode}
 		for _, pol := range p.Spec.Policies {
 			if bp, known := meta[pol.Name]; known && bp.Scope == ScopeNamespaced {
-				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.Parameters})
+				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.Parameters,
+					Exceptions: pol.Exceptions.Eligibility})
 			}
 		}
 		if len(req.Checks) > 0 {

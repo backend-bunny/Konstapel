@@ -41,6 +41,9 @@ func Descriptor() provider.Descriptor {
 			// Bundle content declares each policy's parameter schema;
 			// delivery does not render parameters yet, so any are rejected.
 			Parameters: provider.ParameterContract{Source: provider.ParametersFromContent},
+			// Policies accept SelfService exception eligibility, realized as
+			// workload-selector ComplianceExceptions.
+			WorkloadExceptions: true,
 		}},
 		// The prototype's single-policy capture (1), the controller's
 		// CaptureV2 (2) and CaptureV3 (3, a CaptureV2 with its frozen
