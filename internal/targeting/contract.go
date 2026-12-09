@@ -9,6 +9,7 @@
 package targeting
 
 import (
+	"encoding/json"
 	"time"
 
 	"k8s.io/apimachinery/pkg/types"
@@ -17,6 +18,10 @@ import (
 )
 
 // ContractVersion versions the serialized contract and the revision algorithm.
+// EnforcementRevision hashes it, so a bump rotates every delivered engine
+// policy name and exception acceptance. Contribution.Check is an optional
+// field that no delivered contribution carries; it and CheckRevision are
+// versioned by CheckRevisionVersion instead.
 const ContractVersion = 1
 
 // ObjectRevision identifies one observed revision of a Kubernetes object.
@@ -49,9 +54,33 @@ type Contribution struct {
 	Mode                v1alpha1.EnforcementMode   `json:"mode"`
 	NamespaceSelector   v1alpha1.NamespaceSelector `json:"namespaceSelector"`
 	Exceptions          v1alpha1.ExceptionSettings `json:"exceptions"`
-	// Revision is EnforcementRevision for this contribution. Engine policy
-	// names and exception acceptances are scoped to it.
+	// Revision identifies this contribution's configuration. It is the
+	// EnforcementRevision of a delivered contribution, to which engine
+	// policy names and exception acceptances are scoped, and the
+	// CheckRevision of a reporting-only check whose selection stated its
+	// evaluator (Check is then set). Neither is ever derived from engine
+	// resources.
 	Revision string `json:"revision"`
+	// Check is the evaluation identity of a reporting-only check: set
+	// exactly when Revision is its CheckRevision, and absent for every
+	// delivered contribution.
+	Check *ReportingCheck `json:"check,omitempty"`
+}
+
+// ReportingCheck is what a reporting-only check is evaluated with, apart
+// from the content it resolved against: the provider evaluation contract,
+// the check kind, and the profile parameters the selection validated
+// against that kind's contract. Assessment runs freeze it (the parameters
+// reach evaluation only from here, never from the current profile).
+type ReportingCheck struct {
+	Provider         string `json:"provider"`
+	EvaluatorVersion int    `json:"evaluatorVersion"`
+	// Kind is the check definition's kind ("<group>/<version>/<Kind>").
+	Kind string `json:"kind"`
+	// Parameters are the validated profile parameters in canonical JSON
+	// (sorted keys, no insignificant whitespace); absent when the profile
+	// sets none (nil, null or {}), so the evaluator's defaults apply.
+	Parameters json.RawMessage `json:"parameters,omitempty"`
 }
 
 // ContributionRef identifies the contribution revision behind a decision.

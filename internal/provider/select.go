@@ -298,6 +298,15 @@ func (r *Registry) TargetingSelector() targeting.ProviderSelector {
 			reporting, err := r.ReportingOnly(req.Provider)
 			v.Delivery = err != nil || !reporting
 		}
+		if !v.Delivery {
+			// The installed reporting-only provider's evaluation identity,
+			// which its checks' CheckRevision covers. It is stated also
+			// when a sibling check is rejected, so the checks that do
+			// resolve keep the same revision kind.
+			if d, lerr := r.Lookup(req.Provider); lerr == nil {
+				v.Evaluator = &targeting.Evaluator{Provider: d.Contract(), Version: d.EvaluatorVersion}
+			}
+		}
 		return v
 	}
 }

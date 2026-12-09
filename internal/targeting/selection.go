@@ -55,6 +55,21 @@ type SelectionVerdict struct {
 	// selected: the selection depends on that registration's state, which
 	// the caller must re-check (requeue) as it changes.
 	Registered bool
+	// Evaluator identifies the evaluation semantics of an accepted
+	// reporting-only selection. A selector sets it only when an installed
+	// descriptor states both the contract and the evaluator version; the
+	// resolver then identifies each contribution by its CheckRevision
+	// instead of an EnforcementRevision. A delivered selection, and a
+	// registered one, whose evaluator is known only when a run freezes its
+	// registration, leave it nil and keep EnforcementRevision.
+	Evaluator *Evaluator
+}
+
+// Evaluator is the provider evaluation contract of reporting-only checks:
+// the provider contract ("name/vN") and its evaluator version.
+type Evaluator struct {
+	Provider string `json:"provider"`
+	Version  int    `json:"evaluatorVersion"`
 }
 
 // ProviderSelector decides a selection. It must be a pure function of the

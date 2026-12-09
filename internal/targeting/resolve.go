@@ -234,6 +234,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 	// applied.
 	selecting := selectProvider != nil && bundle.Provider != ""
 	blocked := false
+	var evaluator *Evaluator // a reporting-only selection's, when stated
 	checkErrs := map[string][]ResolutionError{}
 	if selecting {
 		req := SelectionRequest{Provider: bundle.Provider, Mode: b.Spec.Mode}
@@ -253,6 +254,9 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 				}
 			}
 			br.ReportingOnly, br.Registered = !v.Delivery, v.Registered
+			if br.ReportingOnly && v.Evaluator != nil {
+				evaluator = v.Evaluator
+			}
 		}
 	}
 	for _, pol := range p.Spec.Policies {
@@ -290,7 +294,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
 			continue
 		}
-		br.Contributions = append(br.Contributions, Contribution{
+		c := Contribution{
 			Cluster:             cluster,
 			Binding:             br.Binding,
 			Profile:             profileRev,
@@ -301,7 +305,19 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			Mode:                b.Spec.Mode,
 			NamespaceSelector:   selectorCopy,
 			Exceptions:          ex,
-			Revision: EnforcementRevision(EnforcementInput{
+		}
+		if evaluator != nil {
+			// A reporting-only check: identified by its CheckRevision,
+			// never by an invented enforcement revision.
+			params, err := CanonicalParameters(pol)
+			if err != nil {
+				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
+				continue
+			}
+			c.Check = &ReportingCheck{Provider: evaluator.Provider, EvaluatorVersion: evaluator.Version, Kind: bp.Kind, Parameters: params}
+			c.Revision = reportingRevision(c, b, p)
+		} else {
+			c.Revision = EnforcementRevision(EnforcementInput{
 				Cluster:             cluster,
 				BindingUID:          b.UID,
 				BindingEpoch:        BindingEpoch(b),
@@ -312,10 +328,30 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 				ConfigurationDigest: cfg,
 				Mode:                b.Spec.Mode,
 				NamespaceSelector:   selectorCopy,
-			}),
-		})
+			})
+		}
+		br.Contributions = append(br.Contributions, c)
 	}
 	return br
+}
+
+// reportingRevision is the CheckRevision of a reporting-only contribution c
+// of binding b and profile p.
+func reportingRevision(c Contribution, b *v1alpha1.ComplianceBinding, p *v1alpha1.ComplianceProfile) string {
+	return CheckRevision(CheckInput{
+		Cluster:             c.Cluster,
+		BindingUID:          b.UID,
+		BindingEpoch:        BindingEpoch(b),
+		ProfileUID:          p.UID,
+		ProfileGeneration:   p.Generation,
+		Provider:            c.Check.Provider,
+		EvaluatorVersion:    c.Check.EvaluatorVersion,
+		Kind:                c.Check.Kind,
+		Policy:              c.Policy,
+		BundleName:          c.BundleName,
+		BundleDigest:        c.BundleDigest,
+		ConfigurationDigest: c.ConfigurationDigest,
+	})
 }
 
 // normalizeExceptions applies the Forbidden default and re-checks what

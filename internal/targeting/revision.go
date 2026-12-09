@@ -45,6 +45,74 @@ func EnforcementRevision(in EnforcementInput) string {
 	}{ContractVersion, in})
 }
 
+// CheckRevisionVersion versions CheckRevision and CheckInput. It is separate
+// from ContractVersion, which EnforcementRevision hashes, so changing the
+// reporting-only algorithm can never rotate a delivered engine policy name or
+// exception acceptance.
+const CheckRevisionVersion = 1
+
+// CheckInput is everything that changes the semantics of one reporting-only
+// check contribution (add-trivy-vulnerability-assessment Decision 1): the
+// provider evaluation contract and evaluator version, the bundle and its
+// mappings (name and digest), the logical check and its kind, and its
+// parameters and exception settings (ConfigurationDigest). It reads no engine
+// resource, policy name, readiness or delivery state.
+//
+// Edits follow the existing epoch rules. BindingEpoch is BindingEpoch(b): the
+// admission-maintained enforcementEpoch, which advances only when profileRef,
+// namespaceSelector or mode change, so assessment timing settings
+// (spec.assessment) never reach the revision. ProfileGeneration advances with
+// every profile edit, so restoring earlier parameters is a new revision, never
+// the earlier one. Mode and the selector are absent: a reporting-only check
+// is Audit by selection, and both are already behind the epoch. Namespace
+// membership is absent, as in EnforcementInput.
+type CheckInput struct {
+	Cluster             string
+	BindingUID          types.UID
+	BindingEpoch        int64
+	ProfileUID          types.UID
+	ProfileGeneration   int64
+	Provider            string
+	EvaluatorVersion    int
+	Kind                string
+	Policy              string
+	BundleName          string
+	BundleDigest        string
+	ConfigurationDigest string
+}
+
+// CheckRevision returns the assessment-check revision of a reporting-only
+// contribution. It is domain-separated from EnforcementRevision, so a check
+// revision never equals an enforcement revision, and it invents no engine
+// policy or enforcement epoch.
+func CheckRevision(in CheckInput) string {
+	return digest(struct {
+		V    int        `json:"v"`
+		Type string     `json:"type"`
+		I    CheckInput `json:"i"`
+	}{CheckRevisionVersion, "reporting-check", in})
+}
+
+// CanonicalParameters returns a profile policy's parameters in canonical JSON,
+// or nil when it sets none (nil, null or {}, as HasParameters).
+func CanonicalParameters(p v1alpha1.ProfilePolicy) (json.RawMessage, error) {
+	if !hasParameters(p) {
+		return nil, nil
+	}
+	var v any
+	if err := json.Unmarshal(p.Parameters.Raw, &v); err != nil {
+		return nil, fmt.Errorf("policy %s: parameters: %w", p.Name, err)
+	}
+	if m, ok := v.(map[string]any); v == nil || ok && len(m) == 0 {
+		return nil, nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("policy %s: parameters: %w", p.Name, err)
+	}
+	return b, nil
+}
+
 // ConfigurationDigest covers a profile policy's parameters and exception
 // settings. Parameter JSON is canonicalised, so key order does not matter.
 func ConfigurationDigest(p v1alpha1.ProfilePolicy) (string, error) {
