@@ -157,11 +157,46 @@ of its input lists. For each binding, `Result` contains:
 - `contributions`: one per selected policy, sorted by policy. Each carries
   the cluster, binding and profile revisions, bundle name and digest,
   configuration digest, mode, selector, normalised exception settings and its
-  `revision`.
+  `revision`. A reporting-only check whose provider selection states its
+  evaluator also carries `check` (see
+  [Reporting-only check revisions](#reporting-only-check-revisions)).
 - `errors`: the reasons the binding, or individual policies, did not resolve.
 
 `Result.eligibility` has one entry per namespace and policy with at least one
 contribution, sorted by namespace then policy.
+
+### Reporting-only check revisions
+
+A delivered contribution's `revision` is its `EnforcementRevision`, to which
+engine policy names and exception acceptances are scoped. A reporting-only
+check delivers no engine policy, so it is not given one. When the provider
+selection states the evaluator, which a built-in descriptor does through
+`Registry.TargetingSelector`, the contribution's `revision` is its
+`targeting.CheckRevision` and `check` records the following:
+
+- `provider` and `evaluatorVersion`: the provider evaluation contract;
+- `kind`: the check kind;
+- `parameters`: the profile parameters the selection validated, in canonical
+  JSON. The field is absent when the profile sets none.
+
+The check revision covers the evaluation contract and evaluator version, the
+bundle name and digest (including its mappings), the logical check and kind,
+the configuration digest (parameters and exception settings), the cluster, the
+binding UID and enforcement epoch, and the profile UID and generation. It is
+computed during resolution and never reads an engine resource, a rendered
+policy name, or readiness. It is domain-separated from `EnforcementRevision`
+and versioned by `CheckRevisionVersion`, so changing it never rotates a
+delivered policy. It follows the same epoch rules:
+
+- Restoring earlier parameters is a profile edit and gets a new revision.
+- A change to `profileRef`, `namespaceSelector` or `mode` advances the epoch.
+- Assessment timing settings in `spec.assessment` keep the revision.
+
+A registered provider's selection does not state an evaluator, because its
+evaluator is known only when a run freezes the registration. Those
+contributions keep `EnforcementRevision` and no `check`. Overlapping delivered
+contributions are unaffected. See `TestOverlappingKyvernoRevisionsUnchanged`
+in `internal/provider/trivy`.
 
 ### Overlap
 

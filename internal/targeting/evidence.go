@@ -25,8 +25,9 @@ type EvidenceSubject struct {
 	NamespaceUID types.UID `json:"namespaceUID"`
 	BindingName  string    `json:"bindingName"`
 	BindingUID   types.UID `json:"bindingUID"`
-	// Revision is the contribution's EnforcementRevision. Use it, never a
-	// binding generation, to identify the configuration evaluated.
+	// Revision is the contribution's Revision: its EnforcementRevision, or
+	// the CheckRevision of a reporting-only check. Use it, never a binding
+	// generation, to identify the configuration evaluated.
 	Revision      string                   `json:"revision"`
 	EnginePolicy  string                   `json:"enginePolicy"`
 	LogicalPolicy string                   `json:"logicalPolicy"`
