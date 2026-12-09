@@ -1,0 +1,553 @@
+{
+  "phases": [
+    {
+      "name": "before-retag",
+      "namespace": {
+        "creationTimestamp": "2026-12-09T12:05:59Z",
+        "name": "retag",
+        "uid": "74787cd8-1067-45b4-9fdc-ce22fb93669f"
+      },
+      "reports": [
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:10:34Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "6488f65b47",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "retag-always-7f897d75cb",
+              "trivy-operator.resource.namespace": "retag"
+            },
+            "name": "replicaset-retag-always-7f897d75cb-app",
+            "namespace": "retag",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "retag-always-7f897d75cb",
+                "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+              }
+            ],
+            "uid": "5857c626-7a46-4d73-ab36-3c16995ba7a7"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "repository": "retag",
+              "tag": "stable"
+            },
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.17.0"
+            },
+            "registry": {
+              "server": "konstapel-trivy-correlation-registry:5000"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 24,
+              "lowCount": 0,
+              "mediumCount": 36,
+              "noneCount": 0,
+              "unknownCount": 32
+            },
+            "updateTimestamp": "2026-12-09T12:10:34Z"
+          }
+        }
+      ],
+      "workloads": [
+        {
+          "annotations": {
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:06:00Z",
+          "initContainers": [],
+          "kind": "Deployment",
+          "labels": {},
+          "name": "retag-always",
+          "namespace": "retag",
+          "ownerReferences": [],
+          "uid": "92bb090c-1532-482f-99ee-9772374a6af6"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imageID": "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:06:00Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "retag-always",
+            "pod-template-hash": "7f897d75cb"
+          },
+          "name": "retag-always-7f897d75cb-5bczv",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "retag-always-7f897d75cb",
+              "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+            }
+          ],
+          "phase": "Running",
+          "uid": "81839d59-99d6-4a1a-8d47-1218adb96d93"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imageID": "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:06:00Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "retag-always",
+            "pod-template-hash": "7f897d75cb"
+          },
+          "name": "retag-always-7f897d75cb-hrfnp",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "retag-always-7f897d75cb",
+              "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+            }
+          ],
+          "phase": "Running",
+          "uid": "0c09e2a8-bdb2-4bb9-b93b-16af2263a549"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/desired-replicas": "2",
+            "deployment.kubernetes.io/max-replicas": "3",
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:06:00Z",
+          "initContainers": [],
+          "kind": "ReplicaSet",
+          "labels": {
+            "app": "retag-always",
+            "pod-template-hash": "7f897d75cb"
+          },
+          "name": "retag-always-7f897d75cb",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "Deployment",
+              "name": "retag-always",
+              "uid": "92bb090c-1532-482f-99ee-9772374a6af6"
+            }
+          ],
+          "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+        }
+      ]
+    },
+    {
+      "name": "after-retag",
+      "namespace": {
+        "creationTimestamp": "2026-12-09T12:05:59Z",
+        "name": "retag",
+        "uid": "74787cd8-1067-45b4-9fdc-ce22fb93669f"
+      },
+      "reports": [
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:10:34Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "6488f65b47",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "retag-always-7f897d75cb",
+              "trivy-operator.resource.namespace": "retag"
+            },
+            "name": "replicaset-retag-always-7f897d75cb-app",
+            "namespace": "retag",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "retag-always-7f897d75cb",
+                "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+              }
+            ],
+            "uid": "5857c626-7a46-4d73-ab36-3c16995ba7a7"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "repository": "retag",
+              "tag": "stable"
+            },
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.17.0"
+            },
+            "registry": {
+              "server": "konstapel-trivy-correlation-registry:5000"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 24,
+              "lowCount": 0,
+              "mediumCount": 36,
+              "noneCount": 0,
+              "unknownCount": 32
+            },
+            "updateTimestamp": "2026-12-09T12:10:34Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:14:31Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "588dc6fcb9",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "retag-cached-567b8c7859",
+              "trivy-operator.resource.namespace": "retag"
+            },
+            "name": "replicaset-retag-cached-567b8c7859-app",
+            "namespace": "retag",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "retag-cached-567b8c7859",
+                "uid": "098e8e68-1c56-4342-a3f7-9449353c657d"
+              }
+            ],
+            "uid": "3123db63-0355-40a3-a501-2dd3ac9e1b09"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+              "repository": "retag",
+              "tag": "stable"
+            },
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.18.0"
+            },
+            "registry": {
+              "server": "konstapel-trivy-correlation-registry:5000"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 3,
+              "highCount": 6,
+              "lowCount": 0,
+              "mediumCount": 26,
+              "noneCount": 0,
+              "unknownCount": 14
+            },
+            "updateTimestamp": "2026-12-09T12:14:31Z"
+          }
+        }
+      ],
+      "workloads": [
+        {
+          "annotations": {
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:06:00Z",
+          "initContainers": [],
+          "kind": "Deployment",
+          "labels": {},
+          "name": "retag-always",
+          "namespace": "retag",
+          "ownerReferences": [],
+          "uid": "92bb090c-1532-482f-99ee-9772374a6af6"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:13:49Z",
+          "initContainers": [],
+          "kind": "Deployment",
+          "labels": {},
+          "name": "retag-cached",
+          "namespace": "retag",
+          "ownerReferences": [],
+          "uid": "f884d7c6-efbc-4e8b-9740-62eea76bf384"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imageID": "konstapel-trivy-correlation-registry:5000/retag@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:14:32Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "retag-always",
+            "pod-template-hash": "7f897d75cb"
+          },
+          "name": "retag-always-7f897d75cb-frjfl",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "retag-always-7f897d75cb",
+              "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+            }
+          ],
+          "phase": "Running",
+          "uid": "a067788d-6676-4b74-8e1f-0f62d8c71924"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imageID": "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:06:00Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "retag-always",
+            "pod-template-hash": "7f897d75cb"
+          },
+          "name": "retag-always-7f897d75cb-hrfnp",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "retag-always-7f897d75cb",
+              "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+            }
+          ],
+          "phase": "Running",
+          "uid": "0c09e2a8-bdb2-4bb9-b93b-16af2263a549"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "docker.io/library/alpine:3.17.0",
+              "imageID": "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:13:49Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "retag-cached",
+            "pod-template-hash": "567b8c7859"
+          },
+          "name": "retag-cached-567b8c7859-b29wg",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "retag-cached-567b8c7859",
+              "uid": "098e8e68-1c56-4342-a3f7-9449353c657d"
+            }
+          ],
+          "phase": "Running",
+          "uid": "1c362c39-8de5-4dc5-8e4c-ef017ef66893"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/desired-replicas": "2",
+            "deployment.kubernetes.io/max-replicas": "3",
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "Always",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:06:00Z",
+          "initContainers": [],
+          "kind": "ReplicaSet",
+          "labels": {
+            "app": "retag-always",
+            "pod-template-hash": "7f897d75cb"
+          },
+          "name": "retag-always-7f897d75cb",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "Deployment",
+              "name": "retag-always",
+              "uid": "92bb090c-1532-482f-99ee-9772374a6af6"
+            }
+          ],
+          "uid": "9ff1abb3-5eb3-410c-adfb-b1ae62d398eb"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/desired-replicas": "1",
+            "deployment.kubernetes.io/max-replicas": "2",
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "konstapel-trivy-correlation-registry:5000/retag:stable",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:13:49Z",
+          "initContainers": [],
+          "kind": "ReplicaSet",
+          "labels": {
+            "app": "retag-cached",
+            "pod-template-hash": "567b8c7859"
+          },
+          "name": "retag-cached-567b8c7859",
+          "namespace": "retag",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "Deployment",
+              "name": "retag-cached",
+              "uid": "f884d7c6-efbc-4e8b-9740-62eea76bf384"
+            }
+          ],
+          "uid": "098e8e68-1c56-4342-a3f7-9449353c657d"
+        }
+      ]
+    }
+  ],
+  "scenario": "retag"
+}

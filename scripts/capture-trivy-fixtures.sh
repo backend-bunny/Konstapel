@@ -3,11 +3,18 @@
 # disposable kind cluster: install the pinned chart, roll a Deployment with a
 # regular and an init container from one image revision to the next, wait for the
 # operator's VulnerabilityReports, and write sanitized fixtures.
-#   devbox run -- bash scripts/capture-trivy-fixtures.sh KUBECONFIG WORKDIR
+#   devbox run -- bash scripts/capture-trivy-fixtures.sh KUBECONFIG WORKDIR [SCENARIO]
+# SCENARIO is "rollout" (default, these fixtures) or "correlation" (task 1.2 digest
+# and owner correlation evidence, scripts/capture-trivy-correlation.sh).
 # Serialize with other live runs: flock /tmp/konstapel-live-cluster.lock ...
 # Only the cluster this run created (kube-system UID recorded at creation) is deleted.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case ${3:-rollout} in
+  rollout) ;;
+  correlation) exec scripts/capture-trivy-correlation.sh "$1" "$2" ;;
+  *) echo "unknown scenario ${3}" >&2; exit 1 ;;
+esac
 source scripts/runtime.env
 kubeconfig=${1:?explicit kubeconfig path required}
 work=${2:?work directory required}
