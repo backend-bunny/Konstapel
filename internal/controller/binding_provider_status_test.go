@@ -262,7 +262,9 @@ func TestTrivyCapabilityMetricIsBounded(t *testing.T) {
 		}
 		return out
 	}
-	key := func(c, s string) string { return `konstapel_capability_condition{capability="` + c + `",status="` + s + `"}` }
+	key := func(c, s string) string {
+		return `konstapel_capability_condition{capability="` + c + `",status="` + s + `"}`
+	}
 	apis := newClusterAPIs(engineAPI(), reportsAPI(), posturesAPI(), vulnerabilityReportsAPI())
 
 	base := publish(apis)
