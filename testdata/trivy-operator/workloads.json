@@ -1,0 +1,167 @@
+[
+  {
+    "annotations": {
+      "deployment.kubernetes.io/revision": "2"
+    },
+    "containers": [
+      {
+        "image": "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+        "name": "app"
+      }
+    ],
+    "creationTimestamp": "2026-12-09T10:16:50Z",
+    "initContainers": [
+      {
+        "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+        "name": "init-wait"
+      },
+      {
+        "image": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+        "name": "init-os"
+      }
+    ],
+    "kind": "Deployment",
+    "labels": {
+      "app": "web"
+    },
+    "name": "web",
+    "namespace": "fixtures",
+    "ownerReferences": [],
+    "uid": "2918711d-8645-43c7-9d3c-e73a3df39a63"
+  },
+  {
+    "annotations": {},
+    "containerStatuses": [
+      {
+        "image": "sha256:5e2b554c1c45d22c9d1aa836828828e320a26011b76c08631ac896cbc3625e3e",
+        "imageID": "docker.io/library/alpine@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+        "name": "app"
+      }
+    ],
+    "containers": [
+      {
+        "image": "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+        "name": "app"
+      }
+    ],
+    "creationTimestamp": "2026-12-09T10:22:34Z",
+    "initContainerStatuses": [
+      {
+        "image": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+        "imageID": "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+        "name": "init-wait"
+      },
+      {
+        "image": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+        "imageID": "docker.io/library/alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+        "name": "init-os"
+      }
+    ],
+    "initContainers": [
+      {
+        "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+        "name": "init-wait"
+      },
+      {
+        "image": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+        "name": "init-os"
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "web",
+      "pod-template-hash": "68cc6759ff"
+    },
+    "name": "web-68cc6759ff-d82sl",
+    "namespace": "fixtures",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "web-68cc6759ff",
+        "uid": "994d367f-e60f-44aa-91b0-c5b6312508c5"
+      }
+    ],
+    "uid": "b7e7d43b-ab4b-48cb-bf82-036447ea9a43"
+  },
+  {
+    "annotations": {
+      "deployment.kubernetes.io/desired-replicas": "1",
+      "deployment.kubernetes.io/max-replicas": "2",
+      "deployment.kubernetes.io/revision": "2"
+    },
+    "containers": [
+      {
+        "image": "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+        "name": "app"
+      }
+    ],
+    "creationTimestamp": "2026-12-09T10:22:34Z",
+    "initContainers": [
+      {
+        "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+        "name": "init-wait"
+      },
+      {
+        "image": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+        "name": "init-os"
+      }
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "web",
+      "pod-template-hash": "68cc6759ff"
+    },
+    "name": "web-68cc6759ff",
+    "namespace": "fixtures",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "web",
+        "uid": "2918711d-8645-43c7-9d3c-e73a3df39a63"
+      }
+    ],
+    "uid": "994d367f-e60f-44aa-91b0-c5b6312508c5"
+  },
+  {
+    "annotations": {
+      "deployment.kubernetes.io/desired-replicas": "1",
+      "deployment.kubernetes.io/max-replicas": "2",
+      "deployment.kubernetes.io/revision": "1"
+    },
+    "containers": [
+      {
+        "image": "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+        "name": "app"
+      }
+    ],
+    "creationTimestamp": "2026-12-09T10:16:51Z",
+    "initContainers": [
+      {
+        "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+        "name": "init-wait"
+      },
+      {
+        "image": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+        "name": "init-os"
+      }
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "web",
+      "pod-template-hash": "774596fd47"
+    },
+    "name": "web-774596fd47",
+    "namespace": "fixtures",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "web",
+        "uid": "2918711d-8645-43c7-9d3c-e73a3df39a63"
+      }
+    ],
+    "uid": "28d4212c-f604-42c7-b4bd-2f3bbe3cbebb"
+  }
+]

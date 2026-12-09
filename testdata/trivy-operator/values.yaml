@@ -1,0 +1,18 @@
+# Helm values for the retained Trivy Operator fixtures. Operator and scanner image
+# references come from scripts/runtime.env (scripts/capture-trivy-fixtures.sh passes
+# them with --set); everything else the fixtures were captured with is here.
+# Only namespaced VulnerabilityReports matter to Konstapel, so the other scanners
+# are off to keep the capture small and deterministic.
+operator:
+  vulnerabilityScannerEnabled: true
+  sbomGenerationEnabled: false
+  configAuditScannerEnabled: false
+  rbacAssessmentScannerEnabled: false
+  infraAssessmentScannerEnabled: false
+  clusterComplianceEnabled: false
+  scanJobTimeout: 10m
+  # Keep reports for the whole capture; the chart default of 24h is unchanged in meaning.
+  scannerReportTTL: "24h"
+  metricsFindingsEnabled: false
+serviceMonitor:
+  enabled: false

@@ -5,7 +5,7 @@ source scripts/runtime.env
 
 sigstore_images=("$KONSTAPEL_SIGSTORE_FULCIO_IMAGE" "$KONSTAPEL_SIGSTORE_REKOR_IMAGE" "$KONSTAPEL_SIGSTORE_TRILLIAN_SERVER_IMAGE"
   "$KONSTAPEL_SIGSTORE_TRILLIAN_SIGNER_IMAGE" "$KONSTAPEL_SIGSTORE_DB_IMAGE" "$KONSTAPEL_SIGSTORE_TSA_IMAGE" "$KONSTAPEL_SIGSTORE_OIDC_IMAGE")
-for image in "$KONSTAPEL_NODE_IMAGE" "$KONSTAPEL_WORKLOAD_IMAGE" "$KONSTAPEL_S3_IMAGE" "$KONSTAPEL_REGISTRY_IMAGE" "$KONSTAPEL_REGISTRY_API_IMAGE" "$KONSTAPEL_PROMTOOL_IMAGE" "$KONSTAPEL_PROMETHEUS_OPERATOR_IMAGE" "$KONSTAPEL_PROMETHEUS_CONFIG_RELOADER_IMAGE" "${sigstore_images[@]}"; do
+for image in "$KONSTAPEL_NODE_IMAGE" "$KONSTAPEL_WORKLOAD_IMAGE" "$KONSTAPEL_S3_IMAGE" "$KONSTAPEL_REGISTRY_IMAGE" "$KONSTAPEL_REGISTRY_API_IMAGE" "$KONSTAPEL_PROMTOOL_IMAGE" "$KONSTAPEL_PROMETHEUS_OPERATOR_IMAGE" "$KONSTAPEL_PROMETHEUS_CONFIG_RELOADER_IMAGE" "$KONSTAPEL_TRIVY_OPERATOR_IMAGE" "$KONSTAPEL_TRIVY_IMAGE" "$KONSTAPEL_TRIVY_FIXTURE_REGULAR_FROM_IMAGE" "$KONSTAPEL_TRIVY_FIXTURE_REGULAR_TO_IMAGE" "$KONSTAPEL_TRIVY_FIXTURE_INIT_IMAGE" "$KONSTAPEL_TRIVY_FIXTURE_INIT_OS_IMAGE" "${sigstore_images[@]}"; do
   if [[ ! $image =~ ^[^[:space:]@]+:[^[:space:]@]+@sha256:[a-f0-9]{64}$ ]]; then
     echo "Runtime image must include a tag and complete SHA-256 digest: $image" >&2
     exit 1
@@ -72,4 +72,15 @@ scripts/fetch-operator-crds.sh
 scripts/fetch-operator-crds.sh --bundle >/dev/null
 # The cert-manager pin must resolve to the checksummed archive.
 scripts/fetch-chart.sh cert-manager >/dev/null
+# The Trivy Operator chart supplies the operator and scanner versions the fixtures are
+# captured with; the pinned images must be exactly those releases.
+trivy_chart=$(scripts/fetch-chart.sh trivy-operator)
+chart_operator=$(helm show chart "$trivy_chart" | sed -n 's/^appVersion: *//p' | tr -d "\"'")
+chart_scanner=$(tar -xzOf "$trivy_chart" trivy-operator/values.yaml | awk '/^trivy:/{t=1} t&&/^  image:/{i=1} t&&i&&/^    tag:/{print $2; exit}' | tr -d "\"'")
+operator_ref=${KONSTAPEL_TRIVY_OPERATOR_IMAGE%@*}
+scanner_ref=${KONSTAPEL_TRIVY_IMAGE%@*}
+if [[ ${operator_ref##*:} != "$chart_operator" || ${scanner_ref##*:} != "$chart_scanner" ]]; then
+  echo "Trivy pins differ: chart operator=$chart_operator scanner=$chart_scanner; runtime.env $KONSTAPEL_TRIVY_OPERATOR_IMAGE $KONSTAPEL_TRIVY_IMAGE" >&2
+  exit 1
+fi
 printf 'Dependency pins agree: Go %s, Kyverno %s, chart %s\n' "$expected_go" "$expected_kyverno" "$KONSTAPEL_KYVERNO_CHART_VERSION"
