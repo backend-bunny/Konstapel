@@ -150,7 +150,7 @@ func TestKyvernoOnlyBindingStatusIsUnchanged(t *testing.T) {
 		},
 	} {
 		got := run(caps)
-		if !reflect.DeepEqual(got.Status, without.Status) {
+		if !reflect.DeepEqual(stableStatus(got.Status), stableStatus(without.Status)) {
 			t.Errorf("%s: status %+v differs from %+v", name, got.Status, without.Status)
 		}
 		if cond(got, v1alpha1.ConditionProviderReady).Type != "" {
@@ -355,4 +355,13 @@ func TestProviderStatusKeepsRealEngineProblems(t *testing.T) {
 			t.Errorf("%s: overridden %v, condition %v, EngineReady %+v", tc.name, overridden, cond, engine)
 		}
 	}
+}
+
+// stableStatus drops the transition times, which differ between runs.
+func stableStatus(s v1alpha1.ComplianceBindingStatus) v1alpha1.ComplianceBindingStatus {
+	s = *s.DeepCopy()
+	for i := range s.Conditions {
+		s.Conditions[i].LastTransitionTime = metav1.Time{}
+	}
+	return s
 }
