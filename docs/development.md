@@ -362,6 +362,7 @@ toolchain; run `devbox run -- go clean -cache` after such an update.
 | Development tools | `devbox.json` and `devbox.lock` |
 | Go modules and required compiler version | `go.mod` and `go.sum`, with matching Devbox Go pin |
 | Kyverno chart version/checksum and test images | `scripts/runtime.env` |
+| Trivy Operator chart, operator and scanner pins and the Trivy fixture workload images | `scripts/runtime.env`; fixtures recaptured with `scripts/capture-trivy-fixtures.sh` (`testdata/trivy-operator`) |
 | GitHub Actions and CI Devbox version | `.github/`, with the matching Devbox schema version |
 | Documentation site (Docusaurus, LikeC4, React) | `site/package.json` exact pins and `site/package-lock.json`, with the Devbox Node pin |
 | Reviewed policy/NIST content and provenance | `content/` and its checksums |
@@ -377,7 +378,7 @@ together in three groups (Docusaurus packages, which must share a version; LikeC
 React and React DOM, which are coupled by peer dependency; and other minor and patch
 updates) with major updates as separate PRs. Every update PR, like any PR, builds the site
 and checks its links in the `checks` job, and `task deps:check` fails when a manifest pin
-and the lockfile disagree or a pin is a range. C2P integration, Kyverno runtime, and Kubernetes test-environment
+and the lockfile disagree or a pin is a range. C2P integration, Kyverno runtime, Trivy Operator runtime, and Kubernetes test-environment
 updates require release from the Dependency Dashboard before Renovate opens their
 update PRs. All updates require review; automerge is disabled. Lockfile maintenance
 runs weekly before 06:00 Monday, Europe/Stockholm.

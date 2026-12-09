@@ -35,13 +35,14 @@
     },
     {
       "customType": "regex",
-      "description": "Keep each test chart's version and archive checksum together (Kyverno, cert-manager)",
+      "description": "Keep each test chart's version and archive checksum together (Kyverno, cert-manager, Trivy Operator)",
       "managerFilePatterns": [
         "/^scripts/runtime\\.env$/"
       ],
       "matchStrings": [
         "# renovate: datasource=helm depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\nKONSTAPEL_KYVERNO_CHART_VERSION=(?<currentValue>\\S+)\\nKONSTAPEL_KYVERNO_CHART_SHA256=(?<currentDigest>[a-f0-9]{64})",
-        "# renovate: datasource=helm depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\nKONSTAPEL_CERT_MANAGER_CHART_VERSION=(?<currentValue>\\S+)\\nKONSTAPEL_CERT_MANAGER_CHART_SHA256=(?<currentDigest>[a-f0-9]{64})"
+        "# renovate: datasource=helm depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\nKONSTAPEL_CERT_MANAGER_CHART_VERSION=(?<currentValue>\\S+)\\nKONSTAPEL_CERT_MANAGER_CHART_SHA256=(?<currentDigest>[a-f0-9]{64})",
+        "# renovate: datasource=helm depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\nKONSTAPEL_TRIVY_OPERATOR_CHART_VERSION=(?<currentValue>\\S+)\\nKONSTAPEL_TRIVY_OPERATOR_CHART_SHA256=(?<currentDigest>[a-f0-9]{64})"
       ],
       "datasourceTemplate": "helm",
       "versioningTemplate": "helm"
@@ -175,6 +176,21 @@
         "custom.regex"
       ],
       "groupName": "Kubernetes test environment",
+      "dependencyDashboardApproval": true,
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "description": "Trivy Operator chart, operator and scanner are one compatibility pin; a bump needs the Trivy fixtures recaptured and the support matrix rerun (docs/development.md)",
+      "matchDepNames": [
+        "trivy-operator",
+        "mirror.gcr.io/aquasec/trivy-operator",
+        "mirror.gcr.io/aquasec/trivy"
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "groupName": "Trivy Operator runtime",
       "dependencyDashboardApproval": true,
       "semanticCommitType": "build",
       "semanticCommitScope": "deps"

@@ -1,0 +1,72 @@
+{
+  "chart": {
+    "archiveSHA256": "9c1de16f159bb9e1fca820b43cd7c5b1475fa869c2ce90541db0e747e8a4c674",
+    "name": "trivy-operator",
+    "repository": "https://aquasecurity.github.io/helm-charts",
+    "sourceCommit": "da992dff0d1ae3822af65959f485211580e5473b",
+    "sourceRepository": "https://github.com/aquasecurity/helm-charts",
+    "version": "0.38.1"
+  },
+  "cluster": {
+    "kubernetesServerVersion": "v1.37.0",
+    "nodeImage": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
+  },
+  "helmValuesOverrides": {
+    "image": {
+      "registry": "mirror.gcr.io",
+      "repository": "aquasec/trivy-operator",
+      "tag": "0.36.1"
+    },
+    "operator": {
+      "clusterComplianceEnabled": false,
+      "configAuditScannerEnabled": false,
+      "infraAssessmentScannerEnabled": false,
+      "metricsFindingsEnabled": false,
+      "rbacAssessmentScannerEnabled": false,
+      "sbomGenerationEnabled": false,
+      "scanJobTimeout": "10m",
+      "scannerReportTTL": "24h",
+      "vulnerabilityScannerEnabled": true
+    },
+    "serviceMonitor": {
+      "enabled": false
+    },
+    "trivy": {
+      "image": {
+        "registry": "mirror.gcr.io",
+        "repository": "aquasec/trivy",
+        "tag": "0.76.1"
+      }
+    }
+  },
+  "operator": {
+    "image": "mirror.gcr.io/aquasec/trivy-operator:0.36.1@sha256:05191a514247ae644dd5cc71306a94f44faff0a6a3fa817235911b911ecebcb9",
+    "pulledRepoDigest": "mirror.gcr.io/aquasec/trivy-operator@sha256:05191a514247ae644dd5cc71306a94f44faff0a6a3fa817235911b911ecebcb9",
+    "sourceCommit": "b40091af2bfba4c90b109fc0817d6c3f49bfc9a4",
+    "sourceRepository": "https://github.com/aquasecurity/trivy-operator",
+    "version": "0.36.1"
+  },
+  "scanner": {
+    "image": "mirror.gcr.io/aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+    "pulledRepoDigest": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+    "version": "0.76.1"
+  },
+  "schema": "konstapel.trivy-operator-fixtures/v1",
+  "vulnerabilityDatabase": {
+    "manifestDigestAtCapture": "sha256:8f0d90cdb90058169025cbef6905d563dc19b407f96ef48c740d93d9dfd91d96",
+    "note": "The VulnerabilityReport carries no database version or timestamp; the digest is the mutable tag resolved at capture time and is informational only.",
+    "repository": "mirror.gcr.io/aquasec/trivy-db:2"
+  },
+  "workloads": {
+    "deployment": "web",
+    "initContainers": {
+      "init-os": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+      "init-wait": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112"
+    },
+    "namespace": "fixtures",
+    "rollout": {
+      "fromRegularImage": "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+      "toRegularImage": "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    }
+  }
+}

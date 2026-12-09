@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetch a pinned test chart and verify its archive checksum:
-# scripts/fetch-chart.sh [kyverno|cert-manager] (default kyverno). Prints the
+# scripts/fetch-chart.sh [kyverno|cert-manager|trivy-operator] (default kyverno). Prints the
 # cached archive path.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,6 +12,9 @@ case ${1:-kyverno} in
   cert-manager)
     name=cert-manager version=$KONSTAPEL_CERT_MANAGER_CHART_VERSION sha=$KONSTAPEL_CERT_MANAGER_CHART_SHA256
     url="https://charts.jetstack.io/charts/cert-manager-${version}.tgz" ;;
+  trivy-operator)
+    name=trivy-operator version=$KONSTAPEL_TRIVY_OPERATOR_CHART_VERSION sha=$KONSTAPEL_TRIVY_OPERATOR_CHART_SHA256
+    url="https://github.com/aquasecurity/helm-charts/releases/download/trivy-operator-${version}/trivy-operator-${version}.tgz" ;;
   *) echo "unknown chart $1" >&2; exit 1 ;;
 esac
 mkdir -p tools
