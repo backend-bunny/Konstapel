@@ -618,7 +618,7 @@ func TestTypedEnumsMatchCatalog(t *testing.T) {
 		}
 	}
 	check("status", []string{string(StatusTrue), string(StatusFalse), string(StatusUnknown)}, statusValues)
-	check("capability", []string{string(CapabilityPolicyDelivery), string(CapabilityAssessment), string(CapabilityExceptions)}, capabilityValues)
+	check("capability", []string{string(CapabilityPolicyDelivery), string(CapabilityAssessment), string(CapabilityExceptions), string(CapabilityAssessmentTrivy)}, capabilityValues)
 	check("operation", []string{string(OperationBundleResolution), string(OperationEvidencePublication), string(OperationEvidenceCleanup)}, operationValues)
 	check("result", []string{string(ResultSuccess), string(ResultFailure)}, resultValues)
 	check("view", []string{string(ViewCurrent), string(ViewLatestClosed)}, viewValues)

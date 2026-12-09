@@ -806,14 +806,19 @@ provider's result changes (`TestCapabilityTriggerFollowsEachProvider`).
 (`TestReportingOnlyEnforcementIsNotApplicable`). Its readiness never claims
 enforcement, and it renders no engine resources.
 
-Not yet connected:
+Connected to binding status and metrics (provider-neutral, driven by the
+descriptor):
 
-- No binding can select a provider other than Kyverno: the registry does
-  not gate the targeting resolver. Binding Conditions and status therefore
-  carry only the Kyverno results.
-- Metrics report only `PolicyDelivery` and `Assessment`
-  (`konstapel_capability_condition`). Another installed provider would need
-  its own metric label before it ships.
+- A binding whose selection resolved to an installed reporting-only provider
+  other than Kyverno reports `ProviderReady` (that provider's evidence
+  capability, with distinct reasons for a missing API, an unsupported shape
+  and denied access) and EngineReady `NotApplicable`. Kyverno bindings
+  report neither. Delivery is never consulted for such a binding.
+- `konstapel_capability_condition` has a fixed label value per in-tree
+  provider that is not Kyverno (`providerCapabilityLabels`); today only
+  `assessment_trivy`. A provider without an entry adds no series, and a
+  provider that is not installed emits none. Production installs no
+  provider besides Kyverno.
 
 ## Captures
 

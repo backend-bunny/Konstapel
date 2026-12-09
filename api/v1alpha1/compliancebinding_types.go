@@ -23,6 +23,13 @@ const (
 	// ConditionEngineReady is True when every owned engine policy is ready at
 	// the current configuration revision. It never asserts workload compliance.
 	ConditionEngineReady = "EngineReady"
+	// ConditionProviderReady reports the evidence-source availability of the
+	// in-tree reporting-only provider a binding uses (its descriptor's
+	// declared APIs, shapes and read access): True when usable, False with
+	// the failed prerequisite otherwise. It is absent for a binding that
+	// does not use such a provider, and it never asserts scan coverage,
+	// evidence freshness or compliance.
+	ConditionProviderReady = "ProviderReady"
 
 	ReasonProfileNotFound      = "ProfileNotFound"
 	ReasonContentUnavailable   = "ContentUnavailable"

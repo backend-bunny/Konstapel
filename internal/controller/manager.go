@@ -370,6 +370,7 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 	// Every binding resolution selects its provider from the built-in
 	// registry and, when enabled, the current registrations.
 	ext := opts.ExternalProviders.withDefaults()
+	br.Capabilities = providers
 	br.Providers = &ProviderCatalog{Reader: mgr.GetClient(), BuiltIn: installed.Registry(), External: opts.ExternalProviders.Enabled(), MaxStatusAge: ext.MaxStatusAge}
 	bb := builder.ControllerManagedBy(mgr).
 		Named("compliancebinding").
@@ -416,7 +417,7 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 	if hub := opts.Observability; hub != nil {
 		observeRun = RunObserver{Publication: observeOperation(hub, observability.OperationEvidencePublication),
 			Cleanup: observeOperation(hub, observability.OperationEvidenceCleanup)}
-		if err := setupObservability(mgr, hub, capabilities, bundles, opts.Bundles); err != nil {
+		if err := setupObservability(mgr, hub, capabilities, providers, bundles, opts.Bundles); err != nil {
 			return nil, err
 		}
 	}
