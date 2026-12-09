@@ -1,0 +1,1265 @@
+{
+  "phases": [
+    {
+      "at": "2026-12-09T15:06:52Z",
+      "name": "initial",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:06:46Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:06:46Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1083",
+            "uid": "83c744fe-bf4e-4641-af9e-5d92d6f1921e"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:08:23Z",
+      "name": "after-pod-replaced",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:06:46Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:06:46Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1083",
+            "uid": "83c744fe-bf4e-4641-af9e-5d92d6f1921e"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:10:05Z",
+      "name": "after-operator-restart",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:06:46Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:06:46Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1083",
+            "uid": "83c744fe-bf4e-4641-af9e-5d92d6f1921e"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:11:35Z",
+      "name": "after-database-moved",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:06:46Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:06:46Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1083",
+            "uid": "83c744fe-bf4e-4641-af9e-5d92d6f1921e"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:11:35Z",
+      "name": "after-report-annotated",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:06:46Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:06:46Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1083",
+            "uid": "83c744fe-bf4e-4641-af9e-5d92d6f1921e"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:12:18Z",
+      "name": "after-copy-workload",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:06:46Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:06:46Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1083",
+            "uid": "83c744fe-bf4e-4641-af9e-5d92d6f1921e"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:13:06Z",
+      "name": "after-inplace-update",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:06:46Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:06:46Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1083",
+            "uid": "83c744fe-bf4e-4641-af9e-5d92d6f1921e"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:14:18Z",
+      "name": "after-restore",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:13:06Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "kubectl-create",
+                "operation": "Update",
+                "time": "2026-12-09T15:13:06Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1821",
+            "uid": "d18a669e-85e4-41df-a72e-612c4cdb1b09"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:27:49Z",
+      "name": "after-report-ttl",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:13:06Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "kubectl-create",
+                "operation": "Update",
+                "time": "2026-12-09T15:13:06Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1821",
+            "uid": "d18a669e-85e4-41df-a72e-612c4cdb1b09"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:31:44Z",
+      "name": "lag-unbounded",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:13:06Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "kubectl-create",
+                "operation": "Update",
+                "time": "2026-12-09T15:13:06Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "1821",
+            "uid": "d18a669e-85e4-41df-a72e-612c4cdb1b09"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:06:46Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:36:19Z",
+      "name": "lag-bounded",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:36:15Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:36:15Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "4089",
+            "uid": "c75e70a7-ff75-4ed8-8124-c194ecb2da82"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:36:15Z"
+          }
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T15:41:02Z",
+      "name": "sbom",
+      "reports": [
+        {
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "20m0s"
+            },
+            "creationTimestamp": "2026-12-09T15:36:15Z",
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "5bb5567954",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "web-7844cc9c54",
+              "trivy-operator.resource.namespace": "restore"
+            },
+            "managedFields": [
+              {
+                "fields": [
+                  "f:metadata",
+                  "f:report"
+                ],
+                "manager": "trivy-operator",
+                "operation": "Update",
+                "time": "2026-12-09T15:36:15Z"
+              }
+            ],
+            "name": "replicaset-web-7844cc9c54-app",
+            "namespace": "restore",
+            "ownerReferences": [
+              {
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "web-7844cc9c54",
+                "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+              }
+            ],
+            "resourceVersion": "4089",
+            "uid": "c75e70a7-ff75-4ed8-8124-c194ecb2da82"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "findings": [
+              "CVE-2022-2097 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-2097 libssl1.1 1.1.1o-r0",
+              "CVE-2022-30065 busybox 1.35.0-r13",
+              "CVE-2022-30065 ssl_client 1.35.0-r13",
+              "CVE-2022-37434 zlib 1.2.12-r1",
+              "CVE-2022-4304 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4304 libssl1.1 1.1.1o-r0",
+              "CVE-2022-4450 libcrypto1.1 1.1.1o-r0",
+              "CVE-2022-4450 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0215 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0215 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0286 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0286 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0464 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0464 libssl1.1 1.1.1o-r0",
+              "CVE-2023-0465 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-0465 libssl1.1 1.1.1o-r0",
+              "CVE-2023-2650 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-2650 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3446 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3446 libssl1.1 1.1.1o-r0",
+              "CVE-2023-3817 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-3817 libssl1.1 1.1.1o-r0",
+              "CVE-2023-42366 busybox 1.35.0-r13",
+              "CVE-2023-42366 ssl_client 1.35.0-r13",
+              "CVE-2023-5678 libcrypto1.1 1.1.1o-r0",
+              "CVE-2023-5678 libssl1.1 1.1.1o-r0",
+              "CVE-2025-26519 musl 1.2.3-r0",
+              "CVE-2025-26519 musl-utils 1.2.3-r0"
+            ],
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T15:36:15Z"
+          }
+        }
+      ]
+    }
+  ],
+  "scenario": "restore"
+}

@@ -1,0 +1,231 @@
+{
+  "chart": {
+    "archiveSHA256": "9c1de16f159bb9e1fca820b43cd7c5b1475fa869c2ce90541db0e747e8a4c674",
+    "name": "trivy-operator",
+    "version": "0.38.1"
+  },
+  "cluster": {
+    "kubernetesServerVersion": "v1.37.0",
+    "nodeImage": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
+  },
+  "configurations": {
+    "bounded": {
+      "helmValuesOverrides": {
+        "excludeNamespaces": "kube-system,local-path-storage,trivy-system",
+        "image": {
+          "registry": "mirror.gcr.io",
+          "repository": "aquasec/trivy-operator",
+          "tag": "0.36.1"
+        },
+        "operator": {
+          "clusterComplianceEnabled": false,
+          "configAuditScannerEnabled": false,
+          "infraAssessmentScannerEnabled": false,
+          "metricsFindingsEnabled": false,
+          "rbacAssessmentScannerEnabled": false,
+          "sbomGenerationEnabled": false,
+          "scanJobTTL": "1m",
+          "scanJobTimeout": "10m",
+          "scanJobsConcurrentLimit": 4,
+          "scannerReportTTL": "20m",
+          "vulnerabilityScannerEnabled": true
+        },
+        "serviceMonitor": {
+          "enabled": false
+        },
+        "trivy": {
+          "dbRegistry": "konstapel-trivy-evaluation-registry:5000",
+          "dbRepositoryInsecure": "true",
+          "image": {
+            "registry": "mirror.gcr.io",
+            "repository": "aquasec/trivy",
+            "tag": "0.76.1"
+          }
+        }
+      },
+      "operatorSettings": {
+        "OPERATOR_CACHE_REPORT_TTL": "120h",
+        "OPERATOR_CLUSTER_SBOM_CACHE_ENABLED": "false",
+        "OPERATOR_EXPOSED_SECRET_SCANNER_ENABLED": "true",
+        "OPERATOR_SBOM_GENERATION_ENABLED": "false",
+        "OPERATOR_SCANNER_REPORT_TTL": "20m",
+        "OPERATOR_SCAN_JOB_TIMEOUT": "10m",
+        "OPERATOR_SCAN_JOB_TTL": "1m",
+        "OPERATOR_VULNERABILITY_SCANNER_ENABLED": "true",
+        "OPERATOR_VULNERABILITY_SCANNER_SCAN_ONLY_CURRENT_REVISIONS": "true"
+      }
+    },
+    "initial": {
+      "helmValuesOverrides": {
+        "excludeNamespaces": "kube-system,local-path-storage,trivy-system",
+        "image": {
+          "registry": "mirror.gcr.io",
+          "repository": "aquasec/trivy-operator",
+          "tag": "0.36.1"
+        },
+        "operator": {
+          "clusterComplianceEnabled": false,
+          "configAuditScannerEnabled": false,
+          "infraAssessmentScannerEnabled": false,
+          "metricsFindingsEnabled": false,
+          "rbacAssessmentScannerEnabled": false,
+          "sbomGenerationEnabled": false,
+          "scanJobTimeout": "10m",
+          "scanJobsConcurrentLimit": 4,
+          "scannerReportTTL": "20m",
+          "vulnerabilityScannerEnabled": true
+        },
+        "serviceMonitor": {
+          "enabled": false
+        },
+        "trivy": {
+          "dbRegistry": "konstapel-trivy-evaluation-registry:5000",
+          "dbRepositoryInsecure": "true",
+          "image": {
+            "registry": "mirror.gcr.io",
+            "repository": "aquasec/trivy",
+            "tag": "0.76.1"
+          }
+        }
+      },
+      "operatorSettings": {
+        "OPERATOR_CACHE_REPORT_TTL": "120h",
+        "OPERATOR_CLUSTER_SBOM_CACHE_ENABLED": "false",
+        "OPERATOR_EXPOSED_SECRET_SCANNER_ENABLED": "true",
+        "OPERATOR_SBOM_GENERATION_ENABLED": "false",
+        "OPERATOR_SCANNER_REPORT_TTL": "20m",
+        "OPERATOR_SCAN_JOB_TIMEOUT": "10m",
+        "OPERATOR_SCAN_JOB_TTL": "",
+        "OPERATOR_VULNERABILITY_SCANNER_ENABLED": "true",
+        "OPERATOR_VULNERABILITY_SCANNER_SCAN_ONLY_CURRENT_REVISIONS": "true"
+      }
+    },
+    "sbom": {
+      "helmValuesOverrides": {
+        "excludeNamespaces": "kube-system,local-path-storage,trivy-system",
+        "image": {
+          "registry": "mirror.gcr.io",
+          "repository": "aquasec/trivy-operator",
+          "tag": "0.36.1"
+        },
+        "operator": {
+          "clusterComplianceEnabled": false,
+          "clusterSbomCacheEnabled": true,
+          "configAuditScannerEnabled": false,
+          "infraAssessmentScannerEnabled": false,
+          "metricsFindingsEnabled": false,
+          "rbacAssessmentScannerEnabled": false,
+          "sbomGenerationEnabled": true,
+          "scanJobTTL": "1m",
+          "scanJobTimeout": "10m",
+          "scanJobsConcurrentLimit": 4,
+          "scannerReportTTL": "20m",
+          "vulnerabilityScannerEnabled": true
+        },
+        "serviceMonitor": {
+          "enabled": false
+        },
+        "trivy": {
+          "dbRegistry": "konstapel-trivy-evaluation-registry:5000",
+          "dbRepositoryInsecure": "true",
+          "image": {
+            "registry": "mirror.gcr.io",
+            "repository": "aquasec/trivy",
+            "tag": "0.76.1"
+          }
+        }
+      },
+      "operatorSettings": {
+        "OPERATOR_CACHE_REPORT_TTL": "120h",
+        "OPERATOR_CLUSTER_SBOM_CACHE_ENABLED": "true",
+        "OPERATOR_EXPOSED_SECRET_SCANNER_ENABLED": "true",
+        "OPERATOR_SBOM_GENERATION_ENABLED": "true",
+        "OPERATOR_SCANNER_REPORT_TTL": "20m",
+        "OPERATOR_SCAN_JOB_TIMEOUT": "10m",
+        "OPERATOR_SCAN_JOB_TTL": "1m",
+        "OPERATOR_VULNERABILITY_SCANNER_ENABLED": "true",
+        "OPERATOR_VULNERABILITY_SCANNER_SCAN_ONLY_CURRENT_REVISIONS": "true"
+      }
+    }
+  },
+  "operator": {
+    "image": "mirror.gcr.io/aquasec/trivy-operator:0.36.1@sha256:05191a514247ae644dd5cc71306a94f44faff0a6a3fa817235911b911ecebcb9",
+    "sourceCommit": "b40091af2bfba4c90b109fc0817d6c3f49bfc9a4",
+    "version": "0.36.1"
+  },
+  "scanner": {
+    "image": "mirror.gcr.io/aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+    "version": "0.76.1"
+  },
+  "scannerSettings": {
+    "trivy.dbRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "trivy.dbRepositoryInsecure": "true",
+    "trivy.mode": "Standalone",
+    "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+    "trivy.tag": "0.76.1"
+  },
+  "scenario": {
+    "database": {
+      "a": {
+        "layerDigest": "sha256:eb54dc5da523005f3729fd2e86bf1f9e564eca8fa1af21cb53e4dbf547ce0b57",
+        "manifestDigest": "sha256:6ba3653da1a054bc6ca826e7dcb200736c5fd26120264dc6b1ea66acea36690b",
+        "metadata": {
+          "DownloadedAt": "0001-01-01T00:00:00Z",
+          "NextUpdate": "2026-12-10T13:20:02.076774263Z",
+          "UpdatedAt": "2026-12-09T13:20:02.076774632Z",
+          "Version": 2
+        }
+      },
+      "b": {
+        "layerDigest": "sha256:3afca73c19abcebf58028560cf9eff6c0e6b989c66766029b62823aabdf1d49f",
+        "manifestDigest": "sha256:998edd399954d07a7c672f6a971b3bcef7dc52972ab2e5924ba709ba99fa82a9",
+        "metadata": {
+          "DownloadedAt": "0001-01-01T00:00:00Z",
+          "NextUpdate": "2026-12-10T13:20:02.076774263Z",
+          "UpdatedAt": "2026-12-09T15:03:24Z",
+          "Version": 2
+        }
+      },
+      "repository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db:2"
+    },
+    "images": {
+      "alpine316": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+      "alpine317": "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+      "alpine318": "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    },
+    "registry": "konstapel-trivy-evaluation-registry:5000",
+    "scannerReportTTL": "20m"
+  },
+  "schema": "konstapel.trivy-operator-evaluation-time-fixtures/v1",
+  "testRegistryImage": "docker.io/library/registry:3.1.3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469",
+  "timeline": {
+    "copyWorkloadCreated": "2026-12-09T15:11:35Z",
+    "databaseMoved": "2026-12-09T15:10:05Z",
+    "inplaceUpdated": "2026-12-09T15:12:18Z",
+    "lagBoundedJobCompleted": "2026-12-09T15:32:39Z",
+    "lagBoundedJobDeleted": "2026-12-09T15:33:39Z",
+    "lagBoundedOperatorStarted": "2026-12-09T15:34:39Z",
+    "lagBoundedOperatorStopped": "2026-12-09T15:31:58Z",
+    "lagUnboundedJobCompleted": "2026-12-09T15:28:33Z",
+    "lagUnboundedOperatorStarted": "2026-12-09T15:31:33Z",
+    "lagUnboundedOperatorStopped": "2026-12-09T15:27:51Z",
+    "operatorRestarted": "2026-12-09T15:08:23Z",
+    "podReplaced": "2026-12-09T15:06:52Z",
+    "reportAnnotated": "2026-12-09T15:11:35Z",
+    "reportRestored": "2026-12-09T15:13:06Z",
+    "sbomDigestCached": "2026-12-09T15:38:28Z",
+    "sbomTagCached": "2026-12-09T15:40:08Z",
+    "snapshot:after-copy-workload": "2026-12-09T15:12:18Z",
+    "snapshot:after-database-moved": "2026-12-09T15:11:35Z",
+    "snapshot:after-inplace-update": "2026-12-09T15:13:06Z",
+    "snapshot:after-operator-restart": "2026-12-09T15:10:05Z",
+    "snapshot:after-pod-replaced": "2026-12-09T15:08:23Z",
+    "snapshot:after-report-annotated": "2026-12-09T15:11:35Z",
+    "snapshot:after-report-ttl": "2026-12-09T15:27:49Z",
+    "snapshot:after-restore": "2026-12-09T15:14:18Z",
+    "snapshot:initial": "2026-12-09T15:06:52Z",
+    "snapshot:lag-bounded": "2026-12-09T15:36:19Z",
+    "snapshot:lag-unbounded": "2026-12-09T15:31:44Z",
+    "snapshot:sbom": "2026-12-09T15:41:02Z"
+  }
+}

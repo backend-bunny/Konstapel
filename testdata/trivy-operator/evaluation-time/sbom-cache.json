@@ -1,0 +1,299 @@
+{
+  "clusterSbomReports": [
+    {
+      "kind": "ClusterSbomReport",
+      "metadata": {
+        "annotations": {
+          "trivy-operator.aquasecurity.github.io/report-ttl": "120h0m0s"
+        },
+        "creationTimestamp": "2026-12-09T15:38:20Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "trivy-operator",
+          "resource-image-id": "586c5f96c6"
+        },
+        "name": "586c5f96c6",
+        "namespace": null,
+        "ownerReferences": [],
+        "uid": "9f76c76d-70a6-4883-a986-0b832167c9ea"
+      },
+      "report": {
+        "artifact": {
+          "digest": "sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+          "repository": "library/alpine",
+          "tag": "docker.io/library/alpine:3.17.0"
+        },
+        "registry": {
+          "server": "index.docker.io"
+        },
+        "scanner": {
+          "name": "Trivy",
+          "vendor": "Aqua Security",
+          "version": "0.76.1"
+        },
+        "summary": {
+          "componentsCount": 17,
+          "dependenciesCount": 17
+        },
+        "updateTimestamp": "2026-12-09T15:39:13Z"
+      }
+    },
+    {
+      "kind": "ClusterSbomReport",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-09T15:36:22Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "trivy-operator",
+          "resource-image-id": "5bb5c5fbd5",
+          "trivy-operator.aquasecurity.github.io/sbom-type": "kbom"
+        },
+        "name": "5bb5c5fbd5",
+        "namespace": null,
+        "ownerReferences": [],
+        "uid": "1254870b-f91f-4034-b19d-33d48d8048b4"
+      },
+      "report": {
+        "artifact": {
+          "repository": "kubernetes",
+          "tag": "1.37.0"
+        },
+        "registry": {
+          "server": "k8s.io"
+        },
+        "scanner": {
+          "name": "Trivy",
+          "vendor": "Aqua Security",
+          "version": "0.76.1"
+        },
+        "summary": {
+          "componentsCount": 22,
+          "dependenciesCount": 11
+        },
+        "updateTimestamp": "2026-12-09T15:36:22Z"
+      }
+    },
+    {
+      "kind": "ClusterSbomReport",
+      "metadata": {
+        "annotations": {
+          "trivy-operator.aquasecurity.github.io/report-ttl": "120h0m0s"
+        },
+        "creationTimestamp": "2026-12-09T15:40:03Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "trivy-operator",
+          "resource-image-id": "86c4557585"
+        },
+        "name": "86c4557585",
+        "namespace": null,
+        "ownerReferences": [],
+        "uid": "ba9725b7-3580-4156-9637-6e094c1efaa2"
+      },
+      "report": {
+        "artifact": {
+          "digest": "sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+          "repository": "library/alpine",
+          "tag": "3.18.0"
+        },
+        "registry": {
+          "server": "index.docker.io"
+        },
+        "scanner": {
+          "name": "Trivy",
+          "vendor": "Aqua Security",
+          "version": "0.76.1"
+        },
+        "summary": {
+          "componentsCount": 17,
+          "dependenciesCount": 17
+        },
+        "updateTimestamp": "2026-12-09T15:40:03Z"
+      }
+    }
+  ],
+  "sbomReports": [
+    {
+      "kind": "SbomReport",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-09T15:38:20Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "trivy-operator",
+          "resource-spec-hash": "5ccdcd69",
+          "trivy-operator.container.name": "app",
+          "trivy-operator.resource.kind": "ReplicaSet",
+          "trivy-operator.resource.name": "first-646f49d87",
+          "trivy-operator.resource.namespace": "sbom"
+        },
+        "name": "replicaset-first-646f49d87-app",
+        "namespace": "sbom",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "first-646f49d87",
+            "uid": "2df4b2cb-0afa-4898-ba7b-024df4fd1c41"
+          }
+        ],
+        "uid": "2b42619e-def6-4640-a4fa-9a5baa6ecc36"
+      },
+      "report": {
+        "artifact": {
+          "digest": "sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+          "repository": "library/alpine",
+          "tag": "docker.io/library/alpine:3.17.0"
+        },
+        "registry": {
+          "server": "index.docker.io"
+        },
+        "scanner": {
+          "name": "Trivy",
+          "vendor": "Aqua Security",
+          "version": "0.76.1"
+        },
+        "summary": {
+          "componentsCount": 17,
+          "dependenciesCount": 17
+        },
+        "updateTimestamp": "2026-12-09T15:38:20Z"
+      }
+    },
+    {
+      "kind": "SbomReport",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-09T15:40:09Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "trivy-operator",
+          "resource-spec-hash": "c58d688b6",
+          "trivy-operator.container.name": "app",
+          "trivy-operator.resource.kind": "ReplicaSet",
+          "trivy-operator.resource.name": "fourth-9dfcb47cb",
+          "trivy-operator.resource.namespace": "sbom"
+        },
+        "name": "replicaset-fourth-9dfcb47cb-app",
+        "namespace": "sbom",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "fourth-9dfcb47cb",
+            "uid": "528074b8-07b8-41f6-912a-ab469e6df32d"
+          }
+        ],
+        "uid": "aaef811e-355f-4432-a7d3-73b24513bacd"
+      },
+      "report": {
+        "artifact": {
+          "digest": "sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+          "repository": "library/alpine",
+          "tag": "3.18.0"
+        },
+        "registry": {
+          "server": "index.docker.io"
+        },
+        "scanner": {
+          "name": "Trivy",
+          "vendor": "Aqua Security",
+          "version": "0.76.1"
+        },
+        "summary": {
+          "componentsCount": 17,
+          "dependenciesCount": 17
+        },
+        "updateTimestamp": "2026-12-09T15:40:03Z"
+      }
+    },
+    {
+      "kind": "SbomReport",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-09T15:39:13Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "trivy-operator",
+          "resource-spec-hash": "5ccdcd69",
+          "trivy-operator.container.name": "app",
+          "trivy-operator.resource.kind": "ReplicaSet",
+          "trivy-operator.resource.name": "second-5fb967765c",
+          "trivy-operator.resource.namespace": "sbom"
+        },
+        "name": "replicaset-second-5fb967765c-app",
+        "namespace": "sbom",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "second-5fb967765c",
+            "uid": "4d93de0c-ef9a-49ca-b357-9193e0eef1c6"
+          }
+        ],
+        "uid": "a29078c5-45ed-4d16-8f41-099e9000e637"
+      },
+      "report": {
+        "artifact": {
+          "digest": "sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+          "repository": "library/alpine",
+          "tag": "docker.io/library/alpine:3.17.0"
+        },
+        "registry": {
+          "server": "index.docker.io"
+        },
+        "scanner": {
+          "name": "Trivy",
+          "vendor": "Aqua Security",
+          "version": "0.76.1"
+        },
+        "summary": {
+          "componentsCount": 17,
+          "dependenciesCount": 17
+        },
+        "updateTimestamp": "2026-12-09T15:39:13Z"
+      }
+    },
+    {
+      "kind": "SbomReport",
+      "metadata": {
+        "annotations": {},
+        "creationTimestamp": "2026-12-09T15:40:03Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "trivy-operator",
+          "resource-spec-hash": "c58d688b6",
+          "trivy-operator.container.name": "app",
+          "trivy-operator.resource.kind": "ReplicaSet",
+          "trivy-operator.resource.name": "third-7878f7d897",
+          "trivy-operator.resource.namespace": "sbom"
+        },
+        "name": "replicaset-third-7878f7d897-app",
+        "namespace": "sbom",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "third-7878f7d897",
+            "uid": "3a3bea5b-05e4-4820-a724-a9f7a2824adb"
+          }
+        ],
+        "uid": "bf4dc420-f3f6-45ca-8572-4c76e8149559"
+      },
+      "report": {
+        "artifact": {
+          "digest": "sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11",
+          "repository": "library/alpine",
+          "tag": "3.18.0"
+        },
+        "registry": {
+          "server": "index.docker.io"
+        },
+        "scanner": {
+          "name": "Trivy",
+          "vendor": "Aqua Security",
+          "version": "0.76.1"
+        },
+        "summary": {
+          "componentsCount": 17,
+          "dependenciesCount": 17
+        },
+        "updateTimestamp": "2026-12-09T15:40:03Z"
+      }
+    }
+  ]
+}
