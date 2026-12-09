@@ -4,8 +4,10 @@
 # regular and an init container from one image revision to the next, wait for the
 # operator's VulnerabilityReports, and write sanitized fixtures.
 #   devbox run -- bash scripts/capture-trivy-fixtures.sh KUBECONFIG WORKDIR [SCENARIO]
-# SCENARIO is "rollout" (default, these fixtures) or "correlation" (task 1.2 digest
-# and owner correlation evidence, scripts/capture-trivy-correlation.sh).
+# SCENARIO is "rollout" (default, these fixtures), "correlation" (task 1.2 digest
+# and owner correlation evidence, scripts/capture-trivy-correlation.sh) or
+# "scanner-behavior" (task 1.4 filtering, suppression and failed-scan evidence,
+# scripts/capture-trivy-scanner-behavior.sh).
 # Serialize with other live runs: flock /tmp/konstapel-live-cluster.lock ...
 # Only the cluster this run created (kube-system UID recorded at creation) is deleted.
 set -euo pipefail
@@ -13,6 +15,7 @@ cd "$(dirname "$0")/.."
 case ${3:-rollout} in
   rollout) ;;
   correlation) exec scripts/capture-trivy-correlation.sh "$1" "$2" ;;
+  scanner-behavior) exec scripts/capture-trivy-scanner-behavior.sh "$1" "$2" ;;
   *) echo "unknown scenario ${3}" >&2; exit 1 ;;
 esac
 source scripts/runtime.env

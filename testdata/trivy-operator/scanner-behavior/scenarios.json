@@ -1,0 +1,1769 @@
+[
+  {
+    "ended": "2026-12-09T13:31:33Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "baseline-57c97888c7",
+    "reportBytes": [
+      187467
+    ],
+    "reportNames": [
+      "replicaset-baseline-57c97888c7-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:30:19Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:31:26Z",
+        "name": "scan-vulnerabilityreport-6f568f598c",
+        "resource": "baseline-57c97888c7"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:30:21Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "c1c76209-154f-43d7-bb43-3ddb0de82ac1"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "c1c76209-154f-43d7-bb43-3ddb0de82ac1",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:30:33Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:30:33Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:30:33Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:30:33Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:31:18Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:31:26Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-6f568f598c-kzkvz",
+        "phase": "Running",
+        "reason": null,
+        "resource": "baseline-57c97888c7"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "baseline",
+    "started": "2026-12-09T13:30:18Z",
+    "trivyConfigDelta": {}
+  },
+  {
+    "ended": "2026-12-09T13:32:39Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "severity-high-critical-84565d9d56",
+    "reportBytes": [
+      33538
+    ],
+    "reportNames": [
+      "replicaset-severity-high-critical-84565d9d56-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:31:39Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:32:32Z",
+        "name": "scan-vulnerabilityreport-55fbf47f75",
+        "resource": "severity-high-critical-84565d9d56"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:31:39Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "c85b240d-e64c-40d4-8536-53b751fa0d38"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "c85b240d-e64c-40d4-8536-53b751fa0d38",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:31:40Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:31:40Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:31:40Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:31:40Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:32:23Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:32:32Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-55fbf47f75-llstk",
+        "phase": "Running",
+        "reason": null,
+        "resource": "severity-high-critical-84565d9d56"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "severity-high-critical",
+    "started": "2026-12-09T13:31:39Z",
+    "trivyConfigDelta": {
+      "trivy.severity": "HIGH,CRITICAL"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:33:37Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "ignore-unfixed-5bfbc965d8",
+    "reportBytes": [
+      92033
+    ],
+    "reportNames": [
+      "replicaset-ignore-unfixed-5bfbc965d8-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:32:45Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:33:29Z",
+        "name": "scan-vulnerabilityreport-6fd6bdfcc",
+        "resource": "ignore-unfixed-5bfbc965d8"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:32:45Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "df09744b-a150-42d0-95a3-65cdf8a9a1c0"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "df09744b-a150-42d0-95a3-65cdf8a9a1c0",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:32:46Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:32:46Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:32:46Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:32:46Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:33:21Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:33:29Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-6fd6bdfcc-l8q58",
+        "phase": "Succeeded",
+        "reason": null,
+        "resource": "ignore-unfixed-5bfbc965d8"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.ignoreUnfixed": "true",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "ignore-unfixed",
+    "started": "2026-12-09T13:32:45Z",
+    "trivyConfigDelta": {
+      "trivy.ignoreUnfixed": "true"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:34:37Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "ignorefile-yaml-85cd66df56",
+    "reportBytes": [
+      185571
+    ],
+    "reportNames": [
+      "replicaset-ignorefile-yaml-85cd66df56-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [
+          {
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "Complete"
+          },
+          {
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "SuccessCriteriaMet"
+          }
+        ],
+        "firstSeen": "2026-12-09T13:33:43Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:34:31Z",
+        "name": "scan-vulnerabilityreport-64d58f9cd4",
+        "resource": "ignorefile-yaml-85cd66df56"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:33:43Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "eb956f5a-33c8-4148-9b59-42e263ac4812"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "eb956f5a-33c8-4148-9b59-42e263ac4812",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:33:43Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:33:43Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:33:43Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:33:43Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:34:21Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:34:31Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-64d58f9cd4-fxfz7",
+        "phase": "Succeeded",
+        "reason": null,
+        "resource": "ignorefile-yaml-85cd66df56"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.ignoreFile": "vulnerabilities:\n- id: CVE-2023-45853\n  statement: Konstapel fixture suppression (zlib1g, will_not_fix)\n- id: CVE-2025-69720\n  statement: Konstapel fixture suppression (ncurses, affected)",
+      "trivy.ignoreFileName": ".trivyignore.yaml",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "ignorefile-yaml",
+    "started": "2026-12-09T13:33:42Z",
+    "trivyConfigDelta": {
+      "trivy.ignoreFile": "vulnerabilities:\n- id: CVE-2023-45853\n  statement: Konstapel fixture suppression (zlib1g, will_not_fix)\n- id: CVE-2025-69720\n  statement: Konstapel fixture suppression (ncurses, affected)",
+      "trivy.ignoreFileName": ".trivyignore.yaml"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:35:35Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "ignorefile-chart-list-578b899884",
+    "reportBytes": [
+      187511
+    ],
+    "reportNames": [
+      "replicaset-ignorefile-chart-list-578b899884-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:34:43Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:35:28Z",
+        "name": "scan-vulnerabilityreport-5b56cbdd8f",
+        "resource": "ignorefile-chart-list-578b899884"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:34:43Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "78365d87-f501-468c-b1d2-553b2b608c03"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "78365d87-f501-468c-b1d2-553b2b608c03",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:34:43Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:34:43Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:34:43Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:34:43Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:35:20Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:35:28Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-5b56cbdd8f-5fjdz",
+        "phase": "Running",
+        "reason": null,
+        "resource": "ignorefile-chart-list-578b899884"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.ignoreFile": "- CVE-2023-45853\n",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "ignorefile-chart-list",
+    "started": "2026-12-09T13:34:42Z",
+    "trivyConfigDelta": {
+      "trivy.ignoreFile": "- CVE-2023-45853\n"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:36:30Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "ignore-policy-75b5fcfb9c",
+    "reportBytes": [
+      184517
+    ],
+    "reportNames": [
+      "replicaset-ignore-policy-75b5fcfb9c-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:35:41Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:36:23Z",
+        "name": "scan-vulnerabilityreport-6d658d5c94",
+        "resource": "ignore-policy-75b5fcfb9c"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:35:41Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "57a2055d-f43b-4141-b970-a73e7fccb656"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "57a2055d-f43b-4141-b970-a73e7fccb656",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:35:42Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:35:42Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:35:42Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:35:42Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:36:16Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:36:23Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "2",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-6d658d5c94-7br26",
+        "phase": "Succeeded",
+        "reason": null,
+        "resource": "ignore-policy-75b5fcfb9c"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.ignorePolicy.scanner-behavior": "package trivy\n\nimport rego.v1\n\ndefault ignore := false\n\nignore if input.Severity == \"CRITICAL\"",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "2",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "18m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "ignore-policy",
+    "started": "2026-12-09T13:35:41Z",
+    "trivyConfigDelta": {
+      "trivy.ignorePolicy.scanner-behavior": "package trivy\n\nimport rego.v1\n\ndefault ignore := false\n\nignore if input.Severity == \"CRITICAL\"",
+      "trivy.resources.limits.cpu": "2",
+      "trivy.timeout": "18m0s"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:37:32Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "configfile-ignore-unfixed-78878d8d5",
+    "reportBytes": [
+      92059
+    ],
+    "reportNames": [
+      "replicaset-configfile-ignore-unfixed-78878d8d5-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:36:36Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:37:25Z",
+        "name": "scan-vulnerabilityreport-6fbc74998c",
+        "resource": "configfile-ignore-unfixed-78878d8d5"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:36:36Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --config /etc/trivy/trivy-config.yaml --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "a9f411b5-27f0-40eb-b117-102680fd4630"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "a9f411b5-27f0-40eb-b117-102680fd4630",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:36:37Z\tINFO\tLoaded\tfile_path=\"/etc/trivy/trivy-config.yaml\"",
+          "2026-12-09T13:36:37Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:36:37Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:36:37Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:36:37Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:37:17Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:37:25Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-6fbc74998c-tmv5b",
+        "phase": "Running",
+        "reason": null,
+        "resource": "configfile-ignore-unfixed-78878d8d5"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.configFile": "vulnerability:\n  ignore-unfixed: true\n",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "configfile-ignore-unfixed",
+    "started": "2026-12-09T13:36:36Z",
+    "trivyConfigDelta": {
+      "trivy.configFile": "vulnerability:\n  ignore-unfixed: true\n"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:38:31Z",
+    "expect": "report",
+    "failedScanAttemptSeen": null,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "vex-configfile-556c4fb7f4",
+    "reportBytes": [
+      186987
+    ],
+    "reportNames": [
+      "replicaset-vex-configfile-556c4fb7f4-app"
+    ],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:37:38Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:38:23Z",
+        "name": "scan-vulnerabilityreport-cf74f5859",
+        "resource": "vex-configfile-556c4fb7f4"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:37:38Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --config /etc/trivy/trivy-config.yaml --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "93c0128c-0b20-4499-b214-47c1e374811b"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "93c0128c-0b20-4499-b214-47c1e374811b",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:37:39Z\tINFO\tLoaded\tfile_path=\"/etc/trivy/trivy-config.yaml\"",
+          "2026-12-09T13:37:39Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:37:39Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:37:39Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:37:39Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:38:15Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:38:23Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-cf74f5859-clkc5",
+        "phase": "Succeeded",
+        "reason": null,
+        "resource": "vex-configfile-556c4fb7f4"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.configFile": "vulnerability:\n  vex:\n  - /etc/trivy/konstapel.openvex.json\n",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.ignoreFile": "{\"@context\":\"https://openvex.dev/ns/v0.2.0\",\"@id\":\"https://konstapel.invalid/vex/scanner-behavior-1\",\"author\":\"Konstapel fixture\",\"timestamp\":\"2026-12-09T00:00:00Z\",\"version\":1,\"statements\":[{\"vulnerability\":{\"name\":\"CVE-2023-45853\"},\"products\":[{\"@id\":\"pkg:deb/debian/zlib1g@1.2.13.dfsg-1?arch=amd64&distro=debian-12.0&epoch=1\"}],\"status\":\"not_affected\",\"justification\":\"vulnerable_code_not_in_execute_path\"}]}",
+      "trivy.ignoreFileName": "konstapel.openvex.json",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "vex-configfile",
+    "started": "2026-12-09T13:37:38Z",
+    "trivyConfigDelta": {
+      "trivy.configFile": "vulnerability:\n  vex:\n  - /etc/trivy/konstapel.openvex.json\n",
+      "trivy.ignoreFile": "{\"@context\":\"https://openvex.dev/ns/v0.2.0\",\"@id\":\"https://konstapel.invalid/vex/scanner-behavior-1\",\"author\":\"Konstapel fixture\",\"timestamp\":\"2026-12-09T00:00:00Z\",\"version\":1,\"statements\":[{\"vulnerability\":{\"name\":\"CVE-2023-45853\"},\"products\":[{\"@id\":\"pkg:deb/debian/zlib1g@1.2.13.dfsg-1?arch=amd64&distro=debian-12.0&epoch=1\"}],\"status\":\"not_affected\",\"justification\":\"vulnerable_code_not_in_execute_path\"}]}",
+      "trivy.ignoreFileName": "konstapel.openvex.json"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:43:37Z",
+    "expect": "none",
+    "failedScanAttemptSeen": false,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "oversized-54c886bb55",
+    "reportBytes": [],
+    "reportNames": [],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:38:37Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:39:23Z",
+        "name": "scan-vulnerabilityreport-6f784c9668",
+        "resource": "oversized-54c886bb55"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:38:37Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "0220ee31-658d-4429-adff-cd3b633db8ca"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "0220ee31-658d-4429-adff-cd3b633db8ca",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:38:38Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:38:38Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:38:38Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:38:38Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:39:13Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:39:23Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-6f784c9668-kgs2r",
+        "phase": "Succeeded",
+        "reason": null,
+        "resource": "oversized-54c886bb55"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "Description,Links,CVSS,Target,Class,PackagePath,PackageType",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "oversized",
+    "started": "2026-12-09T13:38:36Z",
+    "trivyConfigDelta": {
+      "trivy.additionalVulnerabilityReportFields": "Description,Links,CVSS,Target,Class,PackagePath,PackageType"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:47:43Z",
+    "expect": "none",
+    "failedScanAttemptSeen": true,
+    "image": "docker.io/library/debian:12.0-slim@sha256:0000000000000000000000000000000000000000000000000000000000000001",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "unpullable-85f9d45d68",
+    "reportBytes": [],
+    "reportNames": [],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:43:43Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:44:19Z",
+        "name": "scan-vulnerabilityreport-69b55cc758",
+        "resource": "unpullable-85f9d45d68"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 1,
+                "message": "rd compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-java-db:1\"\n2026-12-09T13:44:17Z\tWARN\t\"--slow\" is deprecated. Use \"--parallel 1\" instead.\n2026-12-09T13:44:17Z\tINFO\t[image] Container image config scanners\tscanners=[secret]\n2026-12-09T13:44:17Z\tINFO\t[vuln] Vulnerability scanning is enabled\n2026-12-09T13:44:17Z\tINFO\t[secret] Secret scanning is enabled\n2026-12-09T13:44:17Z\tINFO\t[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning\n2026-12-09T13:44:17Z\tINFO\t[secret] Please see https://trivy.dev/docs/v0.76/guide/scanner/secret#recommendation for faster secret detection\n\n📣 \u001b[34mNotices:\u001b[0m\n  - Version 0.77.0 of Trivy is now available, current version is 0.76.1\n\nTo suppress version checks, run Trivy scans with the --skip-version-check flag\n\n2026-12-09T13:44:18Z\tFATAL\tFatal error\trun error: image scan error: scan error: unable to initialize a scan service: unable to initialize artifact: unable to initialize container image: unable to find the specified image \"docker.io/library/debian:12.0-slim@sha256:0000000000000000000000000000000000000000000000000000000000000001\" in [\"docker\" \"containerd\" \"podman\" \"remote\"]: 4 errors occurred:\n\t* docker error: unable to inspect the image (docker.io/library/debian:12.0-slim@sha256:0000000000000000000000000000000000000000000000000000000000000001): failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory\n\t* containerd error: containerd socket not found: /run/containerd/containerd.sock\n\t* podman error: unable to initialize Podman client: no podman socket found: stat podman/podman.sock: no such file or directory\n\t* remote error: GET https://index.docker.io/v2/library/debian/manifests/sha256:0000000000000000000000000000000000000000000000000000000000000001: MANIFEST_UNKNOWN: manifest unknown; unknown manifest name=library/debian revision=sha256:0000000000000000000000000000000000000000000000000000000000000001\n\n\n",
+                "reason": "Error"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:43:43Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "cfa24d0e-ba88-454a-b63f-a2c8c65d770a"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "cfa24d0e-ba88-454a-b63f-a2c8c65d770a",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:43:43Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:43:43Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:43:43Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:43:43Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:44:15Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:44:19Z",
+        "log": [
+          "2026-12-09T13:43:43Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:43:43Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:43:43Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:43:43Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:44:15Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:44:17Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-java-db:1\"",
+          "2026-12-09T13:44:17Z\tWARN\t\"--slow\" is deprecated. Use \"--parallel 1\" instead.",
+          "2026-12-09T13:44:17Z\tINFO\t[image] Container image config scanners\tscanners=[secret]",
+          "2026-12-09T13:44:17Z\tINFO\t[vuln] Vulnerability scanning is enabled",
+          "2026-12-09T13:44:17Z\tINFO\t[secret] Secret scanning is enabled",
+          "2026-12-09T13:44:17Z\tINFO\t[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning",
+          "2026-12-09T13:44:17Z\tINFO\t[secret] Please see https://trivy.dev/docs/v0.76/guide/scanner/secret#recommendation for faster secret detection",
+          "📣 \u001b[34mNotices:\u001b[0m",
+          "  - Version 0.77.0 of Trivy is now available, current version is 0.76.1",
+          "To suppress version checks, run Trivy scans with the --skip-version-check flag",
+          "2026-12-09T13:44:18Z\tFATAL\tFatal error\trun error: image scan error: scan error: unable to initialize a scan service: unable to initialize artifact: unable to initialize container image: unable to find the specified image \"docker.io/library/debian:12.0-slim@sha256:0000000000000000000000000000000000000000000000000000000000000001\" in [\"docker\" \"containerd\" \"podman\" \"remote\"]: 4 errors occurred:",
+          "\t* docker error: unable to inspect the image (docker.io/library/debian:12.0-slim@sha256:0000000000000000000000000000000000000000000000000000000000000001): failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory",
+          "\t* containerd error: containerd socket not found: /run/containerd/containerd.sock",
+          "\t* podman error: unable to initialize Podman client: no podman socket found: stat podman/podman.sock: no such file or directory",
+          "\t* remote error: GET https://index.docker.io/v2/library/debian/manifests/sha256:0000000000000000000000000000000000000000000000000000000000000001: MANIFEST_UNKNOWN: manifest unknown; unknown manifest name=library/debian revision=sha256:0000000000000000000000000000000000000000000000000000000000000001"
+        ],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-69b55cc758-nx9pv",
+        "phase": "Running",
+        "reason": null,
+        "resource": "unpullable-85f9d45d68"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "unpullable",
+    "started": "2026-12-09T13:43:42Z",
+    "trivyConfigDelta": {}
+  },
+  {
+    "ended": "2026-12-09T13:51:49Z",
+    "expect": "none",
+    "failedScanAttemptSeen": true,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "scanner-timeout-7f6c6d4f5b",
+    "reportBytes": [],
+    "reportNames": [],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:47:49Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:48:29Z",
+        "name": "scan-vulnerabilityreport-5b59f8f5d8",
+        "resource": "scanner-timeout-7f6c6d4f5b"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "terminated": {
+                "exitCode": 1,
+                "message": "2026-12-09T13:48:25Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-java-db:1\"\n2026-12-09T13:48:25Z\tWARN\t\"--slow\" is deprecated. Use \"--parallel 1\" instead.\n2026-12-09T13:48:25Z\tINFO\t[image] Container image config scanners\tscanners=[secret]\n2026-12-09T13:48:25Z\tINFO\t[vuln] Vulnerability scanning is enabled\n2026-12-09T13:48:25Z\tINFO\t[secret] Secret scanning is enabled\n2026-12-09T13:48:25Z\tINFO\t[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning\n2026-12-09T13:48:25Z\tINFO\t[secret] Please see https://trivy.dev/docs/v0.76/guide/scanner/secret#recommendation for faster secret detection\n\n📣 \u001b[34mNotices:\u001b[0m\n  - Version 0.77.0 of Trivy is now available, current version is 0.76.1\n\nTo suppress version checks, run Trivy scans with the --skip-version-check flag\n\n2026-12-09T13:48:28Z\tWARN\tProvide a higher timeout value, see https://trivy.dev/docs/v0.76/guide/references/troubleshooting#timeout\n2026-12-09T13:48:28Z\tFATAL\tFatal error\trun error: image scan error: scan error: scan failed: failed analysis: analyze error: pipeline error: failed to analyze layer (sha256:24839d45ca455f36659219281e0f2304520b92347eb536ad5cc7b4dbb8163588): walk error: failed to process the file: failed to analyze file: failed to analyze usr/bin/perl: semaphore acquire: context deadline exceeded\n",
+                "reason": "Error"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:47:49Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "8081cc78-fcaf-4288-bca1-24213debd2cc"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "8081cc78-fcaf-4288-bca1-24213debd2cc",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:47:50Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:47:50Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:47:50Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:47:50Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:48:24Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:48:29Z",
+        "log": [
+          "2026-12-09T13:47:50Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:47:50Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:47:50Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:47:50Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:48:24Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:48:25Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-java-db:1\"",
+          "2026-12-09T13:48:25Z\tWARN\t\"--slow\" is deprecated. Use \"--parallel 1\" instead.",
+          "2026-12-09T13:48:25Z\tINFO\t[image] Container image config scanners\tscanners=[secret]",
+          "2026-12-09T13:48:25Z\tINFO\t[vuln] Vulnerability scanning is enabled",
+          "2026-12-09T13:48:25Z\tINFO\t[secret] Secret scanning is enabled",
+          "2026-12-09T13:48:25Z\tINFO\t[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning",
+          "2026-12-09T13:48:25Z\tINFO\t[secret] Please see https://trivy.dev/docs/v0.76/guide/scanner/secret#recommendation for faster secret detection",
+          "📣 \u001b[34mNotices:\u001b[0m",
+          "  - Version 0.77.0 of Trivy is now available, current version is 0.76.1",
+          "To suppress version checks, run Trivy scans with the --skip-version-check flag",
+          "2026-12-09T13:48:28Z\tWARN\tProvide a higher timeout value, see https://trivy.dev/docs/v0.76/guide/references/troubleshooting#timeout",
+          "2026-12-09T13:48:28Z\tFATAL\tFatal error\trun error: image scan error: scan error: scan failed: failed analysis: analyze error: pipeline error: failed to analyze layer (sha256:24839d45ca455f36659219281e0f2304520b92347eb536ad5cc7b4dbb8163588): walk error: failed to process the file: failed to analyze file: failed to analyze usr/bin/perl: semaphore acquire: context deadline exceeded"
+        ],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-5b59f8f5d8-p4f6f",
+        "phase": "Running",
+        "reason": null,
+        "resource": "scanner-timeout-7f6c6d4f5b"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "2s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "scanner-timeout",
+    "started": "2026-12-09T13:47:49Z",
+    "trivyConfigDelta": {
+      "trivy.timeout": "2s"
+    }
+  },
+  {
+    "ended": "2026-12-09T13:55:56Z",
+    "expect": "none",
+    "failedScanAttemptSeen": true,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "oom-7dd956b77f",
+    "reportBytes": [],
+    "reportNames": [],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:51:55Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:51:57Z",
+        "name": "scan-vulnerabilityreport-6df55d66bc",
+        "resource": "oom-7dd956b77f"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "waiting": {
+                "reason": "PodInitializing"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:51:55Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "cf9098d5-efde-40b5-bb9c-52e4e32b7760"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "cf9098d5-efde-40b5-bb9c-52e4e32b7760",
+            "state": {
+              "terminated": {
+                "exitCode": 137,
+                "message": "2026-12-09T13:51:56Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"\n",
+                "reason": "OOMKilled"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:51:56Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:51:57Z",
+        "log": [
+          "2026-12-09T13:51:56Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "Error from server (BadRequest): container \"app\" in pod \"scan-vulnerabilityreport-6df55d66bc-hv9l6\" is waiting to start: PodInitializing"
+        ],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "24M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-6df55d66bc-hv9l6",
+        "phase": "Pending",
+        "reason": null,
+        "resource": "oom-7dd956b77f"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "24M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "24M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "oom",
+    "started": "2026-12-09T13:51:54Z",
+    "trivyConfigDelta": {
+      "trivy.resources.limits.memory": "24M",
+      "trivy.resources.requests.memory": "24M"
+    }
+  },
+  {
+    "ended": "2026-12-09T14:00:13Z",
+    "expect": "none",
+    "failedScanAttemptSeen": false,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {
+      "OPERATOR_SCAN_JOB_TIMEOUT": "20s"
+    },
+    "operatorScanJobTimeout": "20s",
+    "replicaSet": "job-timeout-657df95bf9",
+    "reportBytes": [],
+    "reportNames": [],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 20,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T13:56:16Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T13:56:34Z",
+        "name": "scan-vulnerabilityreport-59c99c99",
+        "resource": "job-timeout-657df95bf9"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "waiting": {
+                "reason": "PodInitializing"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T13:56:16Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db",
+            "name": "9d61e5e5-4214-4964-870f-f9db58a30622"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "9d61e5e5-4214-4964-870f-f9db58a30622",
+            "state": {
+              "terminated": {
+                "exitCode": 0,
+                "reason": "Completed"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T13:56:14Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:56:14Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T13:56:14Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T13:56:14Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\"",
+          "2026-12-09T13:56:34Z\tINFO\tReceived signal, attempting graceful shutdown...",
+          "2026-12-09T13:56:34Z\tINFO\tPress Ctrl+C again to force exit",
+          "2026-12-09T13:56:46Z\tINFO\t[vulndb] Artifact successfully downloaded\trepo=\"mirror.gcr.io/aquasec/trivy-db:2\""
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T13:56:47Z",
+        "log": [],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-59c99c99-plhsb",
+        "phase": "Pending",
+        "reason": null,
+        "resource": "job-timeout-657df95bf9"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "job-timeout",
+    "started": "2026-12-09T13:56:13Z",
+    "trivyConfigDelta": {}
+  },
+  {
+    "ended": "2026-12-09T14:04:32Z",
+    "expect": "none",
+    "failedScanAttemptSeen": true,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": "20m",
+    "replicaSet": "db-unavailable-7b575f76cf",
+    "reportBytes": [],
+    "reportNames": [],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T14:00:32Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T14:00:32Z",
+        "name": "scan-vulnerabilityreport-84c7f4bf74",
+        "resource": "db-unavailable-7b575f76cf"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "waiting": {
+                "reason": "PodInitializing"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T14:00:32Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository konstapel-db.invalid/aquasec/trivy-db",
+            "name": "5a862f91-504b-4dc5-8a69-90b99427f69f"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "5a862f91-504b-4dc5-8a69-90b99427f69f",
+            "state": {
+              "terminated": {
+                "exitCode": 1,
+                "message": "2026-12-09T14:00:31Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"konstapel-db.invalid/aquasec/trivy-db:2\"\n2026-12-09T14:00:31Z\tINFO\t[vulndb] Need to update DB\n2026-12-09T14:00:31Z\tINFO\t[vulndb] Downloading vulnerability DB...\n2026-12-09T14:00:31Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"konstapel-db.invalid/aquasec/trivy-db:2\"\n2026-12-09T14:00:31Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from konstapel-db.invalid/aquasec/trivy-db:2: OCI repository error: 1 error occurred:\n\t* Get \"https://konstapel-db.invalid/v2/\": dial tcp: lookup konstapel-db.invalid on 10.96.0.10:53: no such host\n\n\n",
+                "reason": "Error"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T14:00:31Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:00:31Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T14:00:31Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T14:00:31Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:00:31Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from konstapel-db.invalid/aquasec/trivy-db:2: OCI repository error: 1 error occurred:",
+          "\t* Get \"https://konstapel-db.invalid/v2/\": dial tcp: lookup konstapel-db.invalid on 10.96.0.10:53: no such host"
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T14:00:32Z",
+        "log": [
+          "2026-12-09T14:00:31Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:00:31Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T14:00:31Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T14:00:31Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:00:31Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from konstapel-db.invalid/aquasec/trivy-db:2: OCI repository error: 1 error occurred:",
+          "\t* Get \"https://konstapel-db.invalid/v2/\": dial tcp: lookup konstapel-db.invalid on 10.96.0.10:53: no such host",
+          "Error from server (BadRequest): container \"app\" in pod \"scan-vulnerabilityreport-84c7f4bf74-dc2hn\" is waiting to start: PodInitializing"
+        ],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-84c7f4bf74-dc2hn",
+        "phase": "Pending",
+        "reason": null,
+        "resource": "db-unavailable-7b575f76cf"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "konstapel-db.invalid/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "db-unavailable",
+    "started": "2026-12-09T14:00:30Z",
+    "trivyConfigDelta": {
+      "trivy.dbRepository": "konstapel-db.invalid/aquasec/trivy-db"
+    }
+  },
+  {
+    "ended": "2026-12-09T14:09:38Z",
+    "expect": "none",
+    "failedScanAttemptSeen": true,
+    "image": "docker.io/library/debian:12.0-slim@sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+    "operatorConfigDelta": {},
+    "operatorScanJobTimeout": null,
+    "replicaSet": "baseline-57c97888c7",
+    "reportBytes": [],
+    "reportNames": [],
+    "scanAttempts": [
+      {
+        "activeDeadlineSeconds": 1200,
+        "backoffLimit": 0,
+        "conditions": [],
+        "firstSeen": "2026-12-09T14:04:40Z",
+        "kind": "Job",
+        "lastSeen": "2026-12-09T14:04:40Z",
+        "name": "scan-vulnerabilityreport-6f568f598c",
+        "resource": "baseline-57c97888c7"
+      },
+      {
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "state": {
+              "waiting": {
+                "reason": "PodInitializing"
+              }
+            }
+          }
+        ],
+        "firstSeen": "2026-12-09T14:04:40Z",
+        "initCommands": [
+          {
+            "args": "trivy --cache-dir /tmp/trivy/.cache image --download-db-only --db-repository konstapel-db.invalid/aquasec/trivy-db",
+            "name": "6958b8f8-e311-4376-b496-b6518ef8f4a2"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "6958b8f8-e311-4376-b496-b6518ef8f4a2",
+            "state": {
+              "terminated": {
+                "exitCode": 1,
+                "message": "2026-12-09T14:04:39Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"konstapel-db.invalid/aquasec/trivy-db:2\"\n2026-12-09T14:04:39Z\tINFO\t[vulndb] Need to update DB\n2026-12-09T14:04:39Z\tINFO\t[vulndb] Downloading vulnerability DB...\n2026-12-09T14:04:39Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"konstapel-db.invalid/aquasec/trivy-db:2\"\n2026-12-09T14:04:39Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from konstapel-db.invalid/aquasec/trivy-db:2: OCI repository error: 1 error occurred:\n\t* Get \"https://konstapel-db.invalid/v2/\": dial tcp: lookup konstapel-db.invalid on 10.96.0.10:53: no such host\n\n\n",
+                "reason": "Error"
+              }
+            }
+          }
+        ],
+        "initLog": [
+          "2026-12-09T14:04:39Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:04:39Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T14:04:39Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T14:04:39Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:04:39Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from konstapel-db.invalid/aquasec/trivy-db:2: OCI repository error: 1 error occurred:",
+          "\t* Get \"https://konstapel-db.invalid/v2/\": dial tcp: lookup konstapel-db.invalid on 10.96.0.10:53: no such host"
+        ],
+        "kind": "Pod",
+        "lastSeen": "2026-12-09T14:04:40Z",
+        "log": [
+          "2026-12-09T14:04:39Z\tINFO\tAdding schema version to the DB repository for backward compatibility\trepository=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:04:39Z\tINFO\t[vulndb] Need to update DB",
+          "2026-12-09T14:04:39Z\tINFO\t[vulndb] Downloading vulnerability DB...",
+          "2026-12-09T14:04:39Z\tINFO\t[vulndb] Downloading artifact...\trepo=\"konstapel-db.invalid/aquasec/trivy-db:2\"",
+          "2026-12-09T14:04:39Z\tFATAL\tFatal error\trun error: init error: DB error: failed to download vulnerability DB: OCI artifact error: failed to download vulnerability DB: failed to download artifact from konstapel-db.invalid/aquasec/trivy-db:2: OCI repository error: 1 error occurred:",
+          "\t* Get \"https://konstapel-db.invalid/v2/\": dial tcp: lookup konstapel-db.invalid on 10.96.0.10:53: no such host",
+          "Error from server (BadRequest): container \"app\" in pod \"scan-vulnerabilityreport-6f568f598c-pq5kz\" is waiting to start: PodInitializing"
+        ],
+        "memoryLimits": [
+          {
+            "limits": {
+              "cpu": "500m",
+              "memory": "500M"
+            },
+            "name": "app"
+          }
+        ],
+        "name": "scan-vulnerabilityreport-6f568f598c-pq5kz",
+        "phase": "Pending",
+        "reason": null,
+        "resource": "baseline-57c97888c7"
+      }
+    ],
+    "scanJobs": 1,
+    "scannerConfig": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "konstapel-db.invalid/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "scenario": "ttl-expiry-db-unavailable",
+    "started": "2026-12-09T14:04:37Z",
+    "trivyConfigDelta": {
+      "trivy.dbRepository": "konstapel-db.invalid/aquasec/trivy-db"
+    }
+  }
+]

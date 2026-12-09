@@ -1,0 +1,600 @@
+[
+  {
+    "apiVersion": "aquasecurity.github.io/v1alpha1",
+    "kind": "VulnerabilityReport",
+    "metadata": {
+      "annotations": {
+        "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+      },
+      "creationTimestamp": "2026-12-09T13:32:33Z",
+      "generation": 1,
+      "labels": {
+        "app.kubernetes.io/managed-by": "trivy-operator",
+        "resource-spec-hash": "5b6c778496",
+        "trivy-operator.container.name": "app",
+        "trivy-operator.resource.kind": "ReplicaSet",
+        "trivy-operator.resource.name": "severity-high-critical-84565d9d56",
+        "trivy-operator.resource.namespace": "scanner-behavior"
+      },
+      "name": "replicaset-severity-high-critical-84565d9d56-app",
+      "namespace": "scanner-behavior",
+      "ownerReferences": [
+        {
+          "apiVersion": "apps/v1",
+          "blockOwnerDeletion": false,
+          "controller": true,
+          "kind": "ReplicaSet",
+          "name": "severity-high-critical-84565d9d56",
+          "uid": "ba511eb5-d6c9-4511-b601-b0c884e68014"
+        }
+      ],
+      "uid": "5b5eeb37-fb75-415b-8ba8-d2fde0cc48a8"
+    },
+    "report": {
+      "artifact": {
+        "digest": "sha256:9bd077d2f77c754f4f7f5ee9e6ded9ff1dff92c6dce877754da21b917c122c77",
+        "repository": "library/debian",
+        "tag": "docker.io/library/debian:12.0-slim"
+      },
+      "os": {
+        "family": "debian",
+        "name": "12.0"
+      },
+      "registry": {
+        "server": "index.docker.io"
+      },
+      "scanner": {
+        "name": "Trivy",
+        "vendor": "Aqua Security",
+        "version": "0.76.1"
+      },
+      "summary": {
+        "criticalCount": 6,
+        "highCount": 28,
+        "lowCount": 0,
+        "mediumCount": 0,
+        "noneCount": 0,
+        "unknownCount": 33
+      },
+      "updateTimestamp": "2026-12-09T13:32:33Z",
+      "vulnerabilities": [
+        {
+          "fixedVersion": "2.6.2",
+          "installedVersion": "2.6.1",
+          "packagePURL": "pkg:deb/debian/apt@2.6.1?arch=amd64&distro=debian-12.0",
+          "resource": "apt",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-109518"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "1:2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/bsdutils@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0&epoch=1",
+          "resource": "bsdutils",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "2.2.40-1.1+deb12u2",
+          "installedVersion": "2.2.40-1.1",
+          "packagePURL": "pkg:deb/debian/gpgv@2.2.40-1.1?arch=amd64&distro=debian-12.0",
+          "resource": "gpgv",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2025-68973"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "1.12-1",
+          "packagePURL": "pkg:deb/debian/gzip@1.12-1?arch=amd64&distro=debian-12.0",
+          "resource": "gzip",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-41992"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "2.3.1-3",
+          "packagePURL": "pkg:deb/debian/libacl1@2.3.1-3?arch=amd64&distro=debian-12.0",
+          "resource": "libacl1",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-54369"
+        },
+        {
+          "fixedVersion": "2.6.2",
+          "installedVersion": "2.6.1",
+          "packagePURL": "pkg:deb/debian/libapt-pkg6.0@2.6.1?arch=amd64&distro=debian-12.0",
+          "resource": "libapt-pkg6.0",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-109518"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/libblkid1@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0",
+          "resource": "libblkid1",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u3",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc-bin@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc-bin",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-4911"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u4",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc-bin@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc-bin",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-6246"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u4",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc-bin@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc-bin",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-6779"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u6",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc-bin@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc-bin",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2024-2961"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u7",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc-bin@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc-bin",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2024-33599"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u15",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc-bin@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc-bin",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-136270"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u3",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc6",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-4911"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u4",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc6",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-6246"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u4",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc6",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-6779"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u6",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc6",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2024-2961"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u7",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc6",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2024-33599"
+        },
+        {
+          "fixedVersion": "2.36-9+deb12u15",
+          "installedVersion": "2.36-9",
+          "packagePURL": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12.0",
+          "resource": "libc6",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-136270"
+        },
+        {
+          "fixedVersion": "1:2.66-4+deb12u3",
+          "installedVersion": "1:2.66-4",
+          "packagePURL": "pkg:deb/debian/libcap2@2.66-4?arch=amd64&distro=debian-12.0&epoch=1",
+          "resource": "libcap2",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-4878"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u7",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "CRITICAL",
+          "vulnerabilityID": "CVE-2026-33845"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u7",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "CRITICAL",
+          "vulnerabilityID": "CVE-2026-42010"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u2",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2024-0553"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u2",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2024-0567"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u5",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2025-32988"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u5",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2025-32990"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u7",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-33846"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u7",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-3833"
+        },
+        {
+          "fixedVersion": "3.7.9-2+deb12u7",
+          "installedVersion": "3.7.9-2",
+          "packagePURL": "pkg:deb/debian/libgnutls30@3.7.9-2?arch=amd64&distro=debian-12.0",
+          "resource": "libgnutls30",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-42009"
+        },
+        {
+          "fixedVersion": "5.4.1-1",
+          "installedVersion": "5.4.1-0.2",
+          "packagePURL": "pkg:deb/debian/liblzma5@5.4.1-0.2?arch=amd64&distro=debian-12.0",
+          "resource": "liblzma5",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2025-31115"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/libmount1@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0",
+          "resource": "libmount1",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "1.5.2-6+deb12u3",
+          "installedVersion": "1.5.2-6",
+          "packagePURL": "pkg:deb/debian/libpam-modules@1.5.2-6?arch=amd64&distro=debian-12.0",
+          "resource": "libpam-modules",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2025-6020"
+        },
+        {
+          "fixedVersion": "1.5.2-6+deb12u3",
+          "installedVersion": "1.5.2-6",
+          "packagePURL": "pkg:deb/debian/libpam-modules-bin@1.5.2-6?arch=amd64&distro=debian-12.0",
+          "resource": "libpam-modules-bin",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2025-6020"
+        },
+        {
+          "fixedVersion": "1.5.2-6+deb12u3",
+          "installedVersion": "1.5.2-6",
+          "packagePURL": "pkg:deb/debian/libpam-runtime@1.5.2-6?arch=all&distro=debian-12.0",
+          "resource": "libpam-runtime",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2025-6020"
+        },
+        {
+          "fixedVersion": "1.5.2-6+deb12u3",
+          "installedVersion": "1.5.2-6",
+          "packagePURL": "pkg:deb/debian/libpam0g@1.5.2-6?arch=amd64&distro=debian-12.0",
+          "resource": "libpam0g",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2025-6020"
+        },
+        {
+          "fixedVersion": "10.42-1+deb12u2",
+          "installedVersion": "10.42-1",
+          "packagePURL": "pkg:deb/debian/libpcre2-8-0@10.42-1?arch=amd64&distro=debian-12.0",
+          "resource": "libpcre2-8-0",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-103111"
+        },
+        {
+          "fixedVersion": "10.42-1+deb12u1",
+          "installedVersion": "10.42-1",
+          "packagePURL": "pkg:deb/debian/libpcre2-8-0@10.42-1?arch=amd64&distro=debian-12.0",
+          "resource": "libpcre2-8-0",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-86145"
+        },
+        {
+          "fixedVersion": "10.42-1+deb12u1",
+          "installedVersion": "10.42-1",
+          "packagePURL": "pkg:deb/debian/libpcre2-8-0@10.42-1?arch=amd64&distro=debian-12.0",
+          "resource": "libpcre2-8-0",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-89157"
+        },
+        {
+          "fixedVersion": "10.42-1+deb12u1",
+          "installedVersion": "10.42-1",
+          "packagePURL": "pkg:deb/debian/libpcre2-8-0@10.42-1?arch=amd64&distro=debian-12.0",
+          "resource": "libpcre2-8-0",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-89161"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/libsmartcols1@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0",
+          "resource": "libsmartcols1",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "252.23-1~deb12u1",
+          "installedVersion": "252.6-1",
+          "packagePURL": "pkg:deb/debian/libsystemd0@252.6-1?arch=amd64&distro=debian-12.0",
+          "resource": "libsystemd0",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-50387"
+        },
+        {
+          "fixedVersion": "252.23-1~deb12u1",
+          "installedVersion": "252.6-1",
+          "packagePURL": "pkg:deb/debian/libsystemd0@252.6-1?arch=amd64&distro=debian-12.0",
+          "resource": "libsystemd0",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-50868"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "252.6-1",
+          "packagePURL": "pkg:deb/debian/libsystemd0@252.6-1?arch=amd64&distro=debian-12.0",
+          "resource": "libsystemd0",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-16742"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "6.4-4",
+          "packagePURL": "pkg:deb/debian/libtinfo6@6.4-4?arch=amd64&distro=debian-12.0",
+          "resource": "libtinfo6",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2025-69720"
+        },
+        {
+          "fixedVersion": "252.23-1~deb12u1",
+          "installedVersion": "252.6-1",
+          "packagePURL": "pkg:deb/debian/libudev1@252.6-1?arch=amd64&distro=debian-12.0",
+          "resource": "libudev1",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-50387"
+        },
+        {
+          "fixedVersion": "252.23-1~deb12u1",
+          "installedVersion": "252.6-1",
+          "packagePURL": "pkg:deb/debian/libudev1@252.6-1?arch=amd64&distro=debian-12.0",
+          "resource": "libudev1",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-50868"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "252.6-1",
+          "packagePURL": "pkg:deb/debian/libudev1@252.6-1?arch=amd64&distro=debian-12.0",
+          "resource": "libudev1",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-16742"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/libuuid1@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0",
+          "resource": "libuuid1",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "1.5.4+dfsg2-5+deb12u1",
+          "installedVersion": "1.5.4+dfsg2-5",
+          "packagePURL": "pkg:deb/debian/libzstd1@1.5.4%2Bdfsg2-5?arch=amd64&distro=debian-12.0",
+          "resource": "libzstd1",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-124851"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/mount@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0",
+          "resource": "mount",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "6.4-4",
+          "packagePURL": "pkg:deb/debian/ncurses-base@6.4-4?arch=all&distro=debian-12.0",
+          "resource": "ncurses-base",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2025-69720"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "6.4-4",
+          "packagePURL": "pkg:deb/debian/ncurses-bin@6.4-4?arch=amd64&distro=debian-12.0",
+          "resource": "ncurses-bin",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2025-69720"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u4",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "CRITICAL",
+          "vulnerabilityID": "CVE-2026-13221"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u4",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "CRITICAL",
+          "vulnerabilityID": "CVE-2026-42496"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u4",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "CRITICAL",
+          "vulnerabilityID": "CVE-2026-8376"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u3",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-31484"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u1",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2023-47038"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u2",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2024-56406"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u4",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-42497"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u4",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-48962"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u4",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-57432"
+        },
+        {
+          "fixedVersion": "5.36.0-7+deb12u4",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-57433"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "5.36.0-7",
+          "packagePURL": "pkg:deb/debian/perl-base@5.36.0-7?arch=amd64&distro=debian-12.0",
+          "resource": "perl-base",
+          "severity": "HIGH",
+          "vulnerabilityID": "CVE-2026-9538"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/util-linux@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0",
+          "resource": "util-linux",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "2.38.1-5+deb12u4",
+          "installedVersion": "2.38.1-5+b1",
+          "packagePURL": "pkg:deb/debian/util-linux-extra@2.38.1-5%2Bb1?arch=amd64&distro=debian-12.0",
+          "resource": "util-linux-extra",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-53613"
+        },
+        {
+          "fixedVersion": "",
+          "installedVersion": "1:1.2.13.dfsg-1",
+          "packagePURL": "pkg:deb/debian/zlib1g@1.2.13.dfsg-1?arch=amd64&distro=debian-12.0&epoch=1",
+          "resource": "zlib1g",
+          "severity": "CRITICAL",
+          "vulnerabilityID": "CVE-2023-45853"
+        },
+        {
+          "fixedVersion": "1:1.2.13.dfsg-1+deb12u1",
+          "installedVersion": "1:1.2.13.dfsg-1",
+          "packagePURL": "pkg:deb/debian/zlib1g@1.2.13.dfsg-1?arch=amd64&distro=debian-12.0&epoch=1",
+          "resource": "zlib1g",
+          "severity": "UNKNOWN",
+          "vulnerabilityID": "CVE-2026-85091"
+        }
+      ]
+    }
+  }
+]

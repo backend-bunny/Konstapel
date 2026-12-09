@@ -362,7 +362,7 @@ toolchain; run `devbox run -- go clean -cache` after such an update.
 | Development tools | `devbox.json` and `devbox.lock` |
 | Go modules and required compiler version | `go.mod` and `go.sum`, with matching Devbox Go pin |
 | Kyverno chart version/checksum and test images | `scripts/runtime.env` |
-| Trivy Operator chart, operator and scanner pins and the Trivy fixture workload images | `scripts/runtime.env`; fixtures recaptured with `scripts/capture-trivy-fixtures.sh` (`testdata/trivy-operator`; its `correlation` scenario writes `testdata/trivy-operator/correlation`) |
+| Trivy Operator chart, operator and scanner pins and the Trivy fixture workload images | `scripts/runtime.env`; fixtures recaptured with `scripts/capture-trivy-fixtures.sh` (`testdata/trivy-operator`; its `correlation` and `scanner-behavior` scenarios write `testdata/trivy-operator/correlation` and `testdata/trivy-operator/scanner-behavior`) |
 | GitHub Actions and CI Devbox version | `.github/`, with the matching Devbox schema version |
 | Documentation site (Docusaurus, LikeC4, React) | `site/package.json` exact pins and `site/package-lock.json`, with the Devbox Node pin |
 | Reviewed policy/NIST content and provenance | `content/` and its checksums |

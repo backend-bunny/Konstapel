@@ -1,0 +1,22 @@
+# Helm values for the task 1.4 scanner-behavior fixtures
+# (scripts/capture-trivy-scanner-behavior.sh). Operator and scanner image references
+# come from scripts/runtime.env; scenario-specific scanner settings are applied to
+# the installed ConfigMaps by the capture script and recorded per scenario in
+# scenarios.json. Only the namespaced vulnerability scanner is enabled.
+# Only the scenario namespace is scanned, so every scan job during a scenario is
+# that scenario's and kube-system scans do not overload the single-node cluster.
+targetNamespaces: scanner-behavior
+operator:
+  vulnerabilityScannerEnabled: true
+  sbomGenerationEnabled: false
+  configAuditScannerEnabled: false
+  rbacAssessmentScannerEnabled: false
+  infraAssessmentScannerEnabled: false
+  clusterComplianceEnabled: false
+  # Long enough for the slowest successful scenario (ignore-policy); job-timeout
+  # lowers it explicitly.
+  scanJobTimeout: 20m
+  scannerReportTTL: "24h"
+  metricsFindingsEnabled: false
+serviceMonitor:
+  enabled: false

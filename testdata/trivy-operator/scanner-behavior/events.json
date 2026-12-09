@@ -1,0 +1,310 @@
+[
+  {
+    "count": 5,
+    "involvedObject": {
+      "kind": "Pod",
+      "name": "unpullable-85f9d45d68-9qb4c"
+    },
+    "message": "Failed to pull image \"docker.io/library/debian:12.0-slim@sha256:0000000000000000000000000000000000000000000000000000000000000001\": rpc error: code = NotFound desc = failed to pull and unpack image \"docker.io/library/debian@sha256:0000000000000000000000000000000000000000000000000000000000000001\": failed to resolve reference \"docker.io/library/debian@sha256:0000000000000000000000000000000000000000000000000000000000000001\": docker.io/library/debian@sha256:0000000000000000000000000000000000000000000000000000000000000001: not found",
+    "namespace": "scanner-behavior",
+    "reason": "Failed",
+    "type": "Warning"
+  },
+  {
+    "count": 5,
+    "involvedObject": {
+      "kind": "Pod",
+      "name": "unpullable-85f9d45d68-9qb4c"
+    },
+    "message": "Error: ErrImagePull",
+    "namespace": "scanner-behavior",
+    "reason": "Failed",
+    "type": "Warning"
+  },
+  {
+    "count": 15,
+    "involvedObject": {
+      "kind": "Pod",
+      "name": "unpullable-85f9d45d68-9qb4c"
+    },
+    "message": "Error: ImagePullBackOff",
+    "namespace": "scanner-behavior",
+    "reason": "Failed",
+    "type": "Warning"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-55fbf47f75"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-55fbf47f75"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-55fbf47f75-llstk",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-59c99c99"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-59c99c99-plhsb",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-59c99c99"
+    },
+    "message": "Deleted pod: scan-vulnerabilityreport-59c99c99-plhsb",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulDelete",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-5b56cbdd8f"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-5b56cbdd8f"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-5b56cbdd8f-5fjdz",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-5b59f8f5d8"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-5b59f8f5d8-p4f6f",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-64d58f9cd4"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-64d58f9cd4"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-64d58f9cd4-fxfz7",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-69b55cc758"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-69b55cc758-nx9pv",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6d658d5c94"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6d658d5c94"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-6d658d5c94-7br26",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6df55d66bc"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-6df55d66bc-hv9l6",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6f568f598c"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6f568f598c"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-6f568f598c-kzkvz",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6f568f598c"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-6f568f598c-pq5kz",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6f784c9668"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6f784c9668"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-6f784c9668-kgs2r",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6fbc74998c"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6fbc74998c"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-6fbc74998c-tmv5b",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6fd6bdfcc"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-6fd6bdfcc"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-6fd6bdfcc-l8q58",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-84c7f4bf74"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-84c7f4bf74-dc2hn",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-cf74f5859"
+    },
+    "message": "Job completed",
+    "namespace": "trivy-system",
+    "reason": "Completed",
+    "type": "Normal"
+  },
+  {
+    "count": 1,
+    "involvedObject": {
+      "kind": "Job",
+      "name": "scan-vulnerabilityreport-cf74f5859"
+    },
+    "message": "Created pod: scan-vulnerabilityreport-cf74f5859-clkc5",
+    "namespace": "trivy-system",
+    "reason": "SuccessfulCreate",
+    "type": "Normal"
+  }
+]
