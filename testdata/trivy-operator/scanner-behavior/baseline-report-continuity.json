@@ -1,0 +1,38 @@
+{
+  "afterFailureScenarios": [
+    {
+      "creationTimestamp": "2026-12-09T13:31:28Z",
+      "findings": 393,
+      "name": "replicaset-baseline-57c97888c7-app",
+      "summary": {
+        "criticalCount": 6,
+        "highCount": 28,
+        "lowCount": 80,
+        "mediumCount": 43,
+        "noneCount": 0,
+        "unknownCount": 236
+      },
+      "uid": "c93ef543-8a8f-4e5d-9f42-a20675d239d6",
+      "updateTimestamp": "2026-12-09T13:31:28Z"
+    }
+  ],
+  "afterTTLExpiry": [],
+  "beforeFailureScenarios": [
+    {
+      "creationTimestamp": "2026-12-09T13:31:28Z",
+      "findings": 393,
+      "name": "replicaset-baseline-57c97888c7-app",
+      "summary": {
+        "criticalCount": 6,
+        "highCount": 28,
+        "lowCount": 80,
+        "mediumCount": 43,
+        "noneCount": 0,
+        "unknownCount": 236
+      },
+      "uid": "c93ef543-8a8f-4e5d-9f42-a20675d239d6",
+      "updateTimestamp": "2026-12-09T13:31:28Z"
+    }
+  ],
+  "replicaSet": "baseline-57c97888c7"
+}
