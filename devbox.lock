@@ -1438,41 +1438,41 @@
         }
       }
     },
-    "renovate@44.247.1": {
-      "last_modified": "2026-12-01T11:01:33Z",
-      "resolved": "github:NixOS/nixpkgs/0239e8531fa85b5e6c75eb4bac462c20a9aae230#renovate",
+    "renovate@44.262.1": {
+      "last_modified": "2026-12-08T14:15:20Z",
+      "resolved": "github:NixOS/nixpkgs/9215894a320ddc5c43b6bae70a5aee66b7fe061a#renovate",
       "source": "devbox-search",
-      "version": "44.247.1",
+      "version": "44.262.1",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/mb9j4zk9qp7x53bff8357wxklgaxl2nj-renovate-44.247.1",
+              "path": "/nix/store/maiiq9i5d6p6nmzd7ng94grq47vjj25m-renovate-44.262.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/mb9j4zk9qp7x53bff8357wxklgaxl2nj-renovate-44.247.1"
+          "store_path": "/nix/store/maiiq9i5d6p6nmzd7ng94grq47vjj25m-renovate-44.262.1"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/jrsjyx5qqagv69q5afmzabzcqp2njbn4-renovate-44.247.1",
+              "path": "/nix/store/a49ji8aj57q17mjqhzsz4mb60482zz4r-renovate-44.262.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/jrsjyx5qqagv69q5afmzabzcqp2njbn4-renovate-44.247.1"
+          "store_path": "/nix/store/a49ji8aj57q17mjqhzsz4mb60482zz4r-renovate-44.262.1"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/5cwx8klywm61milbrzx5i24ylqjfgp0q-renovate-44.247.1",
+              "path": "/nix/store/33mzxvk0fi4cyp1rfqdqbf2904y4gzn8-renovate-44.262.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/5cwx8klywm61milbrzx5i24ylqjfgp0q-renovate-44.247.1"
+          "store_path": "/nix/store/33mzxvk0fi4cyp1rfqdqbf2904y4gzn8-renovate-44.262.1"
         }
       }
     },
