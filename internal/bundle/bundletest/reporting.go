@@ -6,6 +6,7 @@ package bundletest
 // this package names no provider; tests pass the test-only provider's.
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -98,7 +99,9 @@ func Reporting(repo string, o ReportingOptions) (*bundle.Archive, error) {
 	// Every check maps like the vendored rule; the first one reuses it.
 	doc = strings.ReplaceAll(doc, `"value": "`+assessment.PolicyName+`"`, `"value": "`+o.Checks[0].Name+`"`)
 	if len(o.Checks) > 1 {
-		return nil, fmt.Errorf("bundletest.Reporting maps one check")
+		if doc, err = mapMoreChecks(doc, o.Checks[1:]); err != nil {
+			return nil, err
+		}
 	}
 	add("content/component-definition.json", []byte(doc))
 	add("content/provenance.json", []byte(`{
@@ -151,4 +154,46 @@ func Reporting(repo string, o ReportingOptions) (*bundle.Archive, error) {
 		def.Policies = append(def.Policies, p)
 	}
 	return bundle.Build(def, src, time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC))
+}
+
+// mapMoreChecks maps each further check exactly like the first: a rule of
+// the software component with the same description, mapped by the same
+// statement, and a check of the validation component.
+func mapMoreChecks(doc string, checks []ReportingCheck) (string, error) {
+	type obj = map[string]any
+	var cd obj
+	if err := json.Unmarshal([]byte(doc), &cd); err != nil {
+		return "", err
+	}
+	def, _ := cd["component-definition"].(obj)
+	components, _ := def["components"].([]any)
+	if len(components) != 2 {
+		return "", fmt.Errorf("vendored component definition changed; update bundletest.Reporting")
+	}
+	for _, c := range components {
+		comp := c.(obj)
+		props, _ := comp["props"].([]any)
+		ns := props[0].(obj)["ns"]
+		switch comp["type"] {
+		case "software":
+			desc := props[1].(obj)["value"]
+			stmt := comp["control-implementations"].([]any)[0].(obj)["implemented-requirements"].([]any)[0].(obj)["statements"].([]any)[0].(obj)
+			for i, chk := range checks {
+				set := fmt.Sprintf("rule_set_extra_%d", i)
+				props = append(props, obj{"name": "Rule_Id", "ns": ns, "value": chk.Name, "remarks": set},
+					obj{"name": "Rule_Description", "ns": ns, "value": desc, "remarks": set})
+				stmt["props"] = append(stmt["props"].([]any), obj{"name": "Rule_Id", "ns": ns, "value": chk.Name})
+			}
+		case "validation":
+			for i, chk := range checks {
+				set := fmt.Sprintf("rule_set_check_%d", i)
+				for _, name := range []string{"Rule_Id", "Check_Id", "Check_Description"} {
+					props = append(props, obj{"name": name, "ns": ns, "value": chk.Name, "remarks": set})
+				}
+			}
+		}
+		comp["props"] = props
+	}
+	out, err := json.MarshalIndent(cd, "", "  ")
+	return string(out) + "\n", err
 }
