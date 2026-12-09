@@ -37,21 +37,6 @@ func vulnerabilityReportsAPI(verbs ...string) *metav1.APIResourceList {
 		{Name: "vulnerabilityreports", Kind: "VulnerabilityReport", Namespaced: true, Verbs: verbs}}}
 }
 
-// trivySource serves one Trivy coverage check bundle.
-type trivySource struct{ ref v1alpha1.BundleReference }
-
-func (s trivySource) Content(ctx context.Context, ref v1alpha1.BundleReference) (*targeting.Content, error) {
-	if ref != s.ref {
-		return content.Content(ctx, ref)
-	}
-	return &targeting.Content{
-		Bundle: targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: trivy.Contract,
-			Policies: []targeting.BundlePolicy{{Name: "coverage", Scope: targeting.ScopeNamespaced, Kind: trivy.CoverageKind}}},
-		Policies: map[string]targeting.PolicySource{"coverage": {Manifest: map[string]any{"apiVersion": trivy.CheckAPIVersion, "kind": "ImageScanCoverage"},
-			ParametersValidated: true, Resources: []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}}},
-	}, nil
-}
-
 func trivyRegistry(t *testing.T) *provider.Registry {
 	t.Helper()
 	r, err := provider.New(kyverno.Contract, kyverno.Descriptor(), trivy.Descriptor())
