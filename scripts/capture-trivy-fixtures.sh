@@ -16,6 +16,7 @@ case ${3:-rollout} in
   rollout) ;;
   correlation) exec scripts/capture-trivy-correlation.sh "$1" "$2" ;;
   scanner-behavior) exec scripts/capture-trivy-scanner-behavior.sh "$1" "$2" ;;
+  evaluation-time) exec scripts/capture-trivy-evaluation-time.sh "$1" "$2" ;;
   *) echo "unknown scenario ${3}" >&2; exit 1 ;;
 esac
 source scripts/runtime.env

@@ -1,0 +1,680 @@
+[
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": null,
+    "conditions": [],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4\"}",
+    "creationTimestamp": "2026-12-09T15:05:10Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:05:10Z",
+    "labels": {
+      "resource-spec-hash": "5ccdcd69",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "web-5df847cc47",
+      "trivy-operator.resource.namespace": "reuse"
+    },
+    "lastObservedAt": "2026-12-09T15:06:48Z",
+    "name": "scan-vulnerabilityreport-5dfc756d67",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:05:10Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "e811c3b6-a32b-451d-8586-857c386a1f91"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:06:45Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:06:45Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:06:45Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4\"}",
+    "creationTimestamp": "2026-12-09T15:05:10Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:05:10Z",
+    "labels": {
+      "resource-spec-hash": "5ccdcd69",
+      "trivy-operator.resource.kind": "StatefulSet",
+      "trivy-operator.resource.name": "db",
+      "trivy-operator.resource.namespace": "inplace"
+    },
+    "lastObservedAt": "2026-12-09T15:06:45Z",
+    "name": "scan-vulnerabilityreport-6986b895f9",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:05:10Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "691eb66e-00e2-48a0-835a-cfe1c69881b1"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:06:45Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:06:45Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:06:45Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "creationTimestamp": "2026-12-09T15:05:10Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:05:10Z",
+    "labels": {
+      "resource-spec-hash": "5bb5567954",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "web-7844cc9c54",
+      "trivy-operator.resource.namespace": "restore"
+    },
+    "lastObservedAt": "2026-12-09T15:06:45Z",
+    "name": "scan-vulnerabilityreport-7d5464f654",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:05:10Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "daf9479a-fc05-42bb-a992-c4363e5ef76d"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": null,
+    "conditions": [],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4\"}",
+    "creationTimestamp": "2026-12-09T15:11:35Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:11:37Z",
+    "labels": {
+      "resource-spec-hash": "5ccdcd69",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "web-copy-5dd86f9657",
+      "trivy-operator.resource.namespace": "reuse"
+    },
+    "lastObservedAt": "2026-12-09T15:12:14Z",
+    "name": "scan-vulnerabilityreport-69fd4bcb6",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:11:35Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "012394a5-d9f5-4d97-a7d0-b1f545f66fd7"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": null,
+    "conditions": [],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11\"}",
+    "creationTimestamp": "2026-12-09T15:12:18Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:12:18Z",
+    "labels": {
+      "resource-spec-hash": "cc66fbb69",
+      "trivy-operator.resource.kind": "StatefulSet",
+      "trivy-operator.resource.name": "db",
+      "trivy-operator.resource.namespace": "inplace"
+    },
+    "lastObservedAt": "2026-12-09T15:12:56Z",
+    "name": "scan-vulnerabilityreport-6986b895f9",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:12:18Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "db394fea-6e7e-4cf8-8bd6-c27ba54f6cc7"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": null,
+    "conditions": [],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11\"}",
+    "creationTimestamp": "2026-12-09T15:26:46Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:26:46Z",
+    "labels": {
+      "resource-spec-hash": "cc66fbb69",
+      "trivy-operator.resource.kind": "StatefulSet",
+      "trivy-operator.resource.name": "db",
+      "trivy-operator.resource.namespace": "inplace"
+    },
+    "lastObservedAt": "2026-12-09T15:27:45Z",
+    "name": "scan-vulnerabilityreport-6986b895f9",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:26:46Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "36d5e4d8-b282-4d00-baf7-75987d8fbbed"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": null,
+    "conditions": [],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4\"}",
+    "creationTimestamp": "2026-12-09T15:26:51Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:26:53Z",
+    "labels": {
+      "resource-spec-hash": "5ccdcd69",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "web-5df847cc47",
+      "trivy-operator.resource.namespace": "reuse"
+    },
+    "lastObservedAt": "2026-12-09T15:27:45Z",
+    "name": "scan-vulnerabilityreport-5dfc756d67",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:26:51Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "7bfb0954-8a28-4db2-b591-46496a51d387"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:28:31Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:28:31Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:28:31Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11\"}",
+    "creationTimestamp": "2026-12-09T15:27:49Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:27:51Z",
+    "labels": {
+      "resource-spec-hash": "cc66fbb69",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "unbounded-6784bc46f7",
+      "trivy-operator.resource.namespace": "lag"
+    },
+    "lastObservedAt": "2026-12-09T15:31:33Z",
+    "name": "scan-vulnerabilityreport-c8ddd4cc",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:27:49Z",
+    "ttlSecondsAfterFinished": null,
+    "uid": "46857c0f-5a88-4fea-b524-5075bcafe53e"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:32:38Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:32:38Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:32:38Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "creationTimestamp": "2026-12-09T15:31:57Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:31:58Z",
+    "labels": {
+      "resource-spec-hash": "5bb5567954",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "bounded-68d7d9d54f",
+      "trivy-operator.resource.namespace": "lag"
+    },
+    "lastObservedAt": "2026-12-09T15:33:37Z",
+    "name": "scan-vulnerabilityreport-5874798c56",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:31:57Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "6fe2d418-1b26-47b7-b8f8-ac40b2698294"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:36:15Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:36:15Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:36:15Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "creationTimestamp": "2026-12-09T15:34:40Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:34:41Z",
+    "labels": {
+      "resource-spec-hash": "5bb5567954",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "web-7844cc9c54",
+      "trivy-operator.resource.namespace": "restore"
+    },
+    "lastObservedAt": "2026-12-09T15:37:14Z",
+    "name": "scan-vulnerabilityreport-7d5464f654",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:34:40Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "c4d4dfbd-a702-4479-ad29-2181dea07bbe"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:36:15Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:36:15Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:36:15Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "creationTimestamp": "2026-12-09T15:34:41Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:34:41Z",
+    "labels": {
+      "resource-spec-hash": "5bb5567954",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "bounded-68d7d9d54f",
+      "trivy-operator.resource.namespace": "lag"
+    },
+    "lastObservedAt": "2026-12-09T15:37:14Z",
+    "name": "scan-vulnerabilityreport-5874798c56",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:34:41Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "86aceaa9-1765-4b82-a3cc-2faf2d166da4"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:36:15Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:36:15Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:36:15Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4\"}",
+    "creationTimestamp": "2026-12-09T15:34:41Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:34:41Z",
+    "labels": {
+      "resource-spec-hash": "5ccdcd69",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "web-copy-5dd86f9657",
+      "trivy-operator.resource.namespace": "reuse"
+    },
+    "lastObservedAt": "2026-12-09T15:37:14Z",
+    "name": "scan-vulnerabilityreport-69fd4bcb6",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:34:41Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "1eca0461-84be-4eb0-862a-6aeec705086c"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:37:05Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:37:05Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:37:05Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"k8s-cluster\":\"k8s.io/kubernetes:1.37.0\"}",
+    "creationTimestamp": "2026-12-09T15:36:22Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:36:24Z",
+    "labels": {
+      "resource-spec-hash": "cff454455",
+      "reused-report": "true",
+      "trivy-operator.resource.kind": "ClusterSbomReport",
+      "trivy-operator.resource.name": "5bb5c5fbd5",
+      "trivy-operator.resource.namespace": ""
+    },
+    "lastObservedAt": "2026-12-09T15:38:03Z",
+    "name": "scan-vulnerabilityreport-6987f5fc4c",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy --cache-dir /tmp/trivy/.cache sbom --format json /sbom-k8s-cluster/sbom-k8s-cluster.json --slow --skip-db-update --output /tmp/scan/result_k8s-cluster.json 2>/tmp/scan/result_k8s-cluster.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_k8s-cluster.json.log; else bzip2 -c /tmp/scan/result_k8s-cluster.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "k8s-cluster"
+      }
+    ],
+    "startTime": "2026-12-09T15:36:22Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "db80b5b8-4a64-4d88-b623-020857c0be90"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:38:19Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:38:19Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:38:19Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4\"}",
+    "creationTimestamp": "2026-12-09T15:37:35Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:37:36Z",
+    "labels": {
+      "resource-spec-hash": "5ccdcd69",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "first-646f49d87",
+      "trivy-operator.resource.namespace": "sbom"
+    },
+    "lastObservedAt": "2026-12-09T15:39:18Z",
+    "name": "scan-vulnerabilityreport-69664f4d75",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --list-all-pkgs --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:37:35Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "adaa0f76-ef68-4651-a32f-b09d5d357f16"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:39:13Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:39:13Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:39:13Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4\"}",
+    "creationTimestamp": "2026-12-09T15:38:28Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:38:29Z",
+    "labels": {
+      "resource-spec-hash": "5ccdcd69",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "second-5fb967765c",
+      "trivy-operator.resource.namespace": "sbom"
+    },
+    "lastObservedAt": "2026-12-09T15:40:14Z",
+    "name": "scan-vulnerabilityreport-df47fb877",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --list-all-pkgs --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:38:28Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "b571fa2c-6e85-4df5-9642-a6886cc213ea"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:40:03Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:40:03Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:40:03Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.18.0\"}",
+    "creationTimestamp": "2026-12-09T15:39:20Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:39:22Z",
+    "labels": {
+      "resource-spec-hash": "c58d688b6",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "third-7878f7d897",
+      "trivy-operator.resource.namespace": "sbom"
+    },
+    "lastObservedAt": "2026-12-09T15:41:01Z",
+    "name": "scan-vulnerabilityreport-6cc78d8847",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.18.0 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --list-all-pkgs --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:39:20Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "40fef133-097b-4d2f-8545-a92ae2aeb542"
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "completionTime": "2026-12-09T15:40:52Z",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-09T15:40:52Z",
+        "status": "True",
+        "type": "SuccessCriteriaMet"
+      },
+      {
+        "lastTransitionTime": "2026-12-09T15:40:52Z",
+        "status": "True",
+        "type": "Complete"
+      }
+    ],
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.18.0\"}",
+    "creationTimestamp": "2026-12-09T15:40:09Z",
+    "databaseRepository": "konstapel-trivy-evaluation-registry:5000/aquasec/trivy-db",
+    "firstObservedAt": "2026-12-09T15:40:10Z",
+    "labels": {
+      "resource-spec-hash": "c58d688b6",
+      "reused-report": "true",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "fourth-9dfcb47cb",
+      "trivy-operator.resource.namespace": "sbom"
+    },
+    "lastObservedAt": "2026-12-09T15:41:01Z",
+    "name": "scan-vulnerabilityreport-84d9fd98df",
+    "scans": [
+      {
+        "args": [
+          "-c",
+          "trivy --cache-dir /tmp/trivy/.cache sbom --format json /sbom-app/sbom-app.json --slow --skip-db-update --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "name": "app"
+      }
+    ],
+    "startTime": "2026-12-09T15:40:09Z",
+    "ttlSecondsAfterFinished": 60,
+    "uid": "6ccd67c1-edb5-4bf6-82a9-90c5b9d5a2c9"
+  }
+]

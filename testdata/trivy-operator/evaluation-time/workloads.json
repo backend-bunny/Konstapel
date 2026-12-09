@@ -1,0 +1,542 @@
+[
+  {
+    "creationTimestamp": "2026-12-09T15:12:51Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "db",
+      "apps.kubernetes.io/pod-index": "0",
+      "controller-revision-hash": "db-8fb84856d",
+      "statefulset.kubernetes.io/pod-name": "db-0"
+    },
+    "name": "db-0",
+    "namespace": "inplace",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "StatefulSet",
+        "name": "db",
+        "uid": "ee6f64ed-ed7e-44bd-aa7b-8cc9c520d120"
+      }
+    ],
+    "uid": "e973ea75-7ee4-465c-88d3-c8a11d2f48b4"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:04:54Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    ],
+    "kind": "StatefulSet",
+    "labels": {},
+    "name": "db",
+    "namespace": "inplace",
+    "ownerReferences": [],
+    "uid": "ee6f64ed-ed7e-44bd-aa7b-8cc9c520d120"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:31:57Z",
+    "images": [
+      "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "bounded",
+    "namespace": "lag",
+    "ownerReferences": [],
+    "uid": "4eea707f-01bd-45b2-b81f-be98fcbc56ab"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:27:49Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "unbounded",
+    "namespace": "lag",
+    "ownerReferences": [],
+    "uid": "b6c951bd-21ad-4a4a-925a-341b0001a662"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:31:57Z",
+    "images": [
+      "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "bounded",
+      "pod-template-hash": "68d7d9d54f"
+    },
+    "name": "bounded-68d7d9d54f-mfhk9",
+    "namespace": "lag",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "bounded-68d7d9d54f",
+        "uid": "1cf8a642-40f4-4a42-9cbd-29231ba8aaab"
+      }
+    ],
+    "uid": "b8799507-155f-4a01-8d48-400ecf27b103"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:27:49Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "unbounded",
+      "pod-template-hash": "6784bc46f7"
+    },
+    "name": "unbounded-6784bc46f7-7tg2r",
+    "namespace": "lag",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "unbounded-6784bc46f7",
+        "uid": "5f9807cf-ee1c-45a8-9624-1b2583ae2c76"
+      }
+    ],
+    "uid": "0f01a02e-bd0e-49da-ad40-b815316142c0"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:31:57Z",
+    "images": [
+      "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "bounded",
+      "pod-template-hash": "68d7d9d54f"
+    },
+    "name": "bounded-68d7d9d54f",
+    "namespace": "lag",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "bounded",
+        "uid": "4eea707f-01bd-45b2-b81f-be98fcbc56ab"
+      }
+    ],
+    "uid": "1cf8a642-40f4-4a42-9cbd-29231ba8aaab"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:27:49Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "unbounded",
+      "pod-template-hash": "6784bc46f7"
+    },
+    "name": "unbounded-6784bc46f7",
+    "namespace": "lag",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "unbounded",
+        "uid": "b6c951bd-21ad-4a4a-925a-341b0001a662"
+      }
+    ],
+    "uid": "5f9807cf-ee1c-45a8-9624-1b2583ae2c76"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:04:54Z",
+    "images": [
+      "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "web",
+    "namespace": "restore",
+    "ownerReferences": [],
+    "uid": "be8b01a9-327d-46bf-a1d1-4fe8b0a03830"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:05:10Z",
+    "images": [
+      "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "web",
+      "pod-template-hash": "7844cc9c54"
+    },
+    "name": "web-7844cc9c54-ldfr9",
+    "namespace": "restore",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "web-7844cc9c54",
+        "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+      }
+    ],
+    "uid": "86cd7481-f2a7-42aa-af49-d216a8fbbb5d"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:05:09Z",
+    "images": [
+      "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "web",
+      "pod-template-hash": "7844cc9c54"
+    },
+    "name": "web-7844cc9c54",
+    "namespace": "restore",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "web",
+        "uid": "be8b01a9-327d-46bf-a1d1-4fe8b0a03830"
+      }
+    ],
+    "uid": "7fe212d6-f17c-4d8a-b766-98b436d9a7dc"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:04:54Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "web",
+    "namespace": "reuse",
+    "ownerReferences": [],
+    "uid": "aaea4edc-b31d-4af7-966a-d4cbc0502891"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:11:35Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "web-copy",
+    "namespace": "reuse",
+    "ownerReferences": [],
+    "uid": "dc4dc4d2-9119-4f74-bb10-e9a8c6310469"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:06:52Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "web",
+      "pod-template-hash": "5df847cc47"
+    },
+    "name": "web-5df847cc47-qf6zz",
+    "namespace": "reuse",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "web-5df847cc47",
+        "uid": "74a5fc12-f381-4b8d-b990-81504c969a5b"
+      }
+    ],
+    "uid": "b045bef4-f2af-48d3-bd72-07b2a9586bcf"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:11:35Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "web-copy",
+      "pod-template-hash": "5dd86f9657"
+    },
+    "name": "web-copy-5dd86f9657-x2lg8",
+    "namespace": "reuse",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "web-copy-5dd86f9657",
+        "uid": "80664495-aaa6-466a-a901-8fe3330f26a1"
+      }
+    ],
+    "uid": "c5a96169-7a01-4c7c-88dc-23b8ddeeba13"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:05:09Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "web",
+      "pod-template-hash": "5df847cc47"
+    },
+    "name": "web-5df847cc47",
+    "namespace": "reuse",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "web",
+        "uid": "aaea4edc-b31d-4af7-966a-d4cbc0502891"
+      }
+    ],
+    "uid": "74a5fc12-f381-4b8d-b990-81504c969a5b"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:11:35Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "web-copy",
+      "pod-template-hash": "5dd86f9657"
+    },
+    "name": "web-copy-5dd86f9657",
+    "namespace": "reuse",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "web-copy",
+        "uid": "dc4dc4d2-9119-4f74-bb10-e9a8c6310469"
+      }
+    ],
+    "uid": "80664495-aaa6-466a-a901-8fe3330f26a1"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:36:32Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "first",
+    "namespace": "sbom",
+    "ownerReferences": [],
+    "uid": "ef16f5d1-568e-4a72-b374-f6d44488b67e"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:40:09Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "fourth",
+    "namespace": "sbom",
+    "ownerReferences": [],
+    "uid": "1a1b8208-8f8f-4a57-ad77-7c69cf1c6845"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:38:28Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "second",
+    "namespace": "sbom",
+    "ownerReferences": [],
+    "uid": "a64e8ea0-60d3-4266-b085-69c3d5a5b061"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:39:20Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0"
+    ],
+    "kind": "Deployment",
+    "labels": {},
+    "name": "third",
+    "namespace": "sbom",
+    "ownerReferences": [],
+    "uid": "3232ab62-2407-46a4-9c41-e26e58f89009"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:36:32Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "first",
+      "pod-template-hash": "646f49d87"
+    },
+    "name": "first-646f49d87-kgqpf",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "first-646f49d87",
+        "uid": "2df4b2cb-0afa-4898-ba7b-024df4fd1c41"
+      }
+    ],
+    "uid": "1c4f4783-3f2f-450b-b4e8-c14cec324254"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:40:09Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "fourth",
+      "pod-template-hash": "9dfcb47cb"
+    },
+    "name": "fourth-9dfcb47cb-wb8ld",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "fourth-9dfcb47cb",
+        "uid": "528074b8-07b8-41f6-912a-ab469e6df32d"
+      }
+    ],
+    "uid": "ca16fa69-241c-40c7-b784-dc254f6d883a"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:38:28Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "second",
+      "pod-template-hash": "5fb967765c"
+    },
+    "name": "second-5fb967765c-wkzs6",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "second-5fb967765c",
+        "uid": "4d93de0c-ef9a-49ca-b357-9193e0eef1c6"
+      }
+    ],
+    "uid": "5aa86216-c775-4c50-9f6d-d0e495787cd8"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:39:20Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0"
+    ],
+    "kind": "Pod",
+    "labels": {
+      "app": "third",
+      "pod-template-hash": "7878f7d897"
+    },
+    "name": "third-7878f7d897-cltgh",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "third-7878f7d897",
+        "uid": "3a3bea5b-05e4-4820-a724-a9f7a2824adb"
+      }
+    ],
+    "uid": "509c8fba-5e0f-4ec5-81e1-470238b0b629"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:36:32Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "first",
+      "pod-template-hash": "646f49d87"
+    },
+    "name": "first-646f49d87",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "first",
+        "uid": "ef16f5d1-568e-4a72-b374-f6d44488b67e"
+      }
+    ],
+    "uid": "2df4b2cb-0afa-4898-ba7b-024df4fd1c41"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:40:09Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "fourth",
+      "pod-template-hash": "9dfcb47cb"
+    },
+    "name": "fourth-9dfcb47cb",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "fourth",
+        "uid": "1a1b8208-8f8f-4a57-ad77-7c69cf1c6845"
+      }
+    ],
+    "uid": "528074b8-07b8-41f6-912a-ab469e6df32d"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:38:28Z",
+    "images": [
+      "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "second",
+      "pod-template-hash": "5fb967765c"
+    },
+    "name": "second-5fb967765c",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "second",
+        "uid": "a64e8ea0-60d3-4266-b085-69c3d5a5b061"
+      }
+    ],
+    "uid": "4d93de0c-ef9a-49ca-b357-9193e0eef1c6"
+  },
+  {
+    "creationTimestamp": "2026-12-09T15:39:20Z",
+    "images": [
+      "docker.io/library/alpine:3.18.0"
+    ],
+    "kind": "ReplicaSet",
+    "labels": {
+      "app": "third",
+      "pod-template-hash": "7878f7d897"
+    },
+    "name": "third-7878f7d897",
+    "namespace": "sbom",
+    "ownerReferences": [
+      {
+        "controller": true,
+        "kind": "Deployment",
+        "name": "third",
+        "uid": "3232ab62-2407-46a4-9c41-e26e58f89009"
+      }
+    ],
+    "uid": "3a3bea5b-05e4-4820-a724-a9f7a2824adb"
+  }
+]
