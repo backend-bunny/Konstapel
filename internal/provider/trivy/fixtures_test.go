@@ -287,21 +287,25 @@ func TestVulnerabilityReportsAreConsistentWithWorkloads(t *testing.T) {
 }
 
 func TestFixturesRetainNoSecretsOrClusterIdentity(t *testing.T) {
-	entries, err := os.ReadDir(fixtureDir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	forbidden := regexp.MustCompile(`(?i)"kind":\s*"Secret"|BEGIN [A-Z ]*PRIVATE KEY|eyJ[A-Za-z0-9_-]{20,}\.|kubeconfig|konstapel-assessment-trivy|dockerconfigjson|bearer `)
-	for _, entry := range entries {
-		data, err := os.ReadFile(filepath.Join(fixtureDir, entry.Name()))
+	// Scenario fixtures live in subdirectories; every file is checked.
+	err := filepath.WalkDir(fixtureDir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
 		if match := forbidden.Find(data); match != nil {
-			t.Errorf("%s contains %q", entry.Name(), match)
+			t.Errorf("%s contains %q", path, match)
 		}
 		if len(data) > 400<<10 {
-			t.Errorf("%s is %d bytes; fixtures must stay minimal", entry.Name(), len(data))
+			t.Errorf("%s is %d bytes; fixtures must stay minimal", path, len(data))
 		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -1,0 +1,479 @@
+{
+  "phases": [
+    {
+      "name": "scanned",
+      "namespace": {
+        "creationTimestamp": "2026-12-09T12:05:59Z",
+        "name": "platform",
+        "uid": "870f00b9-eeb9-4146-919e-960ed53a53cc"
+      },
+      "reports": [
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:10:34Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "74c997495b",
+              "trivy-operator.container.name": "by-index",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "index-and-platform-68bc76847d",
+              "trivy-operator.resource.namespace": "platform"
+            },
+            "name": "replicaset-index-and-platform-68bc76847d-by-index",
+            "namespace": "platform",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "index-and-platform-68bc76847d",
+                "uid": "3ebd91b2-98d2-4114-af25-27ca23500d93"
+              }
+            ],
+            "uid": "e508006f-79a2-4f8f-b825-f866db3d39ba"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.17.0"
+            },
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.17.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 24,
+              "lowCount": 0,
+              "mediumCount": 36,
+              "noneCount": 0,
+              "unknownCount": 32
+            },
+            "updateTimestamp": "2026-12-09T12:10:34Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:10:34Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "74c997495b",
+              "trivy-operator.container.name": "by-platform",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "index-and-platform-68bc76847d",
+              "trivy-operator.resource.namespace": "platform"
+            },
+            "name": "replicaset-index-and-platform-68bc76847d-by-platform",
+            "namespace": "platform",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "index-and-platform-68bc76847d",
+                "uid": "3ebd91b2-98d2-4114-af25-27ca23500d93"
+              }
+            ],
+            "uid": "651b5cf2-91f6-4b68-9fc8-e7c4a3b160e1"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:c0d488a800e4127c334ad20d61d7bc21b4097540327217dfab52262adc02380c",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.17.0"
+            },
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.17.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 24,
+              "lowCount": 0,
+              "mediumCount": 36,
+              "noneCount": 0,
+              "unknownCount": 32
+            },
+            "updateTimestamp": "2026-12-09T12:10:34Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:10:34Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "74c997495b",
+              "trivy-operator.container.name": "by-tag",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "index-and-platform-68bc76847d",
+              "trivy-operator.resource.namespace": "platform"
+            },
+            "name": "replicaset-index-and-platform-68bc76847d-by-tag",
+            "namespace": "platform",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "index-and-platform-68bc76847d",
+                "uid": "3ebd91b2-98d2-4114-af25-27ca23500d93"
+              }
+            ],
+            "uid": "d9bee3c7-69a2-44a0-9bd7-95118ae0c3b7"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "repository": "library/alpine",
+              "tag": "3.17.0"
+            },
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.17.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 24,
+              "lowCount": 0,
+              "mediumCount": 36,
+              "noneCount": 0,
+              "unknownCount": 32
+            },
+            "updateTimestamp": "2026-12-09T12:10:34Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:10:34Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "6bd58569c6",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "platform-only-6bb6965b78",
+              "trivy-operator.resource.namespace": "platform"
+            },
+            "name": "replicaset-platform-only-6bb6965b78-app",
+            "namespace": "platform",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "platform-only-6bb6965b78",
+                "uid": "e7348e67-ce54-4cd4-a809-3ed8a3202ab4"
+              }
+            ],
+            "uid": "00cb1ff2-80e2-4e29-9a84-99b9005f7961"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:4ff3ca91275773af45cb4b0834e12b7eb47d1c18f770a0b151381cd227f4c253",
+              "repository": "library/alpine",
+              "tag": "docker.io/library/alpine:3.16.0"
+            },
+            "os": {
+              "eosl": true,
+              "family": "alpine",
+              "name": "3.16.0"
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 1,
+              "highCount": 12,
+              "lowCount": 0,
+              "mediumCount": 16,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:10:34Z"
+          }
+        }
+      ],
+      "workloads": [
+        {
+          "annotations": {
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-index"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0@sha256:c0d488a800e4127c334ad20d61d7bc21b4097540327217dfab52262adc02380c",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-platform"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-tag"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "Deployment",
+          "labels": {},
+          "name": "index-and-platform",
+          "namespace": "platform",
+          "ownerReferences": [],
+          "uid": "88fb61a2-3a2f-48e3-b43f-13f299623eed"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "docker.io/library/alpine:3.16.0@sha256:4ff3ca91275773af45cb4b0834e12b7eb47d1c18f770a0b151381cd227f4c253",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "Deployment",
+          "labels": {},
+          "name": "platform-only",
+          "namespace": "platform",
+          "ownerReferences": [],
+          "uid": "f4ebbb68-2f05-448a-8ac6-12ad445ba9b8"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "docker.io/library/alpine:3.17.0",
+              "imageID": "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "name": "by-index"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0",
+              "imageID": "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "name": "by-platform"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0",
+              "imageID": "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "name": "by-tag"
+            }
+          ],
+          "containers": [
+            {
+              "image": "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-index"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0@sha256:c0d488a800e4127c334ad20d61d7bc21b4097540327217dfab52262adc02380c",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-platform"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-tag"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "index-and-platform",
+            "pod-template-hash": "68bc76847d"
+          },
+          "name": "index-and-platform-68bc76847d-cftgc",
+          "namespace": "platform",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "index-and-platform-68bc76847d",
+              "uid": "3ebd91b2-98d2-4114-af25-27ca23500d93"
+            }
+          ],
+          "phase": "Running",
+          "uid": "a3b231b5-31e1-4902-9693-c2a5f4d31caf"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+              "imageID": "docker.io/library/alpine@sha256:4ff3ca91275773af45cb4b0834e12b7eb47d1c18f770a0b151381cd227f4c253",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "docker.io/library/alpine:3.16.0@sha256:4ff3ca91275773af45cb4b0834e12b7eb47d1c18f770a0b151381cd227f4c253",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "platform-only",
+            "pod-template-hash": "6bb6965b78"
+          },
+          "name": "platform-only-6bb6965b78-6skk8",
+          "namespace": "platform",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "platform-only-6bb6965b78",
+              "uid": "e7348e67-ce54-4cd4-a809-3ed8a3202ab4"
+            }
+          ],
+          "phase": "Running",
+          "uid": "11d886d7-ad86-4b41-bcf9-c528b4c3ff05"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/desired-replicas": "1",
+            "deployment.kubernetes.io/max-replicas": "2",
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "docker.io/library/alpine:3.17.0@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-index"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0@sha256:c0d488a800e4127c334ad20d61d7bc21b4097540327217dfab52262adc02380c",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-platform"
+            },
+            {
+              "image": "docker.io/library/alpine:3.17.0",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "by-tag"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "ReplicaSet",
+          "labels": {
+            "app": "index-and-platform",
+            "pod-template-hash": "68bc76847d"
+          },
+          "name": "index-and-platform-68bc76847d",
+          "namespace": "platform",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "Deployment",
+              "name": "index-and-platform",
+              "uid": "88fb61a2-3a2f-48e3-b43f-13f299623eed"
+            }
+          ],
+          "uid": "3ebd91b2-98d2-4114-af25-27ca23500d93"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/desired-replicas": "1",
+            "deployment.kubernetes.io/max-replicas": "2",
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "docker.io/library/alpine:3.16.0@sha256:4ff3ca91275773af45cb4b0834e12b7eb47d1c18f770a0b151381cd227f4c253",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "ReplicaSet",
+          "labels": {
+            "app": "platform-only",
+            "pod-template-hash": "6bb6965b78"
+          },
+          "name": "platform-only-6bb6965b78",
+          "namespace": "platform",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "Deployment",
+              "name": "platform-only",
+              "uid": "f4ebbb68-2f05-448a-8ac6-12ad445ba9b8"
+            }
+          ],
+          "uid": "e7348e67-ce54-4cd4-a809-3ed8a3202ab4"
+        }
+      ]
+    }
+  ],
+  "scenario": "platform"
+}

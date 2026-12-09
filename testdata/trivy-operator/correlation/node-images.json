@@ -1,0 +1,36 @@
+[
+  {
+    "id": "sha256:49176f190c7e9cdb51ac85ab6c6d5e4512352218190cd69b08e6fd803ffbf3da",
+    "repoDigests": [
+      "docker.io/library/alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+      "docker.io/library/alpine@sha256:c0d488a800e4127c334ad20d61d7bc21b4097540327217dfab52262adc02380c",
+      "konstapel-trivy-correlation-registry:5000/retag@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4"
+    ],
+    "repoTags": [
+      "docker.io/library/alpine:3.17.0"
+    ]
+  },
+  {
+    "id": "sha256:5e2b554c1c45d22c9d1aa836828828e320a26011b76c08631ac896cbc3625e3e",
+    "repoDigests": [
+      "konstapel-trivy-correlation-registry:5000/retag@sha256:02bb6f428431fbc2809c5d1b41eab5a68350194fb508869a33cb1af4444c9b11"
+    ],
+    "repoTags": [
+      "konstapel-trivy-correlation-registry:5000/retag:stable"
+    ]
+  },
+  {
+    "id": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+    "repoDigests": [
+      "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112"
+    ],
+    "repoTags": []
+  },
+  {
+    "id": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "docker.io/library/alpine@sha256:4ff3ca91275773af45cb4b0834e12b7eb47d1c18f770a0b151381cd227f4c253"
+    ],
+    "repoTags": []
+  }
+]

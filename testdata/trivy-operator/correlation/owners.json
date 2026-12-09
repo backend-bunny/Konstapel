@@ -1,0 +1,765 @@
+{
+  "phases": [
+    {
+      "name": "scanned",
+      "namespace": {
+        "creationTimestamp": "2026-12-09T12:05:58Z",
+        "name": "owners",
+        "uid": "7b8798cf-bc4f-4191-9d97-2789becbd95f"
+      },
+      "reports": [
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:11:58Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "58c844874f",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "CronJob",
+              "trivy-operator.resource.name": "cron",
+              "trivy-operator.resource.namespace": "owners"
+            },
+            "name": "cronjob-cron-app",
+            "namespace": "owners",
+            "ownerReferences": [
+              {
+                "apiVersion": "batch/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "CronJob",
+                "name": "cron",
+                "uid": "f7908246-1cf4-45a5-97db-9722f646b0e2"
+              }
+            ],
+            "uid": "bf6ba0e0-fd09-4a3e-8067-b743e824cf36"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "repository": "library/busybox",
+              "tag": "docker.io/library/busybox:1.36.0"
+            },
+            "os": {
+              "family": ""
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 0,
+              "lowCount": 0,
+              "mediumCount": 0,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:11:58Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:08:21Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "cc47c79bd",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "DaemonSet",
+              "trivy-operator.resource.name": "ds",
+              "trivy-operator.resource.namespace": "owners"
+            },
+            "name": "daemonset-ds-app",
+            "namespace": "owners",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "DaemonSet",
+                "name": "ds",
+                "uid": "7ce1e095-e9fe-4a37-852a-73cda9309453"
+              }
+            ],
+            "uid": "d1ec8701-bcef-4793-b0cc-c8b82a0ac8be"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "repository": "library/busybox",
+              "tag": "docker.io/library/busybox:1.36.0"
+            },
+            "os": {
+              "family": ""
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 0,
+              "lowCount": 0,
+              "mediumCount": 0,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:08:21Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:08:21Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "58c844874f",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "Job",
+              "trivy-operator.resource.name": "job",
+              "trivy-operator.resource.namespace": "owners"
+            },
+            "name": "job-job-app",
+            "namespace": "owners",
+            "ownerReferences": [
+              {
+                "apiVersion": "batch/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "Job",
+                "name": "job",
+                "uid": "b90a37dc-5248-4923-97cf-693c6ed7dc34"
+              }
+            ],
+            "uid": "9161d1db-8b23-44a4-8563-294ffb556463"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "repository": "library/busybox",
+              "tag": "docker.io/library/busybox:1.36.0"
+            },
+            "os": {
+              "family": ""
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 0,
+              "lowCount": 0,
+              "mediumCount": 0,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:08:21Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:11:56Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "f7867d58b",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "Pod",
+              "trivy-operator.resource.name": "bare",
+              "trivy-operator.resource.namespace": "owners"
+            },
+            "name": "pod-bare-app",
+            "namespace": "owners",
+            "ownerReferences": [
+              {
+                "apiVersion": "v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "Pod",
+                "name": "bare",
+                "uid": "03c194c8-0c5a-4abf-9d44-4da0cd710eec"
+              }
+            ],
+            "uid": "69afbf15-b146-4363-bda6-c5bee716c3dd"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "repository": "library/busybox",
+              "tag": "docker.io/library/busybox:1.36.0"
+            },
+            "os": {
+              "family": ""
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 0,
+              "lowCount": 0,
+              "mediumCount": 0,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:11:56Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:08:20Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "558c958dc7",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "same-image-6564447bf9",
+              "trivy-operator.resource.namespace": "owners"
+            },
+            "name": "replicaset-same-image-6564447bf9-app",
+            "namespace": "owners",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "same-image-6564447bf9",
+                "uid": "b1f38a5e-eb37-4675-b5fd-8b605c8f5ea2"
+              }
+            ],
+            "uid": "490afd6b-9fc5-42ba-bcbf-7645ad068d90"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "repository": "library/busybox",
+              "tag": "docker.io/library/busybox:1.36.0"
+            },
+            "os": {
+              "family": ""
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 0,
+              "lowCount": 0,
+              "mediumCount": 0,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:08:20Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:08:20Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "558c958dc7",
+              "trivy-operator.container.name": "init",
+              "trivy-operator.resource.kind": "ReplicaSet",
+              "trivy-operator.resource.name": "same-image-6564447bf9",
+              "trivy-operator.resource.namespace": "owners"
+            },
+            "name": "replicaset-same-image-6564447bf9-init",
+            "namespace": "owners",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "ReplicaSet",
+                "name": "same-image-6564447bf9",
+                "uid": "b1f38a5e-eb37-4675-b5fd-8b605c8f5ea2"
+              }
+            ],
+            "uid": "e3716546-014e-4d9b-b4db-b8a49523be06"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "repository": "library/busybox",
+              "tag": "docker.io/library/busybox:1.36.0"
+            },
+            "os": {
+              "family": ""
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 0,
+              "lowCount": 0,
+              "mediumCount": 0,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:08:20Z"
+          }
+        },
+        {
+          "apiVersion": "aquasecurity.github.io/v1alpha1",
+          "kind": "VulnerabilityReport",
+          "metadata": {
+            "annotations": {
+              "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+            },
+            "creationTimestamp": "2026-12-09T12:08:21Z",
+            "generation": 1,
+            "labels": {
+              "app.kubernetes.io/managed-by": "trivy-operator",
+              "resource-spec-hash": "cc47c79bd",
+              "trivy-operator.container.name": "app",
+              "trivy-operator.resource.kind": "StatefulSet",
+              "trivy-operator.resource.name": "sts",
+              "trivy-operator.resource.namespace": "owners"
+            },
+            "name": "statefulset-sts-app",
+            "namespace": "owners",
+            "ownerReferences": [
+              {
+                "apiVersion": "apps/v1",
+                "blockOwnerDeletion": false,
+                "controller": true,
+                "kind": "StatefulSet",
+                "name": "sts",
+                "uid": "16f283d9-b183-4e6e-8c2b-b930eafeb025"
+              }
+            ],
+            "uid": "289461e7-6f66-46d1-b4ec-9c2d5e2ee7d5"
+          },
+          "report": {
+            "artifact": {
+              "digest": "sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "repository": "library/busybox",
+              "tag": "docker.io/library/busybox:1.36.0"
+            },
+            "os": {
+              "family": ""
+            },
+            "registry": {
+              "server": "index.docker.io"
+            },
+            "scanner": {
+              "name": "Trivy",
+              "vendor": "Aqua Security",
+              "version": "0.76.1"
+            },
+            "summary": {
+              "criticalCount": 0,
+              "highCount": 0,
+              "lowCount": 0,
+              "mediumCount": 0,
+              "noneCount": 0,
+              "unknownCount": 0
+            },
+            "updateTimestamp": "2026-12-09T12:08:21Z"
+          }
+        }
+      ],
+      "workloads": [
+        {
+          "annotations": {},
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "CronJob",
+          "labels": {},
+          "name": "cron",
+          "namespace": "owners",
+          "ownerReferences": [],
+          "uid": "f7908246-1cf4-45a5-97db-9722f646b0e2"
+        },
+        {
+          "annotations": {
+            "deprecated.daemonset.template.generation": "1"
+          },
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "DaemonSet",
+          "labels": {},
+          "name": "ds",
+          "namespace": "owners",
+          "ownerReferences": [],
+          "uid": "7ce1e095-e9fe-4a37-852a-73cda9309453"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "init"
+            }
+          ],
+          "kind": "Deployment",
+          "labels": {},
+          "name": "same-image",
+          "namespace": "owners",
+          "ownerReferences": [],
+          "uid": "4969f1cc-7b42-49f9-a69b-b0d926ceb644"
+        },
+        {
+          "annotations": {},
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "Job",
+          "labels": {
+            "batch.kubernetes.io/controller-uid": "b90a37dc-5248-4923-97cf-693c6ed7dc34",
+            "batch.kubernetes.io/job-name": "job",
+            "controller-uid": "b90a37dc-5248-4923-97cf-693c6ed7dc34",
+            "job-name": "job"
+          },
+          "name": "job",
+          "namespace": "owners",
+          "ownerReferences": [],
+          "uid": "b90a37dc-5248-4923-97cf-693c6ed7dc34"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+              "imageID": "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {},
+          "name": "bare",
+          "namespace": "owners",
+          "ownerReferences": [],
+          "phase": "Running",
+          "uid": "03c194c8-0c5a-4abf-9d44-4da0cd710eec"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+              "imageID": "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "ds",
+            "controller-revision-hash": "5d68d56f75",
+            "pod-template-generation": "1"
+          },
+          "name": "ds-4f6dg",
+          "namespace": "owners",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "DaemonSet",
+              "name": "ds",
+              "uid": "7ce1e095-e9fe-4a37-852a-73cda9309453"
+            }
+          ],
+          "phase": "Running",
+          "uid": "e804698b-97a1-4e68-bea2-25a8ee8990b2"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+              "imageID": "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "batch.kubernetes.io/controller-uid": "b90a37dc-5248-4923-97cf-693c6ed7dc34",
+            "batch.kubernetes.io/job-name": "job",
+            "controller-uid": "b90a37dc-5248-4923-97cf-693c6ed7dc34",
+            "job-name": "job"
+          },
+          "name": "job-l8x7q",
+          "namespace": "owners",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "Job",
+              "name": "job",
+              "uid": "b90a37dc-5248-4923-97cf-693c6ed7dc34"
+            }
+          ],
+          "phase": "Running",
+          "uid": "6481f9bc-5432-4099-92a0-aa6f4532f8c3"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+              "imageID": "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainerStatuses": [
+            {
+              "image": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+              "imageID": "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "name": "init"
+            }
+          ],
+          "initContainers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "init"
+            }
+          ],
+          "kind": "Pod",
+          "labels": {
+            "app": "same-image",
+            "pod-template-hash": "6564447bf9"
+          },
+          "name": "same-image-6564447bf9-n5srm",
+          "namespace": "owners",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "same-image-6564447bf9",
+              "uid": "b1f38a5e-eb37-4675-b5fd-8b605c8f5ea2"
+            }
+          ],
+          "phase": "Running",
+          "uid": "10ade887-29fe-4982-9a63-e7a19d74a92f"
+        },
+        {
+          "annotations": {},
+          "containerStatuses": [
+            {
+              "image": "sha256:af2c3e96bcf1a80da1d9b57ec0adc29f73f773a4a115344b7e06aec982157a33",
+              "imageID": "docker.io/library/busybox@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "name": "app"
+            }
+          ],
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainerStatuses": [],
+          "initContainers": [],
+          "kind": "Pod",
+          "labels": {
+            "app": "sts",
+            "apps.kubernetes.io/pod-index": "0",
+            "controller-revision-hash": "sts-5575d96997",
+            "statefulset.kubernetes.io/pod-name": "sts-0"
+          },
+          "name": "sts-0",
+          "namespace": "owners",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "StatefulSet",
+              "name": "sts",
+              "uid": "16f283d9-b183-4e6e-8c2b-b930eafeb025"
+            }
+          ],
+          "phase": "Running",
+          "uid": "7d9b8f3c-c7a6-4055-8a29-1378f773966d"
+        },
+        {
+          "annotations": {
+            "deployment.kubernetes.io/desired-replicas": "1",
+            "deployment.kubernetes.io/max-replicas": "2",
+            "deployment.kubernetes.io/revision": "1"
+          },
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "init"
+            }
+          ],
+          "kind": "ReplicaSet",
+          "labels": {
+            "app": "same-image",
+            "pod-template-hash": "6564447bf9"
+          },
+          "name": "same-image-6564447bf9",
+          "namespace": "owners",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "Deployment",
+              "name": "same-image",
+              "uid": "4969f1cc-7b42-49f9-a69b-b0d926ceb644"
+            }
+          ],
+          "uid": "b1f38a5e-eb37-4675-b5fd-8b605c8f5ea2"
+        },
+        {
+          "annotations": {},
+          "containers": [
+            {
+              "image": "docker.io/library/busybox:1.36.0@sha256:9e2bbca079387d7965c3a9cee6d0c53f4f4e63ff7637877a83c4c05f2a666112",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "app"
+            }
+          ],
+          "creationTimestamp": "2026-12-09T12:05:59Z",
+          "initContainers": [],
+          "kind": "StatefulSet",
+          "labels": {},
+          "name": "sts",
+          "namespace": "owners",
+          "ownerReferences": [],
+          "uid": "16f283d9-b183-4e6e-8c2b-b930eafeb025"
+        }
+      ]
+    }
+  ],
+  "scenario": "owners"
+}
