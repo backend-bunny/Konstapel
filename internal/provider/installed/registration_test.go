@@ -7,6 +7,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/crdtest"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/reporttest"
+	"github.com/backend-bunny/Konstapel/internal/provider/trivy"
 )
 
 // add-external-assessment-providers 2.1: an AssessmentProvider registration
@@ -46,7 +47,9 @@ func TestRegistrationsCannotShadowBuiltInProviders(t *testing.T) {
 	if errs := v.Validate(registration("example-reporting")); len(errs) > 0 {
 		t.Fatalf("an external name is rejected: %v", errs.ToAggregate())
 	}
-	builtIn := []string{reporttest.Descriptor().Name}
+	// The Trivy provider is compiled in but not yet registered
+	// (add-trivy-vulnerability-assessment 2.1); its name is reserved now.
+	builtIn := []string{reporttest.Descriptor().Name, trivy.Descriptor().Name}
 	for _, d := range installed.Registry().Descriptors() {
 		builtIn = append(builtIn, d.Name)
 	}

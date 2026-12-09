@@ -4,18 +4,17 @@ package trivy_test
 // in the shared reporting-only check content of add-assessment-provider-contract
 // group 6 (Decision 8 there) and judged by the shared Registry.Select. Nothing
 // here is a Trivy format, validator or registry: the bundle is built by the
-// provider-neutral bundletest.Reporting and validated by bundle.ValidateContent,
-// and the descriptor below is a test-local candidate of the one task 2.1 adds.
-// It is never registered in installed.Registry() (task 2.1 gates that on the
+// provider-neutral bundletest.Reporting and validated by bundle.ValidateContent.
+// Task 2.1 replaced the test-local candidate descriptor with trivy.Descriptor().
+// It is not registered in installed.Registry() (task 2.1 gates that on the
 // live group of task 6.2), so production compatibility still refuses the
-// contract.
+// contract; these tests use a registry built with it.
 //
-// The candidate has one check kind per check. That is what lets the shared
+// The descriptor has one check kind per check. That is what lets the shared
 // seams express the two checks without a Trivy-specific convention; see
 // TestOneTrivyKindWouldAcceptAnIgnoredThreshold for why one shared kind does not.
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -30,52 +29,24 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
+	"github.com/backend-bunny/Konstapel/internal/provider/trivy"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
-// Candidate identities for task 2.1. The names are proposals; the shape (one
-// reporting-only kind per check, the threshold a descriptor schema on the
-// exposure kind only) is what this test establishes.
+// The check names are content's choice; the kinds are the descriptor's.
 const (
-	candidateContract = "konstapel-trivy/v1"
-	checkAPIVersion   = "trivy.konstapel.io/v1"
-	coverageKind      = checkAPIVersion + "/ImageScanCoverage"
-	exposureKind      = checkAPIVersion + "/ImageVulnerabilityExposure"
-	coverageCheck     = "trivy-image-scan-coverage"
-	exposureCheck     = "trivy-image-vulnerability-exposure"
+	checkAPIVersion = trivy.CheckAPIVersion
+	coverageKind    = trivy.CoverageKind
+	exposureKind    = trivy.ExposureKind
+	coverageCheck   = "trivy-image-scan-coverage"
+	exposureCheck   = "trivy-image-vulnerability-exposure"
 )
-
-// minimumSeveritySchema is the exposure kind's parameter contract: the spec's
-// four thresholds and nothing else. The default (High) is the evaluator's
-// (task 4.1), applied when the profile sets no parameters.
-var minimumSeveritySchema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
-	`"properties":{"minimumSeverity":{"type":"string","enum":["Low","Medium","High","Critical"]}}}`)
-
-func vulnerabilityReports() provider.Read {
-	return provider.Read{Group: "aquasecurity.github.io", Version: "v1alpha1", Resource: "vulnerabilityreports",
-		Kind: "VulnerabilityReport", Namespaced: true, Verbs: []string{"get", "list", "watch"}}
-}
 
 func reportingKind(kind string, params provider.ParameterContract) provider.CheckKind {
 	return provider.CheckKind{Kind: kind, Delivery: false, Modes: []v1alpha1.EnforcementMode{v1alpha1.ModeAudit}, Parameters: params}
 }
 
-// candidateDescriptor is what task 2.1's trivy.Descriptor() is expected to
-// declare, as far as content and selection are concerned.
-func candidateDescriptor() provider.Descriptor {
-	return provider.Descriptor{
-		Name: "konstapel-trivy", Version: 1, EvaluatorVersion: 1,
-		Checks: []provider.CheckKind{
-			reportingKind(coverageKind, provider.ParameterContract{Source: provider.ParametersNone}),
-			reportingKind(exposureKind, provider.ParameterContract{Source: provider.ParametersFromDescriptor, Schema: minimumSeveritySchema}),
-		},
-		Capture:  provider.CaptureCompatibility{Write: 1, Read: []int{1}},
-		Reads:    []provider.Read{vulnerabilityReports()},
-		TestOnly: true, // a candidate, never part of a production registry
-	}
-}
-
-func candidateRegistry(t *testing.T, d provider.Descriptor) *provider.Registry {
+func registryWith(t *testing.T, d provider.Descriptor) *provider.Registry {
 	t.Helper()
 	r, err := provider.New(kyverno.Contract, kyverno.Descriptor(), d)
 	if err != nil {
@@ -124,7 +95,7 @@ func trivyChecks() []bundletest.ReportingCheck {
 // bundle tooling and validates it with the shared content validator.
 func trivyBundle(t *testing.T, checks []bundletest.ReportingCheck) (*bundle.Descriptor, map[string][]byte, error) {
 	t.Helper()
-	a, err := bundletest.Reporting("../../..", bundletest.ReportingOptions{Name: "trivy-image-checks", Contract: candidateContract, Checks: checks})
+	a, err := bundletest.Reporting("../../..", bundletest.ReportingOptions{Name: "trivy-image-checks", Contract: trivy.Contract, Checks: checks})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,10 +123,10 @@ func TestTrivyChecksAreSharedReportingContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("shared validation rejects the Trivy checks: %v", err)
 	}
-	if d.Format != bundle.FormatV1 || d.Compatibility.Provider != candidateContract || len(d.Policies) != 2 {
+	if d.Format != bundle.FormatV1 || d.Compatibility.Provider != trivy.Contract || len(d.Policies) != 2 {
 		t.Fatalf("descriptor: format %s provider %s policies %d", d.Format, d.Compatibility.Provider, len(d.Policies))
 	}
-	desc := candidateDescriptor()
+	desc := trivy.Descriptor()
 	want := map[string]string{coverageCheck: coverageKind, exposureCheck: exposureKind}
 	for _, p := range d.Policies {
 		if p.ParameterSchema != "" {
@@ -169,7 +140,7 @@ func TestTrivyChecksAreSharedReportingContent(t *testing.T) {
 			t.Errorf("%s: name %s kind %s, want kind %s", p.Name, def.Metadata.Name, def.CheckKind(), want[p.Name])
 		}
 		if !slices.ContainsFunc(desc.Checks, func(k provider.CheckKind) bool { return k.Kind == def.CheckKind() }) {
-			t.Errorf("%s: kind %s is not declared by the candidate descriptor", p.Name, def.CheckKind())
+			t.Errorf("%s: kind %s is not declared by trivy.Descriptor()", p.Name, def.CheckKind())
 		}
 		var gvrs []schema.GroupVersionResource
 		for _, r := range def.Spec.Resources {
@@ -186,10 +157,10 @@ func TestTrivyChecksAreSharedReportingContent(t *testing.T) {
 	}
 
 	if v := (content.Compatibility{Controller: "0.3.0", Providers: installed.Registry().Contracts()}).Check(d); v.Compatible {
-		t.Error("the production registry accepts konstapel-trivy/v1 before task 2.1 registers it")
+		t.Error("the production registry accepts konstapel-trivy/v1 before registration (task 2.1 defers it to the 6.2 live group)")
 	}
-	if v := (content.Compatibility{Controller: "0.3.0", Providers: candidateRegistry(t, desc).Contracts()}).Check(d); !v.Compatible {
-		t.Errorf("a registry with the candidate descriptor rejects the content: %v", v.Reasons)
+	if v := (content.Compatibility{Controller: "0.3.0", Providers: registryWith(t, desc).Contracts()}).Check(d); !v.Compatible {
+		t.Errorf("a registry with trivy.Descriptor() rejects the content: %v", v.Reasons)
 	}
 }
 
@@ -199,7 +170,7 @@ func TestTrivyThresholdIsNotContent(t *testing.T) {
 	withValue := trivyChecks()
 	withValue[1].Definition += "  minimumSeverity: Critical\n"
 	withSchema := trivyChecks()
-	withSchema[1].ParameterSchema = string(minimumSeveritySchema)
+	withSchema[1].ParameterSchema = string(trivy.MinimumSeveritySchema())
 	for name, c := range map[string]struct {
 		checks []bundletest.ReportingCheck
 		want   string
@@ -223,7 +194,7 @@ func params(raw string) *apiextensionsv1.JSON {
 }
 
 func selection(mode v1alpha1.EnforcementMode, coverage, exposure string) provider.Selection {
-	return provider.Selection{Provider: candidateContract, Mode: mode, Checks: []provider.CheckSelection{
+	return provider.Selection{Provider: trivy.Contract, Mode: mode, Checks: []provider.CheckSelection{
 		{Name: coverageCheck, Kind: coverageKind, Parameters: params(coverage)},
 		{Name: exposureCheck, Kind: exposureKind, Parameters: params(exposure)},
 	}}
@@ -252,10 +223,10 @@ func rejections(t *testing.T, r *provider.Registry, sel provider.Selection) []re
 // anything else is an existing selection reason mapped to an existing
 // binding reason.
 func TestTrivyMinimumSeverityIsADescriptorParameter(t *testing.T) {
-	r := candidateRegistry(t, candidateDescriptor())
+	r := registryWith(t, trivy.Descriptor())
 	for _, exposure := range []string{"", `{}`, `{"minimumSeverity":"Low"}`, `{"minimumSeverity":"Medium"}`, `{"minimumSeverity":"High"}`, `{"minimumSeverity":"Critical"}`} {
 		plan, errs := r.Select(selection(v1alpha1.ModeAudit, "", exposure))
-		if len(errs) > 0 || plan.Provider != candidateContract || plan.Delivery || len(plan.Checks) != 2 {
+		if len(errs) > 0 || plan.Provider != trivy.Contract || plan.Delivery || len(plan.Checks) != 2 {
 			t.Errorf("exposure parameters %q: plan %+v, errors %v", exposure, plan, errs)
 		}
 	}
@@ -288,17 +259,17 @@ func TestTrivyMinimumSeverityIsADescriptorParameter(t *testing.T) {
 		req  targeting.SelectionRequest
 		want targeting.Reason
 	}{
-		"Deny":          {targeting.SelectionRequest{Provider: candidateContract, Mode: v1alpha1.ModeDeny, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: exposureKind}}}, v1alpha1.ReasonInvalidConfiguration},
-		"bad threshold": {targeting.SelectionRequest{Provider: candidateContract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: exposureKind, Parameters: params(`{"minimumSeverity":"Severe"}`)}}}, v1alpha1.ReasonInvalidConfiguration},
-		"mixed":         {targeting.SelectionRequest{Provider: candidateContract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: exposureKind}, {Name: "disallow-privileged-containers", Kind: kyverno.CheckKind}}}, v1alpha1.ReasonInvalidConfiguration},
-		"unknown kind":  {targeting.SelectionRequest{Provider: candidateContract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: checkAPIVersion + "/ImageSignature"}}}, v1alpha1.ReasonUnsupportedScope},
+		"Deny":          {targeting.SelectionRequest{Provider: trivy.Contract, Mode: v1alpha1.ModeDeny, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: exposureKind}}}, v1alpha1.ReasonInvalidConfiguration},
+		"bad threshold": {targeting.SelectionRequest{Provider: trivy.Contract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: exposureKind, Parameters: params(`{"minimumSeverity":"Severe"}`)}}}, v1alpha1.ReasonInvalidConfiguration},
+		"mixed":         {targeting.SelectionRequest{Provider: trivy.Contract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: exposureKind}, {Name: "disallow-privileged-containers", Kind: kyverno.CheckKind}}}, v1alpha1.ReasonInvalidConfiguration},
+		"unknown kind":  {targeting.SelectionRequest{Provider: trivy.Contract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{{Name: exposureCheck, Kind: checkAPIVersion + "/ImageSignature"}}}, v1alpha1.ReasonUnsupportedScope},
 	} {
 		v := sel(c.req)
 		if v.Delivery || len(v.Errors) == 0 || !slices.ContainsFunc(v.Errors, func(e targeting.ResolutionError) bool { return e.Reason == c.want }) {
 			t.Errorf("%s: verdict %+v, want reason %s", name, v, c.want)
 		}
 	}
-	if v := sel(targeting.SelectionRequest{Provider: candidateContract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{
+	if v := sel(targeting.SelectionRequest{Provider: trivy.Contract, Mode: v1alpha1.ModeAudit, Checks: []targeting.SelectedCheck{
 		{Name: coverageCheck, Kind: coverageKind}, {Name: exposureCheck, Kind: exposureKind, Parameters: params(`{"minimumSeverity":"Medium"}`)}}}); len(v.Errors) > 0 || v.Delivery {
 		t.Errorf("valid Trivy selection: %+v", v)
 	}
@@ -312,10 +283,10 @@ func TestTrivyMinimumSeverityIsADescriptorParameter(t *testing.T) {
 // convention beside the shared format, so task 2.1 declares one kind per check.
 func TestOneTrivyKindWouldAcceptAnIgnoredThreshold(t *testing.T) {
 	const shared = checkAPIVersion + "/ImageVulnerability"
-	d := candidateDescriptor()
-	d.Checks = []provider.CheckKind{reportingKind(shared, provider.ParameterContract{Source: provider.ParametersFromDescriptor, Schema: minimumSeveritySchema})}
-	r := candidateRegistry(t, d)
-	plan, errs := r.Select(provider.Selection{Provider: candidateContract, Mode: v1alpha1.ModeAudit, Checks: []provider.CheckSelection{
+	d := trivy.Descriptor()
+	d.Checks = []provider.CheckKind{reportingKind(shared, provider.ParameterContract{Source: provider.ParametersFromDescriptor, Schema: trivy.MinimumSeveritySchema()})}
+	r := registryWith(t, d)
+	plan, errs := r.Select(provider.Selection{Provider: trivy.Contract, Mode: v1alpha1.ModeAudit, Checks: []provider.CheckSelection{
 		{Name: coverageCheck, Kind: shared, Parameters: params(`{"minimumSeverity":"Critical"}`)},
 		{Name: exposureCheck, Kind: shared},
 	}})

@@ -13,6 +13,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
+	"github.com/backend-bunny/Konstapel/internal/provider/trivy"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -40,21 +41,32 @@ func stated(in targeting.Input) targeting.Input {
 // result: over the resolver fixtures and the provider-owned matrix, the
 // resolution with the production registry's selection and content that
 // states its provider and kinds equals today's resolution exactly,
-// messages included, and never reports reporting-only delivery.
+// messages included, and never reports reporting-only delivery. A registry
+// that also installs the Trivy descriptor (add-trivy-vulnerability-assessment
+// 2.1, not yet in installed.Registry()) gives the same Kyverno results.
 func TestSelectionKeepsKyvernoResolverResults(t *testing.T) {
-	sel := installed.Registry().TargetingSelector()
+	withTrivy, err := provider.New(installed.Default, kyverno.Descriptor(), trivy.Descriptor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	selectors := map[string]targeting.ProviderSelector{
+		"production":           installed.Registry().TargetingSelector(),
+		"production and Trivy": withTrivy.TargetingSelector(),
+	}
 	same := func(name string, in targeting.Input) {
 		t.Helper()
 		want := targeting.Resolve(in)
-		with := stated(in)
-		with.Selector = sel
-		got := targeting.Resolve(with)
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: with selection\n%+v\nwithout\n%+v", name, got, want)
-		}
-		for _, b := range got.Bindings {
-			if b.ReportingOnly || b.Registered {
-				t.Errorf("%s: %s is reporting-only or registered", name, b.Binding.Name)
+		for registry, sel := range selectors {
+			with := stated(in)
+			with.Selector = sel
+			got := targeting.Resolve(with)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s (%s): with selection\n%+v\nwithout\n%+v", name, registry, got, want)
+			}
+			for _, b := range got.Bindings {
+				if b.ReportingOnly || b.Registered {
+					t.Errorf("%s (%s): %s is reporting-only or registered", name, registry, b.Binding.Name)
+				}
 			}
 		}
 	}
