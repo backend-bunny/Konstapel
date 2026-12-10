@@ -5,7 +5,9 @@ package trivy_test
 // group 6 (Decision 8 there) and judged by the shared Registry.Select. Nothing
 // here is a Trivy format, validator or registry: the bundle is built by the
 // provider-neutral bundletest.Reporting and validated by bundle.ValidateContent.
-// Task 2.1 replaced the test-local candidate descriptor with trivy.Descriptor().
+// Task 2.1 replaced the test-local candidate descriptor with trivy.Descriptor();
+// task 5.3 replaced the test-built definitions with the real files of
+// bundles/konstapel-trivy-image-checks/content/checks.
 // It is not registered in installed.Registry() (task 2.1 gates that on the
 // live group of task 6.2), so production compatibility still refuses the
 // contract; these tests use a registry built with it.
@@ -15,6 +17,10 @@ package trivy_test
 // TestOneTrivyKindWouldAcceptAnIgnoredThreshold for why one shared kind does not.
 
 import (
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -55,39 +61,26 @@ func registryWith(t *testing.T, d provider.Descriptor) *provider.Registry {
 	return r
 }
 
-// workloadResources are the expected-evidence resources of both checks: the
-// owner kinds task 1.2 correlated (Deployment through its ReplicaSet,
-// StatefulSet, DaemonSet, Job, CronJob, bare Pod). How the host expands them
-// to containers and images is task 3.1's.
-const workloadResources = `  - group: apps
-    version: v1
-    resource: deployments
-  - group: apps
-    version: v1
-    resource: statefulsets
-  - group: apps
-    version: v1
-    resource: daemonsets
-  - group: batch
-    version: v1
-    resource: jobs
-  - group: batch
-    version: v1
-    resource: cronjobs
-  - group: ""
-    version: v1
-    resource: pods
-`
+// checksDir holds the real check definitions of the Trivy bundle (task 5.3):
+// ordinary shared reporting-only check documents, one file per check, named
+// by the check. Task 5.4 packages them; nothing here is a Trivy format.
+const checksDir = "../../../bundles/konstapel-trivy-image-checks/content/checks"
 
-func definition(kind, name string) string {
-	i := strings.LastIndex(kind, "/")
-	return "apiVersion: " + kind[:i] + "\nkind: " + kind[i+1:] + "\nmetadata:\n  name: " + name + "\nspec:\n  resources:\n" + workloadResources
+// checkFile reads one real check definition.
+func checkFile(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(checksDir, name+".yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }
 
-func trivyChecks() []bundletest.ReportingCheck {
+func trivyChecks(t *testing.T) []bundletest.ReportingCheck {
+	t.Helper()
 	return []bundletest.ReportingCheck{
-		{Name: coverageCheck, Definition: definition(coverageKind, coverageCheck)},
-		{Name: exposureCheck, Definition: definition(exposureKind, exposureCheck)},
+		{Name: coverageCheck, Definition: checkFile(t, coverageCheck)},
+		{Name: exposureCheck, Definition: checkFile(t, exposureCheck)},
 	}
 }
 
@@ -119,7 +112,7 @@ func trivyBundle(t *testing.T, checks []bundletest.ReportingCheck) (*bundle.Desc
 // carries or declares the threshold, and compatibility comes from the
 // selectable contracts alone.
 func TestTrivyChecksAreSharedReportingContent(t *testing.T) {
-	d, files, err := trivyBundle(t, trivyChecks())
+	d, files, err := trivyBundle(t, trivyChecks(t))
 	if err != nil {
 		t.Fatalf("shared validation rejects the Trivy checks: %v", err)
 	}
@@ -167,9 +160,9 @@ func TestTrivyChecksAreSharedReportingContent(t *testing.T) {
 // The threshold cannot hide in content: a value or a content schema is the
 // shared validator's existing rejection, not a Trivy rule.
 func TestTrivyThresholdIsNotContent(t *testing.T) {
-	withValue := trivyChecks()
+	withValue := trivyChecks(t)
 	withValue[1].Definition += "  minimumSeverity: Critical\n"
-	withSchema := trivyChecks()
+	withSchema := trivyChecks(t)
 	withSchema[1].ParameterSchema = string(trivy.MinimumSeveritySchema())
 	for name, c := range map[string]struct {
 		checks []bundletest.ReportingCheck
@@ -297,5 +290,108 @@ func TestOneTrivyKindWouldAcceptAnIgnoredThreshold(t *testing.T) {
 	// nothing a shared seam carries says which check is coverage.
 	if len(plan.Checks) != 2 || plan.Checks[0].Kind != shared || plan.Checks[1].Kind != shared {
 		t.Fatalf("plan checks %+v", plan.Checks)
+	}
+}
+
+// The real definition files are exactly the two checks: one file per check
+// kind, named by the check, parsed by the shared strict parser, with the
+// kind its descriptor declares, expecting only namespaced workload owners
+// and carrying nothing the shared format does not define (the threshold, a
+// schema, an image or a command would each be rejected, see
+// TestTrivyThresholdIsNotContent).
+func TestTrivyDefinitionFilesAreTheTwoChecks(t *testing.T) {
+	entries, err := os.ReadDir(checksDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if want := []string{coverageCheck + ".yaml", exposureCheck + ".yaml"}; !slices.Equal(names, want) {
+		t.Fatalf("definition files %v, want %v", names, want)
+	}
+	desc := trivy.Descriptor()
+	r := registryWith(t, desc)
+	want := map[string]string{coverageCheck: coverageKind, exposureCheck: exposureKind}
+	for name, kind := range want {
+		def, err := bundle.ParseCheckDefinition([]byte(checkFile(t, name)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if def.CheckKind() != kind || def.Metadata.Name != name {
+			t.Errorf("%s: kind %s name %s", name, def.CheckKind(), def.Metadata.Name)
+		}
+		// The kind the resolver reads from the content selects the plan.
+		plan, errs := r.Select(provider.Selection{Provider: trivy.Contract, Mode: v1alpha1.ModeAudit,
+			Checks: []provider.CheckSelection{{Name: name, Kind: def.CheckKind()}}})
+		if len(errs) > 0 || plan == nil || len(plan.Checks) != 1 || plan.Delivery {
+			t.Errorf("%s: plan %+v, errors %v", name, plan, errs)
+		}
+		// An undeclared kind in otherwise identical content validates as
+		// data, then selection rejects it: content never defines a kind.
+		other := strings.Replace(checkFile(t, name), "kind: "+kind[strings.LastIndex(kind, "/")+1:], "kind: ImageSignature", 1)
+		d, files, err := trivyBundle(t, []bundletest.ReportingCheck{{Name: name, Definition: other}})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		def, err = bundle.ParseCheckDefinition(files[d.Policies[0].Path])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rejections(t, r, provider.Selection{Provider: trivy.Contract, Mode: v1alpha1.ModeAudit,
+			Checks: []provider.CheckSelection{{Name: name, Kind: def.CheckKind()}}}); !slices.Equal(got, []rejection{{name, provider.ReasonUnsupportedCheck}}) {
+			t.Errorf("%s with an undeclared kind: %v", name, got)
+		}
+	}
+}
+
+// Task 5.3 adds no Trivy-specific bundle format, validator or executable:
+// the provider package takes no part in bundle parsing (it does not import
+// the bundle packages), no command or script is named for Trivy bundles, and
+// the bundle's only code is shared.
+func TestNoTrivySpecificBundleFormatValidatorOrExecutable(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), "_test.go") || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), e.Name(), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			if strings.Contains(imp.Path.Value, "/internal/bundle") {
+				t.Errorf("%s imports %s: bundle content is judged by the shared tooling, not by the provider package", e.Name(), imp.Path.Value)
+			}
+		}
+	}
+	for _, dir := range []string{"../../../cmd", "../../../scripts/bundles"} {
+		es, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range es {
+			if strings.Contains(strings.ToLower(e.Name()), "trivy") {
+				t.Errorf("%s/%s: a Trivy-specific executable or bundle script", dir, e.Name())
+			}
+		}
+	}
+	// The bundle directory holds data only: no code, no scripts.
+	err = filepath.WalkDir("../../../bundles/konstapel-trivy-image-checks", func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			switch filepath.Ext(p) {
+			case ".yaml", ".json":
+			default:
+				t.Errorf("%s: bundle sources are declarative YAML or JSON only", p)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

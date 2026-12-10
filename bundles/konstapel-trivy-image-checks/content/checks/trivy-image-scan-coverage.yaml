@@ -1,0 +1,27 @@
+# Shared reporting-only check definition (add-assessment-provider-contract group 6): data only.
+# Its kind is declared by trivy.Descriptor(); evaluation semantics belong to trivy.Evaluate (not yet implemented).
+# Unreleased: konstapel-trivy/v1 is not registered, so no controller can select this content.
+apiVersion: trivy.konstapel.io/v1
+kind: ImageScanCoverage
+metadata:
+  name: trivy-image-scan-coverage
+spec:
+  resources:
+  - group: apps
+    version: v1
+    resource: deployments
+  - group: apps
+    version: v1
+    resource: statefulsets
+  - group: apps
+    version: v1
+    resource: daemonsets
+  - group: batch
+    version: v1
+    resource: jobs
+  - group: batch
+    version: v1
+    resource: cronjobs
+  - group: ""
+    version: v1
+    resource: pods
