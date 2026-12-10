@@ -1,0 +1,129 @@
+{
+  "component-definition": {
+    "uuid": "f31b87b0-7ef4-4869-bd6a-3f0805cc1dd1",
+    "metadata": {
+      "title": "Konstapel Trivy image vulnerability checks",
+      "last-modified": "2026-12-10T00:00:00Z",
+      "version": "0.1.0",
+      "oscal-version": "1.1.3"
+    },
+    "components": [
+      {
+        "uuid": "7014beff-5c08-4402-bee7-41dd790d6091",
+        "type": "software",
+        "title": "Kubernetes workload container images",
+        "description": "Partial RA-5 technical evidence from Trivy Operator VulnerabilityReports for the container images of namespaced workloads. Unreleased: no Konstapel release supports Trivy.",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial RA-5 technical evidence: whether every expected container image of the selected namespaced workloads has attributable, complete and fresh Trivy Operator vulnerability scan evidence. It does not assess scan frequency or timing against organization-defined values, scanning outside container images (hosts, nodes, cluster configuration, source code, other hosted applications), the Trivy database or scanner choice, remediation, information sharing, or full RA-5/Moderate satisfaction.",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial RA-5 technical evidence: whether the usable findings in the scanned container images of the selected namespaced workloads stay below the configured minimumSeverity threshold. A pass is not whole-control satisfaction: it says nothing about unscanned images or scanners other than the observed Trivy Operator reports, vulnerabilities Trivy does not detect, reachability or exploitability, analysis and remediation procedures (RA-5 d, SI-2), organization-defined parameters, or other controls.",
+            "remarks": "rule_set_1"
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "94978344-bbe2-42c2-b9cb-aa8ea3a6b987",
+            "source": "upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+            "props": [
+              {
+                "name": "Framework_Short_Name",
+                "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                "value": "nist_800_53"
+              }
+            ],
+            "description": "NIST r5",
+            "implemented-requirements": [
+              {
+                "uuid": "b04bd47d-a9fa-4c3c-8ef5-15b5f157dcb8",
+                "control-id": "ra-5",
+                "description": "Partial technical evidence only; RA-5 b-f, the organization-defined parameters and remediation are not assessed.",
+                "statements": [
+                  {
+                    "statement-id": "ra-5_smt.a",
+                    "uuid": "b56ecb69-ad80-4df1-ab8d-4d64d4b794b5",
+                    "description": "Technical evidence that container images of selected workloads are scanned for vulnerabilities and what the scans found; partial coverage of 'monitor and scan for vulnerabilities in the system and hosted applications' only.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "trivy-image-scan-coverage"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "trivy-image-vulnerability-exposure"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "8abbf48e-03ff-4ae8-a9b7-8d0b51cf5642",
+        "type": "validation",
+        "title": "konstapel-trivy",
+        "description": "Konstapel konstapel-trivy/v1 reporting-only validation provider",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_3"
+          }
+        ]
+      }
+    ]
+  }
+}

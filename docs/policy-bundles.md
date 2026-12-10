@@ -524,6 +524,71 @@ accepts none. Mappings, the OSCAL closure and the validation component
 Kyverno bundles. A definition under `konstapel-kyverno/v1` is rejected: only
 ValidatingPolicy is supported there.
 
+### Trivy check bundle (unreleased)
+
+`bundles/konstapel-trivy-image-checks` is the source definition of the first
+Trivy check bundle, version `0.1.0`, versioned independently of the controller,
+chart and image like every other bundle. **It is unreleased and Trivy is not
+supported.** Nothing has been published, tagged or signed for it, no rule in
+`bundles/official-sources.yaml` names it, and `konstapel-trivy/v1` is not in
+`installed.Registry()`, so a controller refuses the bundle as incompatible
+even if it were published and correctly signed. Treat the definition as
+reviewable source only.
+
+It uses the shared reporting-only format described above and nothing else: two
+check definitions (`trivy-image-scan-coverage`, kind `ImageScanCoverage`, no
+parameters; `trivy-image-vulnerability-exposure`, kind
+`ImageVulnerabilityExposure`, whose `minimumSeverity` is validated against the
+descriptor `trivy.Descriptor()` declares, never against content), a component
+definition, the pinned NIST catalog and Moderate profile with their OSCAL
+schemas, `provenance.json`, generated `SHA256SUMS`, and the license texts
+(`LICENSE`, `NOTICE`, NIST's `LICENSE.md`). It carries no scanner, Trivy rule,
+database, image or executable; Trivy Operator stays operator-owned software
+that Konstapel only reads reports from. Evaluation semantics belong to
+`trivy.Evaluate`, which does not exist yet.
+
+**Mappings are partial and deliberately few.** Both checks map to the single
+statement `ra-5_smt.a` ("Monitor and scan for vulnerabilities in the system
+and hosted applications") of control `ra-5` in the repository's pinned NIST SP
+800-53 Rev 5 catalog (catalog version 5.2.0, OSCAL 1.2.3, from
+`usnistgov/oscal-content` revision `f0de6d8d8c059d374f15e0ae07508d82e370fc1d`,
+the same bytes the Kyverno bundles ship and `content/SHA256SUMS` pins). `ra-5`
+is in the Moderate baseline. The rule descriptions state the limits and
+`internal/provider/trivy/bundle_test.go` checks them:
+
+- Coverage maps as technical evidence that the container images of selected
+  namespaced workloads have attributable, complete, fresh scan evidence. It
+  does not assess scan frequency against organization-defined values, anything
+  outside container images (hosts, nodes, cluster configuration, source
+  code), the scanner or database choice, remediation, information sharing, or
+  whole-control satisfaction.
+- Exposure maps as technical evidence of what those scans found against the
+  configured threshold. A pass is not whole-control satisfaction: it says
+  nothing about unscanned images, vulnerabilities Trivy does not report,
+  exploitability, analysis and remediation procedures (RA-5 d, SI-2),
+  organization-defined parameters or other controls.
+- Statements `ra-5_smt.b` to `.f`, remediation workflow and the objectives
+  (`ra-5_obj`) are not mapped.
+
+`compatibility.konstapel` is `0.6.0`, the earliest controller that can ship
+the provider; it must be reconsidered when the provider is registered, before
+the first publication.
+
+Same shared pipeline, with one recorded gap. The bundle is built by
+`bundle.Build` (`TestAllDefinitionsBuildAndVerify` builds and content-checks
+every definition under `bundles/`), reproducibly, and verified under a
+disposable test key through the production stack (signature, provenance,
+compatibility, expected resources and scope) by
+`TestTrivyBundleThroughTheStack`. It does **not** yet pass `bundlerelease
+freeze`: that step runs only `kyverno test --require-tests` fixtures and
+refuses a bundle without them, and a reporting-only bundle has no Kyverno
+policy to test (`TestTrivyBundleCannotBeFrozenUntilFreezeSupportsReportingContent`
+pins this). Releasing it needs a provider-neutral fixture runner in the shared
+freeze step and the `bundles/official-sources.yaml` rule, each a separate
+owner decision, plus the release authorization. The release rehearsal of
+[`konstapel-linux-hardening`](#release-rehearsal-konstapel-linux-hardening-010-and-020)
+has not been repeated for it.
+
 ### Selection and readiness
 
 Provider contracts are **not** part of bundle verification. Registrations
