@@ -58,10 +58,32 @@ type Descriptor struct {
 	// are the provider's capability prerequisites
 	// (capability.ForProvider).
 	Requires []Prerequisite `json:"requires,omitempty"`
+	// Inventory is the host-frozen inventory shape the provider's
+	// evaluation needs. The default (empty) is the workload-level
+	// inventory every provider receives (collector.FreezeScope, the
+	// registered external inventory). InventoryContainers additionally
+	// freezes the container and image inventory of the same workloads
+	// (collector.FreezeContainers) from host reads of Pods, ReplicaSets and
+	// Jobs. It is opt-in so that workload-level captures, digests and
+	// packages are unchanged; the external protocol's inventory never
+	// carries it.
+	Inventory InventoryShape `json:"inventory,omitempty"`
 	// TestOnly marks a synthetic provider used only by tests. The production
 	// registry never contains one (internal/provider/installed).
 	TestOnly bool `json:"testOnly,omitempty"`
 }
+
+// InventoryShape is the host-frozen inventory a provider needs.
+type InventoryShape string
+
+const (
+	// InventoryWorkloads is the default workload-level inventory.
+	InventoryWorkloads InventoryShape = ""
+	// InventoryContainers adds the container and image inventory: regular
+	// and init containers, requested images, kubelet-resolved digests,
+	// declared platforms and Pod/controller owner chains.
+	InventoryContainers InventoryShape = "Containers"
+)
 
 // Contract is the selection identity "<name>/v<version>".
 func (d Descriptor) Contract() string { return d.Name + "/v" + strconv.Itoa(d.Version) }
@@ -239,6 +261,9 @@ func (d Descriptor) Validate() error {
 				fail("prerequisite %s/%s %s: verb %q is not read-only (get, list, watch)", p.Group, p.Version, p.Resource, v)
 			}
 		}
+	}
+	if d.Inventory != InventoryWorkloads && d.Inventory != InventoryContainers {
+		fail("inventory %q is not %q or empty", d.Inventory, InventoryContainers)
 	}
 	return joinErrors(d.Contract(), errs)
 }

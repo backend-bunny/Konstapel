@@ -113,11 +113,17 @@ func Descriptor() provider.Descriptor {
 		},
 		Capture: provider.CaptureCompatibility{Write: CaptureVersion, Read: []int{CaptureVersion}},
 		// Collection reads namespaced VulnerabilityReports only, inside the
-		// host-frozen scope. Workload listing for the expected image
-		// inventory is host-owned (task 3.1); scanner configuration is not
+		// host-frozen scope. Workload, Pod, ReplicaSet and Job listing for
+		// the expected image inventory is host-owned (task 3.1, Inventory
+		// below), never a provider read; scanner configuration is not
 		// read (configuration provenance awaits an owner decision, design
 		// seam row 13).
 		Reads: []provider.Read{VulnerabilityReports()},
+		// Reports are per container and correlate by controller owner,
+		// container name and kubelet digest (design, Correlation evidence
+		// (1.2)), so the host freezes the container inventory (task 3.1)
+		// independently of any report.
+		Inventory: provider.InventoryContainers,
 	}
 }
 
