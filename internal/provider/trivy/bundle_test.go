@@ -36,6 +36,13 @@ const (
 	nistModerate = "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"
 )
 
+// The source definition deliberately omits compatibility.konstapel: the first
+// controller release that supports and registers konstapel-trivy/v1 does not
+// exist, and the shared schema requires SemVer, so no placeholder is invented
+// in the repository. Tests inject this clearly test-only minimum, never a
+// real release number.
+const testOnlyMinimum = "1.2.3"
+
 var buildTime = time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
 
 func buildTrivyBundle(t *testing.T) (*bundle.Archive, *bundle.Descriptor, fstest.MapFS) {
@@ -49,6 +56,7 @@ func buildTrivyBundle(t *testing.T) (*bundle.Archive, *bundle.Descriptor, fstest
 		t.Fatal(err)
 	}
 	def.Source.Revision = strings.Repeat("b", 40)
+	def.Compatibility.Konstapel = testOnlyMinimum
 	a, err := bundle.Build(def, os.DirFS(repoRoot), buildTime)
 	if err != nil {
 		t.Fatal(err)
@@ -144,12 +152,58 @@ func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 		if len(ms) != 1 || ms[0].ControlID != "ra-5" || ms[0].StatementID != "ra-5_smt.a" {
 			t.Fatalf("%s mappings %+v, want exactly ra-5 ra-5_smt.a", rule, ms)
 		}
-		// The rationale states the limits: partial, and what it does not assess.
-		limit := map[string]string{coverageCheck: "does not assess", exposureCheck: "not whole-control"}[rule]
-		for _, want := range []string{"Partial RA-5 technical evidence", limit} {
+		// The rationale pins the owner-decided contribution split and the
+		// exclusions: exact text, so a dropped exclusion or a blurred
+		// contribution fails here.
+		if got := ms[0].Rationale; got != wantRationale[rule] {
+			t.Errorf("%s rationale\n got %q\nwant %q", rule, got, wantRationale[rule])
+		}
+		for _, want := range append([]string{"Partial RA-5 technical evidence", "Neither check proves full RA-5 implementation"}, exclusions...) {
 			if !strings.Contains(ms[0].Rationale, want) {
-				t.Errorf("%s rationale lacks %q: %s", rule, want, ms[0].Rationale)
+				t.Errorf("%s rationale lacks %q", rule, want)
 			}
+		}
+	}
+	if !strings.Contains(wantRationale[exposureCheck], "A pass does not imply that scanning or analysis satisfies the whole statement") ||
+		!strings.Contains(wantRationale[exposureCheck], "Absence of findings is unknown, not a pass, while scanner filtering provenance is unverified") ||
+		!strings.Contains(wantRationale[exposureCheck], "Trivy is unregistered and unsupported") {
+		t.Error("exposure rationale lost its pass or provenance limitation")
+	}
+
+	// Statement id AND wording are verified against the exact shipped catalog
+	// bytes: the component definition quotes the catalog's ra-5_smt.a prose.
+	prose := statementProse(t, files[nistCatalog].Data, "ra-5", "ra-5_smt.a")
+	if prose != wantStatementProse {
+		t.Errorf("pinned catalog ra-5_smt.a prose %q, want %q", prose, wantStatementProse)
+	}
+	var cd struct {
+		CD struct {
+			Components []struct {
+				CI []struct {
+					IR []struct {
+						ControlID  string `json:"control-id"`
+						Statements []struct {
+							ID          string `json:"statement-id"`
+							Description string `json:"description"`
+						} `json:"statements"`
+					} `json:"implemented-requirements"`
+				} `json:"control-implementations"`
+			} `json:"components"`
+		} `json:"component-definition"`
+	}
+	if err := json.Unmarshal(files["content/component-definition.json"].Data, &cd); err != nil {
+		t.Fatal(err)
+	}
+	st := cd.CD.Components[0].CI[0].IR[0].Statements
+	if cd.CD.Components[0].CI[0].IR[0].ControlID != "ra-5" || len(st) != 1 || st[0].ID != "ra-5_smt.a" {
+		t.Fatalf("statements %+v, want exactly ra-5 ra-5_smt.a", st)
+	}
+	if !strings.Contains(st[0].Description, "\""+prose+"\"") {
+		t.Errorf("statement description does not quote the pinned catalog wording %q: %s", prose, st[0].Description)
+	}
+	for _, want := range []string{"Scan coverage", "vulnerability exposure", "Neither proves the statement"} {
+		if !strings.Contains(st[0].Description, want) {
+			t.Errorf("statement description lacks %q", want)
 		}
 	}
 
@@ -197,6 +251,58 @@ func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 			t.Errorf("missing license file %s", p)
 		}
 	}
+}
+
+const wantStatementProse = "Monitor and scan for vulnerabilities in the system and hosted applications {{ insert: param, ra-5_prm_1 }} and when new vulnerabilities potentially affecting the system are identified and reported;"
+
+var exclusions = []string{
+	"non-image assets",
+	"scan-frequency requirements beyond the configured freshness policy",
+	"scanner and vulnerability-database updates",
+	"remediation",
+	"organizational analysis",
+}
+
+var wantRationale = map[string]string{
+	coverageCheck: "Partial RA-5 technical evidence. Scan coverage (ImageScanCoverage): evidence that the expected container images of the selected namespaced workloads have attributable, sufficiently fresh Trivy Operator vulnerability reports. It does not assess the vulnerabilities found. Neither check proves full RA-5 implementation. Exclusions: non-image assets (hosts, nodes, cluster configuration, source code, other hosted applications); scan-frequency requirements beyond the configured freshness policy; scanner and vulnerability-database updates; remediation; organizational analysis.",
+	exposureCheck: "Partial RA-5 technical evidence. Vulnerability exposure (ImageVulnerabilityExposure): assessment of the reported vulnerabilities of the scanned container images against the configured minimumSeverity policy. A pass does not imply that scanning or analysis satisfies the whole statement. Absence of findings is unknown, not a pass, while scanner filtering provenance is unverified. Trivy is unregistered and unsupported. Neither check proves full RA-5 implementation. Exclusions: non-image assets (hosts, nodes, cluster configuration, source code, other hosted applications); scan-frequency requirements beyond the configured freshness policy; scanner and vulnerability-database updates; remediation; organizational analysis.",
+}
+
+// statementProse finds a statement part's prose in an OSCAL catalog.
+func statementProse(t *testing.T, catalog []byte, control, id string) string {
+	t.Helper()
+	var doc any
+	if err := json.Unmarshal(catalog, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var found string
+	var inControl bool
+	var walk func(any)
+	walk = func(x any) {
+		switch v := x.(type) {
+		case map[string]any:
+			prev := inControl
+			if v["id"] == control {
+				inControl = true
+			}
+			if inControl && v["id"] == id {
+				found, _ = v["prose"].(string)
+			}
+			for _, c := range v {
+				walk(c)
+			}
+			inControl = prev
+		case []any:
+			for _, c := range v {
+				walk(c)
+			}
+		}
+	}
+	walk(doc)
+	if found == "" {
+		t.Fatalf("catalog has no %s prose in %s", id, control)
+	}
+	return found
 }
 
 func sum(b []byte) []byte { s := sha256.Sum256(b); return s[:] }
@@ -254,15 +360,45 @@ func TestTrivyBundleMappingRejections(t *testing.T) {
 // holding the descriptor accepts it from the minimum controller release.
 func TestTrivyBundleCompatibilityIsTheSharedCheck(t *testing.T) {
 	_, d, _ := buildTrivyBundle(t)
-	if v := (content.Compatibility{Controller: "0.6.0", Providers: installed.Registry().Contracts()}).Check(d); v.Compatible {
+	if v := (content.Compatibility{Controller: testOnlyMinimum, Providers: installed.Registry().Contracts()}).Check(d); v.Compatible {
 		t.Error("the production registry accepts the unreleased Trivy bundle")
 	}
 	r := registryWith(t, trivy.Descriptor())
 	if v := (content.Compatibility{Controller: d.Compatibility.Konstapel, Providers: r.Contracts()}).Check(d); !v.Compatible {
 		t.Errorf("registry with trivy.Descriptor(): %v", v.Reasons)
 	}
-	if v := (content.Compatibility{Controller: "0.5.0", Providers: r.Contracts()}).Check(d); v.Compatible {
+	if v := (content.Compatibility{Controller: "1.2.2", Providers: r.Contracts()}).Check(d); v.Compatible {
 		t.Error("a controller older than the declared minimum accepts the bundle")
+	}
+}
+
+// The unreleased state is explicit: the source definition states no minimum
+// controller (none is known), and the shared build refuses it as is, so the
+// bundle cannot be built for release until a real release number is recorded.
+func TestTrivyBundleHasNoMinimumControllerYet(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles", bundleName, "definition.unreleased.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Compatibility map[string]string `json:"compatibility"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := doc.Compatibility["konstapel"]; ok {
+		t.Fatalf("compatibility.konstapel is %q: no controller release supports konstapel-trivy/v1 yet", v)
+	}
+	if doc.Compatibility["provider"] != trivy.Contract {
+		t.Errorf("compatibility %v", doc.Compatibility)
+	}
+	def, err := bundle.LoadDefinition(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def.Source.Revision = strings.Repeat("b", 40)
+	if _, err := bundle.Build(def, os.DirFS(repoRoot), buildTime); err == nil || !strings.Contains(err.Error(), "compatibility.konstapel") {
+		t.Fatalf("the unmodified definition builds (%v): the unreleasable state is not enforced", err)
 	}
 }
 

@@ -40,8 +40,7 @@
     ]
   },
   "compatibility": {
-    "provider": "konstapel-trivy/v1",
-    "konstapel": "0.6.0"
+    "provider": "konstapel-trivy/v1"
   },
   "oscal": [
     {
