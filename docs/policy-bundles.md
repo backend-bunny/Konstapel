@@ -526,14 +526,20 @@ ValidatingPolicy is supported there.
 
 ### Trivy check bundle (unreleased)
 
-`bundles/konstapel-trivy-image-checks` is the source definition of the first
-Trivy check bundle, version `0.1.0`, versioned independently of the controller,
+`bundles/konstapel-trivy-image-checks/definition.unreleased.json` is the source
+definition of the first Trivy check bundle, version `0.1.0`, versioned independently of the controller,
 chart and image like every other bundle. **It is unreleased and Trivy is not
 supported.** Nothing has been published, tagged or signed for it, no rule in
 `bundles/official-sources.yaml` names it, and `konstapel-trivy/v1` is not in
 `installed.Registry()`, so a controller refuses the bundle as incompatible
-even if it were published and correctly signed. Treat the definition as
-reviewable source only.
+even if it were published and correctly signed. The file is deliberately not
+named `definition.json`: the repository's guards treat every
+`bundles/*/definition.json` as a distributable bundle (an official-sources rule,
+an installed production provider, a Kyverno permission-matrix entry), and the
+packaging script and the `bundle-release` workflow read only that name, so this
+bundle cannot be packaged or released by accident. Releasing renames it
+together with the registration, the rule and the freeze support below.
+Treat the definition as reviewable source only.
 
 It uses the shared reporting-only format described above and nothing else: two
 check definitions (`trivy-image-scan-coverage`, kind `ImageScanCoverage`, no
@@ -575,8 +581,8 @@ the provider; it must be reconsidered when the provider is registered, before
 the first publication.
 
 Same shared pipeline, with one recorded gap. The bundle is built by
-`bundle.Build` (`TestAllDefinitionsBuildAndVerify` builds and content-checks
-every definition under `bundles/`), reproducibly, and verified under a
+`bundle.Build` (`bundle_test.go` builds and content-checks it, as
+`TestAllDefinitionsBuildAndVerify` does every released definition), reproducibly, and verified under a
 disposable test key through the production stack (signature, provenance,
 compatibility, expected resources and scope) by
 `TestTrivyBundleThroughTheStack`. It does **not** yet pass `bundlerelease

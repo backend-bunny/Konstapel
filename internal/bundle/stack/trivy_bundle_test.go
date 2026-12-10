@@ -33,7 +33,7 @@ import (
 
 func trivyArchive(t *testing.T) *bundle.Archive {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(stack.RepoRoot, "bundles", "konstapel-trivy-image-checks", "definition.json"))
+	raw, err := os.ReadFile(filepath.Join(stack.RepoRoot, "bundles", "konstapel-trivy-image-checks", "definition.unreleased.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

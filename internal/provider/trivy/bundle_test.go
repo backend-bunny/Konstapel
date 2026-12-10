@@ -40,7 +40,7 @@ var buildTime = time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
 
 func buildTrivyBundle(t *testing.T) (*bundle.Archive, *bundle.Descriptor, fstest.MapFS) {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles", bundleName, "definition.json"))
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles", bundleName, "definition.unreleased.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,6 +263,34 @@ func TestTrivyBundleCompatibilityIsTheSharedCheck(t *testing.T) {
 	}
 	if v := (content.Compatibility{Controller: "0.5.0", Providers: r.Contracts()}).Check(d); v.Compatible {
 		t.Error("a controller older than the declared minimum accepts the bundle")
+	}
+}
+
+// The source definition is named definition.unreleased.json on purpose. The
+// repository's shared guards treat every bundles/*/definition.json as a
+// distributable bundle: it needs a rule in bundles/official-sources.yaml
+// (internal/bundle/release), an installed production provider
+// (internal/provider/installed) and a delivered-policy entry in the Kyverno
+// permission matrix (internal/targeting). The Trivy bundle satisfies none of
+// them, by design: it is unreleased, konstapel-trivy/v1 is unregistered, and
+// its checks are reporting-only. The name also keeps package.sh and the
+// bundle-release workflow, which read bundles/<name>/definition.json, from
+// packaging or releasing it. Releasing renames the file together with the
+// registration, the official-sources rule and the freeze support below; this
+// test must then be replaced.
+func TestTrivyBundleIsNotReleasable(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(repoRoot, "bundles", bundleName, "definition.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("bundles/%s/definition.json exists (%v): the bundle would be releasable before Trivy is supported", bundleName, err)
+	}
+	sources, err := os.ReadFile(filepath.Join(repoRoot, "bundles", "official-sources.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sources), bundleName) {
+		t.Errorf("bundles/official-sources.yaml names %s before its release is authorized", bundleName)
+	}
+	if _, err := installed.Registry().Lookup(trivy.Contract); err == nil {
+		t.Errorf("%s is registered in the production registry", trivy.Contract)
 	}
 }
 
