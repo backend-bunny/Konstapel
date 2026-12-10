@@ -561,44 +561,48 @@ the same bytes the Kyverno bundles ship and `content/SHA256SUMS` pins). The
 catalog's exact statement text is: "Monitor and scan for vulnerabilities in the
 system and hosted applications {{ insert: param, ra-5_prm_1 }} and when new
 vulnerabilities potentially affecting the system are identified and reported;".
-`ra-5` is in the Moderate baseline. The two checks contribute different
-evidence, and the rule descriptions say so:
+`ra-5` is in the Moderate baseline. The two checks give different
+evidence. The rule descriptions say so:
 
 - Scan coverage (`ImageScanCoverage`): evidence that the expected container
   images have attributable, sufficiently fresh vulnerability reports.
 - Vulnerability exposure (`ImageVulnerabilityExposure`): assessment of the
   reported image vulnerabilities against the configured severity policy.
 
-Neither check proves full RA-5 implementation. Excluded: non-image assets,
+Neither check proves full RA-5 implementation. Excluded are non-image assets,
 scan-frequency requirements beyond the configured freshness policy, scanner and
 vulnerability-database updates, remediation and organizational analysis. A
 passing exposure result does not imply that scanning or analysis satisfies the
-whole statement. The scanner-provenance limitation stays: absence of findings
-is unknown while filtering provenance is unverified, and Trivy is unregistered
-and unsupported. `internal/provider/trivy/bundle_test.go` pins the exact
+whole statement. The scanner-provenance limitation stays. Absence of findings
+is unknown while filtering provenance is unverified. Trivy is unregistered and
+unsupported. `internal/provider/trivy/bundle_test.go` pins the exact
 descriptions, the exclusions, the statement ID and the quoted catalog wording
 against the shipped catalog bytes.
 
-Statements `ra-5_smt.b` to `.f`, remediation workflow and the objectives
-(`ra-5_obj`) are not mapped yet. In particular `ra-5_smt.c` (analysis of scan
-reports) is not mapped yet; a reviewed follow-up with explicit evidence
-requirements may add it. Additional mappings are deferred to that follow-up;
-this is a note, not new scope.
+Statements `ra-5_smt.b` to `.f`, the remediation workflow and the objectives
+(`ra-5_obj`) are not mapped yet. This includes `ra-5_smt.c`, the analysis of
+scan reports. A reviewed follow-up with explicit evidence requirements may add
+it. Other additional mappings wait for that follow-up. This is a note, not new
+scope.
 
 The source definition states **no** `compatibility.konstapel`. The minimum
-controller is a planning condition, not a number: the first controller release
-that supports and registers `konstapel-trivy/v1`. The shared schema requires a
-SemVer value, so no placeholder is invented; `bundle.Build` refuses the
-definition as it stands, and the tests inject a clearly test-only minimum
-(`TestTrivyBundleHasNoMinimumControllerYet`). Recording the real release is a
-step of publication.
+controller is a planning condition, not a number. It is the first controller
+release that supports and registers `konstapel-trivy/v1`. The shared schema
+requires a SemVer value, and no placeholder is invented. `bundle.Build`
+refuses the definition as it stands. The tests inject a clearly test-only
+minimum (`TestTrivyBundleHasNoMinimumControllerYet`). Recording the real
+release is a step of publication.
 
-Publication prerequisites, none met: the scanner-provenance blocker resolved;
-registered Trivy support with passing live acceptance; the verified minimum
-controller version; passing reporting fixtures and release validation; a
-reviewed official-sources rule scoped to the intended artifact and publisher.
-Signed publication, and any rehearsal that publishes artifacts, need separate
-explicit owner authorization, which has not been granted. Local release
+Publication prerequisites, none of them met:
+
+- The scanner-provenance blocker is resolved.
+- Trivy support is registered and passes live acceptance.
+- The minimum controller version is verified.
+- The reporting fixtures and the release validation pass.
+- A reviewed official-sources rule covers the intended artifact and publisher.
+
+Signed publication needs separate explicit owner authorization. A rehearsal
+that publishes artifacts needs it too. Neither is granted. Local release
 preparation and validation may continue.
 
 Same shared pipeline, with one recorded gap. The bundle is built by
