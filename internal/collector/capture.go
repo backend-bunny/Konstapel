@@ -258,6 +258,10 @@ type ListedObject struct {
 // FreezeScope captures a run's initial scope: the targeting subjects and
 // stale scopes, the checks of every rendered engine policy, and the listed
 // workloads. It derives the expected inventory before any report is read.
+// It is workload-level for every provider; a provider that declares
+// provider.InventoryContainers additionally receives FreezeContainers'
+// inventory of the same listed workloads, which leaves this capture
+// unchanged.
 func FreezeScope(cluster string, started time.Time, mappingSHA256 string, subjects []targeting.EvidenceSubject, stale []targeting.StaleScope, rendered []assessment.Object, listed []ListedObject) (CaptureV2, error) {
 	c := CaptureV2{Version: CaptureV2Version, Cluster: cluster, Window: CaptureWindow{Started: started}, MappingSHA256: mappingSHA256,
 		Subjects: slices.Clone(subjects), Stale: slices.Clone(stale), Checks: []Check{}, Workloads: []Workload{}, Reports: []assessment.Object{}}
@@ -280,11 +284,9 @@ func FreezeScope(cluster string, started time.Time, mappingSHA256 string, subjec
 		c.EnginePolicies = append(c.EnginePolicies, SanitizeEnginePolicy(p))
 	}
 	for _, l := range listed {
-		meta := assessment.Map(l.Object["metadata"])
-		w := Workload{Resource: l.Resource, Namespace: assessment.Str(meta["namespace"]), NamespaceUID: l.NamespaceUID, Name: assessment.Str(meta["name"]), UID: assessment.Str(meta["uid"]),
-			StateSHA256: WorkloadState(l.Object), OS: DeclaredOS(l.Object)}
-		if w.UID == "" || w.Name == "" || w.NamespaceUID == "" || w.Resource == "" {
-			return c, fmt.Errorf("listed %s object %s/%s lacks identity", l.Resource, w.Namespace, w.Name)
+		w, err := listedWorkload(l)
+		if err != nil {
+			return c, err
 		}
 		c.Workloads = append(c.Workloads, w)
 	}

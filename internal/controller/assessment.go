@@ -563,6 +563,32 @@ func (r *AssessmentReconciler) listWorkloads(ctx context.Context, scope provider
 	return listed, limits, nil
 }
 
+// listContainerInventory freezes the container and image inventory of the
+// listed workloads for a provider that declares
+// provider.InventoryContainers (add-trivy-vulnerability-assessment 3.1),
+// and nothing for any other provider, which then makes no further read.
+// Pods, ReplicaSets and Jobs are host reads in the scope namespaces only,
+// through the same listing as the workloads (and the same RBAC and
+// watches); no report or provider source is read. The in-tree reporting
+// run that consumes it is task 3.3/3.4 (design seam rows 4 and 5).
+func (r *AssessmentReconciler) listContainerInventory(ctx context.Context, d provider.Descriptor, scope provider.Scope, workloads []collector.ListedObject) (*collector.ContainerInventory, error) {
+	if d.Inventory != provider.InventoryContainers {
+		return nil, nil
+	}
+	host, unlisted, err := r.listWorkloads(ctx, scope, collector.ContainerHostResources)
+	if err != nil {
+		return nil, err
+	}
+	if len(unlisted) > 0 {
+		return nil, fmt.Errorf("container inventory reads are not collected: %s", strings.Join(unlisted, "; "))
+	}
+	inv, err := collector.FreezeContainers(workloads, host)
+	if err != nil {
+		return nil, err
+	}
+	return &inv, nil
+}
+
 // evaluate builds the current-evidence status for b at time now.
 func (r *AssessmentReconciler) evaluate(ctx context.Context, b *v1alpha1.ComplianceBinding, now time.Time) (*v1alpha1.CurrentEvidence, error) {
 	capture, limits, maxAge, profile, _, err := r.snapshotContent(ctx, b, now)

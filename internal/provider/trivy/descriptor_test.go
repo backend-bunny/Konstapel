@@ -28,7 +28,7 @@ import (
 // The descriptor is exactly the 2.1 contract: two reporting-only Audit kinds,
 // coverage without parameters and exposure with the descriptor-sourced
 // minimumSeverity enum, one namespaced VulnerabilityReport get/list/watch
-// read and nothing else. Delivery, an extra mode or another read would each
+// read, the host container inventory (task 3.1) and nothing else. Delivery, an extra mode or another read would each
 // pass the shared validation, so they are pinned here.
 func TestDescriptorDeclaresTheTrivyContract(t *testing.T) {
 	d := trivy.Descriptor()
@@ -47,6 +47,8 @@ func TestDescriptorDeclaresTheTrivyContract(t *testing.T) {
 		Capture: provider.CaptureCompatibility{Write: 1, Read: []int{1}},
 		Reads: []provider.Read{{Group: "aquasecurity.github.io", Version: "v1alpha1", Resource: "vulnerabilityreports", Kind: "VulnerabilityReport",
 			Namespaced: true, Verbs: []string{"get", "list", "watch"}}},
+		// Task 3.1: the host freezes the container inventory for Trivy.
+		Inventory: provider.InventoryContainers,
 	}
 	if !reflect.DeepEqual(d, want) {
 		t.Fatalf("descriptor\n%+v\nwant\n%+v", d, want)
@@ -154,6 +156,9 @@ func TestDescriptorRulesRejectBrokenVariants(t *testing.T) {
 		"the Kyverno check kind": {func(d *provider.Descriptor) {
 			d.Checks[1].Kind = kyverno.CheckKind
 		}, "is claimed by"},
+		"an unknown inventory shape": {func(d *provider.Descriptor) {
+			d.Inventory = "Images"
+		}, "inventory"},
 		"the Kyverno provider name": {func(d *provider.Descriptor) {
 			d.Name = kyverno.Name
 		}, "registered twice"},
