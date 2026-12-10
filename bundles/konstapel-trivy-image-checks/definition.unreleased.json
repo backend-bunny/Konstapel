@@ -1,0 +1,127 @@
+{
+  "name": "konstapel-trivy-image-checks",
+  "version": "0.1.0",
+  "source": {
+    "repository": "https://github.com/backend-bunny/Konstapel"
+  },
+  "policies": [
+    {
+      "name": "trivy-image-scan-coverage",
+      "path": "content/checks/trivy-image-scan-coverage.yaml",
+      "checks": [
+        {
+          "ruleID": "trivy-image-scan-coverage",
+          "checkID": "trivy-image-scan-coverage"
+        }
+      ]
+    },
+    {
+      "name": "trivy-image-vulnerability-exposure",
+      "path": "content/checks/trivy-image-vulnerability-exposure.yaml",
+      "checks": [
+        {
+          "ruleID": "trivy-image-vulnerability-exposure",
+          "checkID": "trivy-image-vulnerability-exposure"
+        }
+      ]
+    }
+  ],
+  "scope": {
+    "workloads": [
+      "Pod",
+      "Deployment",
+      "StatefulSet",
+      "DaemonSet",
+      "Job",
+      "CronJob"
+    ],
+    "os": [
+      "linux"
+    ]
+  },
+  "compatibility": {
+    "provider": "konstapel-trivy/v1",
+    "konstapel": "0.6.0"
+  },
+  "oscal": [
+    {
+      "path": "content/component-definition.json",
+      "version": "1.1.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "version": "1.2.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "version": "1.2.3"
+    }
+  ],
+  "include": [
+    {
+      "from": "bundles/konstapel-trivy-image-checks/content/checks/trivy-image-scan-coverage.yaml",
+      "to": "content/checks/trivy-image-scan-coverage.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "bundles/konstapel-trivy-image-checks/content/checks/trivy-image-vulnerability-exposure.yaml",
+      "to": "content/checks/trivy-image-vulnerability-exposure.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "bundles/konstapel-trivy-image-checks/content/component-definition.json",
+      "to": "content/component-definition.json",
+      "role": "component-definition"
+    },
+    {
+      "from": "bundles/konstapel-trivy-image-checks/content/provenance.json",
+      "to": "content/provenance.json",
+      "role": "provenance"
+    },
+    {
+      "generate": "sha256sums",
+      "to": "content/SHA256SUMS",
+      "role": "checksums"
+    },
+    {
+      "from": "content/schemas/oscal-1.1.3.json",
+      "to": "content/schemas/oscal-1.1.3.json",
+      "role": "schema"
+    },
+    {
+      "from": "content/schemas/oscal-1.2.3.json",
+      "to": "content/schemas/oscal-1.2.3.json",
+      "role": "schema"
+    },
+    {
+      "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/nist/LICENSE.md",
+      "to": "content/upstream/nist/LICENSE.md",
+      "role": "license"
+    },
+    {
+      "from": "content/upstream/nist/LICENSE.md",
+      "to": "licenses/nist-LICENSE.md",
+      "role": "license"
+    },
+    {
+      "from": "LICENSE",
+      "to": "LICENSE",
+      "role": "license"
+    },
+    {
+      "from": "NOTICE",
+      "to": "NOTICE",
+      "role": "license"
+    }
+  ]
+}
