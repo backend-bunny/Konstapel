@@ -1,0 +1,56 @@
+# NOT AVAILABLE YET (see audit.yaml): Trivy is not registered and no support
+# is claimed. This shows the intended overlap: a Kyverno Deny binding and a
+# Trivy Audit binding over the same namespaces. Bindings are cumulative and
+# independent: the Kyverno binding keeps delivering Deny policies, and the
+# Trivy binding only reports. Its status carries ProviderReady (the Trivy
+# evidence source) and EngineReady NotApplicable (no enforcement); the
+# Trivy binding never relaxes or replaces the Kyverno Deny binding.
+# Digests are placeholders.
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata:
+  name: pod-baseline
+spec:
+  bundle:
+    name: konstapel-pod-baseline
+    digest: sha256:4444444444444444444444444444444444444444444444444444444444444444
+  policies:
+    - name: disallow-privileged-containers
+---
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceBinding
+metadata:
+  name: pod-baseline-deny
+spec:
+  profileRef:
+    name: pod-baseline
+  namespaceSelector:
+    matchLabels:
+      environment: production
+  mode: Deny
+---
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata:
+  name: trivy-image-checks
+spec:
+  bundle:
+    name: trivy-image-checks
+    digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+  policies:
+    - name: trivy-image-scan-coverage
+    - name: trivy-image-vulnerability-exposure
+      parameters:
+        minimumSeverity: Critical
+---
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceBinding
+metadata:
+  name: trivy-image-audit
+spec:
+  profileRef:
+    name: trivy-image-checks
+  namespaceSelector:
+    matchLabels:
+      environment: production
+  mode: Audit

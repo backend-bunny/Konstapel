@@ -820,6 +820,62 @@ descriptor):
   provider that is not installed emits none. Production installs no
   provider besides Kyverno.
 
+### Reading a reporting-only binding's status
+
+> **Trivy is not available.** The `konstapel-trivy/v1` provider is only
+> partly implemented and is not in `installed.Registry()`. No binding can
+> select it. This project claims no Trivy support. Tests use Trivy's
+> descriptor in a test registry to show the shapes below.
+
+A reporting-only binding answers three questions in three places. The
+answers stay separate. None of them is a compliance verdict.
+
+| Question | Where | Values |
+| --- | --- | --- |
+| Can the provider read its evidence source? (**provider readiness**) | Condition `ProviderReady` on the binding. Metric `konstapel_capability_condition{capability="assessment_trivy"}` | `True` with `Ready`. Or `False` with `ProviderAPINotServed`, `ProviderResourceMissing`, `ProviderResourceUnsupported`, `ProviderAccessDenied` or `ProviderDependencyUnavailable`. The message names `Assessment(<contract>)`. Kyverno bindings have no such condition |
+| Does enforcement apply? (**nonapplicable enforcement**) | Condition `EngineReady` on the binding | `False` with reason `NotApplicable`. The checks deliver no engine policies and never consult Kyverno delivery. `ReportingOnly` states the same fact before the controller reads capabilities. It is never `True`. A conflict or a pending replacement replaces it |
+| Does every expected check have attributable evidence? (**evidence gaps**) | `status.assessment.current.evidence` and condition `EvidenceComplete` | `completeness` is `Complete`, `Incomplete` or `NoTargets`. The counts `expected`, `attributable`, `missing`, `rejected`, `unresolved` and `staleScopes` show where the gap is. Outcome counts such as `pass`, `fail` and `notApplicable` stay separate. They have no total pass |
+
+The three signals combine as follows:
+
+- `ProviderReady=False` means the controller cannot read the source now.
+  The evidence cannot be `Complete`.
+- `ProviderReady=True` with `Incomplete` evidence means the source works but
+  some workloads have no attributable report. An image that nobody scanned
+  is an example. This is a gap and not a failure.
+- `EngineReady` is `NotApplicable` in both states. It says nothing about
+  readiness or evidence.
+- A workload is compliant only when its evidence is `Complete` and its
+  outcomes pass. No single condition states this.
+
+A reporting-only contribution carries `Contribution.Check`. It holds the
+provider, the evaluator version, the check kind and the validated
+parameters in canonical JSON. Its `revision` is the `CheckRevision` of that
+check. The revision never comes from engine resources.
+
+A semantic change rotates the revision. Examples are a new
+`minimumSeverity`, a different check kind and a new evaluator version. Old
+evidence is then not current. A change in timing only does not rotate it.
+Delivered Kyverno contributions carry no `Check` and keep their
+`EnforcementRevision`. A Trivy Audit binding never changes an overlapping
+Kyverno Deny binding.
+
+Trivy checks are exception-ineligible. A `SelfService` setting in the
+profile is `InvalidConfiguration` (`IneligibleExceptions`). The default is
+`Forbidden`. The controller refuses a workload-selector `ComplianceException`
+that names one.
+
+Two examples show the shapes. Tests validate them against the generated
+CRDs and resolve them through the shared resolver
+(`TestTrivyAuditExample` and
+`TestOverlappingKyvernoDenyAndTrivyAuditExample`).
+[`audit.yaml`](examples/trivy/audit.yaml) holds a Trivy profile and an Audit
+binding.
+[`overlapping-kyverno-deny.yaml`](examples/trivy/overlapping-kyverno-deny.yaml)
+holds a Kyverno Deny binding and a Trivy Audit binding over the same
+namespaces. The bundle digests are placeholders. Do not use the manifests
+until the controller registers Trivy.
+
 ## Captures
 
 A capture is the frozen evidence of one run, `capture.json` in a package

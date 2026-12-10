@@ -1,0 +1,35 @@
+# NOT AVAILABLE YET. The Trivy provider (konstapel-trivy/v1) is implemented
+# only in part and is not registered in the controller: a binding to this
+# profile does not resolve today (ContentUnavailable). No Trivy support is
+# claimed. These manifests document the API shapes that exist and are
+# validated against the CRDs by internal/provider/trivy TestTrivyExamples.
+#
+# A dedicated Trivy Audit selection: one profile of Trivy checks, one Audit
+# binding. Trivy checks are reporting-only (Audit is the only mode), render
+# no engine policies, and are exception-ineligible (Forbidden).
+# The digest is a placeholder: no Trivy bundle is published.
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata:
+  name: trivy-image-checks
+spec:
+  bundle:
+    name: trivy-image-checks
+    digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+  policies:
+    - name: trivy-image-scan-coverage
+    - name: trivy-image-vulnerability-exposure
+      parameters:
+        minimumSeverity: High
+---
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceBinding
+metadata:
+  name: trivy-image-audit
+spec:
+  profileRef:
+    name: trivy-image-checks
+  namespaceSelector:
+    matchLabels:
+      trivy-audit: selected
+  mode: Audit
