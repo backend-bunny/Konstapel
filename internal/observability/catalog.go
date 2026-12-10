@@ -59,7 +59,7 @@ var (
 	domainValues     = []string{string(DomainTargeting), string(DomainAssessment), string(DomainBundleResolution), string(DomainEvidenceStorage)}
 	statusValues     = []string{"true", "false", "unknown"}
 	conditionValues  = []string{"Resolved", "EngineReady"}
-	capabilityValues = []string{"policy_delivery", "assessment", "exceptions"}
+	capabilityValues = []string{"policy_delivery", "assessment", "exceptions", "assessment_trivy"}
 	viewValues       = []string{"current", "latest_closed"}
 	// AssessmentStatuses are the mutually exclusive summary availability states.
 	AssessmentStatuses = []string{"known", "no_targets", "no_assessment", "unknown"}

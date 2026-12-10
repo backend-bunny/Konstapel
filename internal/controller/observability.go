@@ -15,6 +15,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle/stack"
 	"github.com/backend-bunny/Konstapel/internal/capability"
 	"github.com/backend-bunny/Konstapel/internal/observability"
+	"github.com/backend-bunny/Konstapel/internal/provider/trivy"
 )
 
 // capabilityChecker is the capability owner's cached check.
@@ -26,6 +27,22 @@ type capabilityChecker interface {
 var observedCapabilities = map[capability.Name]observability.Capability{
 	capability.Delivery:   observability.CapabilityPolicyDelivery,
 	capability.Assessment: observability.CapabilityAssessment,
+}
+
+// providerEvidence is the installed providers' cached evidence results.
+type providerEvidence interface {
+	Name(contract string) capability.Name
+	Evidence(ctx context.Context, contract string) capability.Result
+}
+
+// providerCapabilityLabels are the metric labels of in-tree providers other
+// than Kyverno, whose evidence is the existing assessment capability. The
+// set is fixed in code: a provider without an entry is never a label value,
+// so the label cannot grow with installed or registered providers. A
+// provider is observed only when it is installed (descriptor-derived
+// capability.Providers), so an installation without Trivy emits nothing.
+var providerCapabilityLabels = map[string]observability.Capability{
+	trivy.Contract: observability.CapabilityAssessmentTrivy,
 }
 
 // capabilityStatus maps a capability result: a dependency that could not
@@ -42,7 +59,7 @@ func capabilityStatus(r capability.Result) observability.Status {
 
 // publishTargeting publishes bindings from the manager's synchronized
 // cache with the capability owner's current (cached) results.
-func publishTargeting(c client.Reader, hub *observability.Hub, caps capabilityChecker) func(context.Context, observability.Term, time.Time) error {
+func publishTargeting(c client.Reader, hub *observability.Hub, caps capabilityChecker, providers ...providerEvidence) func(context.Context, observability.Term, time.Time) error {
 	return func(ctx context.Context, t observability.Term, now time.Time) error {
 		var list v1alpha1.ComplianceBindingList
 		if err := c.List(ctx, &list); err != nil {
@@ -51,6 +68,13 @@ func publishTargeting(c client.Reader, hub *observability.Hub, caps capabilityCh
 		states := map[observability.Capability]observability.Status{}
 		for name, label := range observedCapabilities {
 			states[label] = capabilityStatus(caps.Check(ctx, name))
+		}
+		for _, p := range providers {
+			for contract, label := range providerCapabilityLabels {
+				if p.Name(contract) != "" {
+					states[label] = capabilityStatus(p.Evidence(ctx, contract))
+				}
+			}
 		}
 		return hub.PublishTargeting(t, now, observability.TargetingFrom(list.Items, states))
 	}
@@ -142,16 +166,20 @@ func bundleSyncBound(o stack.Options) time.Duration {
 // setupObservability adds one leader-elected Refresher per implemented
 // owner domain. Bundle resolution is observed only when bundle sources
 // are enabled.
-func setupObservability(mgr manager.Manager, hub *observability.Hub, caps capabilityChecker, bundles *bundleWiring, bundleOpts stack.Options) error {
+func setupObservability(mgr manager.Manager, hub *observability.Hub, caps capabilityChecker, providers *capability.Providers, bundles *bundleWiring, bundleOpts stack.Options) error {
 	synced := func(ctx context.Context) bool { return mgr.GetCache().WaitForCacheSync(ctx) }
 	refreshers := []*observability.Refresher{}
+	var evidence []providerEvidence
+	if providers != nil {
+		evidence = append(evidence, providers)
+	}
 	for _, d := range []struct {
 		name    string
 		domain  observability.Domain
 		objs    []client.Object
 		publish func(context.Context, observability.Term, time.Time) error
 	}{
-		{"targeting-projection", observability.DomainTargeting, []client.Object{&v1alpha1.ComplianceBinding{}}, publishTargeting(mgr.GetClient(), hub, caps)},
+		{"targeting-projection", observability.DomainTargeting, []client.Object{&v1alpha1.ComplianceBinding{}}, publishTargeting(mgr.GetClient(), hub, caps, evidence...)},
 		{"assessment-projection", observability.DomainAssessment, []client.Object{&v1alpha1.ComplianceBinding{}, &v1alpha1.AssessmentRun{}}, publishAssessment(mgr.GetClient(), hub)},
 		{"storage-projection", observability.DomainEvidenceStorage, []client.Object{&v1alpha1.AssessmentRun{}, &v1alpha1.EvidenceSigningRequest{}}, publishStorage(mgr.GetClient(), hub)},
 	} {

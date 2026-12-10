@@ -26,6 +26,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/capability"
+	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -87,6 +88,12 @@ type BindingReconciler struct {
 	// no earlier selection is reused. Without it the resolver's own rules
 	// apply and reporting-only checks are unsupported.
 	Providers *ProviderCatalog
+	// Capabilities, when set, derives the status of a binding that uses an
+	// installed reporting-only provider from that provider's descriptor
+	// (capability.Providers): ProviderReady from its evidence prerequisites
+	// and EngineReady NotApplicable from its enforcement. A binding that
+	// does not use such a provider (every Kyverno binding) is unchanged.
+	Capabilities *capability.Providers
 }
 
 // ReasonReportingOnly is EngineReady for a binding whose checks are
@@ -198,6 +205,20 @@ func (r *BindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if len(targeting.RecheckCandidates(sync)) > 0 {
 			recheck = func() (ctrl.Result, error) { return r.recheck(ctx, d, b.UID, desired, sync) }
 		}
+	}
+	prov, overridden, retry := r.providerStatus(ctx, b, br, snap, &engine)
+	if prov == nil {
+		meta.RemoveStatusCondition(&status.Conditions, v1alpha1.ConditionProviderReady)
+	} else {
+		meta.SetStatusCondition(&status.Conditions, *prov)
+	}
+	if overridden {
+		// Enforcement is settled (not applicable), so the engine's own
+		// state is no reason to poll.
+		requeue = 0
+	}
+	if retry > 0 && (requeue == 0 || retry < requeue) {
+		requeue = retry
 	}
 	meta.SetStatusCondition(&status.Conditions, engine)
 	// ScanReady exists only while the binding enables scans.
@@ -570,4 +591,72 @@ func engineReason(err error) string {
 		return ReasonEngineAccessDenied
 	}
 	return ReasonEngineUnavailable
+}
+
+// Reasons of the ProviderReady condition. Missing API, unsupported shape and
+// denied access are distinct, like the engine's. Scan completeness is not
+// part of them: it is an assessment dimension.
+const (
+	ReasonProviderReady                 = "Ready"
+	ReasonProviderAPINotServed          = "ProviderAPINotServed"
+	ReasonProviderResourceMissing       = "ProviderResourceMissing"
+	ReasonProviderResourceUnsupported   = "ProviderResourceUnsupported"
+	ReasonProviderAccessDenied          = "ProviderAccessDenied"
+	ReasonProviderDependencyUnavailable = "ProviderDependencyUnavailable"
+)
+
+// providerReason maps a provider evidence capability reason.
+func providerReason(r capability.Reason) string {
+	switch r {
+	case capability.Available:
+		return ReasonProviderReady
+	case capability.APINotServed:
+		return ReasonProviderAPINotServed
+	case capability.ResourceMissing:
+		return ReasonProviderResourceMissing
+	case capability.UnsupportedResource:
+		return ReasonProviderResourceUnsupported
+	case capability.AccessDenied:
+		return ReasonProviderAccessDenied
+	}
+	return ReasonProviderDependencyUnavailable
+}
+
+// providerStatus reports a binding that resolved to an installed
+// reporting-only provider other than Kyverno, from that provider's
+// descriptor-derived capability.Providers results. It returns the
+// ProviderReady condition (nil when the binding does not use such a
+// provider, which leaves every Kyverno binding unchanged), whether it
+// replaced EngineReady with the NotApplicable enforcement result, and how
+// soon to check again while the provider is not ready.
+//
+// EngineReady is replaced only when it says the Kyverno delivery state or
+// "no policies": an ownership conflict or a replacement still pending (left
+// over from a former Kyverno selection) stays visible. Delivery is never
+// consulted for the provider's own readiness.
+func (r *BindingReconciler) providerStatus(ctx context.Context, b *v1alpha1.ComplianceBinding, br targeting.BindingResult, snap bindingInput, engine *metav1.Condition) (*metav1.Condition, bool, time.Duration) {
+	if r.Capabilities == nil || !br.ReportingOnly || snap.content == nil {
+		return nil, false, 0
+	}
+	contract := snap.content.Bundle.Provider
+	if contract == "" || contract == kyverno.Contract || r.Capabilities.Name(contract) == "" {
+		return nil, false, 0
+	}
+	ev := r.Capabilities.Evidence(ctx, contract)
+	cond := &metav1.Condition{Type: v1alpha1.ConditionProviderReady, Status: metav1.ConditionTrue, Reason: providerReason(ev.Reason),
+		ObservedGeneration: b.Generation, Message: truncate(fmt.Sprintf("%s evidence source is available; this is not a scan or compliance result", contract))}
+	var retry time.Duration
+	if !ev.Available() {
+		cond.Status, cond.Message, retry = metav1.ConditionFalse, truncate(ev.Message), TransitionRequeue
+	}
+	enf := r.Capabilities.Enforcement(ctx, contract)
+	if enf.Reason != capability.NotApplicable {
+		return cond, false, retry
+	}
+	switch engine.Reason {
+	case ReasonReportingOnly, ReasonEngineUnavailable, ReasonEngineAPINotServed, ReasonEngineResourceMissing, ReasonEngineUnsupported, ReasonEngineAccessDenied:
+		engine.Status, engine.Reason, engine.Message = metav1.ConditionFalse, string(capability.NotApplicable), truncate(enf.Message)
+		return cond, true, retry
+	}
+	return cond, false, retry
 }

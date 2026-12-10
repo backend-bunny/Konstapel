@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/publication"
@@ -25,6 +26,10 @@ const (
 	CapabilityPolicyDelivery Capability = "policy_delivery"
 	CapabilityAssessment     Capability = "assessment"
 	CapabilityExceptions     Capability = "exceptions"
+	// CapabilityAssessmentTrivy is the evidence availability of the Trivy
+	// provider (Assessment(konstapel-trivy/v1)). It exists only while that
+	// provider is installed, so a Kyverno-only installation emits no series.
+	CapabilityAssessmentTrivy Capability = "assessment_trivy"
 )
 
 // Operation is a bounded operation whose attempts every replica counts.
@@ -229,7 +234,7 @@ func (s TargetingSnapshot) validate() error {
 		}
 	}
 	for c, st := range s.Capabilities {
-		if c != CapabilityPolicyDelivery && c != CapabilityAssessment && c != CapabilityExceptions {
+		if !slices.Contains(capabilityValues, string(c)) {
 			return fmt.Errorf("unknown capability %q", c)
 		}
 		if !validStatus(st) {

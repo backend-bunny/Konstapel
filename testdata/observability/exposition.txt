@@ -78,6 +78,9 @@ konstapel_binding_target_namespaces{binding="example"} 0
 konstapel_capability_condition{capability="assessment",status="false"} 0
 konstapel_capability_condition{capability="assessment",status="true"} 0
 konstapel_capability_condition{capability="assessment",status="unknown"} 0
+konstapel_capability_condition{capability="assessment_trivy",status="false"} 0
+konstapel_capability_condition{capability="assessment_trivy",status="true"} 0
+konstapel_capability_condition{capability="assessment_trivy",status="unknown"} 0
 konstapel_capability_condition{capability="exceptions",status="false"} 0
 konstapel_capability_condition{capability="exceptions",status="true"} 0
 konstapel_capability_condition{capability="exceptions",status="unknown"} 0
