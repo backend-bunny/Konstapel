@@ -39,8 +39,9 @@ const (
 	ReasonInvalidParameters SelectionReason = "InvalidParameters"
 	// ReasonIneligibleExceptions: the profile sets SelfService exception
 	// eligibility for a check whose kind does not declare
-	// CheckKind.WorkloadExceptions. The check is rejected, never resolved
-	// as Forbidden.
+	// CheckKind.WorkloadExceptions, which no registered external kind does
+	// (ExceptionProblem). The check is rejected, never resolved as
+	// Forbidden.
 	ReasonIneligibleExceptions SelectionReason = "IneligibleExceptions"
 
 	// Registered external providers (add-external-assessment-providers
@@ -222,9 +223,8 @@ func (r *Registry) Select(sel Selection) (*Plan, []SelectionError) {
 		if msg := parameterProblem(k, c); msg != "" {
 			fail(ReasonInvalidParameters, c.Name, "%s", msg)
 		}
-		if c.Exceptions == v1alpha1.ExceptionsSelfService && !k.WorkloadExceptions {
-			fail(ReasonIneligibleExceptions, c.Name, "check %q (%s) is exception-ineligible: it does not accept %s exception eligibility; set %s or leave eligibility unset",
-				c.Name, c.Kind, v1alpha1.ExceptionsSelfService, v1alpha1.ExceptionsForbidden)
+		if e := ExceptionProblem(k, c); e != nil {
+			errs = append(errs, *e)
 		}
 		plan.Delivery = plan.Delivery && k.Delivery
 		plan.Checks = append(plan.Checks, PlannedCheck{Name: c.Name, Kind: c.Kind})
@@ -237,6 +237,26 @@ func (r *Registry) Select(sel Selection) (*Plan, []SelectionError) {
 	}
 	slices.SortFunc(plan.Checks, func(a, b PlannedCheck) int { return cmp.Compare(a.Name, b.Name) })
 	return plan, nil
+}
+
+// ExceptionProblem applies a check kind's declared exception capability to
+// one selected check. It is the one rule for every provider: Registry.Select
+// applies it to installed kinds, and external.Catalog.TargetingSelector to
+// the kinds of registered external providers (external.RegisteredCheckKind),
+// so exception support comes only from an explicit
+// CheckKind.WorkloadExceptions declaration, never from registration, the
+// Audit mode or a reporting capability (owner decision 2026-12-11).
+// SelfService for a kind without that declaration is rejected, naming the
+// check (IneligibleExceptions, reported as InvalidConfiguration): never
+// ignored, downgraded to Forbidden or rewritten. Forbidden, set or by
+// default, is always accepted.
+func ExceptionProblem(k CheckKind, c CheckSelection) *SelectionError {
+	if c.Exceptions != v1alpha1.ExceptionsSelfService || k.WorkloadExceptions {
+		return nil
+	}
+	return &SelectionError{Reason: ReasonIneligibleExceptions, Check: c.Name, Message: fmt.Sprintf(
+		"check %q (%s) is exception-ineligible: workload exceptions are unsupported for it, so %s exception eligibility is rejected; remove the setting or set %s, the default",
+		c.Name, c.Kind, v1alpha1.ExceptionsSelfService, v1alpha1.ExceptionsForbidden)}
 }
 
 // parameterProblem applies the kind's parameter contract. Content-defined

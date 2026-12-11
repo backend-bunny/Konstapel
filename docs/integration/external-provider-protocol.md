@@ -732,6 +732,102 @@ the old registration and enable the new one. New work selects the new
 release once it is `Ready`. Draining, uninstalling and rollback limits are in
 [Upgrade, drain and uninstall](external-provider-chart.md#upgrade-drain-and-uninstall).
 
+### Exception eligibility of registered checks
+
+A check of a registered provider is reporting-only. It accepts only `Audit`,
+no parameters and no workload exceptions. Selection applies the same
+exception rule as for compiled-in providers (`provider.ExceptionProblem`). A
+check kind accepts `SelfService` only when its descriptor declares
+`workloadExceptions`. The capability contract of a registered check kind
+(`external.RegisteredCheckKind`) never declares it.
+
+The capabilities that a registration allows (`Collect`, `Evaluate` and `Scan`) do not give exception
+support. Risk acceptance for reporting checks needs its own contract, which
+does not exist.
+
+If a profile sets `exceptions.eligibility: SelfService` for a registered
+check, the binding does not resolve that check. Its `Resolved` condition is
+`False` with the reason `InvalidConfiguration`. The message names each
+affected check, and it contains `exception-ineligible` and `workload
+exceptions are unsupported`. The other checks of the binding resolve. The
+controller does not change the profile, and it does not use `Forbidden` in
+place of the setting. Admission refuses a `ComplianceException` that names a
+registered check, whatever eligibility the profile sets.
+
+The tests are `TestRegisteredChecksAreExceptionIneligible`,
+`TestExceptionValidationIsTheSameForInstalledAndRegisteredKinds`,
+`TestMixedProfilesRejectOnlyRegisteredSelfService`,
+`TestRegisteredSelfServiceIsInvalidConfiguration` and
+`TestRegisteredChecksRefuseWorkloadExceptions`.
+`TestLiveHelmExternalProviders` (acceptance group `external-providers`)
+checks the installed controller.
+
+#### Upgrade impact
+
+Releases 0.4.0 and 0.5.0 accept `SelfService` for a registered check. The
+binding resolves, but admission refuses every exception for that check. The
+`main` branch also accepted the setting until this rule. After the upgrade
+to a release with this rule, such a binding has the effects below:
+
+- The binding reports `Resolved=False` with `InvalidConfiguration`.
+- A new run records each rejected check as a resolution error and does not
+  assess it. If no check of the binding resolves, a new run ends `Failed`
+  with `Scoped=False` (`ProviderUnavailable`). Its message names the check.
+  The provider gets no request.
+- A run that froze its checks before the upgrade continues with its frozen
+  checks. Published packages and their replay do not change.
+- Engine policies and other checks that resolve stay as they are.
+
+The release has no warning-only step. Find and correct the affected
+profiles before the upgrade, if possible.
+
+#### Find the affected profiles
+
+Before the upgrade, list the reporting-only bindings whose profile sets
+`SelfService`. In releases 0.4.0 and 0.5.0, only registered providers have
+reporting-only bindings:
+
+```sh
+kubectl get complianceprofiles -o json > profiles.json
+kubectl get compliancebindings -o json | jq -r --slurpfile p profiles.json '
+  ($p[0].items | map({key: .metadata.name, value: [.spec.policies[]
+     | select(.exceptions.eligibility == "SelfService") | .name]}) | from_entries) as $ss
+  | .items[]
+  | select(any(.status.conditions[]?; .type == "EngineReady" and .reason == "ReportingOnly"))
+  | select(($ss[.spec.profileRef.name] // []) | length > 0)
+  | "\(.metadata.name)\tprofile=\(.spec.profileRef.name)\tchecks=\($ss[.spec.profileRef.name] | join(","))"'
+```
+
+This query finds only bindings that resolve while the engine API is
+available. Thus, also examine each profile that pins a bundle with a
+`compatibility.provider` other than `konstapel-kyverno/v1`.
+
+After the upgrade, the status of each affected binding identifies the
+checks:
+
+```sh
+kubectl get compliancebindings -o json | jq -r '.items[] | . as $b
+  | .status.conditions[]?
+  | select(.type == "Resolved" and .status == "False" and (.message | contains("exception-ineligible")))
+  | "\($b.metadata.name)\tprofile=\($b.spec.profileRef.name)\t\(.message)"'
+```
+
+The condition message has a limit of 1024 characters. If a message ends
+with `...`, read the profile to find all its `SelfService` checks.
+
+#### Correct a profile
+
+Do these steps for each check that the status names:
+
+1. Edit the profile in its source, for example in your GitOps repository.
+2. Remove the `exceptions` field of the check. The API default is
+   `Forbidden`.
+3. Alternatively, set `eligibility: Forbidden` and remove `maxLifetime`.
+   The API does not accept `maxLifetime` with `Forbidden`.
+4. Apply the profile and wait for `Resolved=True` on each binding.
+
+The controller does not correct the profile for you.
+
 ### Frozen registration identity
 
 A selection freezes the selected registration: its name, UID,

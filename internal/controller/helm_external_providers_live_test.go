@@ -32,6 +32,10 @@ package controller
 //     worker gone a run is never a pass (a published Diagnostic, or a
 //     selection refused once the installed probe sees the worker gone), and
 //     after the worker returns a run completes again.
+//   - SelfService on the registered check: InvalidConfiguration naming it,
+//     the profile kept as written, new runs refused before provider contact,
+//     earlier packages unchanged, and Forbidden resolving it again
+//     (helm_external_exceptions_live_test.go, owner decision 2026-12-11).
 //   - scans through disposable Jobs, including binding-only authorization
 //     (no dispatch gate), leader loss, a replaced worker, a Job deleted
 //     outside the provider and the removed --experimental-scan-dispatch
@@ -346,6 +350,10 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 
 	// 9-14. Scans (6.2.2) and the removed scan dispatch flag (4.3.a).
 	l.hxScans(hxScanEnv{refImage: refImage, release: release, profile: p.Name, dest: ed, dl: dl})
+
+	// 15. SelfService on the registered check is rejected and remediated
+	// (owner decision 2026-12-11).
+	l.hxRegisteredSelfService(p.Spec.Bundle, ed, dl, retained, b.Name)
 }
 
 // hxRegistrationReady waits until the installed controller reports the

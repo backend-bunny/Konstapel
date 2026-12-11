@@ -111,9 +111,12 @@ type CheckKind struct {
 	// its checks (ReasonIneligibleExceptions, reported as
 	// InvalidConfiguration), so the setting is never ignored or downgraded
 	// to Forbidden, and Forbidden, the default, is the only eligibility
-	// that resolves. Exception targets for reporting-only kinds (accepted
-	// vulnerability risk) are add-vulnerability-risk-governance, not this
-	// field.
+	// that resolves. The same rule (ExceptionProblem) applies to the kinds
+	// of registered external providers, which never declare it
+	// (external.RegisteredCheckKind): registration and reporting
+	// capability do not imply exception support. Exception targets for
+	// reporting-only kinds (accepted vulnerability risk) are
+	// add-vulnerability-risk-governance, not this field.
 	WorkloadExceptions bool `json:"workloadExceptions,omitempty"`
 }
 

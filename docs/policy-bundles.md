@@ -639,6 +639,7 @@ bundle, by `Registry.Select` through the targeting resolver:
 | `Deny` on a reporting-only kind | `InvalidConfiguration` (`UnsupportedMode`) |
 | Profile parameters on a registered-provider check | `InvalidConfiguration` (`InvalidParameters`) |
 | `SelfService` exceptions on a check of a built-in kind without `workloadExceptions` | `InvalidConfiguration` (`IneligibleExceptions`) |
+| `SelfService` exceptions on a registered-provider check | `InvalidConfiguration` (`IneligibleExceptions`) |
 | Resolver without a selector for the contract | `UnsupportedScope` |
 
 A reporting-only binding that selects successfully reports

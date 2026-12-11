@@ -68,6 +68,41 @@ sections below give the evidence.
 | PR test scoping in CI | #467, #474, #487, #489 | Development only |
 | Dependencies: Go modules, Node.js 26, lock refreshes, test images | #506, #450, #503, #504, #502, #507 | See [upgrading](#upgrading-from-050) |
 
+## After 0.6.0: unreleased changes on main
+
+> **Not described above.** This page describes `main` at `c5cb0e4`. This
+> section records later changes on `main` for the next readiness review.
+> Release-please PR #472 is still open, and its changelog now also lists
+> commits after `c5cb0e4`. If the release is cut from a commit that contains
+> a change below, move its upgrade note into
+> [Upgrading from 0.5.0](#upgrading-from-050) before publication.
+
+- **SelfService is rejected for registered external checks** (owner decision
+  2026-12-11). Selection applies the exception rule of the compiled-in
+  providers to the checks of registered providers. Their check kinds never
+  declare workload exceptions, so a profile that sets `SelfService` for one
+  makes the binding report `Resolved=False` with `InvalidConfiguration`. The
+  message names each check and says that workload exceptions are unsupported.
+  `Forbidden`, set or by default, resolves. Admission refuses exceptions
+  that name such a check, as in 0.5.0
+  ([exception eligibility of registered checks](integration/external-provider-protocol.md#exception-eligibility-of-registered-checks)).
+- **Upgrade note.** 0.4.0 and 0.5.0 accept the setting, and the binding
+  resolves. After the upgrade, new runs do not assess the rejected checks.
+  A binding without another check gets `Failed` runs (`ProviderUnavailable`).
+  Runs frozen before the upgrade and published packages do not change.
+  Engine policies and valid checks stay. There is no warning-only release.
+  Find the affected profiles with the documented queries before the
+  upgrade. Then remove the setting or set `Forbidden`
+  ([find the affected profiles](integration/external-provider-protocol.md#find-the-affected-profiles)).
+- **Evidence.** `TestRegisteredChecksAreExceptionIneligible`,
+  `TestExceptionValidationIsTheSameForInstalledAndRegisteredKinds`,
+  `TestMixedProfilesRejectOnlyRegisteredSelfService`,
+  `TestRegisteredSelfServiceIsInvalidConfiguration`,
+  `TestExternalRunRefusesRegisteredSelfServiceBeforeDispatch`,
+  `TestExternalRunFrozenBeforeSelfServiceKeepsItsSelection`,
+  `TestRegisteredChecksRefuseWorkloadExceptions`; installed:
+  `TestLiveHelmExternalProviders` (`external-providers`).
+
 ## What ships
 
 | Artifact | Reference | Contents |

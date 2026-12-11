@@ -120,7 +120,7 @@ provider:
 | `checks[].delivery` | `true` when the delivery owner renders engine resources for the kind (enforcement-capable). `false` is reporting-only: no engine policy, scanner job or workload write, and only `Audit`. |
 | `checks[].modes` | Binding modes the kind accepts. `Deny` requires `delivery`. |
 | `checks[].parameters` | `Content`: the bundle declares a schema per check and delivery decides whether it renders parameters. `Descriptor`: a schema in the descriptor. `None`: no parameters. |
-| `checks[].workloadExceptions` | `true` when the kind accepts `SelfService` exception eligibility, realized as workload-selector ComplianceExceptions. It requires `delivery`: workload-selector exceptions are Kyverno-only. Without it the kind is exception-ineligible: a profile that sets `SelfService` for one of its checks is rejected for that check (`IneligibleExceptions`, binding reason `InvalidConfiguration`, naming the check), never ignored or treated as `Forbidden`. `Forbidden`, the default, still resolves. |
+| `checks[].workloadExceptions` | `true` when the kind accepts `SelfService` exception eligibility, realized as workload-selector ComplianceExceptions. It requires `delivery`: workload-selector exceptions are Kyverno-only. Without it the kind is exception-ineligible: a profile that sets `SelfService` for one of its checks is rejected for that check (`IneligibleExceptions`, binding reason `InvalidConfiguration`, naming the check), never ignored or treated as `Forbidden`. `Forbidden`, the default, still resolves. The same rule applies to registered external providers. Their check kinds never declare it ([exception eligibility of registered checks](integration/external-provider-protocol.md#exception-eligibility-of-registered-checks)). |
 | `capture` | Capture payload versions it `write`s and `read`s. `write` must be in `read`, so readers ship before writers. A capture document's own format version is a separate number ([Captures](#captures)). |
 | `reads[]` | External evidence-source operations its collection performs: the resource, its `kind` and whether it is `namespaced`, and read-only verbs (`get`, `list`, `watch`). A collection adapter can list only these ([readers](#narrow-readers)). Each read is also an availability prerequisite: served in that shape, and allowed ([Availability](#availability)). |
 | `requires[]` | APIs the evidence source must serve, in the same shape and with read-only discovery verbs, that collection never reads. Discovery checks them. No access is reviewed and no reader is granted. |
@@ -244,7 +244,7 @@ no new API reason:
 | `MixedProviders` | The checks span providers, or belong to another provider. | `InvalidConfiguration` |
 | `UnsupportedMode` | The kind does not accept the mode (`Deny` for reporting-only). | `InvalidConfiguration` |
 | `InvalidParameters` | The parameters violate the check's contract. | `InvalidConfiguration` |
-| `IneligibleExceptions` | The profile sets `SelfService` exception eligibility for a check whose kind does not declare `workloadExceptions`. | `InvalidConfiguration` |
+| `IneligibleExceptions` | The profile sets `SelfService` exception eligibility for a check whose kind does not declare `workloadExceptions`. Every check of a registered external provider is such a check. | `InvalidConfiguration` |
 | `InvalidSelection` | No checks, a repeated check, an invalid mode or a malformed contract. | `InvalidConfiguration` |
 
 Example: a `Deny` selection for `konstapel-kyverno/v1` with two checks. The
