@@ -1,9 +1,12 @@
 package collector
 
 import (
+	"bytes"
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,13 +20,23 @@ import (
 // only providers declaring provider.InventoryContainers receive. Workload-
 // level captures (Kyverno CaptureV2, registered external inventories) never
 // contain it, so their bytes and digests do not change.
-const ContainerInventoryVersion = 1
+//
+// Version 2 resolves each Pod's platform from its spec and its assigned
+// Node and freezes the source and the observed values (Platform). Version 1
+// recorded only the Pod spec's declaration. No version 1 inventory was ever
+// persisted: no production run calls the inventory, and no provider that
+// declares it is registered. ReadContainerInventory and Validate therefore
+// read version 2 only and refuse version 1 explicitly.
+const ContainerInventoryVersion = 2
 
-// ContainerHostResources are the host reads behind a container inventory,
-// as "group/version/resource": Pods (container specs and the kubelet's
-// container statuses) and the ReplicaSets and Jobs that connect a Pod to
-// the Deployment or CronJob that controls it. They are host reads of the
-// workload state, never provider reads, and never reports.
+// ContainerHostResources are the namespaced host reads behind a container
+// inventory, as "group/version/resource": Pods (container specs and the
+// kubelet's container statuses) and the ReplicaSets and Jobs that connect a
+// Pod to the Deployment or CronJob that controls it. They are host reads of
+// the workload state, never provider reads, and never reports. The Nodes
+// those Pods are assigned to (AssignedNodes) are the inventory's only other
+// host read: cluster-scoped, by name, at freeze. Replay reads the frozen
+// observation and never a Node.
 var ContainerHostResources = []string{"/v1/pods", "apps/v1/replicasets", "batch/v1/jobs"}
 
 // ContainerKind is how a container is declared in its Pod spec. Init and
@@ -88,14 +101,23 @@ const (
 	// kubelet did not report, so which manifest runs is unproven (for
 	// example a platform digest pinned while the node records the index).
 	ReasonPinnedDigestMismatch UseReason = "PinnedDigestMismatch"
-	// ReasonPlatformUnknown: the Pod spec declares no operating system
-	// (spec.os.name or a kubernetes.io/os node selector). The node's
-	// platform is not a host read of this inventory.
+	// ReasonPlatformUnknown: no operating system is known for the use. The
+	// Pod spec declares none (spec.os.name or a kubernetes.io/os node
+	// selector), and no assigned Node reports one: the Pod is unscheduled,
+	// its Node was not found at freeze, the Node lacks either its
+	// kubernetes.io/os label or status.nodeInfo.operatingSystem, or there is
+	// no Pod at all. An omitted declaration is never taken to mean Linux.
 	ReasonPlatformUnknown UseReason = "PlatformUnknown"
-	// ReasonPlatformConflict: the Pod spec's operating system declarations
-	// disagree.
+	// ReasonPlatformConflict: the observed operating-system values disagree:
+	// spec.os.name and the node selector, the Node's label and its reported
+	// nodeInfo, or the declaration and the assigned Node. No value is
+	// preferred.
 	ReasonPlatformConflict UseReason = "PlatformConflict"
-	// ReasonWindows: the Pod spec declares Windows. The use is excluded.
+	// ReasonPlatformUnsupported: the agreed operating system is neither
+	// linux nor windows.
+	ReasonPlatformUnsupported UseReason = "PlatformUnsupported"
+	// ReasonWindows: the resolved operating system is Windows (declared,
+	// or reported by the assigned Node). The use is excluded.
 	ReasonWindows UseReason = "WindowsWorkload"
 	// ReasonUnsupportedContainerKind: an ephemeral container.
 	ReasonUnsupportedContainerKind UseReason = "UnsupportedContainerKind"
@@ -112,7 +134,7 @@ const (
 
 var useReasons = map[UseReason]bool{ReasonNoPod: true, ReasonScaledToZero: true, ReasonSuspended: true, ReasonImageIDUnavailable: true,
 	ReasonImageIDNotDigest: true, ReasonPinnedDigestMismatch: true, ReasonPlatformUnknown: true, ReasonPlatformConflict: true,
-	ReasonWindows: true, ReasonUnsupportedContainerKind: true, ReasonDuplicateContainerName: true, ReasonOwnerAmbiguous: true,
+	ReasonPlatformUnsupported: true, ReasonWindows: true, ReasonUnsupportedContainerKind: true, ReasonDuplicateContainerName: true, ReasonOwnerAmbiguous: true,
 	ReasonOwnerUnavailable: true}
 
 // OwnerRef is one controller reference in a Pod's owner chain.
@@ -155,11 +177,72 @@ type ImageIdentity struct {
 	Digest string `json:"digest,omitempty"`
 }
 
-// Platform is the operating system and architecture the Pod spec declares.
-// It is configuration, not the observed node platform.
+// PlatformSource says where a use's resolved operating system comes from.
+// Empty means unresolved; the use then carries a platform reason.
+type PlatformSource string
+
+const (
+	// PlatformPodSpec: the Pod spec (or, without a Pod, the workload
+	// template) declares the operating system (spec.os.name and/or the
+	// kubernetes.io/os node selector, agreeing). No assigned Node confirmed
+	// it: the Pod is unscheduled, its Node was not found, or the Node
+	// reports no operating system.
+	PlatformPodSpec PlatformSource = "PodSpec"
+	// PlatformPodSpecAndNode: the Pod spec declares the operating system
+	// and the assigned Node's reported values agree with it.
+	PlatformPodSpecAndNode PlatformSource = "PodSpecAndNode"
+	// PlatformNode: the Pod spec declares nothing; the assigned Node's
+	// kubernetes.io/os label and status.nodeInfo.operatingSystem are both
+	// present and agree.
+	PlatformNode PlatformSource = "Node"
+)
+
+// Platform is the use's resolved operating system and architecture, where
+// they came from, and every value observed at freeze. Validate re-derives
+// OS, Architecture, Source and the platform reason from Observed, so a
+// replay uses the frozen observation and never reads a Node.
 type Platform struct {
-	OS           string `json:"os,omitempty"`
-	Architecture string `json:"architecture,omitempty"`
+	// OS is set only when resolved: linux or windows.
+	OS string `json:"os,omitempty"`
+	// Architecture is recorded where the observed values agree. It is
+	// informational: no eligibility depends on it.
+	Architecture string              `json:"architecture,omitempty"`
+	Source       PlatformSource      `json:"source,omitempty"`
+	Observed     PlatformObservation `json:"observed"`
+}
+
+// PlatformObservation is what the host observed about one Pod's (or one
+// template's) platform at freeze. Every use of the same Pod carries the
+// same observation; a Node's values are never applied to another Pod.
+type PlatformObservation struct {
+	// PodOS is spec.os.name.
+	PodOS string `json:"podOS,omitempty"`
+	// NodeSelectorOS and NodeSelectorArch are the spec's kubernetes.io/os
+	// and kubernetes.io/arch node selector values.
+	NodeSelectorOS   string `json:"nodeSelectorOS,omitempty"`
+	NodeSelectorArch string `json:"nodeSelectorArch,omitempty"`
+	// NodeName is the Pod's spec.nodeName: empty for an unscheduled Pod and
+	// for a use without a Pod.
+	NodeName string `json:"nodeName,omitempty"`
+	// Node is the assigned Node as read at freeze, or nil when NodeName is
+	// empty or no Node of that name existed.
+	Node *NodeObservation `json:"node,omitempty"`
+}
+
+// NodeObservation is the identity and the platform values of a Node as
+// read at freeze. Nothing else of the Node (addresses, conditions, kernel
+// or runtime versions) is retained.
+type NodeObservation struct {
+	Name string `json:"name"`
+	UID  string `json:"uid"`
+	// OSLabel and ArchLabel are the kubernetes.io/os and kubernetes.io/arch
+	// labels.
+	OSLabel   string `json:"osLabel,omitempty"`
+	ArchLabel string `json:"archLabel,omitempty"`
+	// OperatingSystem and Architecture are status.nodeInfo's, as the
+	// kubelet reports them.
+	OperatingSystem string `json:"operatingSystem,omitempty"`
+	Architecture    string `json:"architecture,omitempty"`
 }
 
 // ContainerUse is one expected use of a container image: a container of a
@@ -220,8 +303,9 @@ type UnattributedPod struct {
 
 // ContainerInventory is the host-frozen container and image inventory of a
 // run's listed workloads. It is derived from workload state alone (Pod
-// specs, container statuses and owner references), never from reports, so a
-// missing report leaves its use in the inventory.
+// specs, container statuses and owner references) and the assigned Nodes'
+// platform values, never from reports, so a missing report leaves its use
+// in the inventory.
 type ContainerInventory struct {
 	Version      int               `json:"version"`
 	Uses         []ContainerUse    `json:"uses"`
@@ -319,25 +403,88 @@ func podSpecOf(resource string, obj assessment.Object) assessment.Object {
 	return nil
 }
 
-// declaredPlatform reads the operating system and architecture a Pod spec
-// declares, and the reason when the operating system is unknown or
-// contradictory.
-func declaredPlatform(spec assessment.Object) (Platform, UseReason) {
+// observePlatform records what a Pod spec declares and, for a Pod, the
+// Node it is assigned to as read at freeze (nodes by name; a missing name
+// is a Node not found). pod is nil for a template use.
+func observePlatform(spec, pod assessment.Object, nodes map[string]NodeObservation) PlatformObservation {
 	selector := assessment.Map(spec["nodeSelector"])
-	osName := assessment.Str(assessment.At(spec, "os", "name"))
-	selOS := assessment.Str(selector["kubernetes.io/os"])
-	p := Platform{OS: osName, Architecture: assessment.Str(selector["kubernetes.io/arch"])}
-	switch {
-	case osName != "" && selOS != "" && osName != selOS:
-		return Platform{Architecture: p.Architecture}, ReasonPlatformConflict
-	case osName == "":
-		p.OS = selOS
+	o := PlatformObservation{PodOS: assessment.Str(assessment.At(spec, "os", "name")), NodeSelectorOS: assessment.Str(selector["kubernetes.io/os"]),
+		NodeSelectorArch: assessment.Str(selector["kubernetes.io/arch"])}
+	if pod != nil {
+		o.NodeName = assessment.Str(assessment.At(pod, "spec", "nodeName"))
+		if n, ok := nodes[o.NodeName]; ok && o.NodeName != "" {
+			o.Node = &n
+		}
 	}
-	if p.OS == "" {
+	return o
+}
+
+// agreed is the single distinct non-empty value of vs, "" when there is
+// none, and false when two differ.
+func agreed(vs ...string) (string, bool) {
+	out := ""
+	for _, v := range vs {
+		switch {
+		case v == "":
+		case out == "":
+			out = v
+		case out != v:
+			return "", false
+		}
+	}
+	return out, true
+}
+
+// supportedOS are the operating systems the inventory resolves. Anything
+// else is PlatformUnsupported; Windows is resolved and then excluded.
+var supportedOS = map[string]bool{"linux": true, "windows": true}
+
+// resolvePlatform derives a use's platform from its frozen observation
+// alone. An explicit declaration is checked against the assigned Node when
+// the Node reports an operating system; without a declaration, the Node's
+// label and nodeInfo must both be present and agree. Missing, conflicting
+// and unsupported values leave the platform unresolved with a reason; no
+// value is ever preferred over another, and omission never means Linux.
+func resolvePlatform(o PlatformObservation) (Platform, UseReason) {
+	p := Platform{Observed: o}
+	var nodeOS, nodeOSLabel, nodeArch, nodeArchLabel string
+	if o.Node != nil {
+		nodeOS, nodeOSLabel, nodeArch, nodeArchLabel = o.Node.OperatingSystem, o.Node.OSLabel, o.Node.Architecture, o.Node.ArchLabel
+	}
+	if a, ok := agreed(o.NodeSelectorArch, nodeArchLabel, nodeArch); ok {
+		p.Architecture = a
+	}
+	declared, ok := agreed(o.PodOS, o.NodeSelectorOS)
+	if !ok {
+		return p, ReasonPlatformConflict
+	}
+	reported, ok := agreed(nodeOSLabel, nodeOS)
+	if !ok {
+		return p, ReasonPlatformConflict
+	}
+	var os string
+	var src PlatformSource
+	switch {
+	case declared != "" && reported != "" && declared != reported:
+		return p, ReasonPlatformConflict
+	case declared != "" && reported != "":
+		os, src = declared, PlatformPodSpecAndNode
+	case declared != "":
+		os, src = declared, PlatformPodSpec
+	case nodeOSLabel != "" && nodeOS != "":
+		os, src = reported, PlatformNode
+	default:
 		return p, ReasonPlatformUnknown
 	}
+	if !supportedOS[os] {
+		return p, ReasonPlatformUnsupported
+	}
+	p.OS, p.Source = os, src
 	return p, ""
 }
+
+// platformReasons are the reasons resolvePlatform gives.
+var platformReasons = []UseReason{ReasonPlatformUnknown, ReasonPlatformConflict, ReasonPlatformUnsupported}
 
 type declaredContainer struct {
 	kind  ContainerKind
@@ -378,8 +525,8 @@ func imageIDs(pod assessment.Object) map[ContainerRef]string {
 
 // uses derives the uses of one Pod spec. pod is nil for a workload without
 // a Pod; noPod is then the reason.
-func uses(w Workload, spec assessment.Object, pod assessment.Object, owners []OwnerRef, ownerReason, noPod UseReason) []ContainerUse {
-	platform, platformReason := declaredPlatform(spec)
+func uses(w Workload, spec assessment.Object, pod assessment.Object, nodes map[string]NodeObservation, owners []OwnerRef, ownerReason, noPod UseReason) []ContainerUse {
+	platform, platformReason := resolvePlatform(observePlatform(spec, pod, nodes))
 	var inst *PodInstance
 	var ids map[ContainerRef]string
 	if pod != nil {
@@ -475,16 +622,65 @@ func noPodReason(resource string, obj assessment.Object) UseReason {
 	return ReasonNoPod
 }
 
+// AssignedNodes are the distinct Node names (spec.nodeName) of the Pods
+// among workloads and host, sorted: the Nodes a container inventory needs,
+// and the only ones the host reads for it. Unscheduled Pods name none.
+func AssignedNodes(workloads, host []ListedObject) []string {
+	seen := map[string]bool{}
+	for _, l := range slices.Concat(workloads, host) {
+		if l.Resource != "/v1/pods" {
+			continue
+		}
+		if n := assessment.Str(assessment.At(l.Object, "spec", "nodeName")); n != "" {
+			seen[n] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for n := range seen {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// nodeObservations keeps the identity and platform values of each Node
+// object, by name. A Node without a name or UID, or listed twice, is an
+// error.
+func nodeObservations(nodes []assessment.Object) (map[string]NodeObservation, error) {
+	out := map[string]NodeObservation{}
+	for _, n := range nodes {
+		labels := assessment.Map(assessment.At(n, "metadata", "labels"))
+		o := NodeObservation{Name: assessment.Str(assessment.At(n, "metadata", "name")), UID: assessment.Str(assessment.At(n, "metadata", "uid")),
+			OSLabel: assessment.Str(labels["kubernetes.io/os"]), ArchLabel: assessment.Str(labels["kubernetes.io/arch"]),
+			OperatingSystem: assessment.Str(assessment.At(n, "status", "nodeInfo", "operatingSystem")),
+			Architecture:    assessment.Str(assessment.At(n, "status", "nodeInfo", "architecture"))}
+		if o.Name == "" || o.UID == "" {
+			return nil, fmt.Errorf("node %q lacks identity", o.Name)
+		}
+		if _, dup := out[o.Name]; dup {
+			return nil, fmt.Errorf("node %s is listed twice", o.Name)
+		}
+		out[o.Name] = o
+	}
+	return out, nil
+}
+
 // FreezeContainers derives the container inventory of a run's listed
 // workloads (the same listed objects FreezeScope receives) from host-listed
 // Pods, ReplicaSets and Jobs (ContainerHostResources) of the scope
-// namespaces. It reads no report. Every listed workload contributes its
-// Pods' containers (init, regular and ephemeral, each explicit), or its
-// template's containers with a NoPod reason when no Pod realizes it. A Pod
-// whose owner chain cannot be followed is recorded as unattributed.
-// FreezeScope and its CaptureV2 are unaffected.
-func FreezeContainers(workloads []ListedObject, host []ListedObject) (ContainerInventory, error) {
+// namespaces, and the Nodes those Pods are assigned to (read by the host by
+// name, AssignedNodes; a Node not found is simply absent). It reads no
+// report. Every listed workload contributes its Pods' containers (init,
+// regular and ephemeral, each explicit), each with the platform of its own
+// Pod and Node, or its template's containers with a NoPod reason when no
+// Pod realizes it. A Pod whose owner chain cannot be followed is recorded
+// as unattributed. FreezeScope and its CaptureV2 are unaffected.
+func FreezeContainers(workloads, host []ListedObject, nodes []assessment.Object) (ContainerInventory, error) {
 	inv := ContainerInventory{Version: ContainerInventoryVersion, Uses: []ContainerUse{}, Unattributed: []UnattributedPod{}}
+	byNode, err := nodeObservations(nodes)
+	if err != nil {
+		return inv, err
+	}
 	byUID := map[string]ListedObject{}
 	type podChain struct {
 		obj    assessment.Object
@@ -550,16 +746,16 @@ func FreezeContainers(workloads []ListedObject, host []ListedObject) (ContainerI
 				// association: the chain reached it.
 				reason = ""
 			}
-			realized = append(realized, uses(w, podSpecOf("/v1/pods", obj), obj, p.owners, reason, "")...)
+			realized = append(realized, uses(w, podSpecOf("/v1/pods", obj), obj, byNode, p.owners, reason, "")...)
 		}
 		if len(realized) == 0 && w.Resource == "/v1/pods" {
 			// A Pod listed as a workload but not among the host Pods is
 			// realized by itself.
 			owners, reason := ownerChain(l.Object, byUID, w.NamespaceUID)
-			realized = uses(w, podSpecOf(l.Resource, l.Object), l.Object, owners, reason, "")
+			realized = uses(w, podSpecOf(l.Resource, l.Object), l.Object, byNode, owners, reason, "")
 		}
 		if len(realized) == 0 {
-			realized = uses(w, podSpecOf(l.Resource, l.Object), nil, nil, "", noPodReason(l.Resource, l.Object))
+			realized = uses(w, podSpecOf(l.Resource, l.Object), nil, byNode, nil, "", noPodReason(l.Resource, l.Object))
 		}
 		inv.Uses = append(inv.Uses, realized...)
 	}
@@ -594,6 +790,7 @@ func (inv ContainerInventory) Validate() error {
 	if inv.Version != ContainerInventoryVersion {
 		return fmt.Errorf("container inventory version %d is not %d", inv.Version, ContainerInventoryVersion)
 	}
+	podPlatform := map[string]PlatformObservation{}
 	if inv.Uses == nil || inv.Unattributed == nil {
 		return errors.New("container inventory requires uses and unattributed lists")
 	}
@@ -633,6 +830,17 @@ func (inv ContainerInventory) Validate() error {
 			(u.Image.Pinned != "" && u.Image.Pinned != u.Image.Digest) || u.Has(ReasonDuplicateContainerName)) {
 			return fmt.Errorf("use %s/%s %s: digest %q is not the resolved imageID digest", w.Namespace, w.Name, u.Container.Name, u.Image.Digest)
 		}
+		if err := u.validatePlatform(); err != nil {
+			return fmt.Errorf("use %s/%s %s: %w", w.Namespace, w.Name, u.Container.Name, err)
+		}
+		if u.Pod != nil {
+			// One Pod, one observation: every use of a Pod container carries
+			// its own Pod's Node, never another Pod's.
+			if prev, ok := podPlatform[u.Pod.UID]; ok && !samePlatformObservation(prev, u.Platform.Observed) {
+				return fmt.Errorf("use %s/%s %s: Pod %s has differing platform observations", w.Namespace, w.Name, u.Container.Name, u.Pod.Name)
+			}
+			podPlatform[u.Pod.UID] = u.Platform.Observed
+		}
 		switch u.Scope {
 		case UseIncluded:
 			if u.Has(ReasonWindows) || u.Has(ReasonUnsupportedContainerKind) {
@@ -656,4 +864,58 @@ func (inv ContainerInventory) Validate() error {
 		}
 	}
 	return nil
+}
+
+func samePlatformObservation(a, b PlatformObservation) bool {
+	an, bn := a.Node, b.Node
+	a.Node, b.Node = nil, nil
+	return a == b && (an == nil) == (bn == nil) && (an == nil || *an == *bn)
+}
+
+// validatePlatform re-derives the use's platform from its frozen
+// observation: the resolved values, the source and the platform reason
+// must be exactly what resolvePlatform gives, and the scope must follow a
+// resolved Windows. A use without a Pod observes no Node.
+func (u ContainerUse) validatePlatform() error {
+	o := u.Platform.Observed
+	if u.Pod == nil && (o.NodeName != "" || o.Node != nil) {
+		return errors.New("a use without a Pod observes a Node")
+	}
+	if o.Node != nil && (o.Node.Name != o.NodeName || o.Node.Name == "" || o.Node.UID == "") {
+		return fmt.Errorf("observed Node %q is not the assigned Node %q", o.Node.Name, o.NodeName)
+	}
+	want, reason := resolvePlatform(o)
+	if u.Platform.OS != want.OS || u.Platform.Architecture != want.Architecture || u.Platform.Source != want.Source {
+		return fmt.Errorf("platform %s/%s from %q is not the observation's %s/%s from %q", u.Platform.OS, u.Platform.Architecture, u.Platform.Source,
+			want.OS, want.Architecture, want.Source)
+	}
+	for _, r := range platformReasons {
+		if u.Has(r) != (r == reason) {
+			return fmt.Errorf("platform reasons %v do not match the observation (%q)", u.Reasons, reason)
+		}
+	}
+	if u.Has(ReasonWindows) != (want.OS == "windows") {
+		return errors.New("the Windows exclusion does not match the resolved platform")
+	}
+	return nil
+}
+
+// ReadContainerInventory decodes a frozen container inventory strictly (no
+// unknown members, no trailing data) and validates it, re-deriving every
+// platform from its frozen observation. It is the offline reader: it takes
+// no client and reads no Node, workload or report.
+func ReadContainerInventory(b []byte) (ContainerInventory, error) {
+	var inv ContainerInventory
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&inv); err != nil {
+		return ContainerInventory{}, fmt.Errorf("container inventory: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return ContainerInventory{}, errors.New("container inventory: data after the inventory")
+	}
+	if err := inv.Validate(); err != nil {
+		return ContainerInventory{}, err
+	}
+	return inv, nil
 }

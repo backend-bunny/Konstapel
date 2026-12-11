@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -276,5 +277,39 @@ func TestReadersAreNarrowerThanTheControllerRole(t *testing.T) {
 	}
 	if len(controllerRoleWrites(t)) == 0 {
 		t.Fatal("the controller role has no writes; the comparison is not working")
+	}
+}
+
+// controllerRoleNodeReads are the ClusterRole's grants on Nodes and their
+// subresources: the container inventory's platform read (a host read, not a
+// provider read).
+func controllerRoleNodeReads(t *testing.T) []matrixResource {
+	t.Helper()
+	out := []matrixResource{}
+	for _, rule := range controllerRole(t).Rules {
+		if !slices.Contains(rule.APIGroups, "") {
+			continue
+		}
+		for _, r := range rule.Resources {
+			if r == "nodes" || strings.HasPrefix(r, "nodes/") {
+				out = append(out, matrixResource{Resource: r, Verbs: slices.Sorted(slices.Values(rule.Verbs))})
+			}
+		}
+	}
+	return out
+}
+
+// The container inventory resolves each Pod's platform from its assigned
+// Node by name, uncached (owner decision 2026-12-11): the shipped role
+// grants get on Nodes and nothing else, so the controller can neither list,
+// watch (no Node informer or cache) nor write a Node or its status.
+func TestControllerRoleReadsNodesByNameOnly(t *testing.T) {
+	if got, want := controllerRoleNodeReads(t), []matrixResource{{Resource: "nodes", Verbs: []string{"get"}}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("controller role Node grants %+v, want %+v", got, want)
+	}
+	for _, w := range controllerRoleWrites(t) {
+		if strings.HasPrefix(w.Resource, "nodes") {
+			t.Errorf("controller role writes %+v", w)
+		}
 	}
 }

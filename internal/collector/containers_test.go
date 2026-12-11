@@ -68,6 +68,8 @@ type podSpec struct {
 	init, regular, ephemeral []ctr
 	os                       string
 	nodeSelector             map[string]any
+	// node is spec.nodeName (Pods only).
+	node string
 }
 
 func (p podSpec) obj() assessment.Object {
@@ -83,6 +85,9 @@ func (p podSpec) obj() assessment.Object {
 	}
 	if p.nodeSelector != nil {
 		s["nodeSelector"] = assessment.Object(p.nodeSelector)
+	}
+	if p.node != "" {
+		s["nodeName"] = p.node
 	}
 	return s
 }
@@ -172,7 +177,12 @@ func containerFixture() (workloads, host []ListedObject) {
 
 func freezeContainers(t *testing.T, workloads, host []ListedObject) ContainerInventory {
 	t.Helper()
-	inv, err := FreezeContainers(workloads, host)
+	return freezeOnNodes(t, workloads, host, nil)
+}
+
+func freezeOnNodes(t *testing.T, workloads, host []ListedObject, nodes []assessment.Object) ContainerInventory {
+	t.Helper()
+	inv, err := FreezeContainers(workloads, host, nodes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +216,7 @@ func TestContainerInventoryCases(t *testing.T) {
 	}
 	running := web["web-abc-1/init"]
 	if running.Container.Kind != ContainerInit || running.Image.Digest != digB || running.Image.Pinned != digB || len(running.Reasons) != 0 ||
-		running.Pod.Revision != "abc" || running.Platform != (Platform{OS: "linux", Architecture: "amd64"}) {
+		running.Pod.Revision != "abc" || running.Platform.OS != "linux" || running.Platform.Architecture != "amd64" || running.Platform.Source != PlatformPodSpec {
 		t.Errorf("resolved init container: %+v", running)
 	}
 	if app := web["web-abc-1/app"]; app.Container.Kind != ContainerRegular || app.Image.Digest != digA || app.Image.Requested != "registry.example/alpine:3.18" ||
@@ -299,10 +309,10 @@ func TestDuplicateAssociationsAreRetainedAndLinked(t *testing.T) {
 	}
 	// Listing the same workload or host object twice is an error, never a
 	// silent merge.
-	if _, err := FreezeContainers(append(workloads, workloads[0]), host); err == nil {
+	if _, err := FreezeContainers(append(workloads, workloads[0]), host, nil); err == nil {
 		t.Error("duplicate listed workload accepted")
 	}
-	if _, err := FreezeContainers(workloads, append(host, host[0])); err == nil {
+	if _, err := FreezeContainers(workloads, append(host, host[0]), nil); err == nil {
 		t.Error("duplicate host object accepted")
 	}
 	// Two controllers on a Pod are ambiguous.
@@ -354,7 +364,7 @@ func TestContainerInventoryIsDeterministicAndIndependentOfReports(t *testing.T) 
 	}
 	// Reports are never a host read of the inventory.
 	report := ListedObject{"aquasecurity.github.io/v1alpha1/vulnerabilityreports", nsUID, assessment.Object{"metadata": assessment.Object{"name": "r", "uid": "r1", "namespace": "shop-dev"}}}
-	if _, err := FreezeContainers(workloads, append(host, report)); err == nil {
+	if _, err := FreezeContainers(workloads, append(host, report), nil); err == nil {
 		t.Fatal("a report was accepted as a host object")
 	}
 	// Pods that disappear leave their workloads expected, unresolved.
@@ -380,7 +390,7 @@ func TestContainerInventoryValidateRejectsInconsistency(t *testing.T) {
 	workloads, host := containerFixture()
 	good := freezeContainers(t, workloads, host)
 	for name, mutate := range map[string]func(*ContainerInventory){
-		"version":       func(i *ContainerInventory) { i.Version = 2 },
+		"version":       func(i *ContainerInventory) { i.Version = 1 },
 		"order":         func(i *ContainerInventory) { slices.Reverse(i.Uses) },
 		"duplicate":     func(i *ContainerInventory) { i.Uses = append(i.Uses, i.Uses[len(i.Uses)-1]) },
 		"guessed":       func(i *ContainerInventory) { i.Uses[indexOf(i, "idle")].Image.Digest = digA },

@@ -124,7 +124,7 @@ provider:
 | `capture` | Capture payload versions it `write`s and `read`s. `write` must be in `read`, so readers ship before writers. A capture document's own format version is a separate number ([Captures](#captures)). |
 | `reads[]` | External evidence-source operations its collection performs: the resource, its `kind` and whether it is `namespaced`, and read-only verbs (`get`, `list`, `watch`). A collection adapter can list only these ([readers](#narrow-readers)). Each read is also an availability prerequisite: served in that shape, and allowed ([Availability](#availability)). |
 | `requires[]` | APIs the evidence source must serve, in the same shape and with read-only discovery verbs, that collection never reads. Discovery checks them. No access is reviewed and no reader is granted. |
-| `inventory` | The host-frozen inventory shape the provider needs. Omitted (the default) is the workload-level inventory every provider receives. `Containers` also freezes the container and image inventory of the same listed workloads (`collector.FreezeContainers`): regular, init and ephemeral containers, requested and pinned images, the kubelet's `imageID` and resolved digest, the declared platform, and the Pod/controller owner chain, with explicit reasons for every unresolved, excluded or unsupported use. It is opt-in, so workload-level captures, digests and packages are unchanged; the external protocol's inventory never carries it. Only the unregistered `konstapel-trivy/v1` declares it (`TestProductionProvidersKeepWorkloadInventory`, `TestContainerInventoryIsHostOnlyAndOptIn`, `TestFreezeScopeBytesUnchangedByContainerInventory`). |
+| `inventory` | The host-frozen inventory shape the provider needs. Omitted (the default) is the workload-level inventory every provider receives. `Containers` also freezes the container and image inventory of the same listed workloads (`collector.FreezeContainers`): regular, init and ephemeral containers, requested and pinned images, the kubelet's `imageID` and resolved digest, each Pod's platform (from its spec, checked against or derived from its assigned Node, frozen with its source and the observed values), and the Pod/controller owner chain, with explicit reasons for every unresolved, excluded or unsupported use. It is opt-in, so workload-level captures, digests and packages are unchanged; the external protocol's inventory never carries it. Only the unregistered `konstapel-trivy/v1` declares it (`TestProductionProvidersKeepWorkloadInventory`, `TestContainerInventoryIsHostOnlyAndOptIn`, `TestFreezeScopeBytesUnchangedByContainerInventory`). |
 | `testOnly` | A synthetic provider. Never in the production registry, and never a registry default. |
 
 `provider.New` rejects these registries:
@@ -689,7 +689,7 @@ The other reads of a snapshot are the host's, not a provider's:
 | Reader | Operations | Scope | Owner |
 | --- | --- | --- | --- |
 | Expected inventory | `list` namespaces and `get` the binding's ComplianceProfile; `list` the binding's managed `validatingpolicies`; `list` pods, replicationcontrollers, deployments, daemonsets, statefulsets, replicasets, jobs and cronjobs | workloads in scope namespaces only | host (`snapshotContent`, `listWorkloads`) |
-| Container inventory (providers declaring `inventory: Containers` only) | `list` pods, replicasets and jobs, the same cached reads and RBAC as the expected inventory | scope namespaces only; never a report | host (`listContainerInventory`, `collector.FreezeContainers`) |
+| Container inventory (providers declaring `inventory: Containers` only) | `list` pods, replicasets and jobs, the same cached reads and RBAC as the expected inventory; `get` each Node an in-scope Pod is assigned to (`spec.nodeName`), by name and uncached, to resolve that Pod's platform | scope namespaces only for workloads; Nodes are cluster-scoped and read by name, never listed or watched; never a report | host (`listContainerInventory`, `collector.FreezeContainers`) |
 | Engine delivery (not collection) | create, update, patch, delete `validatingpolicies` | cluster | delivery (`capability.Delivery`) |
 
 The ClusterRole also grants these writes. No reader can reach them, and
@@ -716,6 +716,29 @@ every feature of the controller shares them:
   {"resource": "validatingpolicies.policies.kyverno.io", "verbs": ["create", "delete", "patch", "update"]}
 ]
 ```
+
+The ClusterRole's only grant on Nodes is `get`, for the container
+inventory's platform read above. It has no `list` or `watch` on Nodes, so the
+controller starts no Node informer and keeps no Node cache, and it cannot
+write a Node or its status:
+
+<!-- verified: controller-role-node-reads -->
+```json
+[
+  {"resource": "nodes", "verbs": ["get"]}
+]
+```
+
+RBAC cannot limit `get` on a cluster-scoped resource to some Nodes, so the
+controller can read any Node whose name it knows. Node names are visible in
+the `spec.nodeName` of every Pod the controller already lists, so in effect
+this is cluster-wide Node visibility, one object at a time. The grant is in
+every installation, including those where no provider declares
+`inventory: Containers` (no shipped provider does yet); the controller only
+reads Nodes while freezing a container inventory. A Node object also
+carries addresses, conditions and versions. The inventory keeps only the
+Node's name, UID, `kubernetes.io/os` and `kubernetes.io/arch` labels and
+`status.nodeInfo.operatingSystem` and `architecture`.
 
 The same file holds a namespaced Role `konstapel-controller` in the
 controller namespace (ConfigMaps, Events, Secrets reads and the
