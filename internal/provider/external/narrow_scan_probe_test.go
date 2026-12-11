@@ -9,6 +9,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
+	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
 	"github.com/backend-bunny/Konstapel/pkg/providerkit"
 )
@@ -37,7 +38,8 @@ func narrowInventory() external.Inventory {
 // instead of reading it as one result. The version 2 reader refuses these
 // shapes too: none is a complete version 2 record.
 func TestRecordReadersRefuseALaterRecordShape(t *testing.T) {
-	raw, err := json.Marshal(external.Record{Version: external.RecordVersion, Inventory: narrowInventory()})
+	reg := external.Expected(externaltest.Registration("reporting")).Identity()
+	raw, err := json.Marshal(external.Record{Version: external.RecordVersion, Registration: reg, Inventory: narrowInventory()})
 	if err != nil {
 		t.Fatal(err)
 	}

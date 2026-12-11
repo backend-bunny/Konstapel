@@ -950,6 +950,24 @@ A run without a capture is a `Diagnostic` package (`CollectionIncomplete`) or
 the `NoTargets` Assessment (zero subjects); both retain the record and no
 `capture.json`, and replay reports their re-evaluation `Unavailable`.
 
+Storage validation and replay refuse a provider record (version 1 or 2) whose
+`registration` identity is incomplete or malformed, with or without a capture.
+The error (`incomplete registration identity`) names the member. Each member
+must have a value that the `AssessmentProvider` API gives a registration:
+
+- `registration`: a DNS subdomain name.
+- `uid`: not empty, and at most 128 bytes.
+- `revision` and `protocolRevision`: at least 1.
+- `provider`: a lowercase DNS label of at most 63 characters. It is not
+  `konstapel` and does not start with `konstapel-`.
+- `contractVersion`, `evaluatorVersion` and `payloadVersion`: at least 1.
+- `releaseDigest`: `sha256:` and 64 lowercase hexadecimal digits.
+- `protocol`: `konstapel.provider.v1`.
+
+The record has no capabilities or endpoints. A retained capture must record
+the same registration, contract, payload version and evaluator version as the
+record. 0.5.0 did not do this check. Every package that 0.5.0 wrote passes it.
+
 ### Combined packages (provider record version 2)
 
 A combined package holds two sources for one run: the retrieved result

@@ -160,8 +160,10 @@ func RecordVersionOf(raw []byte) (int, error) {
 	return *v.Version, nil
 }
 
-// ReadCombinedRecord strictly decodes a provider record of version 2 and
-// checks its sources and partitions (see the file comment).
+// ReadCombinedRecord strictly decodes a provider record of version 2,
+// refuses one whose registration identity is incomplete
+// (Frozen.CheckRecorded) and checks its sources and partitions (see the
+// file comment).
 func ReadCombinedRecord(raw []byte) (CombinedRecord, error) {
 	var r CombinedRecord
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -174,6 +176,9 @@ func ReadCombinedRecord(raw []byte) (CombinedRecord, error) {
 	}
 	if r.Version != RecordVersionCombined {
 		return CombinedRecord{}, fmt.Errorf("%s version %d is not %d", collector.RegisteredRecordFile, r.Version, RecordVersionCombined)
+	}
+	if err := r.Registration.CheckRecorded(); err != nil {
+		return CombinedRecord{}, fmt.Errorf("%s: %w", collector.RegisteredRecordFile, err)
 	}
 	if err := r.validate(); err != nil {
 		return CombinedRecord{}, fmt.Errorf("%s: %w", collector.RegisteredRecordFile, err)
@@ -529,7 +534,8 @@ type ReplayedSource struct {
 // replayCombined is ReplayPackage for a package whose provider record
 // raw is of version 2. The package's capture-role files must be exactly
 // the captured sources' capture documents, each read under the recorded
-// registration and retaining what its source may contribute
+// registration (complete, Frozen.CheckRecorded) and its evaluator
+// version, and retaining what its source may contribute
 // (CheckPayload); the stored assessments, the stored evaluation and the
 // scan disposition must be those the record and the payloads determine
 // (Derive). With rp each captured source is evaluated again with its
@@ -571,7 +577,7 @@ func replayCombined(ctx context.Context, dir string, d publication.Descriptor, r
 		if err != nil {
 			return Replayed{}, err
 		}
-		doc, err := collector.ReadCapture(b, rec.Registration.CaptureReaders())
+		doc, err := readRecordedCapture(b, rec.Registration)
 		if err != nil {
 			return Replayed{}, fmt.Errorf("%s: %w", s.CaptureFile, err)
 		}

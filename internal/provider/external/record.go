@@ -14,6 +14,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 )
 
@@ -110,6 +111,62 @@ func (f Frozen) Identity() Frozen {
 	return f
 }
 
+// ErrIncompleteRegistration marks a provider record (version 1 or 2)
+// whose registration identity is empty, incomplete or malformed. Readers
+// refuse such a record whether or not its package retains a capture: a
+// package without one has nothing else that binds it to a registration,
+// so it would otherwise be accepted as a registered provider's package
+// under a missing or false identity (add-trivy-vulnerability-assessment
+// design Decision 5, task 3.6.1).
+var ErrIncompleteRegistration = errors.New("incomplete registration identity")
+
+// CheckRecorded checks that f is a complete registration identity as a
+// provider record holds it: Identity of a registration frozen by Expected.
+// Every member must hold a value that a registration the
+// AssessmentProvider API admits yields, and no member may be missing:
+//
+//   - registration, uid, revision, releaseDigest, protocol and
+//     protocolRevision: as a capture's registration requires them
+//     (collector.CaptureRegistration.Validate);
+//   - provider: a provider name (a lowercase DNS label of at most 63
+//     characters) that is not reserved for built-in providers
+//     (konstapel, konstapel-*);
+//   - contractVersion, evaluatorVersion and payloadVersion: at least 1;
+//   - protocol: a protocol the API admits (konstapel.provider.v1);
+//   - capabilities, endpoint and evaluatorEndpoint: none, because they
+//     are configuration, not identity.
+//
+// Every refusal wraps ErrIncompleteRegistration and names the member.
+// Every record that a released writer (0.5.0 and later) wrote meets
+// these rules: each one records Identity of a registration that the API
+// server admitted.
+func (f Frozen) CheckRecorded() error {
+	fail := func(format string, a ...any) error {
+		return fmt.Errorf("%w: %s", ErrIncompleteRegistration, fmt.Sprintf(format, a...))
+	}
+	if f.Registration == "" && f.UID == "" && f.Revision == 0 && f.Provider == "" && f.ReleaseDigest == "" && f.Protocol == "" {
+		return fail("the record names no registration")
+	}
+	if err := f.CaptureRegistration().Validate(); err != nil {
+		return fmt.Errorf("%w: %w", ErrIncompleteRegistration, err)
+	}
+	if f.ContractVersion < 1 || f.EvaluatorVersion < 1 || f.PayloadVersion < 1 {
+		return fail("the contract, evaluator and payload versions start at 1, not %d, %d and %d", f.ContractVersion, f.EvaluatorVersion, f.PayloadVersion)
+	}
+	name, _, err := provider.ParseContract(f.Contract())
+	switch {
+	case err != nil || name != f.Provider || len(f.Provider) > 63:
+		return fail("the provider name %q must be a lowercase DNS label of at most 63 characters", bound(f.Provider, 80))
+	case f.Provider == "konstapel" || strings.HasPrefix(f.Provider, "konstapel-"):
+		return fail("the provider name %q is reserved for built-in providers, which have no registration", f.Provider)
+	case f.Protocol != v1alpha1.ProviderProtocolV1:
+		return fail("the protocol %q is not one a registration admits (%s)", bound(string(f.Protocol), 80), v1alpha1.ProviderProtocolV1)
+	case len(f.Capabilities) > 0 || f.Endpoint != nil || f.EvaluatorEndpoint != nil:
+		return fail("the recorded registration carries capabilities or endpoint configuration, which are not identity")
+	}
+	return nil
+}
+
 // Input is the record's evaluation input for payload.
 func (r Record) Input(payload []byte) EvaluationInput {
 	return EvaluationInput{PayloadVersion: r.Registration.PayloadVersion, EvaluatorVersion: r.Registration.EvaluatorVersion, Payload: payload,
@@ -153,7 +210,8 @@ func countStale(v collector.CaptureV2) int {
 	return n
 }
 
-// ReadRecord strictly decodes a provider record.
+// ReadRecord strictly decodes a provider record of version 1 and refuses
+// one whose registration identity is incomplete (Frozen.CheckRecorded).
 func ReadRecord(raw []byte) (Record, error) {
 	var r Record
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -164,7 +222,26 @@ func ReadRecord(raw []byte) (Record, error) {
 	if r.Version != RecordVersion {
 		return Record{}, fmt.Errorf("%s version %d is not %d", collector.RegisteredRecordFile, r.Version, RecordVersion)
 	}
+	if err := r.Registration.CheckRecorded(); err != nil {
+		return Record{}, fmt.Errorf("%s: %w", collector.RegisteredRecordFile, err)
+	}
 	return r, nil
+}
+
+// readRecordedCapture reads a capture document of a package whose
+// provider record records reg: under reg's readers (its contract, payload
+// version and registration), and with reg's evaluator version, which the
+// record's evaluation inputs and replay use.
+func readRecordedCapture(raw []byte, reg Frozen) (collector.CaptureDocument, error) {
+	readers := reg.CaptureReaders()
+	doc, err := collector.ReadCapture(raw, readers)
+	if err != nil {
+		return collector.CaptureDocument{}, err
+	}
+	if err := doc.CheckEvaluator(readers); err != nil {
+		return collector.CaptureDocument{}, err
+	}
+	return doc, nil
 }
 
 // Replayer is an operator-installed evaluator replay may use: its
@@ -212,8 +289,10 @@ type Replayed struct {
 }
 
 // ReplayPackage replays the registered package in dir. Its files must be
-// exactly those its descriptor inventories, its capture must read back
-// under the registration the record names, and the stored evaluation must
+// exactly those its descriptor inventories, the record's registration
+// identity must be complete (Frozen.CheckRecorded, with or without a
+// capture), its capture must read back under that registration and with
+// its evaluator version, and the stored evaluation must
 // be the host's assessment of the recorded observations (Record.Derive).
 // Without rp the stored evaluation is returned and nothing is recomputed.
 // With rp the retained payload is evaluated again at the recorded
@@ -275,7 +354,7 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 		if err != nil {
 			return Replayed{}, err
 		}
-		if doc, err = collector.ReadCapture(capture, rec.Registration.CaptureReaders()); err != nil {
+		if doc, err = readRecordedCapture(capture, rec.Registration); err != nil {
 			return Replayed{}, err
 		}
 	}

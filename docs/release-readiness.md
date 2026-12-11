@@ -7,7 +7,8 @@ do not need the OpenSpec task history to interpret it.
 **Version.** Release-please PR #472 proposes version 0.6.0, so this page
 calls the release 0.6.0. If release-please proposes another version, the
 content still describes the first release after 0.5.0. The page describes
-`main` at `c5cb0e4` (#509), the last commit in #472's changelog.
+`main` at `c5cb0e4` (#509), the last commit in #472's changelog, and the
+hardening of the registered package readers that merged after it (#543).
 
 Each claim names the test that backs it. "Release" means the check runs in
 the release workflow itself, against the frozen release artifacts
@@ -62,6 +63,7 @@ sections below give the evidence.
 | Scan conformance suite, installed scan acceptance, scan walkthrough and authoring guide | #492, #498, #496, #497 | Test and documentation evidence |
 | Removal of the scan dispatch gate (`--experimental-scan-dispatch`) | #510 | Done. The deprecated flag is accepted for one release |
 | Combined narrow-scan package readers (provider record version 2) | #509 | Supported for reading. No writer ships |
+| Security hardening: registered package readers refuse a provider record with an incomplete registration identity | #543 | Done. No release writes such a record |
 | Architecture views, documentation site guides, glossary, documentation lint | #465, #468, #470, #471, #473, #476, #482, #483, #486 | Development and documentation only |
 | PR test scoping in CI | #467, #474, #487, #489 | Development only |
 | Dependencies: Go modules, Node.js 26, lock refreshes, test images | #506, #450, #503, #504, #502, #507 | See [upgrading](#upgrading-from-050) |
@@ -113,7 +115,7 @@ Not in these artifacts:
 | Policy-change preview (`konstapel preview`) | Partial | client command | Read-only, with the caller's kubeconfig. It does not analyze exception consequences: a change that could affect an observed exception makes the report incomplete (exit 1) ([policy preview](policy-preview.md)) |
 | Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | Selection validates provider contracts: the targeting resolver judges registered contracts on every binding resolution (reporting-only bindings report `EngineReady=ReportingOnly`). The production registry holds only Kyverno. External providers are the rows below ([assessment providers](assessment-providers.md), [requirements](../openspec/specs/assessment-providers/spec.md)) |
 | Frozen evaluation inputs (Kyverno capture payload 3) | Supported, with limits | on: new runs write payload 3 | Packages need 0.4.0 or later to read. 0.3.0 refuses them explicitly. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback), [upgrading](#upgrading-from-040)) |
-| External assessment providers, reporting: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, durable transfer, evaluation, publication, offline replay | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Unchanged in 0.6.0, apart from a stricter package reader ([combined package readers](#new-in-060-combined-package-readers)). The reporting conformance suite and the runnable authoring guide shipped in 0.5.0. Only the test/demo reference provider is exercised. Not complete provider support. No Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers), [authoring guide](integration/external-provider-authoring.md)) |
+| External assessment providers, reporting: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, durable transfer, evaluation, publication, offline replay | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Unchanged in 0.6.0, apart from stricter package readers ([combined package readers](#new-in-060-combined-package-readers), [registration identity](#new-in-060-registered-packages-need-a-complete-registration-identity)). The reporting conformance suite and the runnable authoring guide shipped in 0.5.0. Only the test/demo reference provider is exercised. Not complete provider support. No Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers), [authoring guide](integration/external-provider-authoring.md)) |
 | Binding-authorized scans: `spec.assessment.scan`, Start/Get/Cancel, phased deadlines, polling and cancellation budgets, unconfirmed-termination block, package scan disposition | Partial | off: needs `externalProviders.enabled`, a provider that serves Scan, a registration that allows `Scan`, and an `Enabled` block, which only `konstapel-compliance-admin` can set | A binding without the block, or with `mode: Disabled`, never scans. No chart value or controller flag turns scans on or off. Only the test/demo reference worker serves scans. A scan narrower than its run leaves the other expectations missing (`ScanScopeNarrower`). Leader loss mid-scan ends the run `CaptureLost`. An unconfirmed termination blocks the binding's scans until a compliance administrator acknowledges it. Namespace and workload scope only: no cloud scope, no Trivy or Prowler. Not complete provider support ([scan authorization](integration/assessment-contract.md#scan-authorization), [walkthrough](integration/scan-walkthrough.md), [limitations](#known-limitations)) |
 | Combined narrow-scan packages (provider record version 2) | Supported for reading only | readers on; no writer | Storage validation and replay read them. 0.6.0 writes none. Its narrower scans keep `ScanScopeNarrower`. 0.5.0 and earlier refuse such packages explicitly ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2), [rollback](#upgrading-from-050)) |
 | Reference external provider chart and image, scan Job worker, signing fixtures | Supported as a test/demo artifact only | not installed by any Konstapel chart; scan worker off (`scan.enabled`) | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
@@ -237,6 +239,23 @@ packages and writes none. Writers (group 3) and the cross-release check
 | **Validation and replay.** A retained combined fixture (`testdata/providers/replay/combined-package`) validates and replays, with and without an operator evaluator. Namespace packages carry no operation identity | `TestCombinedReplayFixture`, `TestCombinedPackageWithoutExistingCapture`, `TestCombinedNamespacePackage` |
 | **Stricter single-source packages.** A version 1 record beside a second capture is now refused. 0.5.0 read such a package as its first capture alone. No release writes one | `TestRegisteredPackageReadersAndASecondSource` |
 | **0.5.0 refuses combined packages.** Its strict version 1 record reader refuses version 2 explicitly and never reads it as the scan result alone | `TestRegisteredPackageReadersAndASecondSource`, `TestRecordReadersRefuseALaterRecordShape`; a manual run against a v0.5.0 worktree, recorded in #509: its storage validation and replay refused the fixture (`unknown field "sources"`), and `konstapel replay` exited 1 |
+
+### New in 0.6.0: registered packages need a complete registration identity
+
+Security hardening (#543,
+[add-trivy-vulnerability-assessment](../openspec/changes/add-trivy-vulnerability-assessment/design.md)
+Decision 5, task 3.6.1). 0.5.0's readers checked only the provider record's
+version and unknown members. A package without a capture takes its identity
+from the record alone. So 0.5.0 accepted such a package with an empty or
+made-up registration as the package of a registered provider. This release refuses
+it. No release writes such a record.
+
+| Claim | Evidence |
+| --- | --- |
+| **Complete identity.** Storage validation and replay (`konstapel replay`, the C2P plugin) refuse a provider record of version 1 or 2 with an incomplete registration identity. They refuse a missing, empty or malformed member, with or without a capture. The error (`incomplete registration identity`) names the member. A complete identity has every member that the `AssessmentProvider` API gives a registration, and no endpoint configuration. The [evidence formats](integration/external-provider-protocol.md#evidence-formats-and-offline-replay) list the rules | `TestRecordReadersRefuseAnIncompleteRegistration`, `TestRecordedIdentityAtTheAPIBounds` (`internal/provider/external`), `TestRegisteredPackagesRefuseAnIncompleteRegistration` |
+| **The capture binds the evaluator version.** A retained capture must also record the record's evaluator version. 0.5.0 compared only the registration, contract and payload version | `TestRegisteredPackagesBindTheCapturesEvaluatorVersion` |
+| **Released packages stay readable.** Every record that the 0.5.0 writer or this release writes has a complete identity, with or without a capture. The retained 0.5.0-written package, published Diagnostic and NoSubjects packages without a capture, and the retained combined package validate and replay unchanged | `TestWrittenIdentityIsComplete`, `TestExternalReplayFixture`, `TestCombinedReplayFixture`, `TestRegisteredPackagesRefuseAnIncompleteRegistration`, and a manual run recorded in #543: this release validates and replays packages that a v0.5.0 worktree wrote |
+| **Limit.** Readers cannot detect a well-formed but made-up identity offline. Package signing and storage access control give that assurance ([evidence signing](integration/evidence-signing.md)) | |
 
 ### New in 0.6.0: development and documentation
 
@@ -448,6 +467,13 @@ Behavior changes to expect:
 - **Stricter package reader.** A package with a version 1 provider record
   beside a second capture is refused. 0.5.0 read it as its first capture
   alone. No release writes such a package.
+- **Incomplete registration identity refused (security hardening).**
+  Storage validation and replay refuse a registered package whose provider
+  record has an incomplete or malformed registration identity. They also
+  refuse a capture that records another evaluator version than the record.
+  0.5.0 accepted both.
+  This change does not affect packages that 0.5.0 wrote
+  ([registration identity](#new-in-060-registered-packages-need-a-complete-registration-identity)).
 - **The removed flag.** 0.5.0 never had `--experimental-scan-dispatch`, so
   an upgrade from 0.5.0 is not affected. A Deployment that you patched to
   pass the flag on a build of `main` still starts: `=true` or no value logs

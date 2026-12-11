@@ -119,3 +119,44 @@ func TestFrozenWorkChecksTheDescribedImplementation(t *testing.T) {
 		t.Fatalf("capability: %v", err)
 	}
 }
+
+// What the record writers store (Identity of the registration Expected
+// froze) is a complete recorded identity for every registration the
+// AssessmentProvider API admits, whatever its capabilities and endpoints:
+// the record readers' identity check (task 3.6.1) never refuses a
+// writer's record.
+func TestWrittenIdentityIsComplete(t *testing.T) {
+	for name, mutate := range map[string]func(*v1alpha1.AssessmentProvider){
+		"collect and evaluate": func(*v1alpha1.AssessmentProvider) {},
+		"evaluate only": func(ap *v1alpha1.AssessmentProvider) {
+			ap.Spec.Endpoint, ap.Spec.Capabilities = nil, []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityEvaluate}
+		},
+		"collect only": func(ap *v1alpha1.AssessmentProvider) {
+			ap.Spec.EvaluatorEndpoint, ap.Spec.Capabilities = nil, []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityCollect}
+		},
+		"every capability": func(ap *v1alpha1.AssessmentProvider) {
+			ap.Spec.Capabilities = []v1alpha1.AssessmentProviderCapability{v1alpha1.ProviderCapabilityScan, v1alpha1.ProviderCapabilityEvaluate, v1alpha1.ProviderCapabilityCollect}
+		},
+		"the longest names and later versions": func(ap *v1alpha1.AssessmentProvider) {
+			ap.Name, ap.UID, ap.Generation = strings.Repeat("r.", 126)+"r", "0b6e7c1a-5f0e-4d0c-9c1e-2f4b7a9d3e11", 42
+			ap.Spec.Provider.Name = strings.Repeat("p", 63)
+			ap.Spec.Compatibility.ContractVersion, ap.Spec.Compatibility.EvaluatorVersion, ap.Spec.Compatibility.PayloadVersion = 4, 5, 6
+		},
+	} {
+		id := external.Expected(externaltest.Registration("reporting", mutate)).Identity()
+		if err := id.CheckRecorded(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		raw, err := json.Marshal(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back external.Frozen
+		if err := json.Unmarshal(raw, &back); err != nil || back.CheckRecorded() != nil {
+			t.Errorf("%s: the identity does not read back complete: %v", name, err)
+		}
+	}
+	if err := (external.Frozen{}).CheckRecorded(); !errors.Is(err, external.ErrIncompleteRegistration) {
+		t.Fatalf("an empty identity: %v", err)
+	}
+}
