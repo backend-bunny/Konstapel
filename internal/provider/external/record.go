@@ -323,6 +323,11 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 		return Replayed{}, err
 	case version == RecordVersionCombined:
 		return replayCombined(ctx, dir, d, raw, rp)
+	case version == RecordVersionInTree:
+		// An in-tree provider's record is never read as a registered
+		// one: it names no registration to read its capture under.
+		return Replayed{}, fmt.Errorf("%s version %d is an in-tree provider's record, not a registered provider's (%d or %d)",
+			collector.RegisteredRecordFile, version, RecordVersion, RecordVersionCombined)
 	case version != RecordVersion:
 		return Replayed{}, fmt.Errorf("%s version %d is not %d or %d", collector.RegisteredRecordFile, version, RecordVersion, RecordVersionCombined)
 	}
@@ -330,22 +335,13 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 	if err != nil {
 		return Replayed{}, err
 	}
-	// A version 1 record binds one capture at most: a second one beside
-	// it is never read as part of the package or ignored (0.5.0 ignored
-	// it; add-narrow-scan-combined-evidence).
-	for _, f := range d.Files {
-		if f.Path == collector.ExistingCaptureFile || (f.Role == publication.RoleCapture && f.Path != collector.CaptureFile) {
-			return Replayed{}, fmt.Errorf("%s binds one capture, but the package also retains %s: only a provider record of version %d binds two sources",
-				collector.RegisteredRecordFile, f.Path, RecordVersionCombined)
-		}
+	if err := checkOneCapture(d, RecordVersion); err != nil {
+		return Replayed{}, err
 	}
 	var doc collector.CaptureDocument
 	if rec.Uncaptured != nil {
-		// Nothing was captured: a Diagnostic, or for an inventory without
-		// subjects the built-in empty-scope Assessment, retaining none.
-		empty := rec.Uncaptured.Reason == ReasonNoSubjects && len(rec.Inventory.Subjects) == 0
-		if (d.PackageKind != publication.KindDiagnostic && !empty) || slices.ContainsFunc(d.Files, func(f publication.File) bool { return f.Path == collector.CaptureFile }) {
-			return Replayed{}, errors.New("a registered package without a capture must retain none and be a Diagnostic, or an Assessment of an inventory without subjects")
+		if err := checkUncapturedPackage(d, "a registered", *rec.Uncaptured, rec.Inventory); err != nil {
+			return Replayed{}, err
 		}
 		doc.Header = collector.CaptureHeader{Provider: rec.Registration.Contract(), PayloadVersion: int(rec.Registration.PayloadVersion),
 			EvaluatorVersion: int(rec.Registration.EvaluatorVersion)}
@@ -358,18 +354,9 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 			return Replayed{}, err
 		}
 	}
-	stored, err := read(collector.EvaluationFile)
+	ev, err := readStoredEvaluation(dir, rec.View)
 	if err != nil {
 		return Replayed{}, err
-	}
-	var ev collector.Evaluation
-	dec := json.NewDecoder(bytes.NewReader(stored))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&ev); err != nil {
-		return Replayed{}, fmt.Errorf("%s: %w", collector.EvaluationFile, err)
-	}
-	if err := (collector.Snapshot{Capture: rec.View, Evaluation: ev}).Validate(); err != nil {
-		return Replayed{}, fmt.Errorf("stored evaluation: %w", err)
 	}
 	_, derived, err := rec.Derive(doc.Payload, &rec.Evaluation)
 	if err != nil {
@@ -406,4 +393,63 @@ func ReplayPackage(ctx context.Context, dir string, rp *Replayer) (Replayed, err
 	}
 	out.Recomputed, out.Implementation = &recomputed, again.Implementation
 	return out, nil
+}
+
+// The invariants every provider record version shares
+// (add-trivy-vulnerability-assessment task 3.6): the dispatch on the
+// record's version (RecordVersionOf), the stored evaluation as one
+// evaluation of the record's view, derived from what the record records
+// (Assessed.Evaluation), and the rules of a package whose collection
+// closed without a capture (UncapturedAssessment and
+// checkUncapturedPackage). Each record type adds its own identity and
+// authorization checks.
+
+// checkOneCapture refuses a package of a single-source record (versions 1
+// and 3) that retains another capture beside capture.json: it is never
+// read as part of the package or ignored (0.5.0 ignored it;
+// add-narrow-scan-combined-evidence).
+func checkOneCapture(d publication.Descriptor, version int) error {
+	for _, f := range d.Files {
+		if f.Path == collector.ExistingCaptureFile || (f.Role == publication.RoleCapture && f.Path != collector.CaptureFile) {
+			if version == RecordVersion {
+				return fmt.Errorf("%s binds one capture, but the package also retains %s: only a provider record of version %d binds two sources",
+					collector.RegisteredRecordFile, f.Path, RecordVersionCombined)
+			}
+			return fmt.Errorf("%s version %d binds one capture, but the package also retains %s", collector.RegisteredRecordFile, version, f.Path)
+		}
+	}
+	return nil
+}
+
+// checkUncapturedPackage is the package rule of a collection that closed
+// without a capture: nothing was captured, so the package retains no
+// capture and is a Diagnostic, or, for an inventory without subjects
+// (ReasonNoSubjects), the built-in empty-scope Assessment. what names the
+// package type in the refusal ("a registered", "an in-tree").
+func checkUncapturedPackage(d publication.Descriptor, what string, u Uncaptured, inv Inventory) error {
+	empty := u.Reason == ReasonNoSubjects && len(inv.Subjects) == 0
+	if (d.PackageKind != publication.KindDiagnostic && !empty) || slices.ContainsFunc(d.Files, func(f publication.File) bool { return f.Path == collector.CaptureFile }) {
+		return fmt.Errorf("%s package without a capture must retain none and be a Diagnostic, or an Assessment of an inventory without subjects", what)
+	}
+	return nil
+}
+
+// readStoredEvaluation reads a package's stored evaluation strictly and
+// checks that it is one evaluation of the record's view
+// (collector.Snapshot.Validate).
+func readStoredEvaluation(dir string, view collector.CaptureV2) (collector.Evaluation, error) {
+	stored, err := os.ReadFile(filepath.Join(dir, collector.EvaluationFile))
+	if err != nil {
+		return collector.Evaluation{}, err
+	}
+	var ev collector.Evaluation
+	dec := json.NewDecoder(bytes.NewReader(stored))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&ev); err != nil {
+		return collector.Evaluation{}, fmt.Errorf("%s: %w", collector.EvaluationFile, err)
+	}
+	if err := (collector.Snapshot{Capture: view, Evaluation: ev}).Validate(); err != nil {
+		return collector.Evaluation{}, fmt.Errorf("stored evaluation: %w", err)
+	}
+	return ev, nil
 }

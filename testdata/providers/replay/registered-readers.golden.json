@@ -1,0 +1,618 @@
+{
+  "captured": {
+    "recordVersion": 1,
+    "files": {
+      "assessment-plan.json": "6409d127239085a0c3e834a568042d942719337b6a2bd37d37e8738b70f8b48a",
+      "assessment-results.json": "1879b3e07fbbf4fa6c32def9935a5f8b26fa27ad16d6d55db53856eb115ef645",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/bundle.json": "fa3e39ae0172d37fd13445cfe53eb0e853008b3af52e5baec89f078e6b4d7662",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/identity.json": "ebaeab5cd3b87bb2835bbb30bfc0b0c9b55fa4c0789c53d8fe426391dd633612",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/layer.tar.gz": "7b58981d0d78fb424b582a21316e5d21e3a929892cb309dbc2707cf66fa8e458",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/manifest.json": "f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/SHA256SUMS": "2dd670346c9df4f167d16710b8e9456245f4894cbb5a918cb82a37442f289c3c",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/checks/posture.yaml": "4117ba702a5bcc621a26623bc41ad76cd60707334037b9181b29a8f2927edc2a",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/component-definition.json": "4ed482d1b23628fab1c8b75fa2dcefa77d45309a6b11c2bbb6cf413d5f678138",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/provenance.json": "a27b118dc6fe269dee867fb338f3a43f03cc092602a03c20a2a9a2eacd3ba033",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/schemas/oscal-1.1.3.json": "7e8fb0820e72254e024b8ca9adc9adf70f71665d66248aa963ec267a9ed7ff26",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/schemas/oscal-1.2.3.json": "384324105c7a817af0f65b120a963146caa0e0d55d969cf0daf60e063b87a206",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/LICENSE.md": "9f0ddd1ed71f691bb483965a7c46e1315ab6cc28dac0426d4c3d27108aafde13",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json": "e3a0f11237cfaac24dfcf1586e07683f17423757fd84208deb33196b12e8f590",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json": "64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb",
+      "capture.json": "c25fd96b17cd36beb064bf859a3959d3f3eebed741dcd72e1a34ce8b932840b1",
+      "content/schemas/oscal-1.1.3.json": "7e8fb0820e72254e024b8ca9adc9adf70f71665d66248aa963ec267a9ed7ff26",
+      "content/schemas/oscal-1.2.3.json": "384324105c7a817af0f65b120a963146caa0e0d55d969cf0daf60e063b87a206",
+      "descriptor.json": "1b3fdfc6a3ef4a4652037c18ed35e0a536a0ab0b78af0577673375fd34b62418",
+      "evaluation.json": "0cc3d297a7f3c5225cf0e537213e4ab9c16fc36ec73a7a3247555a36f1e06607",
+      "provider-record.json": "aeb42ddc3c2a45940bb3cd3e2284b3d1e7402d04cb4ab6f081ee60df0c1401fe",
+      "summary.json": "1ebe4e34fe010a0876fca9f1c4ddc451bd11235c6e8fc529567f7fc13f35b2e1",
+      "system-security-plan.json": "3091e7d732643945d93b6ed9b0cc64930b0ab3658b697aba8039811edb769167"
+    },
+    "reencodes": true,
+    "validation": "",
+    "replay": {
+      "capture": {
+        "version": 3,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1,
+        "registration": {
+          "name": "reporting",
+          "uid": "uid-reporting",
+          "revision": 1,
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "protocol": "konstapel.provider.v1",
+          "protocolRevision": 2
+        }
+      },
+      "evaluatedAt": "2026-12-03T13:02:17Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "Complete",
+          "expected": 2,
+          "attributable": 2,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 2,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Unavailable",
+        "reason": "re-evaluation unavailable: capture version 3 (example-reporting/v1 payload 1, evaluator 1, registration reporting uid uid-reporting revision 1) is recomputed only by a compatible evaluator the operator installed, and none was given"
+      }
+    },
+    "external": {
+      "header": {
+        "version": 3,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1,
+        "registration": {
+          "name": "reporting",
+          "uid": "uid-reporting",
+          "revision": 1,
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "protocol": "konstapel.provider.v1",
+          "protocolRevision": 2
+        }
+      },
+      "stored": {
+        "observations": [
+          {
+            "key": "kube-system:test\u0000uid-team-a\u0000apps/v1/deployments\u0000uid-dep-a\u0000ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Attributable",
+            "outcome": "pass",
+            "raw": "present",
+            "evaluated": "2026-11-29T10:00:00Z",
+            "resultIndex": 0
+          },
+          {
+            "key": "kube-system:test\u0000uid-team-b\u0000apps/v1/deployments\u0000uid-dep-b\u00008a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Attributable",
+            "outcome": "pass",
+            "raw": "present",
+            "evaluated": "2026-11-29T10:00:00Z",
+            "resultIndex": 0
+          }
+        ],
+        "evidence": {
+          "completeness": "Complete",
+          "expected": 2,
+          "attributable": 2,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 2,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "recomputed": false,
+      "evaluatedAt": "2026-12-03T13:02:17Z",
+      "reason": "re-evaluation unavailable: capture version 3 (example-reporting/v1 payload 1, evaluator 1, registration reporting uid uid-reporting revision 1) is recomputed only by a compatible evaluator the operator installed, and none was given"
+    }
+  },
+  "combined": {
+    "recordVersion": 2,
+    "files": {
+      "assessment-plan.json": "6409d127239085a0c3e834a568042d942719337b6a2bd37d37e8738b70f8b48a",
+      "assessment-results.json": "1879b3e07fbbf4fa6c32def9935a5f8b26fa27ad16d6d55db53856eb115ef645",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/bundle.json": "fa3e39ae0172d37fd13445cfe53eb0e853008b3af52e5baec89f078e6b4d7662",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/identity.json": "ebaeab5cd3b87bb2835bbb30bfc0b0c9b55fa4c0789c53d8fe426391dd633612",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/layer.tar.gz": "7b58981d0d78fb424b582a21316e5d21e3a929892cb309dbc2707cf66fa8e458",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/bundle/manifest.json": "f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/SHA256SUMS": "2dd670346c9df4f167d16710b8e9456245f4894cbb5a918cb82a37442f289c3c",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/checks/posture.yaml": "4117ba702a5bcc621a26623bc41ad76cd60707334037b9181b29a8f2927edc2a",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/component-definition.json": "4ed482d1b23628fab1c8b75fa2dcefa77d45309a6b11c2bbb6cf413d5f678138",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/provenance.json": "a27b118dc6fe269dee867fb338f3a43f03cc092602a03c20a2a9a2eacd3ba033",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/schemas/oscal-1.1.3.json": "7e8fb0820e72254e024b8ca9adc9adf70f71665d66248aa963ec267a9ed7ff26",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/schemas/oscal-1.2.3.json": "384324105c7a817af0f65b120a963146caa0e0d55d969cf0daf60e063b87a206",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/LICENSE.md": "9f0ddd1ed71f691bb483965a7c46e1315ab6cc28dac0426d4c3d27108aafde13",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json": "e3a0f11237cfaac24dfcf1586e07683f17423757fd84208deb33196b12e8f590",
+      "bundles/f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8/content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json": "64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb",
+      "capture.json": "f71dc8441bee79428c10007354b6b492cbe32f229632c19b200f50b98b9abfb2",
+      "content/schemas/oscal-1.1.3.json": "7e8fb0820e72254e024b8ca9adc9adf70f71665d66248aa963ec267a9ed7ff26",
+      "content/schemas/oscal-1.2.3.json": "384324105c7a817af0f65b120a963146caa0e0d55d969cf0daf60e063b87a206",
+      "descriptor.json": "70edb6769a1481b9f1e4747bd501e04e6dd6f06e280bf2abdea956179901ca21",
+      "evaluation.json": "0cc3d297a7f3c5225cf0e537213e4ab9c16fc36ec73a7a3247555a36f1e06607",
+      "existing-capture.json": "e8ac394136b43e7dbb9aefa1e8a2c7aa7bd3bcefb3a7f918187ff0ba0880e864",
+      "provider-record.json": "af97bd2ec63f3916c29801fdddb8b0010a87d2ffb51d14f79f967171f2687810",
+      "summary.json": "1890fde3a1c408a9191a643752ba0fd56110b6d0794cd37c5fb9d956eae30949",
+      "system-security-plan.json": "3091e7d732643945d93b6ed9b0cc64930b0ab3658b697aba8039811edb769167"
+    },
+    "reencodes": true,
+    "validation": "",
+    "replay": {
+      "capture": {
+        "version": 3,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1,
+        "registration": {
+          "name": "reporting",
+          "uid": "uid-reporting",
+          "revision": 1,
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "protocol": "konstapel.provider.v1",
+          "protocolRevision": 2
+        }
+      },
+      "evaluatedAt": "2026-12-03T13:02:17Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "Complete",
+          "expected": 2,
+          "attributable": 2,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 2,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Unavailable",
+        "reason": "re-evaluation unavailable: capture version 3 (example-reporting/v1 payload 1, evaluator 1, registration reporting uid uid-reporting revision 1) is recomputed only by a compatible evaluator the operator installed, and none was given"
+      },
+      "sources": [
+        {
+          "source": "Scan",
+          "captureFile": "capture.json",
+          "resultSha256": "sha256:d2533c64a4c1bf72f58c3ee316917b1f90c8bfeae91108cf9b8abcfe89abbaf9",
+          "expected": 1,
+          "attributable": 1
+        },
+        {
+          "source": "Existing",
+          "captureFile": "existing-capture.json",
+          "resultSha256": "sha256:a3505bf90d4bb2785f1f11ec16c17c4deefacf29213b3d512011c07c7386bc28",
+          "projected": true,
+          "expected": 1,
+          "attributable": 1
+        }
+      ]
+    },
+    "external": {
+      "header": {
+        "version": 3,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1,
+        "registration": {
+          "name": "reporting",
+          "uid": "uid-reporting",
+          "revision": 1,
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "protocol": "konstapel.provider.v1",
+          "protocolRevision": 2
+        }
+      },
+      "stored": {
+        "observations": [
+          {
+            "key": "kube-system:test\u0000uid-team-a\u0000apps/v1/deployments\u0000uid-dep-a\u0000ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Attributable",
+            "outcome": "pass",
+            "raw": "present",
+            "evaluated": "2026-11-29T10:00:00Z",
+            "resultIndex": 0
+          },
+          {
+            "key": "kube-system:test\u0000uid-team-b\u0000apps/v1/deployments\u0000uid-dep-b\u00008a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Attributable",
+            "outcome": "pass",
+            "raw": "present",
+            "evaluated": "2026-11-29T10:00:00Z",
+            "resultIndex": 0
+          }
+        ],
+        "evidence": {
+          "completeness": "Complete",
+          "expected": 2,
+          "attributable": 2,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 2,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "recomputed": false,
+      "evaluatedAt": "2026-12-03T13:02:17Z",
+      "reason": "re-evaluation unavailable: capture version 3 (example-reporting/v1 payload 1, evaluator 1, registration reporting uid uid-reporting revision 1) is recomputed only by a compatible evaluator the operator installed, and none was given",
+      "sources": [
+        {
+          "source": "Scan",
+          "captureFile": "capture.json",
+          "resultSha256": "sha256:d2533c64a4c1bf72f58c3ee316917b1f90c8bfeae91108cf9b8abcfe89abbaf9",
+          "expected": 1,
+          "attributable": 1
+        },
+        {
+          "source": "Existing",
+          "captureFile": "existing-capture.json",
+          "resultSha256": "sha256:a3505bf90d4bb2785f1f11ec16c17c4deefacf29213b3d512011c07c7386bc28",
+          "projected": true,
+          "expected": 1,
+          "attributable": 1
+        }
+      ]
+    }
+  },
+  "namespace": {
+    "recordVersion": 1,
+    "reencodes": true,
+    "validation": "",
+    "replay": {
+      "capture": {
+        "version": 3,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1,
+        "registration": {
+          "name": "reporting",
+          "uid": "uid-reporting",
+          "revision": 1,
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "protocol": "konstapel.provider.v1",
+          "protocolRevision": 2
+        }
+      },
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "Complete",
+          "expected": 1,
+          "attributable": 1,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 1,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Unavailable",
+        "reason": "re-evaluation unavailable: capture version 3 (example-reporting/v1 payload 1, evaluator 1, registration reporting uid uid-reporting revision 1) is recomputed only by a compatible evaluator the operator installed, and none was given"
+      }
+    },
+    "external": {
+      "header": {
+        "version": 3,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1,
+        "registration": {
+          "name": "reporting",
+          "uid": "uid-reporting",
+          "revision": 1,
+          "releaseDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "protocol": "konstapel.provider.v1",
+          "protocolRevision": 2
+        }
+      },
+      "stored": {
+        "observations": [
+          {
+            "key": "kube-system:test\u0000uid-team-a\u0000apps/v1/deployments\u0000uid-dep-a\u0000ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Attributable",
+            "outcome": "pass",
+            "raw": "present",
+            "evaluated": "2026-11-29T10:00:00Z",
+            "resultIndex": 0
+          }
+        ],
+        "evidence": {
+          "completeness": "Complete",
+          "expected": 1,
+          "attributable": 1,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 1,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "recomputed": false,
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "reason": "re-evaluation unavailable: capture version 3 (example-reporting/v1 payload 1, evaluator 1, registration reporting uid uid-reporting revision 1) is recomputed only by a compatible evaluator the operator installed, and none was given"
+    }
+  },
+  "namespace uncaptured Diagnostic": {
+    "recordVersion": 1,
+    "reencodes": true,
+    "validation": "",
+    "replay": {
+      "capture": {
+        "version": 0,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1
+      },
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "Incomplete",
+          "expected": 1,
+          "attributable": 0,
+          "missing": 1,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 0,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Unavailable",
+        "reason": "re-evaluation unavailable: the collection closed without a capture (malformed), so there is nothing to evaluate"
+      }
+    },
+    "external": {
+      "header": {
+        "version": 0,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1
+      },
+      "stored": {
+        "observations": [
+          {
+            "key": "kube-system:test\u0000uid-team-a\u0000apps/v1/deployments\u0000uid-dep-a\u0000ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Missing",
+            "resultIndex": 0,
+            "reasons": [
+              "no capture: the collection closed without one (malformed)"
+            ]
+          }
+        ],
+        "evidence": {
+          "completeness": "Incomplete",
+          "expected": 1,
+          "attributable": 0,
+          "missing": 1,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 0,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "recomputed": false,
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "reason": "re-evaluation unavailable: the collection closed without a capture (malformed), so there is nothing to evaluate"
+    }
+  },
+  "uncaptured Diagnostic": {
+    "recordVersion": 1,
+    "reencodes": true,
+    "validation": "",
+    "replay": {
+      "capture": {
+        "version": 0,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1
+      },
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "Incomplete",
+          "expected": 2,
+          "attributable": 0,
+          "missing": 2,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 0,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Unavailable",
+        "reason": "re-evaluation unavailable: the collection closed without a capture (malformed), so there is nothing to evaluate"
+      }
+    },
+    "external": {
+      "header": {
+        "version": 0,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1
+      },
+      "stored": {
+        "observations": [
+          {
+            "key": "kube-system:test\u0000uid-team-a\u0000apps/v1/deployments\u0000uid-dep-a\u0000ef3abc53531dabef1379d207e9f1d96d880f1a09e093da6696b4c2b9a7038933\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Missing",
+            "resultIndex": 0,
+            "reasons": [
+              "no capture: the collection closed without one (malformed)"
+            ]
+          },
+          {
+            "key": "kube-system:test\u0000uid-team-b\u0000apps/v1/deployments\u0000uid-dep-b\u00008a08d9500787a4d607a115332c876567f80305b6e5506bb86609e6977b41c162\u0000konstapel-posture-fa94b1211f834b88\u00000\u00009d7e0eb86476317637742513d19c5d1ce66a2d064ab2a04fa43713c42929f7af\u0000uid-rep\u0000sha256:abc9635669a84ad4711fd8e57d2e0bb25e89f1eaf1e7ac6c4cd919890e87cb20\u0000sha256:5555555555555555555555555555555555555555555555555555555555555555\u0000sha256:f7dd4714093e5bb47955fd21f9e9dbab54f7ec3495ca99450a1d5591a8c205e8",
+            "state": "Missing",
+            "resultIndex": 0,
+            "reasons": [
+              "no capture: the collection closed without one (malformed)"
+            ]
+          }
+        ],
+        "evidence": {
+          "completeness": "Incomplete",
+          "expected": 2,
+          "attributable": 0,
+          "missing": 2,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 0,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "recomputed": false,
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "reason": "re-evaluation unavailable: the collection closed without a capture (malformed), so there is nothing to evaluate"
+    }
+  },
+  "uncaptured NoSubjects": {
+    "recordVersion": 1,
+    "reencodes": true,
+    "validation": "",
+    "replay": {
+      "capture": {
+        "version": 0,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1
+      },
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "NoTargets",
+          "expected": 0,
+          "attributable": 0,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 0,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Unavailable",
+        "reason": "re-evaluation unavailable: the collection closed without a capture (NoSubjects), so there is nothing to evaluate"
+      }
+    },
+    "external": {
+      "header": {
+        "version": 0,
+        "provider": "example-reporting/v1",
+        "payloadVersion": 1,
+        "evaluatorVersion": 1
+      },
+      "stored": {
+        "observations": [],
+        "evidence": {
+          "completeness": "NoTargets",
+          "expected": 0,
+          "attributable": 0,
+          "missing": 0,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 0,
+          "fail": 0,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "recomputed": false,
+      "evaluatedAt": "0001-01-01T00:00:00Z",
+      "reason": "re-evaluation unavailable: the collection closed without a capture (NoSubjects), so there is nothing to evaluate"
+    }
+  }
+}

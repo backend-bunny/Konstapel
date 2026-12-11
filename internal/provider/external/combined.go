@@ -589,18 +589,9 @@ func replayCombined(ctx context.Context, dir string, d publication.Descriptor, r
 			header = doc.Header
 		}
 	}
-	stored, err := os.ReadFile(filepath.Join(dir, collector.EvaluationFile))
+	ev, err := readStoredEvaluation(dir, rec.View)
 	if err != nil {
 		return Replayed{}, err
-	}
-	var ev collector.Evaluation
-	dec := json.NewDecoder(bytes.NewReader(stored))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&ev); err != nil {
-		return Replayed{}, fmt.Errorf("%s: %w", collector.EvaluationFile, err)
-	}
-	if err := (collector.Snapshot{Capture: rec.View, Evaluation: ev}).Validate(); err != nil {
-		return Replayed{}, fmt.Errorf("stored evaluation: %w", err)
 	}
 	derived, err := rec.verifyStored(payloads)
 	if err != nil {

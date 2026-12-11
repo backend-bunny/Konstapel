@@ -12,11 +12,15 @@ import (
 
 // Registry is an immutable set of installed providers and the default a
 // selection without an explicit provider implies. Every lookup is a pure
-// function of the descriptors it was built from.
+// function of the descriptors it was built from and of the in-tree
+// reporting implementations installed beside them (WithReporting).
 type Registry struct {
 	byName   map[string]Descriptor
 	byKind   map[string]string // check kind -> provider name
 	fallback string            // default contract
+	// reporting are the in-tree reporting implementations by contract;
+	// the production registry has none.
+	reporting map[string]Reporting
 }
 
 // New builds a registry. It rejects invalid descriptors, a provider name
