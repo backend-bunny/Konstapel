@@ -8,7 +8,7 @@ do not need the OpenSpec task history to interpret it.
 calls the release 0.6.0. If release-please proposes another version, the
 content still describes the first release after 0.5.0. The page describes
 `main` at `c5cb0e4` (#509), the last commit in #472's changelog, and the
-hardening of the registered package readers that merged after it (#PRNUM).
+hardening of the registered package readers that merged after it (#543).
 
 Each claim names the test that backs it. "Release" means the check runs in
 the release workflow itself, against the frozen release artifacts
@@ -63,7 +63,7 @@ sections below give the evidence.
 | Scan conformance suite, installed scan acceptance, scan walkthrough and authoring guide | #492, #498, #496, #497 | Test and documentation evidence |
 | Removal of the scan dispatch gate (`--experimental-scan-dispatch`) | #510 | Done. The deprecated flag is accepted for one release |
 | Combined narrow-scan package readers (provider record version 2) | #509 | Supported for reading. No writer ships |
-| Security hardening: registered package readers refuse a provider record with an incomplete registration identity | #PRNUM | Done. No release writes such a record |
+| Security hardening: registered package readers refuse a provider record with an incomplete registration identity | #543 | Done. No release writes such a record |
 | Architecture views, documentation site guides, glossary, documentation lint | #465, #468, #470, #471, #473, #476, #482, #483, #486 | Development and documentation only |
 | PR test scoping in CI | #467, #474, #487, #489 | Development only |
 | Dependencies: Go modules, Node.js 26, lock refreshes, test images | #506, #450, #503, #504, #502, #507 | See [upgrading](#upgrading-from-050) |
@@ -242,7 +242,7 @@ packages and writes none. Writers (group 3) and the cross-release check
 
 ### New in 0.6.0: registered packages need a complete registration identity
 
-Security hardening (#PRNUM,
+Security hardening (#543,
 [add-trivy-vulnerability-assessment](../openspec/changes/add-trivy-vulnerability-assessment/design.md)
 Decision 5, task 3.6.1). 0.5.0's readers checked only the provider record's
 version and unknown members. A package without a capture takes its identity
@@ -254,7 +254,7 @@ it. No release writes such a record.
 | --- | --- |
 | **Complete identity.** Storage validation and replay (`konstapel replay`, the C2P plugin) refuse a provider record of version 1 or 2 with an incomplete registration identity. They refuse a missing, empty or malformed member, with or without a capture. The error (`incomplete registration identity`) names the member. A complete identity has every member that the `AssessmentProvider` API gives a registration, and no endpoint configuration. The [evidence formats](integration/external-provider-protocol.md#evidence-formats-and-offline-replay) list the rules | `TestRecordReadersRefuseAnIncompleteRegistration`, `TestRecordedIdentityAtTheAPIBounds` (`internal/provider/external`), `TestRegisteredPackagesRefuseAnIncompleteRegistration` |
 | **The capture binds the evaluator version.** A retained capture must also record the record's evaluator version. 0.5.0 compared only the registration, contract and payload version | `TestRegisteredPackagesBindTheCapturesEvaluatorVersion` |
-| **Released packages stay readable.** Every record that the 0.5.0 writer or this release writes has a complete identity, with or without a capture. The retained 0.5.0-written package, published Diagnostic and NoSubjects packages without a capture, and the retained combined package validate and replay unchanged | `TestWrittenIdentityIsComplete`, `TestExternalReplayFixture`, `TestCombinedReplayFixture`, `TestRegisteredPackagesRefuseAnIncompleteRegistration`, and a manual run recorded in #PRNUM: this release validates and replays packages that a v0.5.0 worktree wrote |
+| **Released packages stay readable.** Every record that the 0.5.0 writer or this release writes has a complete identity, with or without a capture. The retained 0.5.0-written package, published Diagnostic and NoSubjects packages without a capture, and the retained combined package validate and replay unchanged | `TestWrittenIdentityIsComplete`, `TestExternalReplayFixture`, `TestCombinedReplayFixture`, `TestRegisteredPackagesRefuseAnIncompleteRegistration`, and a manual run recorded in #543: this release validates and replays packages that a v0.5.0 worktree wrote |
 | **Limit.** Readers cannot detect a well-formed but made-up identity offline. Package signing and storage access control give that assurance ([evidence signing](integration/evidence-signing.md)) | |
 
 ### New in 0.6.0: development and documentation
