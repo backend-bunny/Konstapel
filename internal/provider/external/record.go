@@ -15,6 +15,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider"
+	"github.com/backend-bunny/Konstapel/internal/provider/projection"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 )
 
@@ -452,4 +453,38 @@ func readStoredEvaluation(dir string, view collector.CaptureV2) (collector.Evalu
 		return collector.Evaluation{}, fmt.Errorf("stored evaluation: %w", err)
 	}
 	return ev, nil
+}
+
+// NamespaceRecordScope checks the namespace part every single-source
+// provider record (versions 1 and 3) shares: the record's view is the
+// projection to the package's namespace, and the record counts or
+// locates no withheld item. It returns the namespace the package may
+// disclose. Storage validation and in-tree replay share it.
+func NamespaceRecordScope(d publication.Descriptor, view collector.CaptureV2, withheld int, diagnostics []Diagnostic) (projection.Scope, error) {
+	q := d.Scope.Request
+	switch p := view.Projection; {
+	case q == nil || p == nil || p.NamespaceUID != q.NamespaceUID || p.Namespace != q.Namespace:
+		return projection.Scope{}, errors.New("namespace scope: the provider record's view is not this namespace's projection")
+	case withheld != 0 || len(diagnostics) > 0:
+		return projection.Scope{}, errors.New("namespace scope: the provider record counts or locates withheld items")
+	}
+	if err := collector.ValidateProjection(view); err != nil {
+		return projection.Scope{}, fmt.Errorf("namespace scope: %w", err)
+	}
+	return projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, nil
+}
+
+// NamespaceRecordInventory checks that a single-source record's inventory
+// names only the package's namespace, and that its diagnostic, if any, is
+// a namespace diagnostic's fixed text.
+func NamespaceRecordInventory(d publication.Descriptor, ns projection.Scope, inv Inventory) error {
+	for _, s := range inv.Subjects {
+		if s.NamespaceUID != ns.UID {
+			return errors.New("namespace scope: the inventory names another namespace")
+		}
+	}
+	if err := collector.ValidateNamespaceDiagnostic(d.Diagnostic); err != nil {
+		return fmt.Errorf("namespace scope: %w", err)
+	}
+	return nil
 }

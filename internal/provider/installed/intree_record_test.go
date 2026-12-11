@@ -40,11 +40,14 @@ func TestProductionWritesNoInTreeRecord(t *testing.T) {
 	}
 
 	// Outside the reader files, no non-test code names the version 3
-	// record type or version, so nothing builds or writes one.
+	// record type or version, so nothing builds or writes one. The readers
+	// are the record and storage validation (3.6, 3.7) and offline replay's
+	// dispatch (3.8), which the plugin's conversion shares.
 	readers := []string{
 		filepath.Join("internal", "provider", "external", "intree.go"),
 		filepath.Join("internal", "provider", "external", "record.go"),
 		filepath.Join("internal", "s3store", "publisher.go"),
+		filepath.Join("internal", "provider", "c2p", "replay.go"),
 	}
 	testOnly := []string{filepath.Join("internal", "provider", "reporttest"), filepath.Join("internal", "provider", "conformance")}
 	root := repoRoot(t)

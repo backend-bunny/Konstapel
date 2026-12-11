@@ -14,8 +14,18 @@
 //     dispatches to in process. It converts the stored closure evaluation;
 //     for a payload 3 that evaluation must also be the re-evaluation of the
 //     recorded inputs (collector.ReadSnapshot).
-//   - anything else, including another installed provider: an explicit
-//     error. No OSCAL is guessed for it and it is never read as Kyverno's.
+//   - an in-tree reporting-only provider's capture, configured as its
+//     package's capture.json beside a provider record of version 3
+//     (add-trivy-vulnerability-assessment task 3.8): the same
+//     collector.SnapshotProvider over the record's host-built scope view
+//     and the stored evaluation, the conversion continuous export used.
+//     The package is read as offline replay reads it (ReplayInTree) and
+//     must be recomputed by the installed provider's pure evaluator to its
+//     stored evaluation. The production registry installs no in-tree
+//     reporting-only provider, so it refuses every such capture.
+//   - anything else, including another installed provider without a
+//     version 3 package: an explicit error. No OSCAL is guessed for it and
+//     it is never read as Kyverno's.
 //
 // Every path reads only local files. None of them reaches a cluster, a
 // registry, the content cache or a scanner.
@@ -32,6 +42,8 @@ import (
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider"
+	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 )
 
@@ -99,9 +111,36 @@ func (p *Provider) dispatch(path string) (policy.Provider, error) {
 			return nil, err
 		}
 		return &collector.SnapshotProvider{Snapshot: s}, nil
+	case inTreeRecord(filepath.Join(filepath.Dir(path), collector.RegisteredRecordFile)):
+		return inTreeSnapshot(path, readers)
 	default:
 		return nil, fmt.Errorf("%w: %s has no C2P conversion in this build; no OSCAL is produced from it", collector.ErrUnsupportedCapture, h)
 	}
+}
+
+// inTreeSnapshot is the frozen snapshot of the in-tree provider's package
+// whose capture.json is path: the record's scope view and the stored
+// evaluation, once the installed provider's pure evaluator has reproduced
+// that evaluation from the package alone. A package it cannot recompute is
+// refused: the plugin converts only what this build evaluates with the
+// recorded evaluator, as for every other capture.
+func inTreeSnapshot(path string, readers collector.CaptureReaders) (policy.Provider, error) {
+	reg, ok := readers.(*provider.Registry)
+	if !ok || reg == nil {
+		return nil, fmt.Errorf("%w: an in-tree provider's capture is converted only with an installed provider registry", collector.ErrUnsupportedCapture)
+	}
+	if filepath.Base(path) != collector.CaptureFile {
+		return nil, fmt.Errorf("an in-tree provider's capture is converted as its package's %s, not %s", collector.CaptureFile, filepath.Base(path))
+	}
+	r, err := external.ReplayInTree(filepath.Dir(path), reg)
+	if err != nil {
+		return nil, err
+	}
+	p := r.Package
+	if r.Recomputed == nil {
+		return nil, fmt.Errorf("%w: %s is not converted without a recomputation: %w", collector.ErrUnsupportedCapture, p.Capture.Header, r.Reason)
+	}
+	return &collector.SnapshotProvider{Snapshot: collector.Snapshot{Capture: p.Record.View, Evaluation: p.Stored}}, nil
 }
 
 // Generate generates with the configured provider: the prototype renders

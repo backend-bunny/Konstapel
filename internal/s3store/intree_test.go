@@ -92,24 +92,6 @@ func TestProductionRefusesTestOnlyInTreePackages(t *testing.T) {
 	}
 }
 
-// registryWith is a test registry whose synthetic provider descriptor is
-// changed by f, with the synthetic in-tree implementation.
-func registryWith(t *testing.T, f func(d *provider.Descriptor), impl provider.Reporting) *provider.Registry {
-	t.Helper()
-	d := reporttest.Descriptor()
-	f(&d)
-	r, err := provider.New(kyverno.Contract, kyverno.Descriptor(), d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if impl != nil {
-		if r, err = r.WithReporting(map[string]provider.Reporting{d.Contract(): impl}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return r
-}
-
 // Installed providers that do not read the package as recorded refuse it:
 // nothing falls back to another provider, version, shape or evaluator.
 func TestInTreePackagesRequireTheInstalledProvider(t *testing.T) {
@@ -118,21 +100,21 @@ func TestInTreePackagesRequireTheInstalledProvider(t *testing.T) {
 		reg  *provider.Registry
 		want string
 	}{
-		"Kyverno only":             {registryWith(t, func(d *provider.Descriptor) { d.Name, d.Checks[0].Kind = "konstapel-other", "x.konstapel.io/v1/Other" }, nil), "is not installed"},
-		"another contract version": {registryWith(t, func(d *provider.Descriptor) { d.Version = 2 }, nil), "is not installed; this build installs konstapel-reporttest/v2"},
-		"another payload version": {registryWith(t, func(d *provider.Descriptor) { d.Capture = provider.CaptureCompatibility{Write: 2, Read: []int{2}} }, reporttest.Reporting{}),
+		"Kyverno only":             {intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.Name, d.Checks[0].Kind = "konstapel-other", "x.konstapel.io/v1/Other" }, nil), "is not installed"},
+		"another contract version": {intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.Version = 2 }, nil), "is not installed; this build installs konstapel-reporttest/v2"},
+		"another payload version": {intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.Capture = provider.CaptureCompatibility{Write: 2, Read: []int{2}} }, reporttest.Reporting{}),
 			"reads capture versions [2], not 1"},
-		"another evaluator version": {registryWith(t, func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, reporttest.Reporting{}),
+		"another evaluator version": {intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, reporttest.Reporting{}),
 			"evaluates with evaluator version 2, not 1"},
-		"the container inventory shape": {registryWith(t, func(d *provider.Descriptor) { d.Inventory = provider.InventoryContainers }, reporttest.Reporting{}),
+		"the container inventory shape": {intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.Inventory = provider.InventoryContainers }, reporttest.Reporting{}),
 			"inventory shape is Containers, not the recorded Workloads"},
-		"a delivering provider": {registryWith(t, func(d *provider.Descriptor) {
+		"a delivering provider": {intreetest.RegistryWith(t, func(d *provider.Descriptor) {
 			d.Checks = append(d.Checks, provider.CheckKind{Kind: "reporttest.konstapel.io/v1/Engine", Delivery: true,
 				Modes: []v1alpha1.EnforcementMode{v1alpha1.ModeAudit}, Parameters: provider.ParameterContract{Source: provider.ParametersNone}})
 		}, nil), "not reporting-only"},
-		"another check kind": {registryWith(t, func(d *provider.Descriptor) { d.Checks[0].Kind = "reporttest.konstapel.io/v1/Other" }, reporttest.Reporting{}),
+		"another check kind": {intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.Checks[0].Kind = "reporttest.konstapel.io/v1/Other" }, reporttest.Reporting{}),
 			"which the installed provider does not evaluate"},
-		"no in-tree implementation": {registryWith(t, keep, nil), provider.ErrNoReporting.Error()},
+		"no in-tree implementation": {intreetest.RegistryWith(t, keep, nil), provider.ErrNoReporting.Error()},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -153,43 +135,6 @@ func TestInTreePackagesRequireTheInstalledProvider(t *testing.T) {
 	}
 }
 
-// rewriteRecord edits the package's record and, so the edit is not
-// caught by the stored-evaluation check alone, its stored evaluation to
-// the edited record's derivation.
-func rewriteRecord(t *testing.T, dir string, f func(r *external.InTreeRecord)) {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(dir, collector.RegisteredRecordFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rec external.InTreeRecord
-	if err := json.Unmarshal(raw, &rec); err != nil {
-		t.Fatal(err)
-	}
-	f(&rec)
-	b, err := json.MarshalIndent(rec, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	intreetest.RewriteFile(t, dir, collector.RegisteredRecordFile, append(b, '\n'))
-	if ev, err := rec.Derive(); err == nil {
-		b, err := json.MarshalIndent(ev, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		intreetest.RewriteFile(t, dir, collector.EvaluationFile, append(b, '\n'))
-	}
-}
-
-func rewriteCapture(t *testing.T, dir string, h collector.CaptureHeader, payload []byte) {
-	t.Helper()
-	b, err := collector.EncodeEnvelope(h, payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	intreetest.RewriteFile(t, dir, collector.CaptureFile, b)
-}
-
 // Each identity or version mismatch between the capture header, the
 // record's provider identity and the installed descriptor is refused, and
 // so is a package whose stored evaluation the installed evaluator does not
@@ -198,7 +143,7 @@ func TestInTreePackageMismatchesAreRefused(t *testing.T) {
 	reg := intreetest.InTreeRegistry(t)
 	// A registry reading payload versions 1 and 2, so a header and record
 	// that disagree on the payload version are both readable.
-	both := registryWith(t, func(d *provider.Descriptor) { d.Capture.Read = []int{1, 2} }, reporttest.Reporting{})
+	both := intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.Capture.Read = []int{1, 2} }, reporttest.Reporting{})
 	cases := map[string]struct {
 		reg  *provider.Registry
 		edit func(t *testing.T, p intreetest.InTreePackage)
@@ -208,29 +153,29 @@ func TestInTreePackageMismatchesAreRefused(t *testing.T) {
 		"a capture header of another payload version": {both, func(t *testing.T, p intreetest.InTreePackage) {
 			h := p.Record.Provider.Header()
 			h.PayloadVersion = 2
-			rewriteCapture(t, p.Dir, h, p.Payload)
+			intreetest.RewriteCapture(t, p.Dir, h, p.Payload)
 		}, collector.ErrUnsupportedCapture, "is not the provider record's"},
 		"a record of another payload version": {both, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Provider.PayloadVersion = 2 })
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Provider.PayloadVersion = 2 })
 		}, collector.ErrUnsupportedCapture, "is not the provider record's"},
 		"a record of another evaluator version": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Provider.EvaluatorVersion = 2 })
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Provider.EvaluatorVersion = 2 })
 		}, collector.ErrUnsupportedCapture, "evaluator version 1, not 2"},
 		"a capture header of another evaluator version": {reg, func(t *testing.T, p intreetest.InTreePackage) {
 			h := p.Record.Provider.Header()
 			h.EvaluatorVersion = 2
-			rewriteCapture(t, p.Dir, h, p.Payload)
+			intreetest.RewriteCapture(t, p.Dir, h, p.Payload)
 		}, collector.ErrUnsupportedCapture, "is not the provider record's"},
 		"a record of another contract": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Provider.Contract = "konstapel-reporttest/v2" })
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Provider.Contract = "konstapel-reporttest/v2" })
 		}, collector.ErrUnsupportedCapture, "is not installed"},
-		"a capture of another contract": {registryWith(t, func(d *provider.Descriptor) {}, reporttest.Reporting{}), func(t *testing.T, p intreetest.InTreePackage) {
+		"a capture of another contract": {intreetest.RegistryWith(t, func(d *provider.Descriptor) {}, reporttest.Reporting{}), func(t *testing.T, p intreetest.InTreePackage) {
 			h := p.Record.Provider.Header()
 			h.Provider = kyverno.Contract
-			rewriteCapture(t, p.Dir, h, p.Payload)
+			intreetest.RewriteCapture(t, p.Dir, h, p.Payload)
 		}, collector.ErrUnsupportedCapture, ""},
 		"a record of the container inventory shape": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) {
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) {
 				r.Provider.InventoryShape, r.Provider.ContainerInventoryVersion = external.InventoryShapeContainers, collector.ContainerInventoryVersion
 				r.Containers = json.RawMessage(`{"version":2,"uses":[],"unattributed":[]}`)
 			})
@@ -239,7 +184,7 @@ func TestInTreePackageMismatchesAreRefused(t *testing.T) {
 			h := p.Record.Provider.Header()
 			h.Registration = &collector.CaptureRegistration{Name: "example", UID: "u", Revision: 1, ReleaseDigest: "sha256:" + strings.Repeat("1", 64),
 				Protocol: "konstapel.provider.v1", ProtocolRevision: 1}
-			rewriteCapture(t, p.Dir, h, p.Payload)
+			intreetest.RewriteCapture(t, p.Dir, h, p.Payload)
 		}, external.ErrRemoteIdentity, ""},
 		"a record with a registration": {reg, func(t *testing.T, p intreetest.InTreePackage) {
 			raw, _ := os.ReadFile(filepath.Join(p.Dir, collector.RegisteredRecordFile))
@@ -247,13 +192,13 @@ func TestInTreePackageMismatchesAreRefused(t *testing.T) {
 			intreetest.RewriteFile(t, p.Dir, collector.RegisteredRecordFile, raw)
 		}, external.ErrRemoteIdentity, ""},
 		"a recorded result the evaluator does not give": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Results[0].Outcome, r.Results[0].Raw = "fail", "Violated" })
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Results[0].Outcome, r.Results[0].Raw = "fail", "Violated" })
 		}, nil, "the installed evaluator's results are not the provider record's results"},
 		"a payload the record's results do not come from": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteCapture(t, p.Dir, p.Record.Provider.Header(), bytes.Replace(p.Payload, []byte(`"Passed"`), []byte(`"Violated"`), 1))
+			intreetest.RewriteCapture(t, p.Dir, p.Record.Provider.Header(), bytes.Replace(p.Payload, []byte(`"Passed"`), []byte(`"Violated"`), 1))
 		}, nil, "the installed evaluator's results are not the provider record's results"},
 		"a recorded maxEvidenceAge the evaluation did not use": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "1h0m0s" })
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "1h0m0s" })
 		}, nil, "is not the frozen 1h0m0s"},
 		"a stored evaluation that is not the record's": {reg, func(t *testing.T, p intreetest.InTreePackage) {
 			raw, _ := os.ReadFile(filepath.Join(p.Dir, collector.EvaluationFile))
@@ -277,7 +222,7 @@ func TestInTreePackageMismatchesAreRefused(t *testing.T) {
 func TestInTreeUncapturedPackagesFollowTheSharedRules(t *testing.T) {
 	reg := intreetest.InTreeRegistry(t)
 	p := writeInTree(t, intreetest.PackageOptions{})
-	rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) {
+	intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) {
 		r.Uncaptured, r.Results, r.StaleScopes = &external.Uncaptured{Reason: "Deadline"}, external.UncapturedAssessment(r.Inventory, "Deadline").Results, 0
 	})
 	_, err := s3store.ValidatePackageWith(p.Dir, reg)
@@ -331,21 +276,21 @@ func TestInTreeNamespacePackagesDiscloseOnlyTheirNamespace(t *testing.T) {
 		want error
 	}{
 		"a sibling namespace's subject": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteCapture(t, p.Dir, p.Record.Provider.Header(), payload(func(in *reporttest.Input) { in.Subjects = full.Subjects }))
+			intreetest.RewriteCapture(t, p.Dir, p.Record.Provider.Header(), payload(func(in *reporttest.Input) { in.Subjects = full.Subjects }))
 		}, projection.ErrDisclosure},
 		"a sibling namespace's report": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteCapture(t, p.Dir, p.Record.Provider.Header(), payload(func(in *reporttest.Input) { in.Reports = full.Reports }))
+			intreetest.RewriteCapture(t, p.Dir, p.Record.Provider.Header(), payload(func(in *reporttest.Input) { in.Reports = full.Reports }))
 		}, projection.ErrDisclosure},
 		"an extractor that cannot attribute": {mustReporting(t, otherExtractor{x: leakyExtractor{}}), func(*testing.T, intreetest.InTreePackage) {},
 			projection.ErrDisclosure},
 		"no extractor": {mustReporting(t, otherExtractor{}), func(*testing.T, intreetest.InTreePackage) {}, collector.ErrNamespaceProjection},
 		"a scope with another namespace": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) {
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) {
 				r.Inventory.Scope.Namespaces = append(r.Inventory.Scope.Namespaces, provider.Namespace{Name: "team-b", UID: "uid-team-b"})
 			})
 		}, nil},
 		"withheld items": {reg, func(t *testing.T, p intreetest.InTreePackage) {
-			rewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Withheld = 1 })
+			intreetest.RewriteRecord(t, p.Dir, func(r *external.InTreeRecord) { r.Withheld = 1 })
 		}, nil},
 	}
 	for name, tc := range cases {
