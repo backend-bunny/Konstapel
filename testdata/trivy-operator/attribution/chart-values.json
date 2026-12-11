@@ -1,0 +1,243 @@
+[
+  {
+    "label": "default",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {}
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "severity",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {
+        "trivy.severity": "HIGH,CRITICAL"
+      }
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "ignoreUnfixed",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {
+        "trivy.ignoreUnfixed": "true"
+      }
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "ignoreFile",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {
+        "trivy.ignoreFile": "- CVE-2022-37434\n"
+      }
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "ignorePolicyNamespace",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {
+        "trivy.ignorePolicy.attr-paths": "package trivy\n"
+      }
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "configFile",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {
+        "trivy.configFile": "'vulnerability:'\n"
+      }
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "skipFiles",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {
+        "trivy.skipFiles": "/lib/apk/db/installed"
+      }
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "vulnType",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {
+        "trivy.vulnType": "library"
+      }
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "createConfigFalse",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [
+        "trivy.additionalVulnerabilityReportFields",
+        "trivy.command",
+        "trivy.dbRepository",
+        "trivy.dbRepositoryInsecure",
+        "trivy.filesystemScanCacheDir",
+        "trivy.imagePullPolicy",
+        "trivy.imageScanCacheDir",
+        "trivy.includeDevDeps",
+        "trivy.javaDbRepository",
+        "trivy.mode",
+        "trivy.repository",
+        "trivy.resources.limits.cpu",
+        "trivy.resources.limits.memory",
+        "trivy.resources.requests.cpu",
+        "trivy.resources.requests.memory",
+        "trivy.sbomSources",
+        "trivy.severity",
+        "trivy.skipJavaDBUpdate",
+        "trivy.slow",
+        "trivy.supportedConfigAuditKinds",
+        "trivy.tag",
+        "trivy.timeout",
+        "trivy.useBuiltinRegoPolicies",
+        "trivy.useEmbeddedRegoPolicies"
+      ],
+      "set": {}
+    },
+    "scannerConfigRendered": false
+  },
+  {
+    "label": "valuesFromConfigMap",
+    "operatorConfigChanges": {},
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      },
+      {
+        "configMapRef": {
+          "name": "extra-operator-settings"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {}
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "customVolumes",
+    "operatorConfigChanges": {
+      "scanJob.customVolumes": "[{\"configMap\":{\"name\":\"hidden\"},\"name\":\"hidden\"}]",
+      "scanJob.customVolumesMount": "[{\"mountPath\":\"/trivy.yaml\",\"name\":\"hidden\",\"subPath\":\"trivy.yaml\"}]"
+    },
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {}
+    },
+    "scannerConfigRendered": true
+  },
+  {
+    "label": "scanJobsInSameNamespace",
+    "operatorConfigChanges": {
+      "vulnerabilityReports.scanJobsInSameNamespace": "true"
+    },
+    "operatorEnvFrom": [
+      {
+        "configMapRef": {
+          "name": "trivy-operator-config"
+        }
+      }
+    ],
+    "scannerConfigChanges": {
+      "removed": [],
+      "set": {}
+    },
+    "scannerConfigRendered": true
+  }
+]

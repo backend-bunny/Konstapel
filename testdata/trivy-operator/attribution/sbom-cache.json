@@ -1,0 +1,16 @@
+[
+  {
+    "artifact": {
+      "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+      "repository": "library/alpine",
+      "tag": "3.16.0"
+    },
+    "creationTimestamp": "2026-12-11T00:45:00Z",
+    "labels": {
+      "app.kubernetes.io/managed-by": "trivy-operator",
+      "resource-image-id": "5ff99498ff"
+    },
+    "name": "5ff99498ff",
+    "updateTimestamp": "2026-12-11T00:45:00Z"
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "hiddenScanConfig": {
+    "data": {
+      "trivy.yaml": "vulnerability:\n  vex:\n  - /konstapel/vex.json",
+      "vex.json": "{\"@context\":\"https://openvex.dev/ns/v0.2.0\",\"@id\":\"https://konstapel.invalid/vex/attribution-1\",\"author\":\"Konstapel fixture\",\"timestamp\":\"2026-12-11T00:00:00Z\",\"version\":1,\"statements\":[{\"vulnerability\":{\"name\":\"CVE-2022-37434\"},\"products\":[{\"@id\":\"pkg:apk/alpine/zlib@1.2.12-r1?arch=x86_64&distro=3.16.0\"}],\"status\":\"not_affected\",\"justification\":\"vulnerable_code_not_in_execute_path\"}]}"
+    },
+    "name": "konstapel-hidden-scan-config"
+  },
+  "operatorConfigMapAfterHelmUpgrade": {
+    "data": {
+      "scanJob.compressLogs": "true",
+      "scanJob.customVolumes": "[{\"configMap\":{\"name\":\"konstapel-hidden-scan-config\"},\"name\":\"konstapel-hidden\"}]",
+      "scanJob.customVolumesMount": "[{\"mountPath\":\"/trivy.yaml\",\"name\":\"konstapel-hidden\",\"subPath\":\"trivy.yaml\"},{\"mountPath\":\"/konstapel/vex.json\",\"name\":\"konstapel-hidden\",\"subPath\":\"vex.json\"}]",
+      "scanJob.podTemplateContainerSecurityContext": "{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"privileged\":false,\"readOnlyRootFilesystem\":true}",
+      "scanJob.useGCRServiceAccount": "true"
+    },
+    "resourceVersion": "3047"
+  }
+}

@@ -828,6 +828,22 @@ descriptor):
 > partly implemented and is not in `installed.Registry()`. No binding can
 > select it. This project claims no Trivy support. Tests use Trivy's
 > descriptor in a test registry to show the shapes below.
+>
+> Registration is also blocked upstream. The pinned Trivy Operator (0.36.1,
+> chart 0.38.1, scanner 0.76.1) gives no verifiable link from a
+> VulnerabilityReport to the scan that produced it, or to the configuration
+> that scan used. Reports name no scan Job, and the Job is deleted after the
+> operator processes it. The scan Pod reads its filtering settings when it
+> starts, and nothing records the values it read. Settings can also reach the
+> scanner from outside the operator's scanner ConfigMap. The report's scanner
+> version is the configured tag at processing time, not the image that ran. So
+> a report shows that an image has reported scan evidence (coverage), but not
+> that its findings are complete. A finding at or above the threshold can fail
+> exposure. No findings stays incomplete, never a pass. Watching the
+> configuration can invalidate evidence or diagnose unsupported settings. It
+> cannot prove which settings a scan used. An administrator's statement about
+> the configuration is not technical proof either. See the change design's
+> [scan attribution investigation](../openspec/changes/add-trivy-vulnerability-assessment/design.md#scan-attribution-investigation-owner-2026-12-11).
 
 A reporting-only binding answers three questions in three places. The
 answers stay separate. None of them is a compliance verdict.
@@ -2307,7 +2323,8 @@ provider's contract.
 | --- | --- | --- |
 | `konstapel-kyverno/v1` (Kyverno 1.19.2 ValidatingPolicy and PolicyReport) | Installed and supported: the only provider in the production registry | The saved live Kyverno 1.19.2 reports, the Kyverno conformance cases, and the live acceptance groups |
 | `konstapel-reporttest/v1` | Test-only. Never registered, shipped or selectable | Synthetic fixtures. They prove the shared plumbing only |
-| Trivy, or any other producer | Not supported | None. Each needs its own change with live producer compatibility tests |
+| Trivy Operator 0.36.1 (chart 0.38.1, scanner 0.76.1) | Not supported, not registered. Blocked upstream: reports cannot be attributed to their scan execution and effective configuration | The retained live evidence under `testdata/trivy-operator` (tasks 1.1 to 1.4 and the 2026-12-11 attribution investigation). It records what the producer does and does not prove; it is not a support claim |
+| Any other producer | Not supported | None. Each needs its own change with live producer compatibility tests |
 
 ## What this contract does not establish
 
