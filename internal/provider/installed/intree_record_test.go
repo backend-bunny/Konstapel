@@ -17,16 +17,22 @@ import (
 )
 
 // Readers before writers (add-trivy-vulnerability-assessment design
-// Decision 5, task 3.6): this release reads provider record version 3,
-// the in-tree reporting-only provider's record, and writes none. The
-// production registry installs no in-tree reporting-only provider and no
-// in-tree reporting implementation, so production has nothing to write a
-// version 3 record for and validates none (it refuses the test-only
-// provider's packages, internal/s3store). No production code constructs a
-// version 3 record: the shared in-tree run (task 3.9) adds the writer,
-// gated on an installed in-tree reporting-only provider.
+// Decision 5, tasks 3.6 and 3.9): this release reads provider record
+// version 3, the in-tree reporting-only provider's record, and production
+// writes none. The production registry installs no in-tree reporting-only
+// provider and no in-tree reporting implementation, so production has
+// nothing to write a version 3 record for and validates none (it refuses
+// the test-only provider's packages, internal/s3store). The only code
+// that constructs a version 3 record outside its readers is the shared
+// in-tree run (task 3.9, internal/controller assessment_intree.go), which
+// runs only for a contract with an installed in-tree reporting
+// implementation: production installs none, so it never runs there
+// (internal/controller TestProductionRunsWriteNoInTreeRecord).
 func TestProductionWritesNoInTreeRecord(t *testing.T) {
 	r := installed.Registry()
+	if got := r.ReportingContracts(); len(got) != 0 {
+		t.Errorf("the production registry installs in-tree reporting implementations of %v", got)
+	}
 	for _, c := range r.Contracts() {
 		if only, err := r.ReportingOnly(c); err != nil || only {
 			t.Errorf("%s is an installed reporting-only provider (%v)", c, err)
@@ -39,15 +45,17 @@ func TestProductionWritesNoInTreeRecord(t *testing.T) {
 		t.Errorf("the test-only provider's implementation is installed (%v)", err)
 	}
 
-	// Outside the reader files, no non-test code names the version 3
-	// record type or version, so nothing builds or writes one. The readers
-	// are the record and storage validation (3.6, 3.7) and offline replay's
-	// dispatch (3.8), which the plugin's conversion shares.
+	// Outside the reader files and the gated writer, no non-test code
+	// names the version 3 record type or version, so nothing else builds
+	// or writes one. The readers are the record and storage validation
+	// (3.6, 3.7) and offline replay's dispatch (3.8), which the plugin's
+	// conversion shares. The writer is the shared in-tree run (3.9).
 	readers := []string{
 		filepath.Join("internal", "provider", "external", "intree.go"),
 		filepath.Join("internal", "provider", "external", "record.go"),
 		filepath.Join("internal", "s3store", "publisher.go"),
 		filepath.Join("internal", "provider", "c2p", "replay.go"),
+		filepath.Join("internal", "controller", "assessment_intree.go"),
 	}
 	testOnly := []string{filepath.Join("internal", "provider", "reporttest"), filepath.Join("internal", "provider", "conformance")}
 	root := repoRoot(t)
@@ -79,7 +87,7 @@ func TestProductionWritesNoInTreeRecord(t *testing.T) {
 				if name == "InTreeRecord" || name == "RecordVersionInTree" {
 					named[rel] = true
 					if !slices.Contains(readers, rel) {
-						t.Errorf("%s names %s outside the version 3 readers: a production writer needs an installed in-tree reporting-only provider first (task 3.9)", rel, name)
+						t.Errorf("%s names %s outside the version 3 readers and the gated in-tree run: a production writer needs an installed in-tree reporting-only provider first", rel, name)
 					}
 				}
 				return true
@@ -90,7 +98,7 @@ func TestProductionWritesNoInTreeRecord(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The scan is real: it finds the readers.
+	// The scan is real: it finds the readers and the writer.
 	for _, want := range readers {
 		if !named[want] {
 			t.Errorf("%s does not name the version 3 record; the scan is not working", want)

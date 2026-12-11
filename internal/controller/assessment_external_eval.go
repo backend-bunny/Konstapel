@@ -82,8 +82,14 @@ type externalStage struct {
 
 // externalScope is a registered run's frozen package scope.
 func (r *AssessmentRunReconciler) externalScope(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, started time.Time) publication.Scope {
-	nsUIDs := make([]string, 0, len(p.Inventory.Scope.Namespaces))
-	for _, n := range p.Inventory.Scope.Namespaces {
+	return r.recordScope(run, b, p.Inventory, started)
+}
+
+// recordScope is the frozen package scope of a reporting-only run whose
+// frozen inventory is inv, registered or in-tree (externalScope).
+func (r *AssessmentRunReconciler) recordScope(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, inv external.Inventory, started time.Time) publication.Scope {
+	nsUIDs := make([]string, 0, len(inv.Scope.Namespaces))
+	for _, n := range inv.Scope.Namespaces {
 		nsUIDs = append(nsUIDs, n.UID)
 	}
 	slices.Sort(nsUIDs)
@@ -103,16 +109,37 @@ func (r *AssessmentRunReconciler) externalScope(run *v1alpha1.AssessmentRun, b *
 // host's limitations and the evaluator's stale scopes. A namespace view
 // is a projection with redacted stale messages.
 func (p *externalPlan) view(run *v1alpha1.AssessmentRun, cluster string, started, closed time.Time, evaluatorStale int, scan *scanLimitation) (collector.CaptureV2, error) {
+	defs := map[string][]byte{}
+	for _, d := range p.Checks {
+		defs[d.Name] = d.Definition
+	}
+	return scopeView(run, cluster, frozenScope{Bundle: p.Bundle, Inventory: p.Inventory, Limitations: p.Limitations, Binding: p.Binding,
+		Subjects: p.Subjects, Stale: p.Stale, Definitions: defs}, started, closed, evaluatorStale, scan)
+}
+
+// frozenScope is what the frozen scope view of a reporting-only run,
+// registered or in-tree, is built from (scopeView).
+type frozenScope struct {
+	Bundle      v1alpha1.BundleReference
+	Inventory   external.Inventory
+	Limitations []string
+	Binding     targeting.ObjectRevision
+	Subjects    []targeting.EvidenceSubject
+	Stale       []targeting.StaleScope
+	// Definitions are the verified check definitions by check name.
+	Definitions map[string][]byte
+}
+
+// scopeView is the host's frozen scope view of a reporting-only run
+// (externalPlan.view): the same view for registered and in-tree runs.
+func scopeView(run *v1alpha1.AssessmentRun, cluster string, p frozenScope, started, closed time.Time, evaluatorStale int, scan *scanLimitation) (collector.CaptureV2, error) {
 	c := collector.CaptureV2{Version: collector.CaptureV2Version, Cluster: cluster, Window: collector.CaptureWindow{Started: started, Closed: closed},
 		MappingSHA256: p.Bundle.Digest, Subjects: slices.Clone(p.Subjects), Stale: slices.Clone(p.Stale), Checks: []collector.Check{},
 		Workloads: []collector.Workload{}, Reports: []assessment.Object{}}
 	if c.Stale == nil {
 		c.Stale = []targeting.StaleScope{}
 	}
-	defs := map[string][]byte{}
-	for _, d := range p.Checks {
-		defs[d.Name] = d.Definition
-	}
+	defs := p.Definitions
 	for _, s := range p.Subjects {
 		if !slices.ContainsFunc(c.Checks, func(k collector.Check) bool { return k.EnginePolicy == s.EnginePolicy }) {
 			c.Checks = append(c.Checks, collector.Check{EnginePolicy: s.EnginePolicy, Name: s.LogicalPolicy, SHA256: assessment.Digest(string(defs[s.LogicalPolicy]))})
@@ -276,26 +303,46 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 	return r.packageExternal(ctx, run, b, p, c, scope, view, ev, a, &collector.RegisteredCapture{Capture: capture, Record: append(raw, '\n')}, nil, expires)
 }
 
-// packageExternal exports a registered run's package and publishes it as
-// built-in runs are. A failure makes it a Diagnostic (a collection that
-// closed without a capture, reg.Capture nil).
-func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, c *externalClosure,
-	scope publication.Scope, view collector.CaptureV2, ev collector.Evaluation, a external.Assessed, reg *collector.RegisteredCapture, failure *collector.ContentFailure, expires string) (ctrl.Result, error) {
+// recordPackage is what a reporting-only run packages through the shared
+// record path, registered or in-tree (packageRecord).
+type recordPackage struct {
+	// Closed is the run's closure, which publication starts from.
+	Closed     time.Time
+	Scope      publication.Scope
+	View       collector.CaptureV2
+	Evaluation collector.Evaluation
+	// Registered is the retained capture (nil when none was captured) and
+	// the provider record.
+	Registered *collector.RegisteredCapture
+	Failure    *collector.ContentFailure
+	Scan       *publication.ScanDisposition
+	// Expires is appended to an export failure's message.
+	Expires string
+}
+
+// packageRecord exports a reporting-only run's package through
+// collector.Export with its provider record and the run's frozen content
+// selection, records the package in the run's status and publishes it as
+// built-in runs are. message is the EvidenceComplete condition's message
+// for the exported descriptor.
+func (r *AssessmentRunReconciler) packageRecord(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, rp recordPackage,
+	message func(d publication.Descriptor) string) (ctrl.Result, error) {
 	pkg := filepath.Join(r.staging(run), "package")
 	if err := os.RemoveAll(pkg); err != nil {
 		return ctrl.Result{}, err
 	}
-	req := collector.ExportRequest{Root: r.Runtime.ContentRoot, Out: pkg, Run: publication.RunRef{ClusterID: view.Cluster, BindingUID: string(b.UID), RunUID: string(run.UID)},
-		Scope: scope, BindingConfiguration: run.Status.BindingConfiguration, Capture: view, Evaluation: ev, Registered: reg, Failure: failure, Scan: c.Scan}
+	req := collector.ExportRequest{Root: r.Runtime.ContentRoot, Out: pkg, Run: publication.RunRef{ClusterID: rp.View.Cluster, BindingUID: string(b.UID), RunUID: string(run.UID)},
+		Scope: rp.Scope, BindingConfiguration: run.Status.BindingConfiguration, Capture: rp.View, Evaluation: rp.Evaluation, Registered: rp.Registered,
+		Failure: rp.Failure, Scan: rp.Scan}
 	if err := r.exportContent(run, &req); err != nil {
 		return ctrl.Result{}, err
 	}
 	d, err := collector.Export(ctx, req)
 	if err != nil {
-		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", err.Error()+expires)
+		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", err.Error()+rp.Expires)
 	}
 	sum := publication.SummaryToAPI(publication.Summarize(d, publication.Status{Phase: publication.PhasePending}))
-	sum.OldestEvaluation = metaTime(ev.OldestEvaluated())
+	sum.OldestEvaluation = metaTime(rp.Evaluation.OldestEvaluated())
 	run.Status.Summary = &sum
 	if _, _, retention, err := bindingDurations(b); err == nil {
 		run.Status.Retention = v1alpha1.Duration(retention.String())
@@ -306,6 +353,45 @@ func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1al
 	if d.Evidence.Completeness == publication.Complete {
 		evidence = metav1.ConditionTrue
 	}
+	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: evidence, Reason: string(d.Evidence.Completeness),
+		Message: truncateMsg(message(d))})
+	if err := r.Client.Status().Update(ctx, run); err != nil {
+		return ctrl.Result{}, err
+	}
+	return r.publish(ctx, run, b, rp.Closed)
+}
+
+// resultReasons are the reasons of a's results that are not attributable,
+// each located by its subject in inv, for a run's status message.
+func resultReasons(inv external.Inventory, a external.Assessed) string {
+	subjects := map[string]external.Subject{}
+	for _, x := range inv.Subjects {
+		subjects[x.UID] = x
+	}
+	var msg string
+	for _, x := range a.Results {
+		if x.State != collector.Attributable && len(x.Reasons) > 0 {
+			s := subjects[x.Subject]
+			msg += fmt.Sprintf("; %s %s %s: %s", s.Resource, s.Name, x.Check, strings.Join(x.Reasons, "; "))
+		}
+	}
+	return msg
+}
+
+// packageExternal exports a registered run's package and publishes it as
+// built-in runs are. A failure makes it a Diagnostic (a collection that
+// closed without a capture, reg.Capture nil).
+func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, c *externalClosure,
+	scope publication.Scope, view collector.CaptureV2, ev collector.Evaluation, a external.Assessed, reg *collector.RegisteredCapture, failure *collector.ContentFailure, expires string) (ctrl.Result, error) {
+	rp := recordPackage{Closed: c.Closed, Scope: scope, View: view, Evaluation: ev, Registered: reg, Failure: failure, Scan: c.Scan, Expires: expires}
+	return r.packageRecord(ctx, run, b, rp, func(d publication.Descriptor) string {
+		return externalPackageMessage(p, c, d, a, reg, failure)
+	})
+}
+
+// externalPackageMessage is a registered run's EvidenceComplete message
+// once its package is exported.
+func externalPackageMessage(p *externalPlan, c *externalClosure, d publication.Descriptor, a external.Assessed, reg *collector.RegisteredCapture, failure *collector.ContentFailure) string {
 	msg := fmt.Sprintf("%d of %d expected observations attributable after evaluation; %d stale scopes; ", d.Evidence.Attributable, d.Evidence.Expected, d.Evidence.StaleScopes) + externalMessage(p, c)
 	switch {
 	case failure != nil:
@@ -318,28 +404,14 @@ func (r *AssessmentRunReconciler) packageExternal(ctx context.Context, run *v1al
 			msg += "; limitation: " + l
 		}
 	}
-	subjects := map[string]external.Subject{}
-	for _, x := range p.Inventory.Subjects {
-		subjects[x.UID] = x
-	}
-	for _, x := range a.Results {
-		if x.State != collector.Attributable && len(x.Reasons) > 0 {
-			s := subjects[x.Subject]
-			msg += fmt.Sprintf("; %s %s %s: %s", s.Resource, s.Name, x.Check, strings.Join(x.Reasons, "; "))
-		}
-	}
+	msg += resultReasons(p.Inventory, a)
 	for _, x := range a.Diagnostics {
 		msg += fmt.Sprintf("; %s %s: %s", x.Reason, x.Item, x.Message)
 	}
 	if a.DiagnosticsOmitted > 0 {
 		msg += fmt.Sprintf("; %d more evaluation diagnostics", a.DiagnosticsOmitted)
 	}
-	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionEvidenceComplete, Status: evidence, Reason: string(d.Evidence.Completeness),
-		Message: truncateMsg(msg)})
-	if err := r.Client.Status().Update(ctx, run); err != nil {
-		return ctrl.Result{}, err
-	}
-	return r.publish(ctx, run, b, c.Closed)
+	return msg
 }
 
 // publishUncaptured packages and publishes a registered run whose

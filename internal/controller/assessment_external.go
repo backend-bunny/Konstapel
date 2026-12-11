@@ -209,7 +209,21 @@ func (x *ExternalCollection) plan(ctx context.Context, r *AssessmentReconciler, 
 // br's contributions: one subject per contribution and scope namespace,
 // expecting the resources its check definition declares.
 func (p *externalPlan) freezeView(br targeting.BindingResult, c *targeting.Content, namespaceUID string) error {
-	p.Subjects, p.Checks = []targeting.EvidenceSubject{}, []external.CheckDefinition{}
+	var err error
+	p.Subjects, p.Stale, p.Checks, err = freezeSubjects(br, c, namespaceUID)
+	return err
+}
+
+// freezeSubjects is the frozen view of br's contributions that every
+// reporting-only run records, registered or in-tree: its subjects, its
+// resolution errors as stale scopes, and its verified check definitions
+// (externalPlan.freezeView).
+func freezeSubjects(br targeting.BindingResult, c *targeting.Content, namespaceUID string) ([]targeting.EvidenceSubject, []targeting.StaleScope, []external.CheckDefinition, error) {
+	p := struct {
+		Subjects []targeting.EvidenceSubject
+		Stale    []targeting.StaleScope
+		Checks   []external.CheckDefinition
+	}{Subjects: []targeting.EvidenceSubject{}, Checks: []external.CheckDefinition{}}
 	for _, e := range br.Errors {
 		p.Stale = append(p.Stale, targeting.StaleScope{Binding: br.Binding, Policy: e.Policy, Reason: e.Reason, Message: e.Message})
 	}
@@ -221,7 +235,7 @@ func (p *externalPlan) freezeView(br targeting.BindingResult, c *targeting.Conte
 		src := c.Policies[ct.Policy]
 		def, err := json.Marshal(src.Manifest)
 		if err != nil {
-			return fmt.Errorf("check %s: %w", ct.Policy, err)
+			return nil, nil, nil, fmt.Errorf("check %s: %w", ct.Policy, err)
 		}
 		if !slices.ContainsFunc(p.Checks, func(d external.CheckDefinition) bool { return d.Name == ct.Policy }) {
 			p.Checks = append(p.Checks, external.CheckDefinition{Kind: kinds[ct.Policy], Name: ct.Policy, Definition: def})
@@ -246,7 +260,7 @@ func (p *externalPlan) freezeView(br targeting.BindingResult, c *targeting.Conte
 		return strings.Compare(string(a.NamespaceUID)+"/"+a.LogicalPolicy, string(b.NamespaceUID)+"/"+b.LogicalPolicy)
 	})
 	slices.SortFunc(p.Checks, func(a, b external.CheckDefinition) int { return strings.Compare(a.Name, b.Name) })
-	return nil
+	return p.Subjects, p.Stale, p.Checks, nil
 }
 
 // externalInventory derives the frozen inventory of br's contributions
@@ -256,6 +270,15 @@ func (p *externalPlan) freezeView(br targeting.BindingResult, c *targeting.Conte
 // the checks that declare it. A resource the controller does not list is
 // a limitation; such checks have no expectation, never a pass.
 func (r *AssessmentReconciler) externalInventory(ctx context.Context, br targeting.BindingResult, c *targeting.Content, namespaceUID string) (external.Inventory, []string, error) {
+	inv, limits, _, err := r.reportingInventory(ctx, br, c, namespaceUID)
+	return inv, limits, err
+}
+
+// reportingInventory is the host-frozen workload inventory of a
+// reporting-only run, registered or in-tree (externalInventory), and the
+// listed workloads it was derived from, which the container inventory of
+// an in-tree provider that declares it is frozen from (assessment_intree.go).
+func (r *AssessmentReconciler) reportingInventory(ctx context.Context, br targeting.BindingResult, c *targeting.Content, namespaceUID string) (external.Inventory, []string, []collector.ListedObject, error) {
 	inv := external.Inventory{Scope: provider.Scope{Cluster: r.Cluster, Namespaces: []provider.Namespace{}}, Subjects: []external.Subject{}}
 	targets := slices.Clone(br.Targets)
 	slices.SortFunc(targets, func(a, b targeting.NamespaceRef) int { return strings.Compare(a.Name, b.Name) })
@@ -269,7 +292,7 @@ func (r *AssessmentReconciler) externalInventory(ctx context.Context, br targeti
 	for _, ct := range br.Contributions {
 		src, ok := c.Policies[ct.Policy]
 		if !ok {
-			return external.Inventory{}, nil, fmt.Errorf("binding %s: bundle %s@%s has no check %q", br.Binding.Name, c.Bundle.Name, c.Bundle.Digest, ct.Policy)
+			return external.Inventory{}, nil, nil, fmt.Errorf("binding %s: bundle %s@%s has no check %q", br.Binding.Name, c.Bundle.Name, c.Bundle.Digest, ct.Policy)
 		}
 		for _, gvr := range src.Resources {
 			res := gvr.Group + "/" + gvr.Version + "/" + gvr.Resource
@@ -286,7 +309,7 @@ func (r *AssessmentReconciler) externalInventory(ctx context.Context, br targeti
 	inv.CheckKinds = sortedKeys(kinds)
 	listed, limits, err := r.listWorkloads(ctx, inv.Scope, sortedKeys(checks))
 	if err != nil {
-		return external.Inventory{}, nil, err
+		return external.Inventory{}, nil, nil, err
 	}
 	for _, o := range listed {
 		md := assessment.Map(o.Object["metadata"])
@@ -298,7 +321,7 @@ func (r *AssessmentReconciler) externalInventory(ctx context.Context, br targeti
 	slices.SortFunc(inv.Subjects, func(a, b external.Subject) int {
 		return strings.Compare(a.NamespaceUID+"/"+a.Resource+"/"+a.Name, b.NamespaceUID+"/"+b.Resource+"/"+b.Name)
 	})
-	return inv, limits, nil
+	return inv, limits, listed, nil
 }
 
 // startExternal freezes a registered provider run: destination, frozen

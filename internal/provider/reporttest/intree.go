@@ -1,6 +1,7 @@
 package reporttest
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -91,6 +92,50 @@ func (Reporting) Evaluate(in provider.ReportingInput) (provider.ReportingEvaluat
 	}
 	return out, nil
 }
+
+// WorkloadContainer is the container name of a payload subject that
+// stands for a whole frozen workload: a workload-level inventory names no
+// container or image.
+const WorkloadContainer = "workload"
+
+// Collect implements provider.Reporting for the workload-level inventory
+// (add-trivy-vulnerability-assessment task 3.9). That inventory names no
+// container or image, so each frozen workload subject is one payload
+// subject without an image reference: Collect, which reads only for a
+// digest some subject runs, reads nothing, and Evaluate leaves every
+// check unresolved, never passing. It never derives a subject from what
+// it reads. The container-shaped variant (intreetest.Containers) reads
+// the postures of the frozen container inventory's digests.
+func (Reporting) Collect(ctx context.Context, in provider.ReportingCollection, src provider.Sources) (json.RawMessage, []string, error) {
+	if len(in.Containers) > 0 {
+		return nil, nil, fmt.Errorf("the synthetic provider's inventory is workload-level; it receives no container inventory")
+	}
+	subjects := []Subject{}
+	for _, s := range in.Subjects {
+		subjects = append(subjects, Subject{NamespaceUID: s.NamespaceUID, WorkloadUID: s.UID, Container: WorkloadContainer})
+	}
+	reports, limits, err := Collect(ctx, in.Scope, subjects, src)
+	if err != nil {
+		return nil, nil, err
+	}
+	payload, err := Payload(Input{MaxEvidenceAge: in.MaxEvidenceAge.String(), Checks: CheckNames(in.Checks), Subjects: subjects, Reports: reports})
+	return payload, limits, err
+}
+
+// CheckNames are the frozen checks' names, sorted, as a payload lists
+// them.
+func CheckNames(checks []provider.ReportingCheck) []string {
+	out := []string{}
+	for _, c := range checks {
+		out = append(out, c.Name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Key is the subject's identity in the payload and in its observations:
+// namespace UID, workload UID and container.
+func (s Subject) Key() string { return s.key() }
 
 // Extractor implements provider.Reporting: the synthetic namespace
 // extractor reads payload version 1 only.

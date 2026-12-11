@@ -173,6 +173,15 @@ type AssessmentReconciler struct {
 	// contracts from their providers (assessment_external.go). Nil keeps
 	// every run on the built-in path.
 	External *ExternalCollection
+	// InTree is the installed provider registry whose in-tree
+	// reporting-only providers run on the shared record path
+	// (assessment_intree.go): a run takes it only when its content names a
+	// contract with an installed in-tree reporting implementation
+	// (provider.Registry.ReportingContracts). Production installs
+	// installed.Registry() (inTreeProviders), which has none, so no
+	// production run takes that path or writes a provider record version
+	// 3. Nil is a registry without any.
+	InTree *provider.Registry
 }
 
 // collectionLimits are the bounds of one collection for b: its collection
@@ -788,7 +797,7 @@ func setupAssessments(mgr manager.Manager, content targeting.ContentSource, engi
 	attachmentStore *AttachmentStorage, limits provider.Limits, ext *ExternalCollection) error {
 	rt := currentRuntime()
 	r := &AssessmentReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Content: content, Engine: engine, Reports: reports, Cluster: cluster, Boundaries: NewBoundaryTracker(), Runtime: rt,
-		CollectionLimits: limits, External: ext}
+		CollectionLimits: limits, External: ext, InTree: inTreeProviders()}
 	b := builder.ControllerManagedBy(mgr).Named("assessment").
 		For(&v1alpha1.ComplianceBinding{}).
 		Watches(&v1alpha1.ComplianceProfile{}, handler.EnqueueRequestsFromMapFunc(bindingsForProfile(mgr.GetClient())), builder.WithPredicates(predicate.GenerationChangedPredicate{})).
