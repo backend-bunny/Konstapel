@@ -23,8 +23,10 @@
 // verify is read-only. It prints name, version, commit and tag (and digest
 // when -package is given) as key=value lines for $GITHUB_OUTPUT; with
 // -package the layout must also carry a publication record bound to it.
-// freeze runs the package's declarative policy fixtures (kyverno test) against
-// the unpacked frozen layer and writes the publication record. tag
+// freeze runs the package's fixtures against the unpacked frozen layer and
+// writes the publication record: kyverno test for the engine contract, and
+// for any other contract only an explicitly supported pinned evaluator, of
+// which there are none yet, so reporting-only bundles are refused. tag
 // re-validates, requires the packaged version, then creates the tag on the
 // remote or verifies that it already marks the same commit. publish requires
 // that tag, re-verifies the frozen package and publishes it to
@@ -75,6 +77,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry/kubeaccess"
 	"github.com/backend-bunny/Konstapel/internal/bundle/release"
+	"github.com/backend-bunny/Konstapel/internal/bundle/reportfixture"
 	"github.com/backend-bunny/Konstapel/internal/bundle/sign"
 	"github.com/backend-bunny/Konstapel/internal/bundle/verify"
 )
@@ -426,6 +429,9 @@ func verifyRelease(ctx context.Context, o options, stdout io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", o.record, err)
 		}
+		if err := checkReleaseRecord(rec, releaseEvaluators()); err != nil {
+			return fmt.Errorf("%s: %w", o.record, err)
+		}
 		c.Record = &rec
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -521,6 +527,9 @@ func verifyFrozen(dir string, rel release.Release) (*publish.Frozen, error) {
 	if f.ManifestDigest != digest {
 		return nil, fmt.Errorf("%w: record names %s, layout %s", publish.ErrFrozenInputs, f.ManifestDigest, digest)
 	}
+	if err := checkReleaseRecord(f.Record, releaseEvaluators()); err != nil {
+		return nil, err
+	}
 	if f.Record.Definition.SHA256 != rel.DefinitionSHA256 {
 		return nil, fmt.Errorf("%w: the record's definition digest %s is not bundles/%s/definition.json at %s (%s)",
 			publish.ErrFrozenInputs, f.Record.Definition.SHA256, rel.Name, rel.Commit, rel.DefinitionSHA256)
@@ -555,11 +564,52 @@ func freeze(ctx context.Context, g release.Git, req release.Request, dir string,
 	f, err := publish.Freeze(ctx, dir, publish.FreezeInput{
 		DefinitionSHA256: rel.DefinitionSHA256,
 		Tools:            []publish.Tool{{Name: "go", Version: pj.Tools["go"]}},
+		Evaluators:       releaseEvaluators(),
 	})
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "digest=%s\ncontent=%s\ntests=%d\n", f.ManifestDigest, f.Record.ContentDigest, len(f.Record.Tests.Files))
+	return nil
+}
+
+// releaseEvaluators is the explicit set of reporting fixture evaluators a
+// release supports, by exact pinned contract (add-policy-bundle-distribution
+// 6.6). It is empty: no reporting-only provider has a production evaluator
+// yet, so freeze refuses every reporting-only bundle. Trivy's is added only
+// with its evaluator and fixtures (add-trivy-vulnerability-assessment 4.1
+// and 5.4). The test-only provider's evaluator can never be added: linking
+// it into this binary panics, and Freeze refuses test-only evaluators
+// because AllowTestOnly is never set here.
+func releaseEvaluators() *reportfixture.Set {
+	s, err := reportfixture.NewSet()
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
+// checkReleaseRecord refuses a record that a real release must not carry:
+// one marked test-only, or one whose reporting fixtures were evaluated by an
+// evaluator this release does not support for that contract (whatever the
+// record's mark says), is test-only, or has another identity or version.
+func checkReleaseRecord(rec publish.Record, set *reportfixture.Set) error {
+	if err := rec.CheckReleasable(); err != nil {
+		return err
+	}
+	r := rec.Reporting
+	if r == nil {
+		return nil
+	}
+	ev, err := set.Lookup(r.Contract)
+	if err != nil {
+		return fmt.Errorf("%w: %w", publish.ErrFrozenInputs, err)
+	}
+	id := ev.Identity()
+	if ev.TestOnly() || (publish.Tool{Name: id.Name, Version: id.Version}) != r.Evaluator {
+		return fmt.Errorf("%w: the record's evaluator %s %s for %s is not the release's supported evaluator",
+			publish.ErrFrozenInputs, r.Evaluator.Name, r.Evaluator.Version, r.Contract)
+	}
 	return nil
 }
 

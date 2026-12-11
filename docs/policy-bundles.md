@@ -615,11 +615,14 @@ Same shared pipeline, with one recorded gap. The bundle is built by
 disposable test key through the production stack (signature, provenance,
 compatibility, expected resources and scope) by
 `TestTrivyBundleThroughTheStack`. It does **not** yet pass `bundlerelease
-freeze`: that step runs only `kyverno test --require-tests` fixtures and
-refuses a bundle without them, and a reporting-only bundle has no Kyverno
-policy to test (`TestTrivyBundleCannotBeFrozenUntilFreezeSupportsReportingContent`
-pins this). Releasing it needs a provider-neutral fixture runner in the shared
-freeze step and the `bundles/official-sources.yaml` rule, each a separate
+freeze`. That step now tests reporting-only content through the evaluator
+supported for its pinned contract
+([Reporting-only content](#reporting-only-content-pinned-evaluator-fixtures)).
+`konstapel-trivy/v1` has no evaluator yet, because `trivy.Evaluate` (task 4.1)
+is blocked on scan attribution. The bundle also has no reporting fixtures.
+`TestTrivyBundleCannotBeFrozenWithoutItsEvaluatorAndFixtures` pins this
+behavior. Releasing the bundle needs that evaluator, meaningful fixtures that
+pass, and the `bundles/official-sources.yaml` rule. Each of these is a separate
 owner decision, plus the release authorization. The release rehearsal of
 [`konstapel-linux-hardening`](#release-rehearsal-konstapel-linux-hardening-010-and-020)
 has not been repeated for it.
@@ -3966,6 +3969,66 @@ commit; the test files are the provenance `test` materials. Loading a frozen
 bundle (`publish.Load`) refuses a missing, non-canonical or unbound record: the
 name, version, source, all three digests and each test file (present, role
 `test`, same sha256) must match the verified bytes.
+
+#### Reporting-only content: pinned evaluator fixtures
+
+The descriptor's `compatibility.provider` chooses the fixtures. The engine
+contract (`konstapel-kyverno/v1`) runs the Kyverno fixtures above, unchanged,
+and its record has no `reporting` field. A bundle under any other contract is
+tested only by the evaluator that `bundlerelease` explicitly supports for
+exactly that `name/vN` contract. There is no default, no other version and no
+fallback to Kyverno or another evaluator. **No reporting contract is supported
+yet**, so freeze refuses every reporting-only bundle, including the
+[Trivy bundle](#trivy-check-bundle-unreleased).
+
+Each fixture is a `reporting-fixture.json` with role `test`. It contains data
+only and is decoded strictly, so a command, endpoint or unknown field is
+refused:
+
+```json
+{"format":"konstapel.policy.bundle.reporting-fixture/v1","contract":"<name>/v<N>",
+ "description":"…","evaluationTime":"2026-12-01T12:00:00Z",
+ "input":{ "…the provider's frozen input payload…" },
+ "expected":{"observations":[{"subject":"…","check":"…","state":"Attributable",
+                              "raw":"Passed","outcome":"pass","evaluated":"…"}],
+             "evidence":{"completeness":"Complete","expected":1,"attributable":1,"missing":0,"rejected":0,"unresolved":0},
+             "outcomes":{"pass":1,"fail":0,"error":0,"skip":0,"acceptedRisk":0,"notApplicable":0,"unknown":0}}}
+```
+
+The evaluator is a pure function of the input and the evaluation time. It has
+no cluster, scanner, registry or clock access, and it runs twice to prove that
+it is deterministic. Freeze writes no record when any of these is true:
+
+- The contract has no supported evaluator.
+- The bundle has no reporting fixtures, or it has another test file that
+  nothing would run, such as a `kyverno-test.yaml`.
+- A fixture names another contract or a check that the bundle does not declare.
+- The evaluator refuses a fixture's input as incompatible.
+- The observations, evidence summary or outcome counts differ from the
+  expected result.
+- Some check lacks expected passing, failing or incomplete evidence across its
+  fixtures.
+- No fixture expects `Complete` evidence, or no fixture expects `Incomplete`
+  evidence.
+
+The record names the fixtures in `tests`, with the evaluator as `runner` and
+as a tool. It adds
+`"reporting":{"contract":…,"evaluator":{"name":…,"version":…},"results":[{"path":…,"sha256":…,"evidence":{…},"outcomes":{…}}]}`.
+`publish.Load` requires that section for a non-engine contract, refuses it for
+the engine contract, and binds its results to the payload's test files.
+
+The shared mechanism is tested with the test-only reporting provider
+(`internal/bundle/stack/release_fixtures_test.go`, synthetic fixtures in
+`internal/provider/reporttest/testdata/release-fixtures`). Those fixtures cover passing,
+failing and incomplete evidence, attribution (tag-only images, conflicting
+verdicts, another digest) and provenance (untimed, stale and future
+evaluations, and the age boundary). They prove evaluator behavior, not what a
+real producer reports. A test-only evaluator freezes only when the caller sets
+`FreezeInput.AllowTestOnly`, which `bundlerelease` never does. The record is
+then marked `testOnly`. `publish.Publish`, `BuildProvenance`,
+`release.VerifyRelease` and `bundlerelease` refuse that record. `bundlerelease`
+also refuses a record whose evaluator, identity or version is not one it
+supports.
 
 The Chainsaw tests in the payload need a cluster and are **not** run here. The
 fixtures establish that the packaged policy evaluates its declarative cases;

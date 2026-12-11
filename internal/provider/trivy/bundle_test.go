@@ -25,7 +25,9 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/bundle/publish"
+	"github.com/backend-bunny/Konstapel/internal/bundle/reportfixture"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
+	"github.com/backend-bunny/Konstapel/internal/provider/reporttest"
 	"github.com/backend-bunny/Konstapel/internal/provider/trivy"
 )
 
@@ -431,22 +433,27 @@ func TestTrivyBundleIsNotReleasable(t *testing.T) {
 }
 
 // Release workflow gap, recorded executably. bundlerelease freeze
-// (publish.Freeze) runs only `kyverno test --require-tests` fixtures
-// (kyverno-test.yaml with role test) and refuses any bundle without them. A
-// reporting-only Trivy bundle has no Kyverno policy to test and
-// trivy.Evaluate (task 4.1) does not exist, so it cannot yet pass the same
-// freeze step as the Kyverno bundles. The shared freeze step needs a
-// provider-neutral fixture runner for reporting-only content before the
-// first release; that is a shared-seam decision, not a Trivy-specific
-// executable. When it lands this test must be replaced by the real freeze.
-func TestTrivyBundleCannotBeFrozenUntilFreezeSupportsReportingContent(t *testing.T) {
+// (publish.Freeze) now tests reporting-only content through the evaluator
+// explicitly supported for its pinned contract (add-policy-bundle-distribution
+// 6.6), but no evaluator exists for konstapel-trivy/v1 (trivy.Evaluate, task
+// 4.1, is blocked on scan attribution) and the bundle has no reporting
+// fixtures, so it cannot be frozen: not without an evaluator, not with only
+// another contract's evaluator (no fallback), and never skipped. Task 5.4
+// stays open until its evaluator and meaningful fixtures exist and pass.
+func TestTrivyBundleCannotBeFrozenWithoutItsEvaluatorAndFixtures(t *testing.T) {
 	a, _, _ := buildTrivyBundle(t)
-	dir := filepath.Join(t.TempDir(), "oci")
-	if err := bundle.WriteLayout(dir, a); err != nil {
+	other, err := reportfixture.NewSet(reporttest.FixtureEvaluator{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, err := publish.Freeze(t.Context(), dir, publish.FreezeInput{DefinitionSHA256: strings.Repeat("0", 64)})
-	if !errors.Is(err, publish.ErrFrozenInputs) || !strings.Contains(err.Error(), "no declarative policy fixtures") {
-		t.Fatalf("freeze error %v", err)
+	for name, set := range map[string]*reportfixture.Set{"no evaluators": nil, "only another contract's": other} {
+		dir := filepath.Join(t.TempDir(), "oci")
+		if err := bundle.WriteLayout(dir, a); err != nil {
+			t.Fatal(err)
+		}
+		_, err := publish.Freeze(t.Context(), dir, publish.FreezeInput{DefinitionSHA256: strings.Repeat("0", 64), Evaluators: set, AllowTestOnly: true})
+		if !errors.Is(err, publish.ErrFrozenInputs) || !errors.Is(err, reportfixture.ErrUnsupported) || !strings.Contains(err.Error(), trivy.Contract) {
+			t.Fatalf("%s: freeze error %v", name, err)
+		}
 	}
 }

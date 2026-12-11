@@ -327,7 +327,8 @@ func TestEvaluateMatchesCaptureClosedAtTheSameTime(t *testing.T) {
 func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 	root := repoRoot(t)
 	clock := []string{"Now", "Since", "Until", "After", "AfterFunc", "Tick", "NewTimer", "NewTicker", "Sleep"}
-	for _, f := range []string{"internal/collector/freshness.go", "internal/provider/kyverno/evaluate.go", "internal/provider/reporttest/reporttest.go"} {
+	for _, f := range []string{"internal/collector/freshness.go", "internal/provider/kyverno/evaluate.go", "internal/provider/reporttest/reporttest.go",
+		"internal/bundle/reportfixture/reportfixture.go"} {
 		for _, call := range selectors(t, filepath.Join(root, f)) {
 			if pkg, name, _ := strings.Cut(call, "."); pkg == "time" && slices.Contains(clock, name) {
 				t.Errorf("%s reads the clock: %s", f, call)
@@ -360,6 +361,12 @@ func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 				// none); only its transport call may name Evaluate.
 				if rel == filepath.Join("internal", "provider", "external", "evaluate.go") && call == "?.Evaluate" {
 					found++
+					continue
+				}
+				// The release fixture runner (add-policy-bundle-distribution
+				// 6.6) calls a supported reporting evaluator with the fixture's
+				// explicit evaluation time and never evaluates Kyverno content.
+				if rel == filepath.Join("internal", "bundle", "reportfixture", "reportfixture.go") && call == "ev.Evaluate" {
 					continue
 				}
 				if pkg != "kyverno" || name != "Evaluate" {

@@ -1,0 +1,95 @@
+{
+  "format": "konstapel.policy.bundle.reporting-fixture/v1",
+  "contract": "konstapel-reporttest/v1",
+  "description": "Attribution: a tag-only image and equally new conflicting verdicts are Unresolved; a report for another digest does not count.",
+  "evaluationTime": "2026-12-01T12:00:00Z",
+  "input": {
+    "payloadVersion": 1,
+    "maxEvidenceAge": "24h",
+    "subjects": [
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-tag",
+        "container": "app",
+        "image": "registry.example/app:1.0"
+      },
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-d",
+        "container": "app",
+        "image": "registry.example/d@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-e",
+        "container": "app",
+        "image": "registry.example/e@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    ],
+    "checks": [
+      "image-posture-current"
+    ],
+    "reports": [
+      {
+        "id": "r-d1",
+        "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "verdicts": {
+          "image-posture-current": "Passed"
+        },
+        "evaluatedAt": "2026-12-01T09:00:00Z"
+      },
+      {
+        "id": "r-d2",
+        "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "verdicts": {
+          "image-posture-current": "Violated"
+        },
+        "evaluatedAt": "2026-12-01T09:00:00Z"
+      },
+      {
+        "id": "r-f",
+        "digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "verdicts": {
+          "image-posture-current": "Passed"
+        },
+        "evaluatedAt": "2026-12-01T09:00:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "observations": [
+      {
+        "subject": "ns-1/w-d/app",
+        "check": "image-posture-current",
+        "state": "Unresolved"
+      },
+      {
+        "subject": "ns-1/w-e/app",
+        "check": "image-posture-current",
+        "state": "Missing"
+      },
+      {
+        "subject": "ns-1/w-tag/app",
+        "check": "image-posture-current",
+        "state": "Unresolved"
+      }
+    ],
+    "evidence": {
+      "completeness": "Incomplete",
+      "expected": 3,
+      "attributable": 0,
+      "missing": 1,
+      "rejected": 0,
+      "unresolved": 2
+    },
+    "outcomes": {
+      "pass": 0,
+      "fail": 0,
+      "error": 0,
+      "skip": 0,
+      "acceptedRisk": 0,
+      "notApplicable": 0,
+      "unknown": 0
+    }
+  }
+}

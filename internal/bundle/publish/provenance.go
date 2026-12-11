@@ -82,6 +82,9 @@ func BuildProvenance(rec Record, in ProvenanceInput) ([]byte, error) {
 	if err := rec.validate(); err != nil {
 		return nil, fmt.Errorf("publication record: %w", err)
 	}
+	if err := rec.CheckReleasable(); err != nil {
+		return nil, err
+	}
 	if err := in.validate(); err != nil {
 		return nil, err
 	}

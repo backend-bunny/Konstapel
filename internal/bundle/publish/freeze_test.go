@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/reportfixture"
 )
 
 type failRunner struct{ passRunner }
@@ -166,5 +169,44 @@ func TestFreezeWithKyverno(t *testing.T) {
 	}
 	if f.Record.Tools[1].Name != "kyverno" || !strings.HasPrefix(f.Record.Tools[1].Version, "v1.") {
 		t.Fatalf("tools %+v", f.Record.Tools)
+	}
+}
+
+// The engine contract keeps its Kyverno fixtures: a reporting fixture in an
+// engine bundle would never run, so freeze refuses it instead of skipping
+// it, and an engine record never carries reporting results.
+func TestFreezeEngineBundleRefusesReportingFixtures(t *testing.T) {
+	def := officialDefinition(t)
+	def.Source.Revision = revA
+	def.Include = append(def.Include, bundle.Include{
+		From: "internal/provider/reporttest/testdata/release-fixtures/complete/" + reportfixture.FileName,
+		To:   "tests/reporting/" + reportfixture.FileName, Role: bundle.RoleTest,
+	})
+	a, err := bundle.Build(def, os.DirFS(repoRoot), testTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "bundle")
+	if err := bundle.WriteLayout(dir, a); err != nil {
+		t.Fatal(err)
+	}
+	r := &passRunner{}
+	in := freezeInput()
+	in.Runner = r
+	if _, err := Freeze(context.Background(), dir, in); !errors.Is(err, ErrFrozenInputs) || !strings.Contains(err.Error(), "would never run") {
+		t.Fatalf("freeze: %v", err)
+	}
+	if len(r.ran) != 0 {
+		t.Fatalf("kyverno ran %v", r.ran)
+	}
+
+	good := frozenAt(t, revA, testTime)
+	if good.Record.Reporting != nil || strings.Contains(string(good.RecordJSON), `"reporting"`) {
+		t.Fatalf("engine record %s carries reporting results", good.RecordJSON)
+	}
+	rec := good.Record
+	rec.Reporting = &Reporting{Contract: "konstapel-reporttest/v1", Evaluator: rec.Tools[1]}
+	if err := CheckRecord(good.Manifest, good.Layer, rec); err == nil {
+		t.Fatal("an engine record with reporting results was accepted")
 	}
 }

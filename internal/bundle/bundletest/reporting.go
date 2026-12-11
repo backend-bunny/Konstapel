@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -46,6 +47,10 @@ type ReportingOptions struct {
 	ValidationTitle string
 	// Source defaults to the repository at revision "f" * 40.
 	Source bundle.Source
+	// Fixtures, when not nil, are the test files (payload path to bytes,
+	// role "test"), for example reporting fixtures; nil packages one
+	// placeholder fixture per check that nothing runs.
+	Fixtures map[string][]byte
 }
 
 // ReportingDefinition is a valid check definition document.
@@ -138,11 +143,12 @@ func Reporting(repo string, o ReportingOptions) (*bundle.Archive, error) {
 		}
 		path := "content/checks/" + c.Name + ".yaml"
 		add(path, []byte(body))
-		// A declarative fixture: publication records name the tests that
-		// ran, whatever the provider. Nothing here runs it.
-		fixture := "tests/" + c.Name + "/fixture.yaml"
-		add(fixture, []byte("check: "+c.Name+"\nexpect: pass\n"))
-		def.Include = append(def.Include, bundle.Include{From: fixture, To: fixture, Role: bundle.RoleTest})
+		if o.Fixtures == nil {
+			// A placeholder fixture. Nothing runs it, so freeze refuses it.
+			fixture := "tests/" + c.Name + "/fixture.yaml"
+			add(fixture, []byte("check: "+c.Name+"\nexpect: pass\n"))
+			def.Include = append(def.Include, bundle.Include{From: fixture, To: fixture, Role: bundle.RoleTest})
+		}
 		p := bundle.Policy{Name: c.Name, Path: path, Checks: []bundle.Check{{RuleID: c.Name, CheckID: c.Name}}}
 		def.Include = append(def.Include, bundle.Include{From: path, To: path, Role: bundle.RolePolicy})
 		if c.ParameterSchema != "" {
@@ -152,6 +158,15 @@ func Reporting(repo string, o ReportingOptions) (*bundle.Archive, error) {
 			def.Include = append(def.Include, bundle.Include{From: sp, To: sp, Role: bundle.RoleSchema})
 		}
 		def.Policies = append(def.Policies, p)
+	}
+	fixtures := make([]string, 0, len(o.Fixtures))
+	for p := range o.Fixtures {
+		fixtures = append(fixtures, p)
+	}
+	slices.Sort(fixtures)
+	for _, p := range fixtures {
+		add(p, o.Fixtures[p])
+		def.Include = append(def.Include, bundle.Include{From: p, To: p, Role: bundle.RoleTest})
 	}
 	return bundle.Build(def, src, time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC))
 }

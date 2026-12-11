@@ -103,6 +103,9 @@ func checkRecord(res *registry.Result, vp *verify.VerifiedProvenance, rec publis
 	if err := publish.CheckRecord(res.Manifest, res.Layer, rec); err != nil {
 		return fmt.Errorf("%w: the record does not describe the published bytes: %w", ErrReleaseRecord, err)
 	}
+	if err := rec.CheckReleasable(); err != nil {
+		return fmt.Errorf("%w: %w", ErrReleaseRecord, err)
+	}
 	var errs []error
 	check := func(what, got, want string) {
 		if got != want {
