@@ -8,12 +8,12 @@ do not need the OpenSpec task history to interpret it.
 calls the release 0.6.0. If release-please proposes another version, the
 content still describes the first release after 0.5.0.
 
-**Pinned commit.** This page describes `main` at `8108b14` (#551), with
-every commit in `git log v0.5.0..8108b14`. An earlier version of this page
-described `main` at `204a53a` (#548). This version adds the three commits
-after it: #549 (this page), #550 and #551. So it covers everything that 0.6.0 contains if `main` is still at
-`8108b14` when #472 is merged. Release-please cuts the release from the
-`main` commit at merge time. A commit merged after `8108b14` is not described here, and a
+**Pinned commit.** This page describes `main` at `b0701af` (#553), with
+every commit in `git log v0.5.0..b0701af`. An earlier version of this page
+described `main` at `204a53a` (#548). This version adds the five commits
+after it: #549 (this page), #550, #551, #552 (the previous version of this page) and #553. So it covers everything that 0.6.0 contains if `main` is still at
+`b0701af` when #472 is merged. Release-please cuts the release from the
+`main` commit at merge time. A commit merged after `b0701af` is not described here, and a
 maintainer must review it before publication.
 
 Each claim names the test that backs it. "Release" means the check runs in
@@ -59,7 +59,7 @@ decision 2026-12-11).
 
 ## What changed since 0.5.0
 
-Every change in `git log v0.5.0..8108b14`, in summary. Documentation-only
+Every change in `git log v0.5.0..b0701af`, in summary. Documentation-only
 records of OpenSpec decisions and evidence (for example #499 and #500) and
 the earlier version of this page (#513) are not listed. The sections below
 give the evidence.
@@ -78,7 +78,8 @@ give the evidence.
 | The controller ClusterRole gains `get` on `nodes` (no `list` or `watch`), for the opt-in container inventory | #544 | RBAC addition in every installation. No shipped provider uses it, and no run path reads a Node in 0.6.0 |
 | Release fixture runner for reporting-only bundles (`bundlerelease freeze`) | #545 | Release tooling. It supports no reporting contract yet, so it releases no reporting-only bundle |
 | Trivy groundwork: operator fixtures and investigations (1.1 to 1.6). Descriptor, check revisions, readiness plumbing and exception ineligibility (2.1 to 2.5). Container inventory (3.1). Check definitions and an unreleased bundle source (5.3, 5.4) | #516, #517, #518, #520, #521, #542, #523, #525, #531, #533, #527, #534, #544, #535, #536, #540 | **Not supported.** Trivy is not registered and no binding can select it ([Trivy](#trivy-is-not-supported-in-060)) |
-| Provider record version 3 readers and storage validation for in-tree reporting-only providers (Trivy 3.6, 3.7) | #551 | Groundwork: readers before writers. Nothing writes record version 3, replay refuses it, and no user-visible feature ships ([record version 3](#new-in-060-provider-record-version-3-readers-groundwork)) |
+| Provider record version 3 readers and storage validation for in-tree reporting-only providers (Trivy 3.6, 3.7) | #551 | Groundwork: readers before writers. Nothing writes record version 3, and no user-visible feature ships ([record version 3](#new-in-060-provider-record-version-3-readers-groundwork)) |
+| Offline replay and plugin conversion of provider record version 3 (Trivy 3.8) | #553 | Groundwork, readers only. A version 3 package replays offline under a test registry. Production installs no in-tree reporting provider, so it refuses every test-only package and no real version 3 package exists ([record version 3](#new-in-060-provider-record-version-3-readers-groundwork)) |
 | Architecture views, documentation site guides, glossary, documentation lint | #465, #468, #470, #471, #473, #476, #482, #483, #486 | Development and documentation only |
 | Archive of add-external-assessment-providers (6.4), plans for the shared Trivy record path and for Grafana dashboards | #515, #537, #541 | Documentation and OpenSpec only |
 | Task tick for the bundle release fixture runner (6.6), with evidence from #545 | #550 | OpenSpec only |
@@ -145,7 +146,7 @@ Not in these artifacts:
 | Native Kyverno exception grants (`PolicyException`) | Disabled | off; the chart cannot enable them | Waiting for an upstream Kyverno release ([policy exceptions](integration/policy-exceptions.md)) |
 | Linux hardening bundle (vendored, 0.1.0 content) | Supported for admission and background assessment | profile-selected | Unchanged in 0.6.0. Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
 | Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition version `0.2.0`. Content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` is pinned by the release rehearsal. Verification, final validation and archive (4.1, #437) merged before the 0.5.0 tag. Publication needs separate authorization from the dispatch-only `bundle-release` workflow ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
-| Provider record version 3 (in-tree reporting-only providers) | Supported for reading only: groundwork | readers on, no writer | Storage validation reads and validates version 3 packages. 0.6.0 writes none. Replay (`konstapel replay`, C2P) refuses them until a later task. The production registry has no in-tree reporting provider, so nothing is user-visible. 0.5.0 refuses such packages ([record version 3](#new-in-060-provider-record-version-3-readers-groundwork)) |
+| Provider record version 3 (in-tree reporting-only providers) | Supported for reading only: groundwork | readers on, no writer | Storage validation reads and validates version 3 packages, and offline replay (`konstapel replay`, C2P, the conversion plugin) reads them with the replay statuses (`Recomputed`, `Unavailable`). 0.6.0 writes none. The production registry has no in-tree reporting provider, so real version 3 packages do not exist yet and nothing is user-visible. 0.5.0 refuses such packages ([record version 3](#new-in-060-provider-record-version-3-readers-groundwork)) |
 | Host container and image inventory (`inventory: Containers`, Node platform reads) | Disabled | no shipped provider declares it | Code and the Node `get` grant ship. No run path calls the inventory in 0.6.0, so the controller reads no Node and persists no container inventory ([Node reads](#new-in-060-the-controller-can-read-nodes-by-name)) |
 | Release fixtures for reporting-only bundles (`bundlerelease freeze`) | Disabled | release tooling. No reporting contract is supported | Freeze refuses every reporting-only bundle until an owner adds a supported evaluator for its contract ([release fixture runner](#new-in-060-release-fixture-runner-for-reporting-only-bundles)) |
 | Trivy vulnerability assessment | Not supported: not registered, not selectable | | Descriptor, status plumbing, check definitions and an unreleased bundle source exist in the code. The production registry refuses `konstapel-trivy/v1`. Registration is blocked upstream ([Trivy](#trivy-is-not-supported-in-060), [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md)) |
@@ -268,16 +269,18 @@ packages and writes none. Writers (group 3) and the cross-release check
 ### New in 0.6.0: provider record version 3 readers (groundwork)
 
 [add-trivy-vulnerability-assessment](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md)
-tasks 3.6 and 3.7 (#551). This release reads (validates) package record
+tasks 3.6 to 3.8 (#551, #553). This release reads package record
 version 3, the record of an in-tree reporting-only provider, and writes none.
 It is readers-before-writers groundwork. It adds no user-visible feature, and
-Trivy stays unsupported ([Trivy](#trivy-is-not-supported-in-060)). C2P replay and
-`konstapel replay` do not support a version 3 package yet and refuse it
-until task 3.8. Versions 1 and 2 keep their readers.
+Trivy stays unsupported ([Trivy](#trivy-is-not-supported-in-060)). The production registry installs no in-tree
+reporting implementation, so production refuses every test-only version 3
+package (`provider konstapel-reporttest/v1 is not installed`) and no real
+version 3 package exists yet. Versions 1 and 2 and Kyverno replay keep their readers.
 
 | Claim | Evidence |
 | --- | --- |
 | **Validation reads version 3.** Storage validation checks an in-tree package against the installed contract and recomputes its evaluation. A test-only provider supplies the fixtures | `TestInTreePackagesValidate`, `TestProductionRefusesTestOnlyInTreePackages` (`internal/s3store`) |
+| **Replay reads version 3 offline.** `c2p.ReplayPackage` routes version 3 to `external.ReplayInTree`, so C2P replay, `konstapel replay` and the conversion plugin support it. It reports `Recomputed`, or `Unavailable` when the run captured nothing or the evaluator version is missing, and refuses anything else (`ErrUnsupportedCapture` or an error). Only a test registry installs an in-tree provider, so only test-only packages replay. Production refuses them | `TestInTreePackagesReplay`, `TestInTreeReplayWithoutTheRecordedEvaluator`, `TestInTreeReplayRefusesWhatItCannotRead`, `TestRegisteredReplayRefusesAnInTreePackage`, `TestDispatchConvertsAnInTreePackage` (`internal/provider/c2p`), `TestReplayCommandReadsInTreePackages` (`cmd/konstapel`) |
 | **Nothing writes version 3.** The production registry installs no reporting implementation, so no 0.6.0 run produces a version 3 record | `TestProductionWritesNoInTreeRecord` (`internal/provider/installed`) |
 | **Version 1 and 2 readers do not change.** Storage validation dispatches on the record version. Versions 1 and 2 keep the registered-provider path with its messages | `TestRegisteredReadersAreUnchanged` (`internal/controller`, golden) |
 | **0.5.0 refuses version 3.** Its strict record reader fails on the new member with `provider-record.json: json: unknown field "provider"`. It never reads the package as a registered, Kyverno or empty one. Recorded in #551, not a test in this repository | none |
