@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/reportfixture"
+	"github.com/backend-bunny/Konstapel/internal/publication"
 )
 
 const (
@@ -61,6 +64,31 @@ type Record struct {
 	// Tools built and tested the bytes, sorted by name.
 	Tools []Tool `json:"tools"`
 	Tests Tests  `json:"tests"`
+	// Reporting is set exactly for a bundle under a provider contract other
+	// than the engine contract: its fixtures ran through that contract's
+	// evaluator instead of Kyverno. Engine records omit it, so their bytes
+	// are unchanged.
+	Reporting *Reporting `json:"reporting,omitempty"`
+}
+
+// Reporting records how a reporting-only bundle's fixtures were evaluated:
+// the pinned contract, the evaluator (also the tests runner and a tool), and
+// each fixture's result, in the order of Tests.Files.
+type Reporting struct {
+	Contract  string          `json:"contract"`
+	Evaluator Tool            `json:"evaluator"`
+	TestOnly  bool            `json:"testOnly,omitempty"`
+	Results   []FixtureResult `json:"results"`
+}
+
+// FixtureResult is one reporting fixture's passing result: the evidence
+// completeness and the outcome counts the evaluator returned, which equal
+// the fixture's expected ones.
+type FixtureResult struct {
+	Path     string                      `json:"path"`
+	SHA256   string                      `json:"sha256"`
+	Evidence publication.EvidenceSummary `json:"evidence"`
+	Outcomes publication.OutcomeCounts   `json:"outcomes"`
 }
 
 // FileDigest names a file and its SHA-256 (hex).
@@ -168,7 +196,59 @@ func (r Record) validate() error {
 			fail("test files must be sorted by path without duplicates")
 		}
 	}
+	if r.Reporting != nil {
+		errs = append(errs, r.Reporting.validate(r)...)
+	}
 	return errors.Join(errs...)
+}
+
+func (rp *Reporting) validate(r Record) []error {
+	var errs []error
+	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	if !reportfixture.Pinned(rp.Contract) || rp.Contract == bundle.EngineContract {
+		fail("reporting contract %q must be a pinned name/vN contract other than %s", rp.Contract, bundle.EngineContract)
+	}
+	e := rp.Evaluator
+	if !printable.MatchString(e.Name) || !printable.MatchString(e.Version) {
+		fail("reporting evaluator %q %q needs a printable name and version", e.Name, e.Version)
+	}
+	if r.Tests.Runner != e.Name {
+		fail("tests runner %q is not the reporting evaluator %q", r.Tests.Runner, e.Name)
+	}
+	if !slices.Contains(r.Tools, e) {
+		fail("reporting evaluator %s %s is not a recorded tool", e.Name, e.Version)
+	}
+	if len(rp.Results) != len(r.Tests.Files) {
+		fail("reporting results name %d fixtures, tests %d", len(rp.Results), len(r.Tests.Files))
+	}
+	for i, res := range rp.Results {
+		if i < len(r.Tests.Files) && (FileDigest{Path: res.Path, SHA256: res.SHA256}) != r.Tests.Files[i] {
+			fail("reporting result %d (%s) is not test file %d", i, res.Path, i)
+		}
+		if path.Base(res.Path) != reportfixture.FileName {
+			fail("reporting result %s is not a %s", res.Path, reportfixture.FileName)
+		}
+		if err := res.Evidence.Validate(); err != nil || res.Evidence.Completeness == publication.NoTargets {
+			fail("reporting result %s evidence %+v is not a Complete or Incomplete summary (%v)", res.Path, res.Evidence, err)
+		}
+		o := res.Outcomes
+		if min(o.Pass, o.Fail, o.Error, o.Skip, o.AcceptedRisk, o.NotApplicable, o.Unknown) < 0 ||
+			o.Pass+o.Fail+o.Error+o.Skip+o.AcceptedRisk+o.NotApplicable+o.Unknown != res.Evidence.Attributable {
+			fail("reporting result %s outcomes %+v do not count its %d attributable observations", res.Path, o, res.Evidence.Attributable)
+		}
+	}
+	return errs
+}
+
+// CheckReleasable refuses a record that only a test-only evaluator
+// validated: such a bundle may be frozen to exercise the release tooling
+// but is never published, attested or released.
+func (r Record) CheckReleasable() error {
+	if r.Reporting != nil && r.Reporting.TestOnly {
+		return fmt.Errorf("%w: %s %s was validated by the test-only evaluator %s for %s and is never released",
+			ErrFrozenInputs, r.Name, r.Version, r.Reporting.Evaluator.Name, r.Reporting.Contract)
+	}
+	return nil
 }
 
 // Frozen is a verified bundle and the record bound to it: exactly the bytes
@@ -251,6 +331,14 @@ func (f *Frozen) bind(rec Record) error {
 	check("manifest digest", rec.ManifestDigest, f.ManifestDigest)
 	check("layer digest", rec.LayerDigest, f.LayerDigest)
 	check("content digest", rec.ContentDigest, d.ContentDigest())
+	switch engine := d.Compatibility.Provider == bundle.EngineContract; {
+	case engine && rec.Reporting != nil:
+		errs = append(errs, fmt.Errorf("record has reporting fixture results, but the bundle is for %s", bundle.EngineContract))
+	case !engine && rec.Reporting == nil:
+		errs = append(errs, fmt.Errorf("record has no reporting fixture results for the bundle's %s contract", d.Compatibility.Provider))
+	case !engine:
+		check("reporting contract", rec.Reporting.Contract, d.Compatibility.Provider)
+	}
 	for _, t := range rec.Tests.Files {
 		i := slices.IndexFunc(d.Files, func(x bundle.File) bool { return x.Path == t.Path })
 		switch {

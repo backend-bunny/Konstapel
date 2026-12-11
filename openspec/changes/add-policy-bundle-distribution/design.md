@@ -450,6 +450,50 @@ verification commands for the exact digest. Document copying the subject and its
 referrers without rewriting the manifest. A mirrored repository's central trust
 entry must still allow the original publisher, builder and source.
 
+Release fixtures for reporting-only content (owner decision 2026-12-11, task
+6.6). The freeze step originally ran only `kyverno test --require-tests`, so a
+reporting-only bundle could not pass the shared release workflow. The freeze
+step now routes fixtures by the descriptor's `compatibility.provider`:
+
+- The engine contract keeps the required `kyverno-test.yaml` fixtures and the
+  pinned Kyverno CLI exactly as before. Its records are byte for byte unchanged.
+  A reporting fixture in an engine bundle is refused, because nothing would run it.
+- Any other contract uses only the evaluator that the release tool explicitly
+  supports for that exact `name/vN` contract. The lookup has no default and no
+  fallback. Each `reporting-fixture.json` (role `test`) is a versioned, strict
+  JSON document. It contains the contract, an explicit evaluation time, the
+  provider's frozen input payload and the expected result: every observation
+  (subject, check, evidence state, raw and normalized outcome), the evidence
+  summary with its completeness, and the outcome counts. It contains data only.
+  The evaluator is a pure function of the input and the time. It has no cluster,
+  scanner, registry or clock access, and it runs twice to prove determinism.
+  Every other test-role file, including a `kyverno-test.yaml`, is refused.
+- Freeze refuses an unsupported or unpinned contract, a bundle without
+  fixtures, a fixture for another contract, a check outside the bundle,
+  incompatible input (the evaluator's strict decoding fails), and any difference
+  from the expected result. Each check must have expected passing, failing and
+  incomplete (non-attributable) evidence across its fixtures, so a fixture set
+  cannot prove only findings or only completeness. Provider-specific attribution
+  and provenance cases are added as fixtures. Synthetic provenance fixtures test
+  evaluator behavior; they do not prove that a real producer supplies that
+  provenance.
+- The record's `tests` names the fixtures and the evaluator as the runner. A new
+  `reporting` section records the contract, the evaluator identity and version,
+  and each fixture's path, digest, completeness and outcome counts. Record
+  binding requires that section exactly for a non-engine contract, refuses it
+  for the engine contract, and binds each result to a payload test file and its
+  digest. Provenance takes the fixtures as
+  test materials and the evaluator as a tool material, as for Kyverno.
+- The mechanism is validated with the test-only reporting provider
+  (`internal/provider/reporttest`). A test-only evaluator freezes only when the
+  caller explicitly allows test-only evaluators, which `bundlerelease` never
+  does. Such a record is marked `testOnly`, and publication, provenance, release
+  verification and the release command refuse it. The release command also
+  refuses a record whose evaluator, identity or version is not one it supports,
+  whatever the mark says. `bundlerelease` supports no reporting contract until
+  a provider's evaluator is ready. Trivy's bundle release (its task 5.4) stays
+  open until its evaluator (its 4.1) and meaningful fixtures exist and pass.
+
 ### 9. Divide implementation at existing ownership boundaries
 
 This change owns the bundle schema/packager, independent release workflow,

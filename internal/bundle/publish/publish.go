@@ -178,6 +178,9 @@ func Publish(ctx context.Context, f *Frozen, t Target) (*Result, error) {
 	if err := f.verify(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrFrozenInputs, err)
 	}
+	if err := f.Record.CheckReleasable(); err != nil {
+		return nil, err
+	}
 	if t.Writer == nil || t.Reader == nil {
 		return nil, fmt.Errorf("%w: target needs a writer and a reader", registry.ErrInvalidRequest)
 	}

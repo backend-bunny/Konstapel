@@ -91,6 +91,8 @@ All work follows the ownership boundaries in [design.md](design.md).
   <!-- agent: tier=standard risk=medium reason="Bounded implementation or validation against explicit criteria" -->
 - [x] 6.5 Document organization publication and mirroring with the same format and verifier; test copying a subject plus referrers to the private fixture registry, preserving its digest and original provenance, and rejection when required evidence is omitted.
   <!-- agent: tier=standard risk=medium reason="Bounded implementation or validation against explicit criteria" -->
+- [ ] 6.6 Add the shared release fixture runner for reporting-only content (owner decision 2026-12-11; design Decision 8): keep the Kyverno fixtures unchanged, route other contracts only through an explicitly supported pinned evaluator over declarative fixtures bound to the frozen layer, and record the evaluator identity, version and fixture results. Validate with the test-only reporting provider covering passing, failing and incomplete evidence plus attribution and provenance cases. Prove that unsupported or unpinned contracts, missing or partial fixtures, incompatible inputs, mismatches, skipped fixtures, a fallback evaluator and a test-only evaluator in a real release are refused, and that existing release-integrity checks are unchanged. This task does not support a production reporting contract or release Trivy's bundle.
+  <!-- agent: tier=deep risk=high reason="Release integrity: what a frozen record proves about tested content" -->
 
 ## 7. Integrate independently owned content, evidence and deployment
 

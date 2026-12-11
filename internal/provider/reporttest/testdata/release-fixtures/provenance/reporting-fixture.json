@@ -1,0 +1,118 @@
+{
+  "format": "konstapel.policy.bundle.reporting-fixture/v1",
+  "contract": "konstapel-reporttest/v1",
+  "description": "Provenance: untimed, stale and future evaluations are Rejected even when the report was updated recently; evidence exactly at the age limit counts.",
+  "evaluationTime": "2026-12-01T12:00:00Z",
+  "input": {
+    "payloadVersion": 1,
+    "maxEvidenceAge": "24h",
+    "subjects": [
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-g",
+        "container": "app",
+        "image": "registry.example/g@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-h",
+        "container": "app",
+        "image": "registry.example/h@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-i",
+        "container": "app",
+        "image": "registry.example/i@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-j",
+        "container": "app",
+        "image": "registry.example/j@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    ],
+    "checks": [
+      "image-posture-current"
+    ],
+    "reports": [
+      {
+        "id": "r-g",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "verdicts": {
+          "image-posture-current": "Passed"
+        },
+        "updatedAt": "2026-12-01T11:00:00Z"
+      },
+      {
+        "id": "r-h",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "verdicts": {
+          "image-posture-current": "Passed"
+        },
+        "evaluatedAt": "2026-11-29T12:00:00Z",
+        "updatedAt": "2026-12-01T11:00:00Z"
+      },
+      {
+        "id": "r-i",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "verdicts": {
+          "image-posture-current": "Passed"
+        },
+        "evaluatedAt": "2026-12-01T13:00:00Z"
+      },
+      {
+        "id": "r-j",
+        "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "verdicts": {
+          "image-posture-current": "Violated"
+        },
+        "evaluatedAt": "2026-11-30T12:00:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "observations": [
+      {
+        "subject": "ns-1/w-g/app",
+        "check": "image-posture-current",
+        "state": "Rejected"
+      },
+      {
+        "subject": "ns-1/w-h/app",
+        "check": "image-posture-current",
+        "state": "Rejected"
+      },
+      {
+        "subject": "ns-1/w-i/app",
+        "check": "image-posture-current",
+        "state": "Rejected"
+      },
+      {
+        "subject": "ns-1/w-j/app",
+        "check": "image-posture-current",
+        "state": "Attributable",
+        "raw": "Violated",
+        "outcome": "fail",
+        "evaluated": "2026-11-30T12:00:00Z"
+      }
+    ],
+    "evidence": {
+      "completeness": "Incomplete",
+      "expected": 4,
+      "attributable": 1,
+      "missing": 0,
+      "rejected": 3,
+      "unresolved": 0
+    },
+    "outcomes": {
+      "pass": 0,
+      "fail": 1,
+      "error": 0,
+      "skip": 0,
+      "acceptedRisk": 0,
+      "notApplicable": 0,
+      "unknown": 0
+    }
+  }
+}

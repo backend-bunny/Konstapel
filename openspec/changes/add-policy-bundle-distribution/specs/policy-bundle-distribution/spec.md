@@ -353,3 +353,52 @@ by tested retrieval and verification behavior.
 
 - **WHEN** the destination has the content but lacks a required signature or provenance artifact
 - **THEN** it does not become a trusted resolved bundle until the missing evidence is restored and verified
+
+### Requirement: Release fixtures run through a pinned provider evaluator
+
+Freezing a bundle for release SHALL run fixtures against the payload unpacked
+from the exact layer being frozen. Engine-contract bundles SHALL keep their
+required Kyverno fixtures unchanged. A bundle under any other provider contract
+SHALL be validated only by the pure evaluator explicitly supported for exactly
+that pinned contract, without cluster, scanner or registry access.
+
+#### Scenario: Freeze reporting-only content through its evaluator
+
+- **WHEN** a reporting-only bundle names a supported pinned contract and its fixtures cover passing, failing and incomplete evidence for each of its checks
+- **AND** the evaluator's observations, completeness and outcome counts equal every fixture's expected result
+- **THEN** the bundle freezes with a record naming the evaluator identity and version, the contract and each fixture's file digest and result
+- **AND** the existing record, provenance and publication integrity checks apply unchanged
+
+### Requirement: Reporting fixtures are data only
+
+Reporting fixtures SHALL supply frozen input data and expected outcomes only,
+never executable code, commands, endpoints or provider installation
+instructions. Each fixture SHALL state its expected completeness as well as its
+findings.
+
+#### Scenario: Refuse instructions in a fixture
+
+- **WHEN** a reporting fixture contains a field other than its format, contract, description, evaluation time, input and expected result, or its input is not accepted by the evaluator's strict decoding
+- **THEN** freeze refuses the bundle
+- **AND** nothing in the fixture is executed, fetched or installed
+
+### Requirement: Release fixture results are recorded and failures refused
+
+The publication record SHALL bind the evaluator identity, its version and every
+fixture result to the frozen content. Freeze SHALL reject an unsupported or
+unpinned contract, missing fixtures, incompatible inputs and any mismatch
+between evaluated and expected results. It SHALL NOT skip fixtures or fall back
+to another evaluator. A test-only evaluator SHALL NOT validate a real release.
+
+#### Scenario: Reject reporting fixtures that cannot be trusted as tests
+
+- **WHEN** the contract has no supported evaluator, is not pinned to a version, or only a test-only evaluator supports it in a real release
+- **OR** fixtures are missing, cover a check only partly, name another contract or unknown checks, contain incompatible input, or expect another result than the evaluator returns
+- **THEN** freeze writes no record and reports the reason
+- **AND** it neither skips the fixture nor evaluates it with another evaluator
+
+#### Scenario: Keep provider readiness separate from release tooling
+
+- **WHEN** the shared mechanism is validated with the test-only reporting provider
+- **THEN** that provider's contract stays refused for real releases and is not production support
+- **AND** a provider's bundle stays unreleased until its own evaluator and meaningful fixtures exist and pass

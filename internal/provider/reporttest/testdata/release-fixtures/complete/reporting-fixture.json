@@ -1,0 +1,82 @@
+{
+  "format": "konstapel.policy.bundle.reporting-fixture/v1",
+  "contract": "konstapel-reporttest/v1",
+  "description": "Fresh reports for both images: one passing and one failing verdict, every observation attributable.",
+  "evaluationTime": "2026-12-01T12:00:00Z",
+  "input": {
+    "payloadVersion": 1,
+    "maxEvidenceAge": "24h",
+    "subjects": [
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-a",
+        "container": "app",
+        "image": "registry.example/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "namespaceUID": "ns-1",
+        "workloadUID": "w-b",
+        "container": "app",
+        "image": "registry.example/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "checks": [
+      "image-posture-current"
+    ],
+    "reports": [
+      {
+        "id": "r-a",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "verdicts": {
+          "image-posture-current": "Passed"
+        },
+        "evaluatedAt": "2026-12-01T10:00:00Z"
+      },
+      {
+        "id": "r-b",
+        "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "verdicts": {
+          "image-posture-current": "Violated"
+        },
+        "evaluatedAt": "2026-12-01T11:00:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "observations": [
+      {
+        "subject": "ns-1/w-a/app",
+        "check": "image-posture-current",
+        "state": "Attributable",
+        "raw": "Passed",
+        "outcome": "pass",
+        "evaluated": "2026-12-01T10:00:00Z"
+      },
+      {
+        "subject": "ns-1/w-b/app",
+        "check": "image-posture-current",
+        "state": "Attributable",
+        "raw": "Violated",
+        "outcome": "fail",
+        "evaluated": "2026-12-01T11:00:00Z"
+      }
+    ],
+    "evidence": {
+      "completeness": "Complete",
+      "expected": 2,
+      "attributable": 2,
+      "missing": 0,
+      "rejected": 0,
+      "unresolved": 0
+    },
+    "outcomes": {
+      "pass": 1,
+      "fail": 1,
+      "error": 0,
+      "skip": 0,
+      "acceptedRisk": 0,
+      "notApplicable": 0,
+      "unknown": 0
+    }
+  }
+}
