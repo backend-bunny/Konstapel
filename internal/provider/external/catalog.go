@@ -261,7 +261,10 @@ func list(s []string) string {
 // earlier verdict is never reused. Registered checks are reporting-only:
 // Audit only, of kinds no built-in provider owns, without parameters (no
 // provider-supplied parameter schema is known at selection, so parameters
-// are rejected rather than dropped).
+// are rejected rather than dropped), and exception-ineligible: SelfService
+// is rejected by the same rule as for installed kinds
+// (provider.ExceptionProblem over RegisteredCheckKind), whatever the
+// registration allows.
 func (c *Catalog) TargetingSelector() targeting.ProviderSelector {
 	builtIn := c.builtIn.TargetingSelector()
 	return func(req targeting.SelectionRequest) targeting.SelectionVerdict {
@@ -279,7 +282,8 @@ func (c *Catalog) TargetingSelector() targeting.ProviderSelector {
 					Message: fmt.Sprintf("kind %s belongs to the built-in %s, not the registered %s", chk.Kind, owner, req.Provider)})
 				continue
 			}
-			if req.Mode != v1alpha1.ModeAudit {
+			k := RegisteredCheckKind(chk.Kind)
+			if !slices.Contains(k.Modes, req.Mode) {
 				errs = append(errs, provider.SelectionError{Reason: provider.ReasonUnsupportedMode, Check: chk.Name,
 					Message: fmt.Sprintf("%s checks are reporting-only and accept Audit, not %s", req.Provider, req.Mode)})
 			}
@@ -290,9 +294,27 @@ func (c *Catalog) TargetingSelector() targeting.ProviderSelector {
 				errs = append(errs, provider.SelectionError{Reason: provider.ReasonInvalidParameters, Check: chk.Name,
 					Message: fmt.Sprintf("check %s of registered provider %s does not accept parameters", chk.Name, req.Provider)})
 			}
+			if e := provider.ExceptionProblem(k, provider.CheckSelection{Name: chk.Name, Kind: chk.Kind, Exceptions: chk.Exceptions}); e != nil {
+				errs = append(errs, *e)
+			}
 		}
 		v := provider.Verdict(errs)
 		v.Registered = true
 		return v
 	}
+}
+
+// RegisteredCheckKind is the capability contract of every check kind a
+// registered external provider evaluates: reporting-only (no delivery),
+// Audit only, no parameters, and no workload exceptions. An
+// AssessmentProvider declares no check-kind capability: it names a
+// provider, its versions and the protocol capabilities it allows
+// (Collect, Evaluate, Scan), none of which is exception support. So
+// selection never infers exception support from a registration, its
+// reporting capability or its Audit mode (owner decision 2026-12-11);
+// reporting-specific risk acceptance would need its own explicit
+// contract first.
+func RegisteredCheckKind(kind string) provider.CheckKind {
+	return provider.CheckKind{Kind: kind, Delivery: false, Modes: []v1alpha1.EnforcementMode{v1alpha1.ModeAudit},
+		Parameters: provider.ParameterContract{Source: provider.ParametersNone}}
 }

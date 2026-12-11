@@ -128,6 +128,14 @@ the renewal, not from the original acceptance:
 | `ExpiryElapsed` | `expiresAt` is not after the acceptance time. |
 | `LifetimeExceeded` | `expiresAt` is later than the acceptance time plus the **shortest** `maxLifetime` across every applicable contribution. |
 
+Workload exceptions apply only to Kyverno checks. Admission refuses an
+exception that names a reporting-only check, for example a check of a
+registered external provider, whatever eligibility the profile sets
+(`TestRegisteredChecksRefuseWorkloadExceptions`). A profile that sets
+`SelfService` for such a check makes its binding report
+`InvalidConfiguration`
+([exception eligibility of registered checks](external-provider-protocol.md#exception-eligibility-of-registered-checks)).
+
 The admission message starts with the reason, for example
 `Forbidden: policy "disallow-privileged-containers" does not permit
 self-service exceptions in namespace "shop-prod"; restricted by

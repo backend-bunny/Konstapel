@@ -451,7 +451,7 @@ func TestSelectRejectsSelfServiceForExceptionIneligibleKinds(t *testing.T) {
 			}
 			e := errs[0]
 			if e.Reason != provider.ReasonIneligibleExceptions || e.Check != "target" || !strings.Contains(e.Message, `"target"`) ||
-				e.Reason.BindingReason() != v1alpha1.ReasonInvalidConfiguration {
+				!strings.Contains(e.Message, "workload exceptions are unsupported") || e.Reason.BindingReason() != v1alpha1.ReasonInvalidConfiguration {
 				t.Fatalf("error %+v", e)
 			}
 		})

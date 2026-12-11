@@ -106,6 +106,14 @@ contributions that apply to a policy in a namespace, any `Forbidden` wins, even
 from an Audit binding. Otherwise the shortest `maxLifetime` applies. Unresolved
 configuration never grants eligibility.
 
+**Only Kyverno checks accept SelfService.** A check accepts `SelfService` only
+when its provider declares workload-exception support for its kind. Only the
+Kyverno provider does. A reporting-only check, for example a check of a
+registered external provider, does not accept it. For such a check,
+`SelfService` makes the binding report `InvalidConfiguration` and name the
+check. The controller does not change the profile
+([exception eligibility of registered checks](external-provider-protocol.md#exception-eligibility-of-registered-checks)).
+
 **Content is pinned.** `spec.bundle.digest` must be a `sha256:` digest. The
 controller checks that policy names exist in that content once it resolves.
 
