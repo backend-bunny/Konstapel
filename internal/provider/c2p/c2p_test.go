@@ -610,7 +610,10 @@ func TestConversionPathImportsNoClusterOrRegistryClient(t *testing.T) {
 	forbidden := []string{"net", "os/exec", "k8s.io/client-go", "sigs.k8s.io/controller-runtime", "oras.land", "github.com/google/go-containerregistry",
 		"github.com/backend-bunny/Konstapel/internal/bundle/"}
 	for _, f := range []string{"cmd/konstapel-provider/main.go", "internal/provider/c2p/c2p.go", "internal/collector/c2p.go", "internal/collector/export.go", "internal/assessment/provider.go",
-		"internal/provider/c2p/replay.go", "internal/collector/reevaluation.go", "cmd/konstapel/replay.go"} {
+		"internal/provider/c2p/replay.go", "internal/collector/reevaluation.go", "cmd/konstapel/replay.go",
+		// In-tree replay and conversion (add-trivy-vulnerability-assessment
+		// 3.8) and the record helpers they share.
+		"internal/provider/external/intree.go", "internal/provider/external/record.go"} {
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, f), nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)

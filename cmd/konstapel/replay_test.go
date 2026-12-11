@@ -12,8 +12,11 @@ import (
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
+	"github.com/backend-bunny/Konstapel/internal/provider/reporttest"
+	"github.com/backend-bunny/Konstapel/internal/provider/reporttest/intreetest"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 )
 
@@ -113,5 +116,85 @@ func TestReplayCommandExitStatuses(t *testing.T) {
 	}
 	if code := dispatch(context.Background(), []string{"replay", "--package", t.TempDir()}, nil, &stdout, &stderr); code != exitReplayFailed {
 		t.Fatalf("an empty directory: exit %d", code)
+	}
+}
+
+// konstapel replay reads an in-tree reporting-only provider's package
+// (provider record version 3, add-trivy-vulnerability-assessment task 3.8)
+// with the installed providers: recomputed (0) when they read its payload
+// and evaluator versions, unavailable (2) without a capture or without its
+// evaluator version, and failed (1) otherwise. The production providers
+// install no in-tree reporting-only provider, so the command refuses the
+// test-only provider's packages.
+func TestReplayCommandReadsInTreePackages(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	captured := intreetest.WritePackage(t, intreetest.PackageOptions{Root: root})
+	uncaptured := intreetest.WritePackage(t, intreetest.PackageOptions{Root: root, Namespace: true, Uncaptured: "Deadline"})
+	reg := intreetest.InTreeRegistry(t)
+	newer := intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, reporttest.Reporting{})
+	for name, tc := range map[string]struct {
+		dir     string
+		readers *provider.Registry
+		code    int
+		status  string
+		reason  string
+	}{
+		"recomputed":                 {captured.Dir, reg, exitReplayRecomputed, "Recomputed", ""},
+		"without a capture":          {uncaptured.Dir, reg, exitReplayUnavailable, "Unavailable", "closed without a capture (Deadline)"},
+		"without the evaluator":      {captured.Dir, newer, exitReplayUnavailable, "Unavailable", "evaluates with evaluator version 2, not 1"},
+		"the production providers":   {captured.Dir, installed.Registry(), exitReplayFailed, "", "provider konstapel-reporttest/v1 is not installed"},
+		"the production, uncaptured": {uncaptured.Dir, installed.Registry(), exitReplayFailed, "", "provider konstapel-reporttest/v1 is not installed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := replayWith([]string{"--package", tc.dir}, &stdout, &stderr, tc.readers)
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d: %s", code, tc.code, stderr.String())
+			}
+			if tc.code == exitReplayFailed {
+				if stdout.Len() != 0 || !strings.Contains(stderr.String(), tc.reason) {
+					t.Fatalf("stdout %q stderr %q", stdout.String(), stderr.String())
+				}
+				return
+			}
+			var report struct {
+				Capture struct {
+					Provider string `json:"provider"`
+				} `json:"capture"`
+				Stored struct {
+					Evidence json.RawMessage `json:"evidence"`
+				} `json:"stored"`
+				Reevaluation struct {
+					Status         string          `json:"status"`
+					Reason         string          `json:"reason"`
+					MaxEvidenceAge string          `json:"maxEvidenceAge"`
+					Equivalent     *bool           `json:"equivalent"`
+					Evidence       json.RawMessage `json:"evidence"`
+				} `json:"reevaluation"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+				t.Fatal(err)
+			}
+			e := report.Reevaluation
+			if report.Capture.Provider != reporttest.Contract || report.Stored.Evidence == nil || e.Status != tc.status || !strings.Contains(e.Reason, tc.reason) {
+				t.Fatalf("report %s", stdout.String())
+			}
+			if tc.code == exitReplayRecomputed && (e.Equivalent == nil || !*e.Equivalent || e.MaxEvidenceAge != captured.Record.Inputs.MaxEvidenceAge ||
+				!bytes.Equal(e.Evidence, report.Stored.Evidence)) {
+				t.Fatalf("not equivalent: %s", stdout.String())
+			}
+			if tc.code == exitReplayUnavailable && (e.Evidence != nil || e.Equivalent != nil || e.MaxEvidenceAge != "") {
+				t.Fatalf("an unavailable re-evaluation reports results: %s", stdout.String())
+			}
+		})
+	}
+	// The command itself uses the production providers.
+	var stdout, stderr bytes.Buffer
+	if code := dispatch(context.Background(), []string{"replay", "--package", captured.Dir}, nil, &stdout, &stderr); code != exitReplayFailed ||
+		!strings.Contains(stderr.String(), "is not installed") {
+		t.Fatalf("konstapel replay of a test-only package: exit %d %s", code, stderr.String())
 	}
 }

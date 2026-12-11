@@ -105,6 +105,9 @@ type InTreePackage struct {
 	Dir     string
 	Record  external.InTreeRecord
 	Payload json.RawMessage
+	// Frozen is the frozen copy of the bundle the package was exported
+	// from, as the content cache holds it. Removing it evicts the cache.
+	Frozen string
 }
 
 // WritePackage writes a synthetic in-tree package into a new directory.
@@ -225,7 +228,64 @@ func WritePackage(t testing.TB, o PackageOptions) InTreePackage {
 	if _, err := collector.Export(context.Background(), req); err != nil {
 		t.Fatalf("export: %v", err)
 	}
-	return InTreePackage{Dir: dir, Record: rec, Payload: payload}
+	return InTreePackage{Dir: dir, Record: rec, Payload: payload, Frozen: frozenDir}
+}
+
+// RegistryWith is a test registry whose synthetic provider descriptor is
+// changed by f, with impl as its in-tree implementation (none when nil).
+func RegistryWith(t testing.TB, f func(d *provider.Descriptor), impl provider.Reporting) *provider.Registry {
+	t.Helper()
+	d := reporttest.Descriptor()
+	f(&d)
+	r, err := provider.New(kyverno.Contract, kyverno.Descriptor(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if impl != nil {
+		if r, err = r.WithReporting(map[string]provider.Reporting{d.Contract(): impl}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r
+}
+
+// RewriteRecord edits the package's record and, so that the edit is not
+// caught by the stored-evaluation check alone, its stored evaluation to
+// the edited record's derivation.
+func RewriteRecord(t testing.TB, dir string, f func(r *external.InTreeRecord)) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, collector.RegisteredRecordFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec external.InTreeRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	f(&rec)
+	b, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	RewriteFile(t, dir, collector.RegisteredRecordFile, append(b, '\n'))
+	if ev, err := rec.Derive(); err == nil {
+		b, err := json.MarshalIndent(ev, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		RewriteFile(t, dir, collector.EvaluationFile, append(b, '\n'))
+	}
+}
+
+// RewriteCapture replaces the package's capture with the envelope of h
+// and payload.
+func RewriteCapture(t testing.TB, dir string, h collector.CaptureHeader, payload []byte) {
+	t.Helper()
+	b, err := collector.EncodeEnvelope(h, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	RewriteFile(t, dir, collector.CaptureFile, b)
 }
 
 // RewriteFile replaces a package file and its descriptor entry (size and

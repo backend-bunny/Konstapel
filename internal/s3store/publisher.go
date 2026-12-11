@@ -857,39 +857,6 @@ func validateAssessmentFiles(dir string, d publication.Descriptor) error {
 	return collector.VerifyContent(dir, d.Revisions.Content)
 }
 
-// namespaceRecordScope checks the namespace part every single-source
-// provider record shares: the record's view is the projection to the
-// package's namespace, and the record counts or locates no withheld
-// item. It returns the namespace the package may disclose.
-func namespaceRecordScope(d publication.Descriptor, view collector.CaptureV2, withheld int, diagnostics []external.Diagnostic) (projection.Scope, error) {
-	q := d.Scope.Request
-	switch p := view.Projection; {
-	case q == nil || p == nil || p.NamespaceUID != q.NamespaceUID || p.Namespace != q.Namespace:
-		return projection.Scope{}, errors.New("namespace scope: the provider record's view is not this namespace's projection")
-	case withheld != 0 || len(diagnostics) > 0:
-		return projection.Scope{}, errors.New("namespace scope: the provider record counts or locates withheld items")
-	}
-	if err := collector.ValidateProjection(view); err != nil {
-		return projection.Scope{}, fmt.Errorf("namespace scope: %w", err)
-	}
-	return projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, nil
-}
-
-// namespaceRecordInventory checks that a single-source record's inventory
-// names only the package's namespace, and that its diagnostic, if any, is
-// a namespace diagnostic's fixed text.
-func namespaceRecordInventory(d publication.Descriptor, ns projection.Scope, inv external.Inventory) error {
-	for _, s := range inv.Subjects {
-		if s.NamespaceUID != ns.UID {
-			return errors.New("namespace scope: the inventory names another namespace")
-		}
-	}
-	if err := collector.ValidateNamespaceDiagnostic(d.Diagnostic); err != nil {
-		return fmt.Errorf("namespace scope: %w", err)
-	}
-	return nil
-}
-
 // validateInTree is record validation of provider record version 3, an
 // in-tree reporting-only provider's package (design Decision 5): the
 // package reads through its record with the installed providers
@@ -914,8 +881,10 @@ func validateInTree(dir string, d publication.Descriptor, readers *provider.Regi
 		return err
 	}
 	if d.Scope.Kind == publication.ScopeNamespace {
-		// Disclosure is checked before anything evaluates the payload.
-		if err := validateInTreeNamespace(d, p, readers); err != nil {
+		// Disclosure is checked before anything evaluates the payload,
+		// through the provider's namespace extractor (shared with
+		// offline replay).
+		if err := p.CheckNamespace(readers); err != nil {
 			return err
 		}
 	}
@@ -924,57 +893,6 @@ func validateInTree(dir string, d publication.Descriptor, readers *provider.Regi
 	}
 	_, err = p.Recompute(readers)
 	return err
-}
-
-// validateInTreeNamespace is the namespace check of a version 3 package:
-// the shared checks of the view, withheld items, inventory and diagnostic;
-// a frozen scope and container inventory of this namespace only; and a
-// retained capture that discloses only this namespace, read back by the
-// provider's namespace extractor and checked by projection.Check. A
-// provider without an extractor for the payload has no namespace
-// packages.
-func validateInTreeNamespace(d publication.Descriptor, p external.InTreePackage, readers *provider.Registry) error {
-	rec := p.Record
-	ns, err := namespaceRecordScope(d, rec.View, rec.Withheld, rec.Diagnostics)
-	if err != nil {
-		return err
-	}
-	for _, n := range rec.Inventory.Scope.Namespaces {
-		if n.UID != ns.UID {
-			return errors.New("namespace scope: the inventory's scope names another namespace")
-		}
-	}
-	if len(rec.Containers) > 0 {
-		ci, err := collector.ReadContainerInventory(rec.Containers)
-		if err != nil {
-			return fmt.Errorf("namespace scope: %w", err)
-		}
-		for _, u := range ci.Uses {
-			if u.Workload.NamespaceUID != ns.UID {
-				return errors.New("namespace scope: the container inventory names another namespace")
-			}
-		}
-		for _, u := range ci.Unattributed {
-			if u.NamespaceUID != ns.UID {
-				return errors.New("namespace scope: the container inventory names another namespace")
-			}
-		}
-	}
-	if rec.Uncaptured == nil {
-		impl, err := readers.Reporting(rec.Provider.Contract)
-		if err != nil {
-			return fmt.Errorf("namespace scope: %w", err)
-		}
-		h := p.Capture.Header
-		extractors := collector.NamespaceExtractors{}
-		if x := impl.Extractor(h.PayloadVersion); x != nil {
-			extractors[collector.PayloadRef{Provider: h.Provider, Version: h.PayloadVersion}] = x
-		}
-		if err := p.Capture.ValidateNamespace(ns, extractors); err != nil {
-			return fmt.Errorf("namespace scope: %w", err)
-		}
-	}
-	return namespaceRecordInventory(d, ns, rec.Inventory)
 }
 
 // validateRegistered validates a registered external provider's package
@@ -1009,7 +927,7 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 	if err != nil {
 		return err
 	}
-	ns, err := namespaceRecordScope(d, rec.View, rec.Withheld, rec.Diagnostics)
+	ns, err := external.NamespaceRecordScope(d, rec.View, rec.Withheld, rec.Diagnostics)
 	if err != nil {
 		return err
 	}
@@ -1032,7 +950,7 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 			return fmt.Errorf("namespace scope: %w", err)
 		}
 	}
-	return namespaceRecordInventory(d, ns, rec.Inventory)
+	return external.NamespaceRecordInventory(d, ns, rec.Inventory)
 }
 
 // validateCombinedNamespace is validateRegistered's namespace check of a
