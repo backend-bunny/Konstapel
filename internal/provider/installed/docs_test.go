@@ -53,6 +53,7 @@ func documentedExamples(t *testing.T) map[string]any {
 		"collection-limits":                documentedLimits(),
 		"capability-matrix":                capabilityMatrix(t),
 		"controller-role-writes":           controllerRoleWrites(t),
+		"controller-role-node-reads":       controllerRoleNodeReads(t),
 		"capture-headers":                  captures,
 		"capture-rejections":               rejectedCaptures,
 		"retained-interpretations":         retainedInterpretations(t),

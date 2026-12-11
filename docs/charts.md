@@ -692,6 +692,24 @@ replica contends, takeover after a rolling replacement, a restart from zero
 replicas and abrupt leader loss, failing on any refused Lease request in a
 controller log.
 
+**Node reads.** The generated ClusterRole grants `get` on `nodes`, and
+nothing else on Nodes: no `list`, `watch`, write or subresource. The
+container inventory (only for a provider that declares
+`inventory: Containers`; no shipped provider does yet) reads the Node each
+in-scope Pod is assigned to, by name and uncached, to resolve that Pod's
+operating system. No Node informer or cache is started. Nodes are
+cluster-scoped, so RBAC cannot narrow the grant to some Nodes. Every Pod's
+`spec.nodeName` names its Node, so the ServiceAccount can in effect read
+every Node of the cluster, one at a time. The grant is present in every
+configuration, whether or not such a provider is installed
+([assessment provider guide](assessment-providers.md)).
+`TestRuntimeChartControllerNodeAccess` asserts the exact Node grants in each
+chart configuration, and `TestControllerRoleReadsNodesByNameOnly` checks the
+generated role. `TestLiveContainerInventoryNodePlatform` (assessments
+acceptance group) checks the allowed and denied Node requests against a real
+API server, and resolves a Pod's platform from its real Node under these
+grants.
+
 **Metrics reviews (only with `metrics.enabled`).** The controller
 ServiceAccount gains exactly two cluster-scoped grants, `create` on
 `authentication.k8s.io/tokenreviews` and `create` on

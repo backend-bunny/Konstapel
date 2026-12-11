@@ -35,7 +35,8 @@
       "TestLiveAssessmentRuns",
       "TestLiveEngineCorrelation",
       "TestLiveIntegratedAssessments",
-      "TestLiveSupportingEvidenceAcceptance"
+      "TestLiveSupportingEvidenceAcceptance",
+      "TestLiveContainerInventoryNodePlatform"
     ]
   },
   "storage": {

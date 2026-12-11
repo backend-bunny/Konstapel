@@ -10,6 +10,9 @@ package controller
 // +kubebuilder:rbac:groups=compliance.erenius.io,resources=compliancebindings;complianceprofiles,verbs=get;list;watch
 // +kubebuilder:rbac:groups=compliance.erenius.io,resources=compliancebindings/status,verbs=get;patch
 // +kubebuilder:rbac:groups="",resources=namespaces;pods;replicationcontrollers,verbs=get;list;watch
+// Nodes: get by name only, uncached, for the container inventory's platform
+// (listContainerInventory). No list, no watch, no write.
+// +kubebuilder:rbac:groups="",resources=nodes,verbs=get
 // +kubebuilder:rbac:groups=apps,resources=deployments;daemonsets;statefulsets;replicasets,verbs=get;list;watch
 // +kubebuilder:rbac:groups=batch,resources=jobs;cronjobs,verbs=get;list;watch
 // +kubebuilder:rbac:groups=wgpolicyk8s.io,resources=policyreports,verbs=get;list;watch
@@ -30,6 +33,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -156,7 +160,9 @@ type AssessmentReconciler struct {
 	ready   readiness
 	// Reader reads runs uncached. A run created moments ago may be missing
 	// from the informer cache, and treating that as "finished" would free
-	// the binding's slot while the run executes. Defaults to Client.
+	// the binding's slot while the run executes. It also reads Nodes by name
+	// for the container inventory, so no Node informer is ever started.
+	// Defaults to Client.
 	Reader client.Reader
 	// CollectionLimits bound each evidence collection: Options.CollectionLimits,
 	// from the controller's --collection-* flags. Zero fields are
@@ -569,8 +575,14 @@ func (r *AssessmentReconciler) listWorkloads(ctx context.Context, scope provider
 // and nothing for any other provider, which then makes no further read.
 // Pods, ReplicaSets and Jobs are host reads in the scope namespaces only,
 // through the same listing as the workloads (and the same RBAC and
-// watches); no report or provider source is read. The in-tree reporting
-// run that consumes it is task 3.3/3.4 (design seam rows 4 and 5).
+// watches); no report or provider source is read. Each Pod's platform is
+// resolved from its own assigned Node (owner decision 2026-12-11): the
+// Nodes the Pods name are read one by one, by name, through the uncached
+// API reader (RBAC get on nodes only). Nothing lists, watches or caches
+// Nodes, so a controller whose providers do not declare the container
+// inventory never reads a Node. A Node not found is recorded as such; any
+// other failed read fails the inventory. The in-tree reporting run that
+// consumes it is task 3.3/3.4 (design seam rows 4 and 5).
 func (r *AssessmentReconciler) listContainerInventory(ctx context.Context, d provider.Descriptor, scope provider.Scope, workloads []collector.ListedObject) (*collector.ContainerInventory, error) {
 	if d.Inventory != provider.InventoryContainers {
 		return nil, nil
@@ -582,7 +594,22 @@ func (r *AssessmentReconciler) listContainerInventory(ctx context.Context, d pro
 	if len(unlisted) > 0 {
 		return nil, fmt.Errorf("container inventory reads are not collected: %s", strings.Join(unlisted, "; "))
 	}
-	inv, err := collector.FreezeContainers(workloads, host)
+	var nodes []assessment.Object
+	for _, name := range collector.AssignedNodes(workloads, host) {
+		n := &corev1.Node{}
+		switch err := r.reader().Get(ctx, client.ObjectKey{Name: name}, n); {
+		case apierrors.IsNotFound(err):
+			continue
+		case err != nil:
+			return nil, fmt.Errorf("reading node %s for the container inventory: %w", name, err)
+		}
+		o, err := runtime.DefaultUnstructuredConverter.ToUnstructured(n)
+		if err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, o)
+	}
+	inv, err := collector.FreezeContainers(workloads, host, nodes)
 	if err != nil {
 		return nil, err
 	}

@@ -90,7 +90,7 @@ func TestHostInventoryReproducesCorrelationFixtures(t *testing.T) {
 	for _, name := range []string{"owners", "platform", "recreate", "retag"} {
 		for phaseName, p := range loadScenario(t, name) {
 			workloads, host := hostListing(p)
-			inv, err := collector.FreezeContainers(workloads, host)
+			inv, err := collector.FreezeContainers(workloads, host, nil)
 			if err != nil {
 				t.Fatalf("%s/%s: %v", name, phaseName, err)
 			}
@@ -156,7 +156,7 @@ func TestHostInventoryReproducesCorrelationFixtures(t *testing.T) {
 func TestControllerAssociationsShareThePodUse(t *testing.T) {
 	p := loadScenario(t, "owners")["scanned"]
 	workloads, host := hostListing(p)
-	inv, err := collector.FreezeContainers(workloads, host)
+	inv, err := collector.FreezeContainers(workloads, host, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,8 +181,9 @@ func TestControllerAssociationsShareThePodUse(t *testing.T) {
 			t.Errorf("no Pod association for %s", res)
 		}
 	}
-	// The fixtures declare no operating system: every use records it as
-	// unknown instead of assuming Linux.
+	// The fixtures declare no operating system and retain no Node (and the
+	// rebuilt Pods name none): without Node evidence every use records the
+	// platform as unknown instead of assuming Linux.
 	if !slices.ContainsFunc(inv.Uses, func(u collector.ContainerUse) bool { return u.Has(collector.ReasonPlatformUnknown) }) {
 		t.Error("undeclared platform not recorded")
 	}

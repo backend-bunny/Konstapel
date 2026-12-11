@@ -269,6 +269,66 @@ func TestRuntimeChartControllerLeaseAccess(t *testing.T) {
 	}
 }
 
+// nodeGrants are the grants on core Nodes, sorted and de-duplicated.
+func nodeGrants(gs []grant) []string {
+	var out []string
+	for _, g := range gs {
+		if g.resource == "nodes" || strings.HasPrefix(g.resource, "nodes/") {
+			out = append(out, g.String())
+		}
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+// The effective Node access of the controller ServiceAccount is get by name,
+// cluster-wide, and nothing else (docs/charts.md, "Controller ServiceAccount
+// boundary"): the container inventory reads the Node each in-scope Pod is
+// assigned to, uncached, to resolve its platform. Nothing lists or watches
+// Nodes (no informer, no cache), no subresource is granted, and nothing
+// writes Nodes, in every chart configuration.
+func TestRuntimeChartControllerNodeAccess(t *testing.T) {
+	for name, set := range map[string][]string{
+		"defaults":             nil,
+		"bundles":              {"bundles.sourcesConfigMap=" + sourcesCM, "bundles.referencedConfigMaps={registry-ca}", "bundles.referencedSecrets={registry-cred,org-key}"},
+		"metrics":              {"metrics.enabled=true", "metrics.readers[0].namespace=monitoring", "metrics.readers[0].name=prometheus-k8s"},
+		"exception revocation": {"exceptions.webhooks.enabled=true", "exceptions.revocationProcessing.enabled=true"},
+		"external providers":   {"externalProviders.enabled=true", "externalProviders.clientCertSecretName=" + clientCertSecret},
+	} {
+		t.Run(name, func(t *testing.T) {
+			docs, out, err := render(t, controllerNS, append([]string{"image.digest=" + digest}, set...)...)
+			if err != nil {
+				t.Fatal(out)
+			}
+			gs := controllerGrants(t, docs)
+			if got, want := nodeGrants(gs), []string{"<cluster> nodes get <any>"}; !reflect.DeepEqual(got, want) {
+				t.Fatalf("effective Node grants\n got %q\nwant %q", got, want)
+			}
+			for _, q := range []struct {
+				resource, verb, name string
+				want                 bool
+			}{
+				{"nodes", "get", "worker-1", true},
+				{"nodes", "list", "", false},
+				{"nodes", "watch", "", false},
+				{"nodes", "watch", "worker-1", false},
+				{"nodes", "create", "", false},
+				{"nodes", "update", "worker-1", false},
+				{"nodes", "patch", "worker-1", false},
+				{"nodes", "delete", "worker-1", false},
+				{"nodes", "deletecollection", "", false},
+				{"nodes/status", "get", "worker-1", false},
+				{"nodes/status", "patch", "worker-1", false},
+				{"nodes/proxy", "get", "worker-1", false},
+			} {
+				if got := allowed(gs, "", q.resource, q.verb, q.name); got != q.want {
+					t.Errorf("%s %s %q: allowed=%v, want %v", q.resource, q.verb, q.name, got, q.want)
+				}
+			}
+		})
+	}
+}
+
 // Until the exception owner's native grant path and its capability gate
 // land, the runtime chart cannot activate an exception grant
 // (add-helm-oci-distribution 4.3, docs/charts.md "Exception admission
