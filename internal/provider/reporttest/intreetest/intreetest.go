@@ -1,4 +1,11 @@
-package reporttest
+// Package intreetest writes the test-only reporting provider's in-tree
+// packages (add-trivy-vulnerability-assessment tasks 3.6 and 3.7) and
+// builds the test registry that reads them. It is test-only: it imports
+// internal/provider/reporttest, which panics when linked into a binary,
+// and no shipped binary links either. It is separate from reporttest so
+// that the synthetic adapter keeps importing no Kyverno-shaped package
+// (internal/provider/conformance TestHarnessHasNoKyvernoDependencies).
+package intreetest
 
 import (
 	"context"
@@ -25,6 +32,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
 	"github.com/backend-bunny/Konstapel/internal/provider/projection"
+	"github.com/backend-bunny/Konstapel/internal/provider/reporttest"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -43,9 +51,9 @@ import (
 // implementation (Reporting).
 func InTreeRegistry(t testing.TB) *provider.Registry {
 	t.Helper()
-	r, err := provider.New(kyverno.Contract, kyverno.Descriptor(), Descriptor())
+	r, err := provider.New(kyverno.Contract, kyverno.Descriptor(), reporttest.Descriptor())
 	if err == nil {
-		r, err = r.WithReporting(map[string]provider.Reporting{Contract: Reporting{}})
+		r, err = r.WithReporting(map[string]provider.Reporting{reporttest.Contract: reporttest.Reporting{}})
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -108,9 +116,9 @@ func WritePackage(t testing.TB, o PackageOptions) InTreePackage {
 			t.Fatal(err)
 		}
 	}
-	i := strings.LastIndex(CheckKind, "/")
-	api, kindName := CheckKind[:i], CheckKind[i+1:]
-	a, err := bundletest.Reporting(o.Root, bundletest.ReportingOptions{Contract: Contract, APIVersion: api, Kind: kindName,
+	i := strings.LastIndex(reporttest.CheckKind, "/")
+	api, kindName := reporttest.CheckKind[:i], reporttest.CheckKind[i+1:]
+	a, err := bundletest.Reporting(o.Root, bundletest.ReportingOptions{Contract: reporttest.Contract, APIVersion: api, Kind: kindName,
 		Checks: []bundletest.ReportingCheck{{Name: PackageCheck}}})
 	fail(err)
 	d := a.Descriptor
@@ -124,7 +132,7 @@ func WritePackage(t testing.TB, o PackageOptions) InTreePackage {
 	fail(err)
 
 	revision := targeting.CheckRevision(targeting.CheckInput{Cluster: PackageCluster, BindingUID: "uid-rep", BindingEpoch: 1, ProfileUID: "uid-rep",
-		ProfileGeneration: 1, Provider: Contract, EvaluatorVersion: Descriptor().EvaluatorVersion, Kind: CheckKind, Policy: PackageCheck,
+		ProfileGeneration: 1, Provider: reporttest.Contract, EvaluatorVersion: reporttest.Descriptor().EvaluatorVersion, Kind: reporttest.CheckKind, Policy: PackageCheck,
 		BundleName: ref.Name, BundleDigest: ref.Digest, ConfigurationDigest: "sha256:" + strings.Repeat("e", 64)})
 	enginePolicy := "konstapel-" + PackageCheck + "-0000000000000000"
 	workloads := slices.Clone(packageWorkloads)
@@ -133,15 +141,15 @@ func WritePackage(t testing.TB, o PackageOptions) InTreePackage {
 	}
 
 	inv := external.Inventory{Scope: provider.Scope{Cluster: PackageCluster, Namespaces: []provider.Namespace{}}, Subjects: []external.Subject{},
-		CheckKinds: []string{CheckKind}}
+		CheckKinds: []string{reporttest.CheckKind}}
 	view := collector.CaptureV2{Version: collector.CaptureV2Version, Cluster: PackageCluster, Window: collector.CaptureWindow{Started: packageStarted, Closed: packageClosed},
 		MappingSHA256: ref.Digest, Stale: []targeting.StaleScope{}, Workloads: []collector.Workload{}, Reports: []assessment.Object{},
 		Checks: []collector.Check{{EnginePolicy: enginePolicy, Name: PackageCheck, SHA256: assessment.Digest(string(definition))}}}
-	in := Input{MaxEvidenceAge: packageAge.String(), Checks: []string{PackageCheck}, Subjects: []Subject{}, Reports: []Report{}}
+	in := reporttest.Input{MaxEvidenceAge: packageAge.String(), Checks: []string{PackageCheck}, Subjects: []reporttest.Subject{}, Reports: []reporttest.Report{}}
 	evaluated := packageClosed.Add(-30 * time.Minute)
 	for _, w := range packageWorkloads {
-		in.Subjects = append(in.Subjects, Subject{NamespaceUID: w.namespaceUID, WorkloadUID: w.uid, Container: "app", Image: "registry.example/app@" + w.digest})
-		in.Reports = append(in.Reports, Report{ID: "posture-" + w.namespace, Digest: w.digest, EvaluatedAt: &evaluated, Verdicts: map[string]string{PackageCheck: w.verdict}})
+		in.Subjects = append(in.Subjects, reporttest.Subject{NamespaceUID: w.namespaceUID, WorkloadUID: w.uid, Container: "app", Image: "registry.example/app@" + w.digest})
+		in.Reports = append(in.Reports, reporttest.Report{ID: "posture-" + w.namespace, Digest: w.digest, EvaluatedAt: &evaluated, Verdicts: map[string]string{PackageCheck: w.verdict}})
 	}
 	for _, w := range workloads {
 		state := assessment.Digest(w.uid)
@@ -170,17 +178,17 @@ func WritePackage(t testing.TB, o PackageOptions) InTreePackage {
 	view.Expected, err = collector.BuildInventory(view.Subjects, view.Checks, view.Workloads, view.MappingSHA256)
 	fail(err)
 
-	payload, err := Payload(in)
+	payload, err := reporttest.Payload(in)
 	fail(err)
 	if o.Namespace {
-		payload, err = Extractor{}.Extract(payload, projection.Scope{Name: workloads[0].namespace, UID: workloads[0].namespaceUID})
+		payload, err = reporttest.Extractor{}.Extract(payload, projection.Scope{Name: workloads[0].namespace, UID: workloads[0].namespaceUID})
 		fail(err)
 	}
 	rec := external.InTreeRecord{Version: external.RecordVersionInTree,
-		Provider: external.InTreeProvider{Contract: Contract, PayloadVersion: PayloadVersion, EvaluatorVersion: Descriptor().EvaluatorVersion,
-			InventoryShape: external.InventoryShapeOf(Descriptor().Inventory)},
+		Provider: external.InTreeProvider{Contract: reporttest.Contract, PayloadVersion: reporttest.PayloadVersion, EvaluatorVersion: reporttest.Descriptor().EvaluatorVersion,
+			InventoryShape: external.InventoryShapeOf(reporttest.Descriptor().Inventory)},
 		Inventory: inv, View: view, EvaluatedAt: packageClosed, Content: []external.ContentRef{{Bundle: ref.Name, ManifestDigest: ref.Digest}},
-		Checks:  []external.InTreeCheck{{Kind: CheckKind, Name: PackageCheck, Definition: definition, CheckRevision: revision}},
+		Checks:  []external.InTreeCheck{{Kind: reporttest.CheckKind, Name: PackageCheck, Definition: definition, CheckRevision: revision}},
 		Inputs:  external.InTreeInputs{MaxEvidenceAge: packageAge.String()},
 		Results: []external.Result{}}
 	reg := &collector.RegisteredCapture{}
@@ -189,10 +197,10 @@ func WritePackage(t testing.TB, o PackageOptions) InTreePackage {
 		rec.Uncaptured = &external.Uncaptured{Reason: o.Uncaptured}
 		rec.Results = external.UncapturedAssessment(inv, o.Uncaptured).Results
 		failure = &collector.ContentFailure{Reason: collector.ReasonCollectionIncomplete,
-			Message: fmt.Sprintf("the %s collection closed without a capture (%s)", Contract, o.Uncaptured)}
+			Message: fmt.Sprintf("the %s collection closed without a capture (%s)", reporttest.Contract, o.Uncaptured)}
 		payload = nil
 	} else {
-		ev, err := Reporting{}.Evaluate(rec.Input(payload))
+		ev, err := reporttest.Reporting{}.Evaluate(rec.Input(payload))
 		fail(err)
 		as, err := external.AssessInTree(inv, packageClosed, ev)
 		fail(err)

@@ -15,6 +15,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
 	"github.com/backend-bunny/Konstapel/internal/provider/reporttest"
+	"github.com/backend-bunny/Konstapel/internal/provider/reporttest/intreetest"
 )
 
 // Provider record version 3, the in-tree reporting-only provider's record
@@ -28,10 +29,10 @@ const (
 	combinedFixture   = "../../../testdata/providers/replay/combined-package"
 )
 
-func inTreePackage(t *testing.T, o reporttest.PackageOptions) reporttest.InTreePackage {
+func inTreePackage(t *testing.T, o intreetest.PackageOptions) intreetest.InTreePackage {
 	t.Helper()
 	o.Root = "../../.."
-	return reporttest.WritePackage(t, o)
+	return intreetest.WritePackage(t, o)
 }
 
 func readFile(t *testing.T, path string) []byte {
@@ -60,7 +61,7 @@ func editJSON(t *testing.T, raw []byte, f func(m map[string]any)) []byte {
 }
 
 func TestInTreeRecordReadsBack(t *testing.T) {
-	for name, o := range map[string]reporttest.PackageOptions{"binding": {}, "namespace": {Namespace: true},
+	for name, o := range map[string]intreetest.PackageOptions{"binding": {}, "namespace": {Namespace: true},
 		"uncaptured": {Uncaptured: "Deadline"}, "no subjects": {Uncaptured: external.ReasonNoSubjects}} {
 		t.Run(name, func(t *testing.T) {
 			p := inTreePackage(t, o)
@@ -83,7 +84,7 @@ func TestInTreeRecordReadsBack(t *testing.T) {
 			}
 			if o.Uncaptured == "" {
 				capture := readFile(t, filepath.Join(p.Dir, collector.CaptureFile))
-				doc, err := external.ReadInTreeCapture(capture, rec, reporttest.InTreeRegistry(t))
+				doc, err := external.ReadInTreeCapture(capture, rec, intreetest.InTreeRegistry(t))
 				if err != nil || doc.Header != rec.Provider.Header() || doc.Header.Registration != nil {
 					t.Fatalf("capture %+v: %v", doc.Header, err)
 				}
@@ -95,7 +96,7 @@ func TestInTreeRecordReadsBack(t *testing.T) {
 // A version 3 record never carries a registered or remote identity, at
 // its top level or in its provider identity, and is refused by name.
 func TestInTreeRecordRefusesARemoteIdentity(t *testing.T) {
-	p := inTreePackage(t, reporttest.PackageOptions{})
+	p := inTreePackage(t, intreetest.PackageOptions{})
 	raw := readFile(t, filepath.Join(p.Dir, collector.RegisteredRecordFile))
 	var registered map[string]any
 	if err := json.Unmarshal(readFile(t, filepath.Join(registeredFixture, collector.RegisteredRecordFile)), &registered); err != nil {
@@ -135,7 +136,7 @@ func TestInTreeRecordRefusesARemoteIdentity(t *testing.T) {
 // The record is decoded strictly: no unknown member, no data after it,
 // no other version, and no member of a registered record's evaluation.
 func TestInTreeRecordIsStrict(t *testing.T) {
-	p := inTreePackage(t, reporttest.PackageOptions{})
+	p := inTreePackage(t, intreetest.PackageOptions{})
 	raw := readFile(t, filepath.Join(p.Dir, collector.RegisteredRecordFile))
 	for name, b := range map[string][]byte{
 		"data after the record":      append(bytes.Clone(raw), []byte(`{}`)...),
@@ -168,7 +169,7 @@ func TestInTreeRecordIsStrict(t *testing.T) {
 // A version 3 record is never read as a registered one: the version 1
 // and 2 decoders refuse it, and registered replay names it.
 func TestRegisteredReadersRefuseVersion3(t *testing.T) {
-	p := inTreePackage(t, reporttest.PackageOptions{})
+	p := inTreePackage(t, intreetest.PackageOptions{})
 	raw := readFile(t, filepath.Join(p.Dir, collector.RegisteredRecordFile))
 	if _, err := external.ReadRecord(raw); err == nil {
 		t.Error("the version 1 decoder reads a version 3 record")
@@ -199,7 +200,7 @@ func TestRegisteredReadersRefuseVersion3(t *testing.T) {
 // The record is consistent on its own: each rule refuses a record that
 // breaks it.
 func TestInTreeRecordValidates(t *testing.T) {
-	p := inTreePackage(t, reporttest.PackageOptions{})
+	p := inTreePackage(t, intreetest.PackageOptions{})
 	raw := readFile(t, filepath.Join(p.Dir, collector.RegisteredRecordFile))
 	prov := func(f func(p map[string]any)) func(m map[string]any) {
 		return func(m map[string]any) { f(m["provider"].(map[string]any)) }
@@ -275,7 +276,7 @@ func TestInTreeRecordValidates(t *testing.T) {
 			}
 		})
 	}
-	u := inTreePackage(t, reporttest.PackageOptions{Uncaptured: "Deadline"})
+	u := inTreePackage(t, intreetest.PackageOptions{Uncaptured: "Deadline"})
 	raw = readFile(t, filepath.Join(u.Dir, collector.RegisteredRecordFile))
 	for name, f := range map[string]func(m map[string]any){
 		"no reason":      func(m map[string]any) { m["uncaptured"] = map[string]any{"reason": ""} },
@@ -295,7 +296,7 @@ func TestInTreeRecordValidates(t *testing.T) {
 // The capture is a version 3 envelope that records no registration and
 // whose header is exactly the record's provider identity.
 func TestInTreeCaptureIsTheRecordsProvider(t *testing.T) {
-	p := inTreePackage(t, reporttest.PackageOptions{})
+	p := inTreePackage(t, intreetest.PackageOptions{})
 	rec := p.Record
 	// A registry that reads payload versions 1 and 2 and the synthetic
 	// provider under another name, so only the header check can refuse.
