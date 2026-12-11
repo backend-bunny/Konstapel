@@ -6,9 +6,15 @@ do not need the OpenSpec task history to interpret it.
 
 **Version.** Release-please PR #472 proposes version 0.6.0, so this page
 calls the release 0.6.0. If release-please proposes another version, the
-content still describes the first release after 0.5.0. The page describes
-`main` at `c5cb0e4` (#509), the last commit in #472's changelog, and the
-hardening of the registered package readers that merged after it (#543).
+content still describes the first release after 0.5.0.
+
+**Pinned commit.** This page describes `main` at `204a53a` (#548), with
+every commit in `git log v0.5.0..204a53a`. An earlier version of this page
+described `main` at `c5cb0e4` (#509). This version adds the 39 commits after
+it. So it covers everything that 0.6.0 contains if `main` is still at
+`204a53a` when #472 is merged. Release-please cuts the release from the
+`main` commit at merge time. A commit merged after `204a53a` is not described here, and a
+maintainer must review it before publication.
 
 Each claim names the test that backs it. "Release" means the check runs in
 the release workflow itself, against the frozen release artifacts
@@ -47,12 +53,16 @@ and uninstall, #439), 6.1.1 (reporting conformance suite, #440) and 6.3.1
 (runnable authoring guide, #443), and the split-hardening final validation
 and archive (4.1, #437). 0.5.0 contains them, and this page records them as
 shipped in 0.5.0. The two "After 0.5.0" sections of the 0.5.0 page are
-folded into this page.
+folded into this page. So are the "After 0.6.0" notes of the earlier version
+of this page: the SelfService rejection (#546) ships in 0.6.0 (owner
+decision 2026-12-11).
 
 ## What changed since 0.5.0
 
-Every user-visible change in `git log v0.5.0..c5cb0e4`, in summary. The
-sections below give the evidence.
+Every change in `git log v0.5.0..204a53a`, in summary. Documentation-only
+records of OpenSpec decisions and evidence (for example #499 and #500) and
+the earlier version of this page (#513) are not listed. The sections below
+give the evidence.
 
 | Change | PRs | State in 0.6.0 |
 | --- | --- | --- |
@@ -63,45 +73,15 @@ sections below give the evidence.
 | Scan conformance suite, installed scan acceptance, scan walkthrough and authoring guide | #492, #498, #496, #497 | Test and documentation evidence |
 | Removal of the scan dispatch gate (`--experimental-scan-dispatch`) | #510 | Done. The deprecated flag is accepted for one release |
 | Combined narrow-scan package readers (provider record version 2) | #509 | Supported for reading. No writer ships |
-| Security hardening: registered package readers refuse a provider record with an incomplete registration identity | #543 | Done. No release writes such a record |
+| Security hardening: registered package readers refuse a provider record with an incomplete registration identity, and bind the capture's evaluator version | #543 | Done. No release writes such a record |
+| **Breaking.** `SelfService` eligibility for a check of a registered external provider is rejected with `InvalidConfiguration` | #546 | Done. Profiles that set it need a change before or after the upgrade ([upgrading](#upgrading-from-050)) |
+| The controller ClusterRole gains `get` on `nodes` (no `list` or `watch`), for the opt-in container inventory | #544 | RBAC addition in every installation. No shipped provider uses it, and no run path reads a Node in 0.6.0 |
+| Release fixture runner for reporting-only bundles (`bundlerelease freeze`) | #545 | Release tooling. It supports no reporting contract yet, so it releases no reporting-only bundle |
+| Trivy groundwork: operator fixtures and investigations (1.1 to 1.6). Descriptor, check revisions, readiness plumbing and exception ineligibility (2.1 to 2.5). Container inventory (3.1). Check definitions and an unreleased bundle source (5.3, 5.4) | #516, #517, #518, #520, #521, #542, #523, #525, #531, #533, #527, #534, #544, #535, #536, #540 | **Not supported.** Trivy is not registered and no binding can select it ([Trivy](#trivy-is-not-supported-in-060)) |
 | Architecture views, documentation site guides, glossary, documentation lint | #465, #468, #470, #471, #473, #476, #482, #483, #486 | Development and documentation only |
+| Archive of add-external-assessment-providers (6.4), plans for the shared Trivy record path and for Grafana dashboards | #515, #537, #541 | Documentation and OpenSpec only |
 | PR test scoping in CI | #467, #474, #487, #489 | Development only |
-| Dependencies: Go modules, Node.js 26, lock refreshes, test images | #506, #450, #503, #504, #502, #507 | See [upgrading](#upgrading-from-050) |
-
-## After 0.6.0: unreleased changes on main
-
-> **Not described above.** This page describes `main` at `c5cb0e4`. This
-> section records later changes on `main` for the next readiness review.
-> Release-please PR #472 is still open, and its changelog now also lists
-> commits after `c5cb0e4`. If the release is cut from a commit that contains
-> a change below, move its upgrade note into
-> [Upgrading from 0.5.0](#upgrading-from-050) before publication.
-
-- **SelfService is rejected for registered external checks** (owner decision
-  2026-12-11). Selection applies the exception rule of the compiled-in
-  providers to the checks of registered providers. Their check kinds never
-  declare workload exceptions, so a profile that sets `SelfService` for one
-  makes the binding report `Resolved=False` with `InvalidConfiguration`. The
-  message names each check and says that workload exceptions are unsupported.
-  `Forbidden`, set or by default, resolves. Admission refuses exceptions
-  that name such a check, as in 0.5.0
-  ([exception eligibility of registered checks](integration/external-provider-protocol.md#exception-eligibility-of-registered-checks)).
-- **Upgrade note.** 0.4.0 and 0.5.0 accept the setting, and the binding
-  resolves. After the upgrade, new runs do not assess the rejected checks.
-  A binding without another check gets `Failed` runs (`ProviderUnavailable`).
-  Runs frozen before the upgrade and published packages do not change.
-  Engine policies and valid checks stay. There is no warning-only release.
-  Find the affected profiles with the documented queries before the
-  upgrade. Then remove the setting or set `Forbidden`
-  ([find the affected profiles](integration/external-provider-protocol.md#find-the-affected-profiles)).
-- **Evidence.** `TestRegisteredChecksAreExceptionIneligible`,
-  `TestExceptionValidationIsTheSameForInstalledAndRegisteredKinds`,
-  `TestMixedProfilesRejectOnlyRegisteredSelfService`,
-  `TestRegisteredSelfServiceIsInvalidConfiguration`,
-  `TestExternalRunRefusesRegisteredSelfServiceBeforeDispatch`,
-  `TestExternalRunFrozenBeforeSelfServiceKeepsItsSelection`,
-  `TestRegisteredChecksRefuseWorkloadExceptions`; installed:
-  `TestLiveHelmExternalProviders` (`external-providers`).
+| Dependencies: Go modules in the image, Node.js 26, lock refreshes, test images, CI actions and tools | #506, #511, #514, #519, #522, #526, #528, #539, #548, #450, #503, #504, #502, #507, #508, #524, #529, #530, #512, #532, #538, #547 | See [upgrading](#upgrading-from-050) |
 
 ## What ships
 
@@ -109,7 +89,7 @@ sections below give the evidence.
 | --- | --- | --- |
 | Controller image | `ghcr.io/backend-bunny/konstapel@sha256:…` (digest in the release notes) | `konstapel controller`, `konstapel download-server`, `konstapel evidence` and `konstapel preview`, the C2P provider and vendored content; signed, with SPDX SBOMs, source/notice attestations and build provenance ([Images](images.md)) |
 | CRD chart | `oci://ghcr.io/backend-bunny/charts/konstapel-crds@sha256:…` | the nine `compliance.erenius.io/v1alpha1` CRDs, kept on uninstall. `ComplianceBinding` and `AssessmentRun` gain optional scan fields. The `AssessmentProvider` schema changes only in a field description ([upgrading](#upgrading-from-050)) |
-| Runtime chart | `oci://ghcr.io/backend-bunny/charts/konstapel@sha256:…` | controller and download server (two replicas each), RBAC, admission policies, TLS (cert-manager or operator Secret), optional metrics, ServiceMonitor and PrometheusRule, and opt-in exception webhooks and external provider client; defaults to the released image digest. Unchanged from 0.5.0 apart from the version and the image digest. Scans have no chart value |
+| Runtime chart | `oci://ghcr.io/backend-bunny/charts/konstapel@sha256:…` | controller and download server (two replicas each), RBAC, admission policies, TLS (cert-manager or operator Secret), optional metrics, ServiceMonitor and PrometheusRule, and opt-in exception webhooks and external provider client; defaults to the released image digest. Unchanged from 0.5.0 apart from the version, the image digest and one controller ClusterRole rule, `get` on `nodes` ([Node reads](#new-in-060-the-controller-can-read-nodes-by-name)). Scans have no chart value |
 
 Both charts carry version `0.6.0`, the same as `VERSION` and the image. Each
 chart subject is signed, with a chart-inputs attestation and GitHub
@@ -126,7 +106,11 @@ Not in these artifacts:
   workflow ([Release a bundle](policy-bundles.md#release-a-bundle)). The
   vendored bundle ships in the image. `konstapel-linux-hardening` 0.2.0
   exists as a definition in the repository but is not published, and 0.6.0
-  does not publish it.
+  does not publish it. The Trivy check bundle source
+  (`bundles/konstapel-trivy-image-checks/definition.unreleased.json`) is
+  also not released. `bundlerelease` cannot freeze it, and no binding of
+  0.6.0 can select its content
+  ([Trivy check bundle](policy-bundles.md#trivy-check-bundle-unreleased)).
 - The documentation site. It deploys from `main`, not from a release
   ([architecture guide](architecture/README.md)).
 
@@ -150,7 +134,7 @@ Not in these artifacts:
 | Policy-change preview (`konstapel preview`) | Partial | client command | Read-only, with the caller's kubeconfig. It does not analyze exception consequences: a change that could affect an observed exception makes the report incomplete (exit 1) ([policy preview](policy-preview.md)) |
 | Assessment provider contract (registry, conformance, shared C2P conversion, replay) | Supported for the Kyverno provider; internal | on | Selection validates provider contracts: the targeting resolver judges registered contracts on every binding resolution (reporting-only bindings report `EngineReady=ReportingOnly`). The production registry holds only Kyverno. External providers are the rows below ([assessment providers](assessment-providers.md), [requirements](../openspec/specs/assessment-providers/spec.md)) |
 | Frozen evaluation inputs (Kyverno capture payload 3) | Supported, with limits | on: new runs write payload 3 | Packages need 0.4.0 or later to read. 0.3.0 refuses them explicitly. Earlier packages report re-evaluation `Unavailable` ([compatibility](assessment-providers.md#compatibility-retention-and-rollback), [upgrading](#upgrading-from-040)) |
-| External assessment providers, reporting: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, durable transfer, evaluation, publication, offline replay | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Unchanged in 0.6.0, apart from stricter package readers ([combined package readers](#new-in-060-combined-package-readers), [registration identity](#new-in-060-registered-packages-need-a-complete-registration-identity)). The reporting conformance suite and the runnable authoring guide shipped in 0.5.0. Only the test/demo reference provider is exercised. Not complete provider support. No Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers), [authoring guide](integration/external-provider-authoring.md)) |
+| External assessment providers, reporting: protocol v1 rev 2, providerkit mutual TLS, `AssessmentProvider` API, selection, chart client, run collection, durable transfer, evaluation, publication, offline replay | Partial | off (`externalProviders.enabled`; no `--external-provider-client-cert-dir`) | Unchanged in 0.6.0, apart from stricter package readers ([combined package readers](#new-in-060-combined-package-readers), [registration identity](#new-in-060-registered-packages-need-a-complete-registration-identity)) and the rejection of `SelfService` for registered checks, a breaking change ([exception eligibility](#new-in-060-registered-checks-are-exception-ineligible-breaking)). The reporting conformance suite and the runnable authoring guide shipped in 0.5.0. Only the test/demo reference provider is exercised. Not complete provider support. No Trivy or other provider ([protocol](integration/external-provider-protocol.md), [chart](charts.md#external-assessment-providers), [authoring guide](integration/external-provider-authoring.md)) |
 | Binding-authorized scans: `spec.assessment.scan`, Start/Get/Cancel, phased deadlines, polling and cancellation budgets, unconfirmed-termination block, package scan disposition | Partial | off: needs `externalProviders.enabled`, a provider that serves Scan, a registration that allows `Scan`, and an `Enabled` block, which only `konstapel-compliance-admin` can set | A binding without the block, or with `mode: Disabled`, never scans. No chart value or controller flag turns scans on or off. Only the test/demo reference worker serves scans. A scan narrower than its run leaves the other expectations missing (`ScanScopeNarrower`). Leader loss mid-scan ends the run `CaptureLost`. An unconfirmed termination blocks the binding's scans until a compliance administrator acknowledges it. Namespace and workload scope only: no cloud scope, no Trivy or Prowler. Not complete provider support ([scan authorization](integration/assessment-contract.md#scan-authorization), [walkthrough](integration/scan-walkthrough.md), [limitations](#known-limitations)) |
 | Combined narrow-scan packages (provider record version 2) | Supported for reading only | readers on; no writer | Storage validation and replay read them. 0.6.0 writes none. Its narrower scans keep `ScanScopeNarrower`. 0.5.0 and earlier refuse such packages explicitly ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2), [rollback](#upgrading-from-050)) |
 | Reference external provider chart and image, scan Job worker, signing fixtures | Supported as a test/demo artifact only | not installed by any Konstapel chart; scan worker off (`scan.enabled`) | An authoring recipe, not a supported provider ([reference chart](integration/external-provider-chart.md)) |
@@ -159,7 +143,10 @@ Not in these artifacts:
 | Native Kyverno exception grants (`PolicyException`) | Disabled | off; the chart cannot enable them | Waiting for an upstream Kyverno release ([policy exceptions](integration/policy-exceptions.md)) |
 | Linux hardening bundle (vendored, 0.1.0 content) | Supported for admission and background assessment | profile-selected | Unchanged in 0.6.0. Exception-dependent cases are not available ([Linux hardening](integration/linux-hardening.md)) |
 | Linux hardening 0.2.0 (single-validation OCI revision) | Disabled: not released | not published | Definition version `0.2.0`. Content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0` is pinned by the release rehearsal. Verification, final validation and archive (4.1, #437) merged before the 0.5.0 tag. Publication needs separate authorization from the dispatch-only `bundle-release` workflow ([Linux hardening](integration/linux-hardening.md#independently-reported-revision-oci-020)) |
-| Trivy vulnerability assessment, Prowler, cloud (AWS) scan scope | Not in 0.6.0 | | Trivy: [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md). Prowler and AWS: design only, with separate prerequisites ([future Prowler shape](integration/scan-walkthrough.md#future-prowler-cli-job-architecture)) |
+| Host container and image inventory (`inventory: Containers`, Node platform reads) | Disabled | no shipped provider declares it | Code and the Node `get` grant ship. No run path calls the inventory in 0.6.0, so the controller reads no Node and persists no container inventory ([Node reads](#new-in-060-the-controller-can-read-nodes-by-name)) |
+| Release fixtures for reporting-only bundles (`bundlerelease freeze`) | Disabled | release tooling. No reporting contract is supported | Freeze refuses every reporting-only bundle until an owner adds a supported evaluator for its contract ([release fixture runner](#new-in-060-release-fixture-runner-for-reporting-only-bundles)) |
+| Trivy vulnerability assessment | Not supported: not registered, not selectable | | Descriptor, status plumbing, check definitions and an unreleased bundle source exist in the code. The production registry refuses `konstapel-trivy/v1`. Registration is blocked upstream ([Trivy](#trivy-is-not-supported-in-060), [proposal](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md)) |
+| Prowler, cloud (AWS) scan scope | Not in 0.6.0 | | Design only, with separate prerequisites ([future Prowler shape](integration/scan-walkthrough.md#future-prowler-cli-job-architecture)) |
 
 ## Checklist
 
@@ -292,6 +279,75 @@ it. No release writes such a record.
 | **Released packages stay readable.** Every record that the 0.5.0 writer or this release writes has a complete identity, with or without a capture. The retained 0.5.0-written package, published Diagnostic and NoSubjects packages without a capture, and the retained combined package validate and replay unchanged | `TestWrittenIdentityIsComplete`, `TestExternalReplayFixture`, `TestCombinedReplayFixture`, `TestRegisteredPackagesRefuseAnIncompleteRegistration`, and a manual run recorded in #543: this release validates and replays packages that a v0.5.0 worktree wrote |
 | **Limit.** Readers cannot detect a well-formed but made-up identity offline. Package signing and storage access control give that assurance ([evidence signing](integration/evidence-signing.md)) | |
 
+### New in 0.6.0: registered checks are exception-ineligible (breaking)
+
+Owner decision 2026-12-11 (#546, task 2.6 of
+[add-trivy-vulnerability-assessment](../openspec/changes/add-trivy-vulnerability-assessment/tasks.md)).
+This is a breaking change. The upgrade note is in
+[upgrading from 0.5.0](#upgrading-from-050). The rule is in
+[exception eligibility of registered checks](integration/external-provider-protocol.md#exception-eligibility-of-registered-checks).
+
+| Claim | Evidence |
+| --- | --- |
+| **One rule.** Selection applies the same exception rule (`provider.ExceptionProblem`) to compiled-in and registered check kinds. A registered check kind (`external.RegisteredCheckKind`) never declares workload exceptions, whatever capabilities (`Collect`, `Evaluate`, `Scan`) its registration allows. `SelfService` makes the binding report `Resolved=False` with `InvalidConfiguration`. The message names each check and says that workload exceptions are unsupported. `Forbidden`, set or by default, resolves. The controller never uses `Forbidden` in place of the setting | `TestRegisteredChecksAreExceptionIneligible`, `TestExceptionValidationIsTheSameForInstalledAndRegisteredKinds` |
+| **Only the affected check.** In a mixed profile, only the registered check with `SelfService` is rejected. Its sibling checks resolve. A Kyverno Deny binding with `SelfService` keeps its result and eligibility, and its applied engine policy keeps its name, resourceVersion and conditions. The controller does not rewrite the profile | `TestMixedProfilesRejectOnlyRegisteredSelfService`, `TestRegisteredSelfServiceIsInvalidConfiguration` |
+| **Runs.** A new run records each rejected check as a resolution error and does not assess it. If no check of the binding resolves, the run ends `Failed` with `Scoped=False` (`ProviderUnavailable`), and the provider gets no request. A run frozen before the profile change keeps its frozen selection, completes, publishes and replays | `TestExternalRunRefusesRegisteredSelfServiceBeforeDispatch`, `TestExternalRunFrozenBeforeSelfServiceKeepsItsSelection` |
+| **Admission is unchanged.** Admission refuses a `ComplianceException` that names a registered check, for every eligibility setting, as in 0.5.0. A Kyverno exception beside it is admitted | `TestRegisteredChecksRefuseWorkloadExceptions` |
+| **Installed.** The Helm-installed controller reports `InvalidConfiguration`, keeps the profile and the sibling binding, ends a run `Failed` with `Scoped=ProviderUnavailable`, and replays an earlier package unchanged. After the change to `Forbidden`, a run publishes, downloads and replays | `TestLiveHelmExternalProviders` (`external-providers`, release) |
+
+### New in 0.6.0: the controller can read Nodes by name
+
+Owner decision 2026-12-11 (#544, the platform part of task 3.1 of
+add-trivy-vulnerability-assessment). The container inventory itself merged
+in #534. The rules are in
+[controller ServiceAccount boundary](charts.md#controller-serviceaccount-boundary)
+and [capabilities and permissions](assessment-providers.md#capabilities-and-permissions).
+
+| Claim | Evidence |
+| --- | --- |
+| **The grant.** The generated controller ClusterRole gains `get` on `nodes`. It has no `list`, `watch`, write or subresource grant on Nodes, in every chart configuration. The grant is present also when no provider uses it | `TestRuntimeChartControllerNodeAccess`, `TestControllerRoleReadsNodesByNameOnly`, and live `TestLiveContainerInventoryNodePlatform` (`assessments`: allowed and denied Node requests against a real API server) |
+| **Its effective scope.** RBAC cannot narrow `get` on a cluster-scoped resource to some Nodes. The controller already lists Pods, and each Pod's `spec.nodeName` names its Node. So the ServiceAccount can, in effect, read every Node, one at a time. A Node object also carries addresses, conditions and versions | documentation ([Node reads](charts.md#controller-serviceaccount-boundary)) |
+| **Only for an opt-in inventory.** The controller reads Nodes only when it freezes a container inventory for a provider that declares `inventory: Containers`, by name and uncached. It starts no Node informer or cache. Only the unregistered `konstapel-trivy/v1` declares the inventory. The inventory keeps only the Node's name, UID, `kubernetes.io/os` and `kubernetes.io/arch` labels and `status.nodeInfo` operating system and architecture | `TestContainerInventoryIsHostOnlyAndOptIn`, `TestContainerInventoryNodeReadsAndReplay`, `TestProductionProvidersKeepWorkloadInventory` |
+| **No Node read in 0.6.0.** No production run path calls the container inventory. Only tests call it. So a 0.6.0 controller reads no Node and persists no container inventory, of version 1 or 2. This comes from the source, not from a test | none |
+| **Platform rules.** Each Pod's platform comes from its own spec and its assigned Node, frozen with its source and the observed values (`ContainerInventoryVersion` 2). Missing, unsupported and conflicting values stay included and unresolved. Linux is never inferred, and only a resolved Windows platform is excluded. Validation derives the platform again offline and never reads a Node | `TestPodPlatformFromSpecAndAssignedNode`, `TestEachPodResolvesItsOwnNode`, `TestWorkloadReplacementAndOfflineReplay`, `TestUsesOfOnePodShareTheirObservation` |
+| **Existing outputs do not change.** The workload inventory (`collector.FreezeScope`), Kyverno and registered-provider captures, digests, packages and the external protocol's inventory are unchanged. The inventory does not depend on any report | `TestFreezeScopeBytesUnchangedByContainerInventory`, `TestContainerInventoryIsDeterministicAndIndependentOfReports` |
+
+### New in 0.6.0: release fixture runner for reporting-only bundles
+
+Owner decision 2026-12-11 (#545, task 6.6 of
+[add-policy-bundle-distribution](../openspec/changes/add-policy-bundle-distribution/tasks.md),
+which its tasks file does not yet mark done). This is release tooling for
+the dispatch-only `bundle-release` workflow. It is not in the image or the
+charts. The rules are in
+[reporting-only content](policy-bundles.md#reporting-only-content-pinned-evaluator-fixtures).
+
+| Claim | Evidence |
+| --- | --- |
+| **No reporting contract is supported.** `bundlerelease` supports no reporting evaluator. Freeze refuses every reporting-only bundle, including the Trivy bundle source | `TestReleaseSupportsNoReportingContractYet` (`cmd/bundlerelease`), `TestTrivyBundleCannotBeFrozenWithoutItsEvaluatorAndFixtures` |
+| **Engine bundles are unchanged.** A `konstapel-kyverno/v1` bundle runs its Kyverno fixtures as before, and its record has no `reporting` field. A reporting fixture in an engine bundle is refused, not skipped | `TestFreezeEngineBundleRefusesReportingFixtures`, `TestFreezeRecordsTheFixturesThatRan`, `TestReleaseRehearsalLinuxHardening` (`cmd/bundlerelease`) |
+| **The mechanism.** Another contract is tested only by the evaluator supported for exactly that `name/vN` contract, with no default or fallback. Fixtures are strict, data-only documents. Freeze refuses missing or partial fixtures, mismatches, incompatible inputs and incomplete case coverage. The record binds the evaluator identity and the results to the frozen payload | `TestSetSupportsOnlyExactPinnedContracts`, `TestRunComparesFindingsAndCompleteness`, `TestParseRefusesNonDataFixtures`, `TestCoverageNeedsEveryCaseForEveryCheck`, `TestFreezeRunsReportingFixturesThroughTheirEvaluator`, `TestFreezeRefusesUntrustworthyReportingFixtures`, `TestLoadRejectsUnboundReportingRecords` |
+| **Test-only evaluators never release.** The mechanism is tested with the test-only reporting provider and synthetic fixtures. They prove evaluator behavior, not what a real producer reports. A record of a test-only evaluator is refused by publication, provenance, release verification and `bundlerelease` | `TestTestOnlyEvaluatorNeverValidatesARelease`, `TestReleaseRefusesRecordsOfUnsupportedOrTestOnlyEvaluators`, `TestReleaseFixturesPassThroughTheFixtureEvaluator` |
+
+### Trivy is not supported in 0.6.0
+
+0.6.0 contains code and evidence for a future Trivy provider. **Trivy is not
+registered, not supported and not selectable.** The production registry
+holds only Kyverno and refuses `konstapel-trivy/v1`, so no binding can
+select Trivy content. Nothing below is a support claim. The proposal is
+[add-trivy-vulnerability-assessment](../openspec/changes/add-trivy-vulnerability-assessment/proposal.md),
+and the user-facing statement is in
+[producer support](assessment-providers.md#producer-support).
+
+| Claim | Evidence |
+| --- | --- |
+| **Not registered.** The production providers have no Trivy capability, condition, metric series, VulnerabilityReport watch or check revision. The production compatibility check refuses Trivy content | `TestProductionRegistryIsKyvernoOnly`, `TestTrivyIsNotInProduction`, `TestProductionRegistryProducesNoTrivyRevision`, `TestTrivyBundleCompatibilityIsTheSharedCheck` |
+| **Blocked upstream (1.6, #542).** A live investigation on a disposable kind cluster used the pinned Trivy Operator 0.36.1 (chart 0.38.1, scanner 0.76.1). It found no verifiable chain from a VulnerabilityReport to the scan that produced it and the configuration that scan used. Reports name no scan Job or Pod. The scanner version is the configured tag at processing time. Filtering settings reach the scan Pod at start without a recorded value. Settings from a namespace ConfigMap, a workload annotation, a custom volume or a cached SBOM filter findings silently. So Trivy stays unregistered. This is a limit of the upstream operator. The reproduction is `testdata/trivy-operator/attribution/reproduce.sh`. No upstream issue is filed (owner decision) | `TestReportsNameNoScanExecution`, `TestScanPodsReferenceConfigurationWithoutValues`, `TestLateFinishReportPostdatesChangeWithOldConfiguration`, `TestPendingPodConsumesNeitherConfiguration`, `TestConfigurationPathsFilterSilently`, `TestReportsChangeWithoutScan`, `TestWatchingCannotEstablishProvenance`, `TestObservedDisallowedFindingFailsWithoutProvenance` |
+| **Producer evidence (1.1 to 1.5).** Retained real operator fixtures under `testdata/trivy-operator` record digest and owner correlation, evaluation time, filtering, suppression and failed scans. They record what the producer does and does not prove. The two Trivy checks fit the shared reporting-only content format | `TestOwnerKindsCorrelateByUID`, `TestMutableTagRetag`, `TestMetadataUpdateDoesNotRenew`, `TestRestoredReportCannotRenew`, `TestFilteringAndSuppressionRemoveFindingsSilently`, `TestIncompleteOutputNeverEstablishesCleanExposure`, `TestTrivyChecksAreSharedReportingContent` |
+| **Code that ships but has no effect (2.1 to 2.5, 3.1, 5.3).** `trivy.Descriptor()` declares two reporting-only Audit check kinds. `targeting.CheckRevision` identifies reporting-only checks. The `ProviderReady` condition and the `assessment_trivy` value of `konstapel_capability_condition` report provider readiness. Trivy checks are exception-ineligible. The container inventory and the two check definitions also ship. Production installs no provider besides Kyverno, so none of them has an effect. Kyverno resolver results and revisions are unchanged. Registered external providers keep `EnforcementRevision`, so their revisions do not change on upgrade | `TestDescriptorDeclaresTheTrivyContract`, `TestTrivyBindingsResolveThroughSelection`, `TestSelectionKeepsKyvernoResolverResults`, `TestOverlappingKyvernoRevisionsUnchanged`, `TestResolverIdentifiesReportingChecksByCheckRevision`, `TestKyvernoOnlyBindingStatusIsUnchanged`, `TestTrivyCapabilityMetricIsBounded`, `TestTrivyChecksAreNeverEligibleInAnyResolver`, `TestTrivyDefinitionFilesAreTheTwoChecks` |
+| **Unreleased bundle source (5.4, open, #536, #540).** `konstapel-trivy-image-checks` 0.1.0 maps both checks partially, and only, to RA-5 statement `ra-5_smt.a`. It names no minimum controller release. Its file name keeps the release scripts from releasing it, and `bundlerelease` cannot freeze it | `TestTrivyBundleRA5MappingsArePinnedAndPartial`, `TestTrivyBundleHasNoMinimumControllerYet`, `TestTrivyBundleIsNotReleasable`, `TestTrivyBundleCannotBeFrozenWithoutItsEvaluatorAndFixtures` |
+| **Examples are marked unavailable.** `docs/examples/trivy/` validate against the generated CRDs. Their bundle digests are placeholders. Do not use them until a release registers Trivy | `TestTrivyAuditExample`, `TestOverlappingKyvernoDenyAndTrivyAuditExample` |
+| **Open work.** Collection, the capture, evaluation, the shared record path, publication, conformance and live acceptance (the rest of groups 3 to 6) are open | the [tasks file](../openspec/changes/add-trivy-vulnerability-assessment/tasks.md) |
+
 ### New in 0.6.0: development and documentation
 
 These changes do not change the release artifacts.
@@ -301,6 +357,7 @@ These changes do not change the release artifacts.
 | **PR test scoping.** A pull request runs the steps, Go tests and live acceptance that its diff can affect. The classifier fails closed: an unknown path, incomplete history or an empty diff runs everything. Main pushes run everything | `scripts/ci/test_scope.py`, `scripts/ci/test_acceptance.py` ([PR test scoping](development.md#pr-test-scoping)) |
 | **Architecture views and site.** The C4 model has system context, container, provider detail and security views. The documentation site builds them, and an invalid model fails the build | `scripts/docs-site.sh build` in the `test` workflow ([architecture guide](architecture/README.md)) |
 | **Documentation style.** The published documentation follows the project's ASD-STE100 rule. A vendored structural linter and the project lint report findings, with a per-file ratchet. A report with no findings does not show conformance. A glossary defines the project terms | `scripts/ci/test_docs_lint.py`, `scripts/ci/test_docs_lint_vendor.py` ([glossary](glossary.md)) |
+| **OpenSpec.** add-external-assessment-providers is verified and archived (6.4, #515). Plans for the shared Trivy record path (#537) and for Grafana dashboards (#541) are design documents only. No code implements them | documentation only, no test |
 
 ### Carried forward from 0.3.0
 
@@ -461,15 +518,44 @@ Other versions are untested, not known to be broken.
 | Kubernetes | 1.37.0 (kind node). The chart requires ≥ 1.36 for MutatingAdmissionPolicy |
 | Kyverno | 1.19.2 (chart 3.9.2), `policies.kyverno.io/v1` ValidatingPolicy and `wgpolicyk8s.io/v1alpha2` reports |
 | cert-manager (optional) | v1.21.3 |
-| Prometheus Operator (optional) | v0.95.2, rules checked with Prometheus v3.16.0 promtool |
+| Prometheus Operator (optional) | v0.95.2, rules checked with Prometheus v3.17.0 promtool |
 | Helm | 4.3.1 |
 | Development tools (`devbox.json`) | Devbox 0.23.0, Go 1.27.3, git 2.56.1, ripgrep 16.0.0, Node.js 26.14.0 (documentation site only) |
-| Test OIDC issuer image | nginx 1.31.10-alpine |
+| Test OIDC issuer image | nginx 1.31.11-alpine |
 | Cosign (signature verification) | v3.1.6 (plain `cosign verify` requires the `sign/v1` predicate) |
 | S3 | RustFS 1.0.3, all three versioning modes. AWS S3 and other services are untested ([S3 evidence](integration/s3-evidence.md#tested-compatibility)) |
-| OCI registries (bundles) | distribution `registry` 3.1.3 (tag-schema fallback) and zot v2.1.24 (referrers API). Official bundles are published to ghcr.io |
+| OCI registries (bundles) | distribution `registry` 3.1.4 (tag-schema fallback) and zot v2.1.24 (referrers API). Official bundles are published to ghcr.io |
+
+`scripts/runtime.env` also pins Trivy Operator 0.36.1 (chart 0.38.1,
+scanner 0.76.1). These pins only reproduce the retained Trivy test fixtures.
+They are not a support statement ([Trivy](#trivy-is-not-supported-in-060)).
 
 ## Upgrading from 0.5.0
+
+**Before the upgrade (breaking change, #546).** 0.6.0 rejects
+`exceptions.eligibility: SelfService` for a check of a registered external
+provider. 0.4.0 and 0.5.0 accept the setting, and the binding resolves,
+although admission refuses every exception for that check. There is no
+warning-only release. Do these steps before the upgrade, if possible:
+
+1. Find the affected profiles with the documented query
+   ([find the affected profiles](integration/external-provider-protocol.md#find-the-affected-profiles)).
+2. Also examine each profile that pins a bundle with a
+   `compatibility.provider` other than `konstapel-kyverno/v1`. The query
+   finds only bindings that resolve while the engine API is available.
+3. For each affected check, edit the profile in its source, for example
+   your GitOps repository. Remove the `exceptions` field of the check. The
+   API default is `Forbidden`.
+4. Alternatively, set `eligibility: Forbidden` and remove `maxLifetime`.
+5. Apply the profile.
+
+The controller never rewrites a profile. A Kyverno check with `SelfService`
+is not affected. If you upgrade first, each affected binding reports
+`Resolved=False` with `InvalidConfiguration`, and the message names the
+checks. Change the profiles as above, and wait for `Resolved=True` on each
+binding. The status query in
+[find the affected profiles](integration/external-provider-protocol.md#find-the-affected-profiles)
+lists the affected bindings after the upgrade.
 
 Upgrade the CRD chart first, then the runtime chart
 ([Helm charts](charts.md#crd-chart)). The CRD chart keeps nine CRDs and the
@@ -484,11 +570,27 @@ field is removed or narrowed:
 - `AssessmentProvider`: only the description of the `Scan` capability. It
   makes scans available. Only a binding authorizes one.
 
-The runtime chart has no new values. This upgrade has not been probed by
-hand on a cluster. The automated tests above cover it.
+The CRDs did not change after `c5cb0e4`. #543, #544, #545 and #546 change no
+CRD. The `ProviderReady` condition type (#531) is a Go constant, not a
+schema change.
+
+The runtime chart has no new values. Its controller ClusterRole gains one
+rule, `get` on `nodes` (#544). Review it if your platform approves RBAC
+changes ([Node reads](#new-in-060-the-controller-can-read-nodes-by-name)).
+This upgrade has not been probed by hand on a cluster. The automated tests
+above cover it.
 
 Behavior changes to expect:
 
+- **SelfService on registered checks is rejected.** After the upgrade, a
+  binding with an affected check reports `Resolved=False` with
+  `InvalidConfiguration`. New runs do not assess the rejected checks. If
+  no check of the binding resolves, a new run ends `Failed` with
+  `Scoped=False` (`ProviderUnavailable`), and the provider gets no request.
+  Runs frozen before the upgrade keep their frozen checks. Published
+  packages and their replay do not change. Engine policies and the other
+  checks stay as they are
+  ([registered checks](#new-in-060-registered-checks-are-exception-ineligible-breaking)).
 - **No scan without a block.** Existing bindings have no scan block after
   the upgrade, so nothing scans until a compliance administrator adds an
   `Enabled` block (`TestScanAuthorizationIsAbsentUnlessSet`). A scan also
@@ -509,19 +611,29 @@ Behavior changes to expect:
   0.5.0 accepted both.
   This change does not affect packages that 0.5.0 wrote
   ([registration identity](#new-in-060-registered-packages-need-a-complete-registration-identity)).
+- **Node reads.** The controller ServiceAccount can get any Node by name.
+  A 0.6.0 controller reads no Node, because no run path uses the container
+  inventory yet.
 - **The removed flag.** 0.5.0 never had `--experimental-scan-dispatch`, so
   an upgrade from 0.5.0 is not affected. A Deployment that you patched to
   pass the flag on a build of `main` still starts: `=true` or no value logs
   a deprecation warning, and `=false` fails startup. Remove the flag before
   a later release refuses it
   ([the removed scan dispatch flag](charts.md#external-assessment-providers)).
-- **Dependencies.** Go modules (#506: AWS SDK `config`, `credentials` and
-  `sts`). Development and test only: Node.js 26 for the documentation site
-  (#450), Devbox and site lock refreshes (#503, #504), the zot v2.1.24 test
-  registry (#502) and the PostgreSQL digest of the test Sigstore stack
-  (#507). Renovate PRs that were open when this page was written (#505,
-  #508, #511, #512) are not part of this assessment. None of the merged
-  updates changes documented behavior.
+- **Trivy.** Nothing changes. Trivy is not registered, and no binding can
+  select Trivy content ([Trivy](#trivy-is-not-supported-in-060)).
+- **Dependencies in the image.** Go modules (#506, #511, #514, #522, #526,
+  #539, #548, and `k8s.io/utils` in #519 and #528): the AWS SDK for Go v2
+  (S3 1.118.1, `config` 1.33.30, `credentials` 1.21.11, smithy-go 1.29.0),
+  the Kubernetes libraries 0.37.4, ORAS 2.7.1, gRPC 1.86.0 and
+  `golang.org/x` modules. None of them changes documented behavior.
+- **Development, test and CI only.** Node.js 26 for the documentation site
+  (#450). Devbox and site lock refreshes (#503, #504). Renovate 44.262.1
+  (#524) and release-please-action 5.0.1 and 5.0.2 (#512, #530). Test
+  images: zot v2.1.24 (#502), `registry` 3.1.4 (#529), nginx 1.31.11
+  (#532) and Prometheus 3.17.0 for promtool (#547). The PostgreSQL digest
+  of the test Sigstore stack (#507, #508, #538). The open Renovate PR #505
+  is not part of this assessment.
 
 **Rollback constraints:**
 
@@ -549,6 +661,18 @@ Behavior changes to expect:
   API server keeps it in etcd until the binding is rewritten, so it can come
   back after a later upgrade
   ([scan disposition](integration/assessment-contract.md#scan-disposition)).
+- **SelfService on registered checks.** 0.5.0 accepts the setting again, so
+  a binding that 0.6.0 rejected resolves again after a rollback. Admission
+  still refuses every exception for that check. A profile that you
+  changed (no `exceptions` field, or `Forbidden`) is valid in 0.5.0.
+- **Node reads.** The 0.5.0 runtime chart removes the `get` rule on
+  `nodes`. 0.5.0 has no container inventory and reads no Node.
+- **Registration identity.** 0.5.0 accepts the packages with an incomplete
+  registration identity that 0.6.0 refuses. No release writes such a
+  package, so a rollback changes nothing for packages that Konstapel wrote.
+- **Container inventory.** No production writer persists a container
+  inventory of version 1 or 2, so no package, capture or status of 0.6.0
+  contains one. A rollback has nothing to read or convert.
 - 0.5.0's constraints (payload 3, signing recovery, the CRD chart, exception
   webhooks) still apply. See [upgrading from 0.4.0](#upgrading-from-040).
 
@@ -727,6 +851,17 @@ and status.
   reference provider and its scan worker are test/demo artifacts, not
   supported providers. No Trivy, Prowler or other provider is supported.
   This is not complete provider support.
+- **Registered checks accept no workload exceptions.** `SelfService` on a
+  registered check is `InvalidConfiguration`, and admission refuses
+  exceptions that name one. Risk acceptance for reporting checks needs its
+  own contract, which does not exist.
+- **Trivy is not supported.** It is not registered and not selectable.
+  Registration is blocked upstream: the pinned Trivy Operator gives no
+  verifiable link from a report to its scan and that scan's configuration
+  ([Trivy](#trivy-is-not-supported-in-060)).
+- **Node visibility.** The controller ServiceAccount can get any Node by
+  name in every installation. RBAC cannot narrow this grant. No 0.6.0 run
+  path reads a Node.
 - **Scans are Partial.** Only a binding's `Enabled` block authorizes a
   scan. Scans cover namespaces and workloads in the binding's targets only.
   Namespace selection never implies a cloud account or region, and AWS or
@@ -811,6 +946,12 @@ and status.
   by hand on a cluster. Only the automated tests cover it.
 - **Changelog wording.** The 0.6.0 changelog lists #469 as "dispatch gated
   off". #510 removes that gate before the release, so 0.6.0 has no gate.
+  The changelog also lists Trivy entries as features (#523, #525, #527,
+  #531, #534, #536, #544). Apart from the Node `get` rule of #544, they add
+  code that has no effect in production.
+  Trivy is not supported in 0.6.0. "Unreleased" in #536 means that the
+  bundle is not published. The changelog lists #545 as a feature, but no
+  reporting contract is supported for release.
   The 0.4.0 changelog entry for the signing recovery gauge (#374) says
   "gauge and events", but no Kubernetes Events are emitted. This page is
   correct.
