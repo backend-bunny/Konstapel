@@ -57,11 +57,11 @@ gates. OpenSpec planning completion does not mean a feature has shipped.
   [reference provider chart](integration/external-provider-chart.md)
   (test/demo), and the
   [synthetic scan walkthrough](integration/scan-walkthrough.md)
-  (scans are not in a release yet). The walkthrough also
+  (partial support). The walkthrough also
   describes the future Prowler shape and its separate prerequisites.
-  Registrations are probed only with the chart's
-  [external provider client](charts.md#external-assessment-providers), and
-  no assessment run uses an external provider yet.
+  Runs use a registered provider only when the chart's
+  [external provider client](charts.md#external-assessment-providers) is on.
+  Konstapel supports no real provider yet.
 - [Images](images.md): melange/apko, SBOMs, license notices, signing, and verification.
 - [Releases](releases.md): release-please, required acceptance, and publication.
 - [v0.6.0 readiness](release-readiness.md): what release 0.6.0 ships, the test
