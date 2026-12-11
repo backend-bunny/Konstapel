@@ -27,6 +27,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
+	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/projection"
@@ -587,8 +588,18 @@ func isPreconditionFailed(err error) bool {
 // 2 and 3) captures, re-evaluation of a payload 3's frozen inputs to its
 // stored evaluation, every packaged bundle against the descriptor's content record,
 // a known, scope-valid scan disposition in summary.json when it has one,
-// and namespace projection for namespace-scope packages.
+// and namespace projection for namespace-scope packages. A package with a
+// provider record is checked by record validation (validateRecord). The
+// installed providers are the production registry (installed.Registry).
 func ValidatePackage(dir string) (publication.Descriptor, error) {
+	return ValidatePackageWith(dir, installed.Registry())
+}
+
+// ValidatePackageWith is ValidatePackage with the given installed
+// providers, for tests with a test registry (one that installs the
+// test-only reporting provider). Production validates with
+// installed.Registry() only.
+func ValidatePackageWith(dir string, readers *provider.Registry) (publication.Descriptor, error) {
 	d, err := publication.LoadDescriptor(dir)
 	if err != nil {
 		return d, err
@@ -626,14 +637,14 @@ func ValidatePackage(dir string) (publication.Descriptor, error) {
 		return d, err
 	}
 	if _, err := os.Stat(filepath.Join(dir, collector.RegisteredRecordFile)); err == nil {
-		return d, validateRegistered(dir, d)
+		return d, validateRecord(dir, d, readers)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "capture.json"))
 	hasCapture := err == nil
 	v2 := false
 	var capture collector.CaptureDocument
 	if hasCapture {
-		if capture, err = packageCapture(raw, installed.Registry()); err != nil {
+		if capture, err = packageCapture(raw, readers); err != nil {
 			return d, err
 		}
 		v2 = capture.Continuous()
@@ -646,7 +657,7 @@ func ValidatePackage(dir string) (publication.Descriptor, error) {
 		if err != nil {
 			return d, err
 		}
-		if _, err := collector.ReadSnapshot(capture, installed.Registry(), ev); err != nil {
+		if _, err := collector.ReadSnapshot(capture, readers, ev); err != nil {
 			return d, err
 		}
 	}
@@ -785,6 +796,187 @@ func LoadCredentials(ctx context.Context, r client.Reader, namespace string, ref
 	return &StaticCredentials{AccessKeyID: id, SecretAccessKey: secret}, nil
 }
 
+// validateRecord is record validation (add-trivy-vulnerability-assessment
+// task 3.7, design Decision 5): the validation of a package that retains a
+// provider record, dispatched on the record's version. Every version
+// shares the invariants of the record path: the exact file inventory
+// (checked before), strict decoding, a stored evaluation that is one
+// evaluation of the record's view and the derivation of what the record
+// records, the uncaptured rules, an assessment's OSCAL and packaged
+// content (validateAssessmentFiles), and a namespace package's projected
+// view, inventory and fixed diagnostic. Each provider type adds its own
+// identity and authorization checks:
+//
+//   - versions 1 and 2, a registered external provider's package
+//     (validateRegistered, unchanged): the capture is read under the
+//     record's complete registration, and disclosures come from
+//     external.Disclosures;
+//   - version 3, an in-tree reporting-only provider's package
+//     (validateInTree): no registration anywhere, the capture header is
+//     the record's provider identity, the installed providers read it,
+//     the installed pure evaluator recomputes the stored evaluation, and
+//     disclosures come from the provider's namespace extractor.
+//
+// Every other version is refused, never read as another type's package or
+// as a Kyverno one.
+func validateRecord(dir string, d publication.Descriptor, readers *provider.Registry) error {
+	raw, err := os.ReadFile(filepath.Join(dir, collector.RegisteredRecordFile))
+	if err != nil {
+		return err
+	}
+	switch version, err := external.RecordVersionOf(raw); {
+	case err != nil:
+		return err
+	case version == external.RecordVersion || version == external.RecordVersionCombined:
+		return validateRegistered(dir, d)
+	case version == external.RecordVersionInTree:
+		return validateInTree(dir, d, readers)
+	default:
+		return fmt.Errorf("%s version %d is not %d, %d or %d", collector.RegisteredRecordFile, version,
+			external.RecordVersion, external.RecordVersionCombined, external.RecordVersionInTree)
+	}
+}
+
+// validateAssessmentFiles checks an assessment package's OSCAL documents
+// against the packaged schema, their reference closure, and every
+// packaged bundle against the descriptor's content record. A Diagnostic
+// has none to check.
+func validateAssessmentFiles(dir string, d publication.Descriptor) error {
+	if d.PackageKind != publication.KindAssessment {
+		return nil
+	}
+	schema := filepath.Join(dir, "content/schemas/oscal-1.1.3.json")
+	for _, name := range []string{"assessment-plan", "assessment-results", "system-security-plan"} {
+		if err := assessment.Schema(filepath.Join(dir, name+".json"), schema); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	if err := assessment.ValidateReferences(dir); err != nil {
+		return err
+	}
+	return collector.VerifyContent(dir, d.Revisions.Content)
+}
+
+// namespaceRecordScope checks the namespace part every single-source
+// provider record shares: the record's view is the projection to the
+// package's namespace, and the record counts or locates no withheld
+// item. It returns the namespace the package may disclose.
+func namespaceRecordScope(d publication.Descriptor, view collector.CaptureV2, withheld int, diagnostics []external.Diagnostic) (projection.Scope, error) {
+	q := d.Scope.Request
+	switch p := view.Projection; {
+	case q == nil || p == nil || p.NamespaceUID != q.NamespaceUID || p.Namespace != q.Namespace:
+		return projection.Scope{}, errors.New("namespace scope: the provider record's view is not this namespace's projection")
+	case withheld != 0 || len(diagnostics) > 0:
+		return projection.Scope{}, errors.New("namespace scope: the provider record counts or locates withheld items")
+	}
+	if err := collector.ValidateProjection(view); err != nil {
+		return projection.Scope{}, fmt.Errorf("namespace scope: %w", err)
+	}
+	return projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, nil
+}
+
+// namespaceRecordInventory checks that a single-source record's inventory
+// names only the package's namespace, and that its diagnostic, if any, is
+// a namespace diagnostic's fixed text.
+func namespaceRecordInventory(d publication.Descriptor, ns projection.Scope, inv external.Inventory) error {
+	for _, s := range inv.Subjects {
+		if s.NamespaceUID != ns.UID {
+			return errors.New("namespace scope: the inventory names another namespace")
+		}
+	}
+	if err := collector.ValidateNamespaceDiagnostic(d.Diagnostic); err != nil {
+		return fmt.Errorf("namespace scope: %w", err)
+	}
+	return nil
+}
+
+// validateInTree is record validation of provider record version 3, an
+// in-tree reporting-only provider's package (design Decision 5): the
+// package reads through its record with the installed providers
+// (external.ReadInTreePackage: the record is strict and carries no
+// registration or remote identity, its provider is installed as
+// recorded, reads the payload and evaluator versions and is
+// reporting-only with the recorded inventory shape, the capture records
+// no registration and its header is the record's provider identity, and
+// the stored evaluation is the derivation of the recorded results); an
+// assessment's OSCAL and content verify; a namespace package discloses
+// only its namespace, checked through the provider's namespace extractor;
+// and the installed pure evaluator recomputes the stored evaluation from
+// the package alone. A package is archived only when this build can
+// recompute what it publishes, so a test-only or uninstalled provider's
+// package is refused.
+func validateInTree(dir string, d publication.Descriptor, readers *provider.Registry) error {
+	p, err := external.ReadInTreePackage(dir, readers)
+	if err != nil {
+		return err
+	}
+	if err := validateAssessmentFiles(dir, d); err != nil {
+		return err
+	}
+	if d.Scope.Kind == publication.ScopeNamespace {
+		// Disclosure is checked before anything evaluates the payload.
+		if err := validateInTreeNamespace(d, p, readers); err != nil {
+			return err
+		}
+	}
+	if p.Record.Uncaptured != nil {
+		return nil
+	}
+	_, err = p.Recompute(readers)
+	return err
+}
+
+// validateInTreeNamespace is the namespace check of a version 3 package:
+// the shared checks of the view, withheld items, inventory and diagnostic;
+// a frozen scope and container inventory of this namespace only; and a
+// retained capture that discloses only this namespace, read back by the
+// provider's namespace extractor and checked by projection.Check. A
+// provider without an extractor for the payload has no namespace
+// packages.
+func validateInTreeNamespace(d publication.Descriptor, p external.InTreePackage, readers *provider.Registry) error {
+	rec := p.Record
+	ns, err := namespaceRecordScope(d, rec.View, rec.Withheld, rec.Diagnostics)
+	if err != nil {
+		return err
+	}
+	for _, n := range rec.Inventory.Scope.Namespaces {
+		if n.UID != ns.UID {
+			return errors.New("namespace scope: the inventory's scope names another namespace")
+		}
+	}
+	if len(rec.Containers) > 0 {
+		ci, err := collector.ReadContainerInventory(rec.Containers)
+		if err != nil {
+			return fmt.Errorf("namespace scope: %w", err)
+		}
+		for _, u := range ci.Uses {
+			if u.Workload.NamespaceUID != ns.UID {
+				return errors.New("namespace scope: the container inventory names another namespace")
+			}
+		}
+		for _, u := range ci.Unattributed {
+			if u.NamespaceUID != ns.UID {
+				return errors.New("namespace scope: the container inventory names another namespace")
+			}
+		}
+	}
+	if rec.Uncaptured == nil {
+		impl, err := readers.Reporting(rec.Provider.Contract)
+		if err != nil {
+			return fmt.Errorf("namespace scope: %w", err)
+		}
+		h := p.Capture.Header
+		extractors := collector.NamespaceExtractors{}
+		if x := impl.Extractor(h.PayloadVersion); x != nil {
+			extractors[collector.PayloadRef{Provider: h.Provider, Version: h.PayloadVersion}] = x
+		}
+		if err := p.Capture.ValidateNamespace(ns, extractors); err != nil {
+			return fmt.Errorf("namespace scope: %w", err)
+		}
+	}
+	return namespaceRecordInventory(d, ns, rec.Inventory)
+}
+
 // validateRegistered validates a registered external provider's package
 // (add-external-assessment-providers 3.3): its capture reads back under
 // the registration its provider record names, its stored evaluation is
@@ -800,19 +992,8 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 	if _, err := external.ReplayPackage(context.Background(), dir, nil); err != nil {
 		return err
 	}
-	if d.PackageKind == publication.KindAssessment {
-		schema := filepath.Join(dir, "content/schemas/oscal-1.1.3.json")
-		for _, name := range []string{"assessment-plan", "assessment-results", "system-security-plan"} {
-			if err := assessment.Schema(filepath.Join(dir, name+".json"), schema); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
-		}
-		if err := assessment.ValidateReferences(dir); err != nil {
-			return err
-		}
-		if err := collector.VerifyContent(dir, d.Revisions.Content); err != nil {
-			return err
-		}
+	if err := validateAssessmentFiles(dir, d); err != nil {
+		return err
 	}
 	if d.Scope.Kind != publication.ScopeNamespace {
 		return nil
@@ -828,15 +1009,9 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 	if err != nil {
 		return err
 	}
-	q := d.Scope.Request
-	switch p := rec.View.Projection; {
-	case q == nil || p == nil || p.NamespaceUID != q.NamespaceUID || p.Namespace != q.Namespace:
-		return errors.New("namespace scope: the provider record's view is not this namespace's projection")
-	case rec.Withheld != 0 || len(rec.Diagnostics) > 0:
-		return errors.New("namespace scope: the provider record counts or locates withheld items")
-	}
-	if err := collector.ValidateProjection(rec.View); err != nil {
-		return fmt.Errorf("namespace scope: %w", err)
+	ns, err := namespaceRecordScope(d, rec.View, rec.Withheld, rec.Diagnostics)
+	if err != nil {
+		return err
 	}
 	if rec.Uncaptured == nil {
 		// A package without a capture (ReplayPackage checked it retains
@@ -851,21 +1026,13 @@ func validateRegistered(dir string, d publication.Descriptor) error {
 		}
 		items, err := external.Disclosures(rec.Inventory, doc.Payload)
 		if err == nil {
-			err = projection.Check(projection.Scope{Name: q.Namespace, UID: q.NamespaceUID}, items)
+			err = projection.Check(ns, items)
 		}
 		if err != nil {
 			return fmt.Errorf("namespace scope: %w", err)
 		}
 	}
-	for _, s := range rec.Inventory.Subjects {
-		if s.NamespaceUID != q.NamespaceUID {
-			return errors.New("namespace scope: the inventory names another namespace")
-		}
-	}
-	if err := collector.ValidateNamespaceDiagnostic(d.Diagnostic); err != nil {
-		return fmt.Errorf("namespace scope: %w", err)
-	}
-	return nil
+	return namespaceRecordInventory(d, ns, rec.Inventory)
 }
 
 // validateCombinedNamespace is validateRegistered's namespace check of a

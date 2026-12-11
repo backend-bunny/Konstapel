@@ -328,7 +328,7 @@ func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 	root := repoRoot(t)
 	clock := []string{"Now", "Since", "Until", "After", "AfterFunc", "Tick", "NewTimer", "NewTicker", "Sleep"}
 	for _, f := range []string{"internal/collector/freshness.go", "internal/provider/kyverno/evaluate.go", "internal/provider/reporttest/reporttest.go",
-		"internal/bundle/reportfixture/reportfixture.go"} {
+		"internal/provider/reporttest/intree.go", "internal/provider/external/intree.go", "internal/bundle/reportfixture/reportfixture.go"} {
 		for _, call := range selectors(t, filepath.Join(root, f)) {
 			if pkg, name, _ := strings.Cut(call, "."); pkg == "time" && slices.Contains(clock, name) {
 				t.Errorf("%s reads the clock: %s", f, call)
@@ -367,6 +367,15 @@ func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 				// 6.6) calls a supported reporting evaluator with the fixture's
 				// explicit evaluation time and never evaluates Kyverno content.
 				if rel == filepath.Join("internal", "bundle", "reportfixture", "reportfixture.go") && call == "ev.Evaluate" {
+					continue
+				}
+				// The shared record path (add-trivy-vulnerability-assessment
+				// 3.7) recomputes an in-tree reporting-only package with the
+				// installed provider's pure evaluator, passing the record's
+				// explicit evaluation time in its input
+				// (provider.ReportingInput.At); it never evaluates Kyverno
+				// content.
+				if rel == filepath.Join("internal", "provider", "external", "intree.go") && call == "impl.Evaluate" {
 					continue
 				}
 				if pkg != "kyverno" || name != "Evaluate" {
