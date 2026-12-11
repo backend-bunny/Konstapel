@@ -1,0 +1,3121 @@
+{
+  "baseline": {
+    "capturedAt": "2026-12-11T00:11:51Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:11:46Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "baseline-5b9c6c7b5b",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:11:46Z"
+            }
+          ],
+          "name": "replicaset-baseline-5b9c6c7b5b-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "baseline-5b9c6c7b5b",
+              "uid": "e216e68e-3e2a-41ff-893c-802588097268"
+            }
+          ],
+          "resourceVersion": "805",
+          "uid": "eaca3ad6-2576-44e0-aa9b-a243aed76577"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:11:46Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "567"
+    },
+    "subject": "attr/baseline-5b9c6c7b5b"
+  },
+  "downtime-revert": {
+    "capturedAt": "2026-12-11T00:23:08Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:23:08Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "revert-d9fbc5d8f",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:23:08Z"
+            }
+          ],
+          "name": "replicaset-revert-d9fbc5d8f-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "revert-d9fbc5d8f",
+              "uid": "b5556bd8-2c7d-4407-ac33-b51063340f3f"
+            }
+          ],
+          "resourceVersion": "1983",
+          "uid": "4e5c665b-553e-4e1f-9300-1f6d78c50fb0"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 0,
+            "lowCount": 0,
+            "mediumCount": 0,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:23:08Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "1435"
+    },
+    "subject": "attr/revert-d9fbc5d8f"
+  },
+  "hidden-before-restart": {
+    "capturedAt": "2026-12-11T00:38:33Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:38:30Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "hidden-before-dfd796dcf",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:38:30Z"
+            }
+          ],
+          "name": "replicaset-hidden-before-dfd796dcf-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "hidden-before-dfd796dcf",
+              "uid": "0af9e7ee-9445-4a94-9a13-676fef13ad6c"
+            }
+          ],
+          "resourceVersion": "3456",
+          "uid": "793f747b-17be-4a0b-8062-0aa4ce59f738"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:38:30Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "2455"
+    },
+    "subject": "attr/hidden-before-dfd796dcf"
+  },
+  "hidden-config": {
+    "capturedAt": "2026-12-11T00:39:39Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:39:37Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "hidden-7b44ddf9b7",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:39:37Z"
+            }
+          ],
+          "name": "replicaset-hidden-7b44ddf9b7-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "hidden-7b44ddf9b7",
+              "uid": "fcdb3cc2-7d8d-42bb-b0bf-b58f5115a464"
+            }
+          ],
+          "resourceVersion": "3629",
+          "uid": "d7e453b6-da8f-46b5-b9af-ea0508050909"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 0,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:39:37Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "2455"
+    },
+    "subject": "attr/hidden-7b44ddf9b7"
+  },
+  "late-finish": {
+    "capturedAt": "2026-12-11T00:15:47Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:15:37Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "late-7df57847c9",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:15:37Z"
+            }
+          ],
+          "name": "replicaset-late-7df57847c9-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "late-7df57847c9",
+              "uid": "15a503be-7ebb-4ec5-9912-7d55bc1b82fa"
+            }
+          ],
+          "resourceVersion": "1254",
+          "uid": "0821bcc3-05cc-4cd9-bb55-8bbf4b08318e"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.0.0-konstapel-attribution"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:15:37Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.0.0-konstapel-attribution",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "1223"
+    },
+    "subject": "attr/late-7df57847c9"
+  },
+  "no-rescan-config": {
+    "capturedAt": "2026-12-11T00:14:06Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:11:46Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "baseline-5b9c6c7b5b",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:11:46Z"
+            }
+          ],
+          "name": "replicaset-baseline-5b9c6c7b5b-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "baseline-5b9c6c7b5b",
+              "uid": "e216e68e-3e2a-41ff-893c-802588097268"
+            }
+          ],
+          "resourceVersion": "805",
+          "uid": "eaca3ad6-2576-44e0-aa9b-a243aed76577"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:11:46Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "816"
+    },
+    "subject": "attr/baseline-5b9c6c7b5b"
+  },
+  "no-rescan-rewrite": {
+    "capturedAt": "2026-12-11T00:14:38Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:11:46Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "baseline-5b9c6c7b5b",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:14:08Z"
+            }
+          ],
+          "name": "replicaset-baseline-5b9c6c7b5b-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "baseline-5b9c6c7b5b",
+              "uid": "e216e68e-3e2a-41ff-893c-802588097268"
+            }
+          ],
+          "resourceVersion": "1049",
+          "uid": "eaca3ad6-2576-44e0-aa9b-a243aed76577"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 0,
+            "lowCount": 0,
+            "mediumCount": 0,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:14:08Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "1048"
+    },
+    "subject": "attr/baseline-5b9c6c7b5b"
+  },
+  "pending-pod": {
+    "capturedAt": "2026-12-11T00:17:01Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:16:57Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "pending-78c4c6ffcb",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:16:57Z"
+            }
+          ],
+          "name": "replicaset-pending-78c4c6ffcb-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "pending-78c4c6ffcb",
+              "uid": "84db1582-01ac-47e4-b769-08256e1cf427"
+            }
+          ],
+          "resourceVersion": "1420",
+          "uid": "abe2474c-8304-40d8-b60d-75264a74b50e"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 0,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:16:57Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.ignoreFile": "CVE-2022-37434\n",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "1305"
+    },
+    "subject": "attr/pending-78c4c6ffcb"
+  },
+  "policy-namespace": {
+    "capturedAt": "2026-12-11T00:27:42Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:27:42Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "policy-ns-9f8764cd9",
+            "trivy-operator.resource.namespace": "attr-paths"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:27:42Z"
+            }
+          ],
+          "name": "replicaset-policy-ns-9f8764cd9-app",
+          "namespace": "attr-paths",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "policy-ns-9f8764cd9",
+              "uid": "6ff276e8-e7c7-48d3-b895-e1d017fea10f"
+            }
+          ],
+          "resourceVersion": "2452",
+          "uid": "16382449-040b-4648-ab4a-a7ac5003c47d"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 0,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:27:42Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.ignorePolicy.attr-paths": "package trivy\n\nimport rego.v1\n\ndefault ignore := false\n\nignore if input.Severity == \"CRITICAL\"\n",
+        "trivy.ignorePolicy.attr-paths.policy-wl-.": "package trivy\n\nimport rego.v1\n\ndefault ignore := false\n\nignore if input.Severity == \"HIGH\"\n",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "1991"
+    },
+    "subject": "attr-paths/policy-ns-9f8764cd9"
+  },
+  "policy-workload": {
+    "capturedAt": "2026-12-11T00:27:43Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:27:41Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "policy-wl-66d8c547fc",
+            "trivy-operator.resource.namespace": "attr-paths"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:27:41Z"
+            }
+          ],
+          "name": "replicaset-policy-wl-66d8c547fc-app",
+          "namespace": "attr-paths",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "policy-wl-66d8c547fc",
+              "uid": "229053ed-c4bc-4a12-a6c8-611f6750073b"
+            }
+          ],
+          "resourceVersion": "2449",
+          "uid": "b8270d63-bc5f-4f9a-b5d1-e7bcc03b775b"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 0,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:27:41Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.ignorePolicy.attr-paths": "package trivy\n\nimport rego.v1\n\ndefault ignore := false\n\nignore if input.Severity == \"CRITICAL\"\n",
+        "trivy.ignorePolicy.attr-paths.policy-wl-.": "package trivy\n\nimport rego.v1\n\ndefault ignore := false\n\nignore if input.Severity == \"HIGH\"\n",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "1991"
+    },
+    "subject": "attr-paths/policy-wl-66d8c547fc"
+  },
+  "sbom-first": {
+    "capturedAt": "2026-12-11T00:45:02Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:45:00Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "66689c4c85",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "sbom-first-54b478d659",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:45:00Z"
+            }
+          ],
+          "name": "replicaset-sbom-first-54b478d659-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "sbom-first-54b478d659",
+              "uid": "c68c2dd0-6167-4fdd-88eb-ac876c5718da"
+            }
+          ],
+          "resourceVersion": "4213",
+          "uid": "ad71994b-71f3-442c-9d16-0601d03211a7"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1q-r0",
+              "id": "CVE-2022-2097",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.35.0-r15",
+              "id": "CVE-2022-30065",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4304",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2022-4450",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0215",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r0",
+              "id": "CVE-2023-0286",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r1",
+              "id": "CVE-2023-0464",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1t-r2",
+              "id": "CVE-2023-0465",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r0",
+              "id": "CVE-2023-2650",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1u-r2",
+              "id": "CVE-2023-3446",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1v-r0",
+              "id": "CVE-2023-3817",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "busybox",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.35.0-r18",
+              "id": "CVE-2023-42366",
+              "installed": "1.35.0-r13",
+              "package": "ssl_client",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libcrypto1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.1.1w-r1",
+              "id": "CVE-2023-5678",
+              "installed": "1.1.1o-r0",
+              "package": "libssl1.1",
+              "severity": "MEDIUM"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl",
+              "severity": "HIGH"
+            },
+            {
+              "fixed": "1.2.3-r4",
+              "id": "CVE-2025-26519",
+              "installed": "1.2.3-r0",
+              "package": "musl-utils",
+              "severity": "HIGH"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 12,
+            "lowCount": 0,
+            "mediumCount": 16,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:45:00Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "2455"
+    },
+    "subject": "attr/sbom-first-54b478d659"
+  },
+  "sbom-second": {
+    "capturedAt": "2026-12-11T00:49:31Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:49:29Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "66689c4c85",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "sbom-second-7fdf65d565",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:49:29Z"
+            }
+          ],
+          "name": "replicaset-sbom-second-7fdf65d565-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "sbom-second-7fdf65d565",
+              "uid": "785d9529-0e83-479e-87a7-5a48a51dd312"
+            }
+          ],
+          "resourceVersion": "4633",
+          "uid": "9af51124-7408-4e37-b9a7-e9d1c389859e"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 0,
+            "lowCount": 0,
+            "mediumCount": 0,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:49:29Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "4223"
+    },
+    "subject": "attr/sbom-second-7fdf65d565"
+  },
+  "skip-files": {
+    "capturedAt": "2026-12-11T00:34:08Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:34:03Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "skip-files-85fdd9fd94",
+            "trivy-operator.resource.namespace": "attr"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:34:03Z"
+            }
+          ],
+          "name": "replicaset-skip-files-85fdd9fd94-app",
+          "namespace": "attr",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "skip-files-85fdd9fd94",
+              "uid": "33d97827-d687-4b5f-b3ed-44163e326e51"
+            }
+          ],
+          "resourceVersion": "3034",
+          "uid": "cc48a925-9a21-4c21-890a-5b2b80e59bea"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 0,
+            "highCount": 0,
+            "lowCount": 0,
+            "mediumCount": 0,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:34:03Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "2455"
+    },
+    "subject": "attr/skip-files-85fdd9fd94"
+  },
+  "tenant-override": {
+    "capturedAt": "2026-12-11T00:50:47Z",
+    "reports": [
+      {
+        "metadata": {
+          "annotations": {
+            "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+          },
+          "creationTimestamp": "2026-12-11T00:50:43Z",
+          "labels": {
+            "app.kubernetes.io/managed-by": "trivy-operator",
+            "resource-spec-hash": "7cc7989f5f",
+            "trivy-operator.container.name": "app",
+            "trivy-operator.resource.kind": "ReplicaSet",
+            "trivy-operator.resource.name": "tenant-549c5bc6bc",
+            "trivy-operator.resource.namespace": "attr-tenant"
+          },
+          "managedFields": [
+            {
+              "fields": [
+                "f:metadata",
+                "f:report"
+              ],
+              "manager": "trivy-operator",
+              "operation": "Update",
+              "time": "2026-12-11T00:50:43Z"
+            }
+          ],
+          "name": "replicaset-tenant-549c5bc6bc-app",
+          "namespace": "attr-tenant",
+          "ownerReferences": [
+            {
+              "controller": true,
+              "kind": "ReplicaSet",
+              "name": "tenant-549c5bc6bc",
+              "uid": "9463d020-aa12-4885-8457-9a5e96ab82cd"
+            }
+          ],
+          "resourceVersion": "4880",
+          "uid": "b9503f9a-f8e2-45ed-a317-4a483a2edf6b"
+        },
+        "report": {
+          "artifact": {
+            "digest": "sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+            "repository": "library/alpine",
+            "tag": "docker.io/library/alpine:3.16.0"
+          },
+          "findings": [
+            {
+              "fixed": "1.2.12-r2",
+              "id": "CVE-2022-37434",
+              "installed": "1.2.12-r1",
+              "package": "zlib",
+              "severity": "CRITICAL"
+            }
+          ],
+          "os": {
+            "eosl": true,
+            "family": "alpine",
+            "name": "3.16.0"
+          },
+          "registry": {
+            "server": "index.docker.io"
+          },
+          "scanner": {
+            "name": "Trivy",
+            "vendor": "Aqua Security",
+            "version": "0.76.1"
+          },
+          "summary": {
+            "criticalCount": 1,
+            "highCount": 0,
+            "lowCount": 0,
+            "mediumCount": 0,
+            "noneCount": 0,
+            "unknownCount": 0
+          },
+          "updateTimestamp": "2026-12-11T00:50:43Z"
+        }
+      }
+    ],
+    "scannerConfigAtCapture": {
+      "data": {
+        "trivy.additionalVulnerabilityReportFields": "",
+        "trivy.command": "image",
+        "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+        "trivy.dbRepositoryInsecure": "false",
+        "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+        "trivy.imagePullPolicy": "IfNotPresent",
+        "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+        "trivy.includeDevDeps": "false",
+        "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+        "trivy.mode": "Standalone",
+        "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+        "trivy.resources.limits.cpu": "500m",
+        "trivy.resources.limits.memory": "500M",
+        "trivy.resources.requests.cpu": "100m",
+        "trivy.resources.requests.memory": "100M",
+        "trivy.sbomSources": "",
+        "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+        "trivy.skipJavaDBUpdate": "false",
+        "trivy.slow": "true",
+        "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+        "trivy.tag": "0.76.1",
+        "trivy.timeout": "5m0s",
+        "trivy.useBuiltinRegoPolicies": "false",
+        "trivy.useEmbeddedRegoPolicies": "true"
+      },
+      "resourceVersion": "4644"
+    },
+    "subject": "attr-tenant/tenant-549c5bc6bc"
+  }
+}

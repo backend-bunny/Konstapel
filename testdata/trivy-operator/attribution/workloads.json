@@ -1,0 +1,26 @@
+[
+  {
+    "annotations": {
+      "trivy-operator.aquasecurity.github.io/skip-files": "/lib/apk/db/installed"
+    },
+    "kind": "Deployment",
+    "name": "skip-files",
+    "ownerReferences": [],
+    "uid": "489e6a0a-36ea-49c8-a379-e857b64a0acd"
+  },
+  {
+    "annotations": {
+      "trivy-operator.aquasecurity.github.io/skip-files": "/lib/apk/db/installed"
+    },
+    "kind": "ReplicaSet",
+    "name": "skip-files-85fdd9fd94",
+    "ownerReferences": [
+      {
+        "kind": "Deployment",
+        "name": "skip-files",
+        "uid": "489e6a0a-36ea-49c8-a379-e857b64a0acd"
+      }
+    ],
+    "uid": "33d97827-d687-4b5f-b3ed-44163e326e51"
+  }
+]

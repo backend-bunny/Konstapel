@@ -7,7 +7,9 @@
 # SCENARIO is "rollout" (default, these fixtures), "correlation" (task 1.2 digest
 # and owner correlation evidence, scripts/capture-trivy-correlation.sh) or
 # "scanner-behavior" (task 1.4 filtering, suppression and failed-scan evidence,
-# scripts/capture-trivy-scanner-behavior.sh).
+# scripts/capture-trivy-scanner-behavior.sh), "evaluation-time" (task 1.3,
+# scripts/capture-trivy-evaluation-time.sh) or "attribution" (the owner's
+# 2026-12-11 scan-attribution investigation, scripts/capture-trivy-attribution.sh).
 # Serialize with other live runs: flock /tmp/konstapel-live-cluster.lock ...
 # Only the cluster this run created (kube-system UID recorded at creation) is deleted.
 set -euo pipefail
@@ -17,6 +19,7 @@ case ${3:-rollout} in
   correlation) exec scripts/capture-trivy-correlation.sh "$1" "$2" ;;
   scanner-behavior) exec scripts/capture-trivy-scanner-behavior.sh "$1" "$2" ;;
   evaluation-time) exec scripts/capture-trivy-evaluation-time.sh "$1" "$2" ;;
+  attribution) exec scripts/capture-trivy-attribution.sh "$1" "$2" ;;
   *) echo "unknown scenario ${3}" >&2; exit 1 ;;
 esac
 source scripts/runtime.env

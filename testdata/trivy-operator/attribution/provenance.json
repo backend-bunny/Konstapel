@@ -1,0 +1,24 @@
+{
+  "chart": {
+    "name": "trivy-operator",
+    "sha256": "9c1de16f159bb9e1fca820b43cd7c5b1475fa869c2ce90541db0e747e8a4c674",
+    "version": "0.38.1"
+  },
+  "kubernetes": "v1.37.0",
+  "nodeImage": "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5",
+  "operatorDeploymentEnvFrom": [
+    {
+      "configMapRef": {
+        "name": "trivy-operator-config"
+      }
+    }
+  ],
+  "operatorImage": "mirror.gcr.io/aquasec/trivy-operator:0.36.1@sha256:05191a514247ae644dd5cc71306a94f44faff0a6a3fa817235911b911ecebcb9",
+  "scannedImage": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+  "scannerImage": "mirror.gcr.io/aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+  "trivyDatabase": {
+    "digestAtCapture": "sha256:5c27d9a17dd02f17757ae6a26eeeda78a5c72f09e6fc4e33ef1c109153aaa003",
+    "note": "mutable tag; informational only",
+    "repository": "mirror.gcr.io/aquasec/trivy-db:2"
+  }
+}

@@ -539,7 +539,11 @@ an installed production provider, a Kyverno permission-matrix entry), and the
 packaging script and the `bundle-release` workflow read only that name, so this
 bundle cannot be packaged or released by accident. Releasing renames it
 together with the registration, the rule and the freeze support below.
-Treat the definition as reviewable source only.
+Treat the definition as reviewable source only. Releasing it is also blocked
+upstream: the pinned Trivy Operator gives no verifiable link from a report to
+its scan and that scan's configuration, so `konstapel-trivy/v1` stays
+unregistered for supported production use (see the change design's
+[scan attribution investigation](../openspec/changes/add-trivy-vulnerability-assessment/design.md#scan-attribution-investigation-owner-2026-12-11)).
 
 It uses the shared reporting-only format described above and nothing else: two
 check definitions (`trivy-image-scan-coverage`, kind `ImageScanCoverage`, no

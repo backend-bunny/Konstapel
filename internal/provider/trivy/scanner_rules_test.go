@@ -343,3 +343,98 @@ func TestRetainedRolloutReportsCannotBeCleanWithoutScanTimeConfiguration(t *test
 		}
 	}
 }
+
+// reportedScanEvidence is the coverage side of the separation the owner decided
+// on 2026-12-11: a report establishes that the image has reported scan evidence
+// (subject to the 1.2 attribution and 1.3 freshness rules, stated elsewhere), but
+// nothing about whether its findings are complete. Scanner configuration and its
+// provenance are therefore no coverage input: a filtered report is still reported
+// scan evidence, and its filtering stays an exposure limitation.
+func reportedScanEvidence(e scanEvidence) (bool, []string) {
+	if e.report == nil {
+		return false, []string{reasonReportMissing}
+	}
+	return true, nil
+}
+
+// disallowedFindings counts the findings of known severity at or above the
+// threshold. An UNKNOWN severity is never counted (it is unresolved, not a pass).
+func disallowedFindings(report object, minimum string) int {
+	n := 0
+	list, _ := report["report"].(object)["vulnerabilities"].([]any)
+	for _, v := range list {
+		severity, _ := v.(object)["severity"].(string)
+		if i := slices.Index(severities, severity); i > 0 && i >= slices.Index(severities, minimum) {
+			n++
+		}
+	}
+	return n
+}
+
+// unprovenConfigurations are every state of scanner-configuration knowledge short
+// of proof that it was the scan-time configuration. Since owner decision
+// 2026-12-11 (design "Scan attribution investigation") no available signal of the
+// pinned operator gives that proof, so these are all a collector can hold.
+func unprovenConfigurations(base map[string]string) map[string]map[string]string {
+	return map[string]map[string]string{
+		"unknown":                 nil,
+		"chart default, unproven": base,
+		"severity filtered":       with(base, map[string]string{"trivy.severity": "HIGH,CRITICAL"}),
+		"suppression":             with(base, map[string]string{"trivy.ignoreFile": "CVE-2022-37434\n"}),
+		"opaque config file":      with(base, map[string]string{"trivy.configFile": "vulnerability:\n  vex: [/vex.json]\n"}),
+		"unrecognized":            with(base, map[string]string{"trivy.futureFilter": "on"}),
+	}
+}
+
+// TestObservedDisallowedFindingFailsWithoutProvenance encodes the owner's rule of
+// 2026-12-11: an observed finding at or above the threshold establishes failure
+// even though filtering provenance is unverified (filtering only removes findings,
+// it never invents one), while the absence of such findings stays incomplete and
+// never passes. Applied to every retained 1.1 and 1.4 report at every threshold
+// and under every unproven configuration state.
+func TestObservedDisallowedFindingFailsWithoutProvenance(t *testing.T) {
+	base := trivyConfigOf(t, "")
+	var all []object
+	var items reports
+	items.load(t, "vulnerabilityreports.json")
+	all = append(all, items...)
+	for name := range loadScenarios(t) {
+		if r := scenarioReport(t, name); r != nil {
+			all = append(all, r)
+		}
+	}
+	failures, incompletes := 0, 0
+	for _, report := range all {
+		name := str(t, report, "metadata", "name")
+		for _, minimum := range severities[1:] {
+			for state, config := range unprovenConfigurations(base) {
+				e := scanEvidence{report: report, scannerConfig: config}
+				got := evaluateExposure(e, minimum)
+				switch disallowed := disallowedFindings(report, minimum); {
+				case disallowed > 0 && got.outcome != "fail":
+					t.Errorf("%s at %s (%s): %d disallowed findings observed but outcome %s", name, minimum, state, disallowed, got.outcome)
+				case disallowed == 0 && got.outcome != "incomplete":
+					t.Errorf("%s at %s (%s): no disallowed finding, unproven provenance, outcome %s (want incomplete)", name, minimum, state, got.outcome)
+				case disallowed > 0:
+					failures++
+				default:
+					incompletes++
+				}
+				if !slices.Contains(got.reasons, reasonConfigUnknown) && !slices.Contains(got.reasons, reasonConfigNotAtScanTime) {
+					t.Errorf("%s at %s (%s): unverified filtering provenance not stated: %v", name, minimum, state, got.reasons)
+				}
+				// Coverage and exposure stay separate: the report is reported scan
+				// evidence whatever its filtering provenance.
+				if reported, reasons := reportedScanEvidence(e); !reported || len(reasons) != 0 {
+					t.Errorf("%s (%s): filtering provenance leaked into coverage: %v", name, state, reasons)
+				}
+			}
+		}
+	}
+	if failures == 0 || incompletes == 0 {
+		t.Fatalf("fixtures no longer exercise both sides of the rule: %d failures, %d incomplete", failures, incompletes)
+	}
+	if reported, reasons := reportedScanEvidence(scanEvidence{}); reported || !slices.Contains(reasons, reasonReportMissing) {
+		t.Errorf("a missing report counted as scan evidence: %v", reasons)
+	}
+}

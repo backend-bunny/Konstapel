@@ -1,0 +1,2040 @@
+{
+  "baseline": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:11:41.549398989Z",
+    "ReportID": "01a26270-fc6d-760a-9ea9-426ab0a7939b",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-7896bf84bd-mdmtz",
+      "ns": "trivy-system",
+      "uid": "5d9f7d62-2fb5-4916-b219-542064442cf2"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "downtime-revert": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:23:06.047695704Z",
+    "ReportID": "01a2627b-6e3f-7a8f-bf8d-d1ebe877a337",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-5f884b9dc8-2fvbg",
+      "ns": "trivy-system",
+      "uid": "8a65d607-dae1-4cbf-b7db-e807668d39ad"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "hidden-before-restart": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:38:28.419544943Z",
+    "ReportID": "01a26289-8143-7845-9a4b-6c3975f38ae3",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-5688564f6d-5kmd2",
+      "ns": "trivy-system",
+      "uid": "c1d2f202-7f60-4e96-b864-0d3d6518bce4"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "hidden-config": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:39:34.686701049Z",
+    "ReportID": "01a2628a-841e-7aa7-bf0a-27483e36ca32",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-69f77996c6-fqgrm",
+      "ns": "trivy-system",
+      "uid": "8d51164b-c55f-4530-b81d-34b1c7997fe1"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "late-finish": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:15:27.042015322Z",
+    "ReportID": "01a26274-6d42-702e-93b0-a58e5f84249e",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-58659fd747-kvj92",
+      "ns": "trivy-system",
+      "uid": "6636b751-49a5-4db4-a451-bdb9257a4702"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "no-rescan-config": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:11:41.549398989Z",
+    "ReportID": "01a26270-fc6d-760a-9ea9-426ab0a7939b",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-7896bf84bd-mdmtz",
+      "ns": "trivy-system",
+      "uid": "5d9f7d62-2fb5-4916-b219-542064442cf2"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "no-rescan-rewrite": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:11:41.549398989Z",
+    "ReportID": "01a26270-fc6d-760a-9ea9-426ab0a7939b",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-7896bf84bd-mdmtz",
+      "ns": "trivy-system",
+      "uid": "5d9f7d62-2fb5-4916-b219-542064442cf2"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "pending-pod": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:16:53.628942285Z",
+    "ReportID": "01a26275-bf7c-7e53-843c-8f0dbc08c8d1",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-68f7668fbd-nx2z7",
+      "ns": "trivy-system",
+      "uid": "d9e7c225-473b-43bb-929a-3278bf5fb58c"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "policy-namespace": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:27:35.214486252Z",
+    "ReportID": "01a2627f-89ae-775c-bd28-2839ed41fa08",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-55d84cc694-z9qp8",
+      "ns": "trivy-system",
+      "uid": "899236fd-9bdc-418b-abfd-a7d7a7c66a0d"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "policy-workload": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:27:30.325600297Z",
+    "ReportID": "01a2627f-7695-7920-8eeb-3e804a18e8b4",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-67db46d7fd-hlcc4",
+      "ns": "trivy-system",
+      "uid": "e9fbf630-fd26-409d-9cfe-5834f763a07a"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "sbom-first": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:44:58.30555114Z",
+    "ReportID": "01a2628f-7441-785b-ada4-3efe4222272e",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-2097",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-30065",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4304",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2022-4450",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0215",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0286",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0464",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-0465",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-2650",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3446",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-3817",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "busybox",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-42366",
+        "installed": "1.35.0-r13",
+        "package": "ssl_client",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libcrypto1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2023-5678",
+        "installed": "1.1.1o-r0",
+        "package": "libssl1.1",
+        "severity": "MEDIUM"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl",
+        "severity": "HIGH"
+      },
+      {
+        "id": "CVE-2025-26519",
+        "installed": "1.2.3-r0",
+        "package": "musl-utils",
+        "severity": "HIGH"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-5db5c76dd9-rs95s",
+      "ns": "trivy-system",
+      "uid": "7ed46e77-c561-46ba-915d-95f8c9aea6cd"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "sbom-second": {
+    "ArtifactID": null,
+    "ArtifactName": "/sbom-app/sbom-app.json",
+    "ArtifactType": "cyclonedx",
+    "CreatedAt": "2026-12-11T00:49:26.39077942Z",
+    "ReportID": "01a26293-8b76-7bdc-808c-048c288b5136",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-8659f58d9c-7997j",
+      "ns": "trivy-system",
+      "uid": "9bec77f8-4dad-49c9-bca8-370bacc5eed9"
+    },
+    "topLevelFields": [
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "skip-files": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:34:01.344419733Z",
+    "ReportID": "01a26285-6e00-7664-b151-4b1439cb04d9",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-7bd64b979c-cvxsw",
+      "ns": "trivy-system",
+      "uid": "ca1ae67c-e75a-43a1-bb5e-a2614a5f51d9"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  },
+  "tenant-override": {
+    "ArtifactID": "sha256:95e41e744b58a0d3e8617041fddecc3b5f4abf6cfd2d7f5e89de505a24286666",
+    "ArtifactName": "docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c",
+    "ArtifactType": "container_image",
+    "CreatedAt": "2026-12-11T00:50:41.262972505Z",
+    "ReportID": "01a26294-afee-7ecc-bd34-0e2849f6f4bf",
+    "SchemaVersion": 2,
+    "Trivy": {
+      "Version": "0.76.1"
+    },
+    "findings": [
+      {
+        "id": "CVE-2022-37434",
+        "installed": "1.2.12-r1",
+        "package": "zlib",
+        "severity": "CRITICAL"
+      }
+    ],
+    "imageID": "sha256:e66264b98777e12192600bf9b4d663655c98a090072e1bab49e233d7531d1294",
+    "repoDigests": [
+      "alpine@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c"
+    ],
+    "scanPod": {
+      "name": "scan-vulnerabilityreport-59b6bb95c8-fqk99",
+      "ns": "attr-tenant",
+      "uid": "69906fd6-20ce-4ed2-88c9-805c0cafc837"
+    },
+    "topLevelFields": [
+      "ArtifactID",
+      "ArtifactName",
+      "ArtifactType",
+      "CreatedAt",
+      "Metadata",
+      "ReportID",
+      "Results",
+      "SchemaVersion",
+      "Trivy"
+    ]
+  }
+}

@@ -1,0 +1,6198 @@
+[
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:10:40Z",
+    "firstObservedAt": "2026-12-11T00:10:42Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "bac8b65e-4445-4938-8a22-91d4e0d7a1ef",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "baseline-5b9c6c7b5b",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:21:44Z",
+    "name": "scan-vulnerabilityreport-7896bf84bd",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:11:46Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:11:46Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:11:46Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:10:40Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "ea9d504c-c663-479e-8854-9f87b54a0ec9",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:10:40Z",
+    "firstObservedAt": "2026-12-11T00:10:42Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "bac8b65e-4445-4938-8a22-91d4e0d7a1ef",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "baseline-5b9c6c7b5b",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:21:44Z",
+    "name": "scan-vulnerabilityreport-7896bf84bd-mdmtz",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-7896bf84bd",
+        "uid": "ea9d504c-c663-479e-8854-9f87b54a0ec9"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:11:36Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "bac8b65e-4445-4938-8a22-91d4e0d7a1ef",
+          "startedAt": "2026-12-11T00:10:53Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:11:41Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:11:38Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:10:40Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:10:40Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "5d9f7d62-2fb5-4916-b219-542064442cf2",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:14:40Z",
+    "firstObservedAt": "2026-12-11T00:14:41Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "cadb3439-bbab-4a82-b011-ce9f97fc571e",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "late-7df57847c9",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:25:26Z",
+    "name": "scan-vulnerabilityreport-58659fd747",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:15:29Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:15:29Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:15:29Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:14:40Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "0c0d3be8-c032-4436-8709-d9dad48920ed",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:14:40Z",
+    "firstObservedAt": "2026-12-11T00:14:41Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "cadb3439-bbab-4a82-b011-ce9f97fc571e",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "late-7df57847c9",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:25:26Z",
+    "name": "scan-vulnerabilityreport-58659fd747-kvj92",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-58659fd747",
+        "uid": "0c0d3be8-c032-4436-8709-d9dad48920ed"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:15:22Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "cadb3439-bbab-4a82-b011-ce9f97fc571e",
+          "startedAt": "2026-12-11T00:14:41Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:15:27Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:15:24Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:14:40Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:14:40Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "6636b751-49a5-4db4-a451-bdb9257a4702",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:15:49Z",
+    "firstObservedAt": "2026-12-11T00:15:51Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "3e88fa50-10f0-4b59-9d30-1bf84e342d8d",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "pending-78c4c6ffcb",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:27:41Z",
+    "name": "scan-vulnerabilityreport-68f7668fbd",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:16:57Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:16:57Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:16:57Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:15:49Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "bbeb0fc8-bd3d-463d-a2b6-812a827c0521",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:15:49Z",
+    "firstObservedAt": "2026-12-11T00:15:51Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "3e88fa50-10f0-4b59-9d30-1bf84e342d8d",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "pending-78c4c6ffcb",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:27:00Z",
+    "name": "scan-vulnerabilityreport-68f7668fbd-nx2z7",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-68f7668fbd",
+        "uid": "bbeb0fc8-bd3d-463d-a2b6-812a827c0521"
+      }
+    ],
+    "pendingObserved": true,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:16:49Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "3e88fa50-10f0-4b59-9d30-1bf84e342d8d",
+          "startedAt": "2026-12-11T00:16:01Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:16:53Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:16:51Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:16:00Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:16:00Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "d9e7c225-473b-43bb-929a-3278bf5fb58c",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:22:08Z",
+    "firstObservedAt": "2026-12-11T00:22:09Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "1c8c608a-c7c3-47c0-83dd-8deefb9f2a96",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "revert-d9fbc5d8f",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:33:05Z",
+    "name": "scan-vulnerabilityreport-5f884b9dc8",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:23:08Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:23:08Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:23:08Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:22:08Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "c7b9ad5e-7917-4373-a910-b9881f2af0e1",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:22:08Z",
+    "firstObservedAt": "2026-12-11T00:22:09Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "1c8c608a-c7c3-47c0-83dd-8deefb9f2a96",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "revert-d9fbc5d8f",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:33:05Z",
+    "name": "scan-vulnerabilityreport-5f884b9dc8-2fvbg",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-5f884b9dc8",
+        "uid": "c7b9ad5e-7917-4373-a910-b9881f2af0e1"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:23:02Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "1c8c608a-c7c3-47c0-83dd-8deefb9f2a96",
+          "startedAt": "2026-12-11T00:22:08Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:23:06Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:23:03Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:22:08Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:22:08Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "8a65d607-dae1-4cbf-b7db-e807668d39ad",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_POLICY",
+            "value": "/etc/trivy/policy.rego"
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/etc/trivy/policy.rego",
+            "name": "ignorepolicy",
+            "subPath": "policy.rego"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:25:48Z",
+    "firstObservedAt": "2026-12-11T00:25:49Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "6dbdd12d-1217-4725-9c65-6764a4457033",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "policy-ns-9f8764cd9",
+      "trivy-operator.resource.namespace": "attr-paths",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:37:39Z",
+    "name": "scan-vulnerabilityreport-55d84cc694",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:27:41Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:27:41Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:27:41Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:25:48Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "183b1aba-61eb-4915-a4c6-870b1fea0080",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": {
+          "items": [
+            {
+              "key": "trivy.ignorePolicy.attr-paths",
+              "path": "policy.rego"
+            }
+          ],
+          "name": "trivy-operator-trivy-config",
+          "optional": null
+        },
+        "emptyDir": false,
+        "name": "ignorepolicy",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_POLICY",
+            "value": "/etc/trivy/policy.rego"
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/etc/trivy/policy.rego",
+            "name": "ignorepolicy",
+            "subPath": "policy.rego"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:25:48Z",
+    "firstObservedAt": "2026-12-11T00:25:49Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "163e746a-b7e4-4350-aec2-1e1d8b64d52f",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "policy-wl-66d8c547fc",
+      "trivy-operator.resource.namespace": "attr-paths",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:37:39Z",
+    "name": "scan-vulnerabilityreport-67db46d7fd",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:27:41Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:27:41Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:27:41Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:25:48Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "b043d4e2-401d-4d6c-b938-eb2aaa586c85",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": {
+          "items": [
+            {
+              "key": "trivy.ignorePolicy.attr-paths.policy-wl-.",
+              "path": "policy.rego"
+            }
+          ],
+          "name": "trivy-operator-trivy-config",
+          "optional": null
+        },
+        "emptyDir": false,
+        "name": "ignorepolicy",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_POLICY",
+            "value": "/etc/trivy/policy.rego"
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/etc/trivy/policy.rego",
+            "name": "ignorepolicy",
+            "subPath": "policy.rego"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:25:48Z",
+    "firstObservedAt": "2026-12-11T00:25:49Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "6dbdd12d-1217-4725-9c65-6764a4457033",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "policy-ns-9f8764cd9",
+      "trivy-operator.resource.namespace": "attr-paths",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:37:39Z",
+    "name": "scan-vulnerabilityreport-55d84cc694-z9qp8",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-55d84cc694",
+        "uid": "183b1aba-61eb-4915-a4c6-870b1fea0080"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:27:31Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "6dbdd12d-1217-4725-9c65-6764a4457033",
+          "startedAt": "2026-12-11T00:25:49Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:27:35Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:27:33Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:25:48Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:25:48Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "899236fd-9bdc-418b-abfd-a7d7a7c66a0d",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": {
+          "items": [
+            {
+              "key": "trivy.ignorePolicy.attr-paths",
+              "path": "policy.rego"
+            }
+          ],
+          "name": "trivy-operator-trivy-config",
+          "optional": null
+        },
+        "emptyDir": false,
+        "name": "ignorepolicy",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_POLICY",
+            "value": "/etc/trivy/policy.rego"
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/etc/trivy/policy.rego",
+            "name": "ignorepolicy",
+            "subPath": "policy.rego"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:25:48Z",
+    "firstObservedAt": "2026-12-11T00:25:49Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "163e746a-b7e4-4350-aec2-1e1d8b64d52f",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "policy-wl-66d8c547fc",
+      "trivy-operator.resource.namespace": "attr-paths",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:37:39Z",
+    "name": "scan-vulnerabilityreport-67db46d7fd-hlcc4",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-67db46d7fd",
+        "uid": "b043d4e2-401d-4d6c-b938-eb2aaa586c85"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:27:19Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "163e746a-b7e4-4350-aec2-1e1d8b64d52f",
+          "startedAt": "2026-12-11T00:25:49Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:27:30Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:27:25Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:25:48Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:25:48Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "e9fbf630-fd26-409d-9cfe-5834f763a07a",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": {
+          "items": [
+            {
+              "key": "trivy.ignorePolicy.attr-paths.policy-wl-.",
+              "path": "policy.rego"
+            }
+          ],
+          "name": "trivy-operator-trivy-config",
+          "optional": null
+        },
+        "emptyDir": false,
+        "name": "ignorepolicy",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "value": "/lib/apk/db/installed"
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:33:15Z",
+    "firstObservedAt": "2026-12-11T00:33:16Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "ffdc7368-b168-4200-8a2a-6a327618742a",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "skip-files-85fdd9fd94",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:44:01Z",
+    "name": "scan-vulnerabilityreport-7bd64b979c",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:34:03Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:34:03Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:34:03Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:33:15Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "3c8e56b3-1fe6-48cb-aadd-350deaf88223",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "value": "/lib/apk/db/installed"
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:33:15Z",
+    "firstObservedAt": "2026-12-11T00:33:16Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "ffdc7368-b168-4200-8a2a-6a327618742a",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "skip-files-85fdd9fd94",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:44:01Z",
+    "name": "scan-vulnerabilityreport-7bd64b979c-cvxsw",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-7bd64b979c",
+        "uid": "3c8e56b3-1fe6-48cb-aadd-350deaf88223"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:33:56Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "ffdc7368-b168-4200-8a2a-6a327618742a",
+          "startedAt": "2026-12-11T00:33:15Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:34:01Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:33:58Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:33:15Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:33:15Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "ca1ae67c-e75a-43a1-bb5e-a2614a5f51d9",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:37:42Z",
+    "firstObservedAt": "2026-12-11T00:37:43Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "95709a35-e685-488a-91c3-b34e71d416db",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "hidden-before-dfd796dcf",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:48:28Z",
+    "name": "scan-vulnerabilityreport-5688564f6d",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:38:30Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:38:30Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:38:30Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:37:42Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "2bb2cde0-cdb8-48e2-9624-f7bf98002f85",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:37:42Z",
+    "firstObservedAt": "2026-12-11T00:37:43Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "95709a35-e685-488a-91c3-b34e71d416db",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "hidden-before-dfd796dcf",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:48:28Z",
+    "name": "scan-vulnerabilityreport-5688564f6d-5kmd2",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-5688564f6d",
+        "uid": "2bb2cde0-cdb8-48e2-9624-f7bf98002f85"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:38:24Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "95709a35-e685-488a-91c3-b34e71d416db",
+          "startedAt": "2026-12-11T00:37:43Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:38:28Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:38:25Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:37:42Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:37:42Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "c1d2f202-7f60-4e96-b864-0d3d6518bce4",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/trivy.yaml",
+            "name": "konstapel-hidden",
+            "subPath": "trivy.yaml"
+          },
+          {
+            "mountPath": "/konstapel/vex.json",
+            "name": "konstapel-hidden",
+            "subPath": "vex.json"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:38:46Z",
+    "firstObservedAt": "2026-12-11T00:38:46Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "4ecd88af-e81d-4801-b69a-90782a9a66c6",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/trivy.yaml",
+            "name": "konstapel-hidden",
+            "subPath": "trivy.yaml"
+          },
+          {
+            "mountPath": "/konstapel/vex.json",
+            "name": "konstapel-hidden",
+            "subPath": "vex.json"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "hidden-7b44ddf9b7",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:49:36Z",
+    "name": "scan-vulnerabilityreport-69f77996c6",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:39:37Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:39:37Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:39:37Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:38:46Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "1610ce1a-3033-46f6-9295-c2de7822fc23",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": {
+          "items": null,
+          "name": "konstapel-hidden-scan-config",
+          "optional": null
+        },
+        "emptyDir": false,
+        "name": "konstapel-hidden",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/trivy.yaml",
+            "name": "konstapel-hidden",
+            "subPath": "trivy.yaml"
+          },
+          {
+            "mountPath": "/konstapel/vex.json",
+            "name": "konstapel-hidden",
+            "subPath": "vex.json"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:38:46Z",
+    "firstObservedAt": "2026-12-11T00:38:46Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "4ecd88af-e81d-4801-b69a-90782a9a66c6",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/trivy.yaml",
+            "name": "konstapel-hidden",
+            "subPath": "trivy.yaml"
+          },
+          {
+            "mountPath": "/konstapel/vex.json",
+            "name": "konstapel-hidden",
+            "subPath": "vex.json"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "hidden-7b44ddf9b7",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:49:36Z",
+    "name": "scan-vulnerabilityreport-69f77996c6-fqgrm",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-69f77996c6",
+        "uid": "1610ce1a-3033-46f6-9295-c2de7822fc23"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:39:30Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "4ecd88af-e81d-4801-b69a-90782a9a66c6",
+          "startedAt": "2026-12-11T00:38:46Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:39:34Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:39:32Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:38:46Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:38:46Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "8d51164b-c55f-4530-b81d-34b1c7997fe1",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": {
+          "items": null,
+          "name": "konstapel-hidden-scan-config",
+          "optional": null
+        },
+        "emptyDir": false,
+        "name": "konstapel-hidden",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --list-all-pkgs --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:44:09Z",
+    "firstObservedAt": "2026-12-11T00:44:10Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "e490ef6c-56e2-44fe-b7f0-12b5d1675688",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "66689c4c85",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "sbom-first-54b478d659",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:50:46Z",
+    "name": "scan-vulnerabilityreport-5db5c76dd9",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:45:00Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:45:00Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:45:00Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:44:09Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "e0ce90cc-44a5-4a50-a66a-58be10d812fb",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0 --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --list-all-pkgs --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:44:09Z",
+    "firstObservedAt": "2026-12-11T00:44:10Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "e490ef6c-56e2-44fe-b7f0-12b5d1675688",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "66689c4c85",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "sbom-first-54b478d659",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:50:46Z",
+    "name": "scan-vulnerabilityreport-5db5c76dd9-rs95s",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-5db5c76dd9",
+        "uid": "e0ce90cc-44a5-4a50-a66a-58be10d812fb"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:44:53Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "e490ef6c-56e2-44fe-b7f0-12b5d1675688",
+          "startedAt": "2026-12-11T00:44:10Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:44:58Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:44:55Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:44:09Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:44:09Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "7ed46e77-c561-46ba-915d-95f8c9aea6cd",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy --cache-dir /tmp/trivy/.cache sbom --format json /sbom-app/sbom-app.json --slow --skip-db-update --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/sbom-app",
+            "name": "sbomvol-app",
+            "readOnly": true
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:48:40Z",
+    "firstObservedAt": "2026-12-11T00:48:41Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "c16374a8-5175-4298-b0d4-ec2394aacc11",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "66689c4c85",
+      "reused-report": "true",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "sbom-second-7fdf65d565",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:50:46Z",
+    "name": "scan-vulnerabilityreport-8659f58d9c",
+    "namespace": "trivy-system",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:49:29Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:49:29Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:49:29Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:48:40Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "d232a378-7853-4631-8d2d-df197abf8f15",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": false,
+        "name": "sbomvol-app",
+        "secret": {
+          "items": [
+            {
+              "key": "bom",
+              "path": "sbom-app.json"
+            }
+          ],
+          "secretName": "sbom-app"
+        }
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy --cache-dir /tmp/trivy/.cache sbom --format json /sbom-app/sbom-app.json --slow --skip-db-update --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          },
+          {
+            "mountPath": "/sbom-app",
+            "name": "sbomvol-app",
+            "readOnly": true
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:48:40Z",
+    "firstObservedAt": "2026-12-11T00:48:41Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "c16374a8-5175-4298-b0d4-ec2394aacc11",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "66689c4c85",
+      "reused-report": "true",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "sbom-second-7fdf65d565",
+      "trivy-operator.resource.namespace": "attr",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:50:46Z",
+    "name": "scan-vulnerabilityreport-8659f58d9c-7997j",
+    "namespace": "trivy-system",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-8659f58d9c",
+        "uid": "d232a378-7853-4631-8d2d-df197abf8f15"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:49:25Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "c16374a8-5175-4298-b0d4-ec2394aacc11",
+          "startedAt": "2026-12-11T00:48:41Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:49:26Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:49:26Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:48:40Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:48:40Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "9bec77f8-4dad-49c9-bca8-370bacc5eed9",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": false,
+        "name": "sbomvol-app",
+        "secret": {
+          "items": [
+            {
+              "key": "bom",
+              "path": "sbom-app.json"
+            }
+          ],
+          "secretName": "sbom-app"
+        }
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": 600,
+    "containerImages": "{\"app\":\"docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c\"}",
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:50:00Z",
+    "firstObservedAt": "2026-12-11T00:50:01Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "9572c0ab-a140-4bbc-acb7-0a8acc648bde",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Job",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "tenant-549c5bc6bc",
+      "trivy-operator.resource.namespace": "attr-tenant",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:50:46Z",
+    "name": "scan-vulnerabilityreport-59b6bb95c8",
+    "namespace": "attr-tenant",
+    "ownerReferences": [],
+    "pendingObserved": null,
+    "status": {
+      "completionTime": "2026-12-11T00:50:43Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-11T00:50:43Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "SuccessCriteriaMet"
+        },
+        {
+          "lastTransitionTime": "2026-12-11T00:50:43Z",
+          "reason": "CompletionsReached",
+          "status": "True",
+          "type": "Complete"
+        }
+      ],
+      "startTime": "2026-12-11T00:50:00Z"
+    },
+    "ttlSecondsAfterFinished": 600,
+    "uid": "d218fcb1-85d1-4961-af98-8685b3f68ce9",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  },
+  {
+    "activeDeadlineSeconds": null,
+    "containerImages": null,
+    "containers": [
+      {
+        "args": [
+          "-c",
+          "trivy image docker.io/library/alpine:3.16.0@sha256:686d8c9dfa6f3ccfc8230bc3178d23f84eeaf7e457f36f271ab1acc53015037c --cache-dir /tmp/trivy/.cache --format json --image-config-scanners secret --scanners vuln,secret --skip-db-update --slow --output /tmp/scan/result_app.json 2>/tmp/scan/result_app.json.log ; rc=$?; if [ $rc -eq 1 ]; then cat /tmp/scan/result_app.json.log; else bzip2 -c /tmp/scan/result_app.json | base64; fi; exit $rc"
+        ],
+        "command": [
+          "/bin/sh"
+        ],
+        "env": [
+          {
+            "name": "TRIVY_SEVERITY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.severity",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_IGNORE_UNFIXED",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.ignoreUnfixed",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_OFFLINE_SCAN",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.offlineScan",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_JAVA_DB_REPOSITORY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.javaDbRepository",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_TIMEOUT",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.timeout",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_FILES",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipFiles",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "TRIVY_SKIP_DIRS",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.skipDirs",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "app",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          },
+          {
+            "mountPath": "/tmp/scan",
+            "name": "scanresult"
+          }
+        ]
+      }
+    ],
+    "creationTimestamp": "2026-12-11T00:50:00Z",
+    "firstObservedAt": "2026-12-11T00:50:01Z",
+    "initContainers": [
+      {
+        "args": [
+          "--cache-dir",
+          "/tmp/trivy/.cache",
+          "image",
+          "--download-db-only",
+          "--db-repository",
+          "mirror.gcr.io/aquasec/trivy-db"
+        ],
+        "command": [
+          "trivy"
+        ],
+        "env": [
+          {
+            "name": "HTTP_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "HTTPS_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.httpsProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "NO_PROXY",
+            "valueFrom": {
+              "configMapKeyRef": {
+                "key": "trivy.noProxy",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          },
+          {
+            "name": "GITHUB_TOKEN",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "trivy.githubToken",
+                "name": "trivy-operator-trivy-config",
+                "optional": true
+              }
+            }
+          }
+        ],
+        "image": "mirror.gcr.io/aquasec/trivy:0.76.1",
+        "name": "9572c0ab-a140-4bbc-acb7-0a8acc648bde",
+        "volumeMounts": [
+          {
+            "mountPath": "/tmp",
+            "name": "tmp"
+          }
+        ]
+      }
+    ],
+    "kind": "Pod",
+    "labels": {
+      "resource-spec-hash": "7cc7989f5f",
+      "trivy-operator.resource.kind": "ReplicaSet",
+      "trivy-operator.resource.name": "tenant-549c5bc6bc",
+      "trivy-operator.resource.namespace": "attr-tenant",
+      "vulnerabilityReport.scanner": "Trivy"
+    },
+    "lastObservedAt": "2026-12-11T00:50:46Z",
+    "name": "scan-vulnerabilityreport-59b6bb95c8-fqk99",
+    "namespace": "attr-tenant",
+    "ownerReferences": [
+      {
+        "kind": "Job",
+        "name": "scan-vulnerabilityreport-59b6bb95c8",
+        "uid": "d218fcb1-85d1-4961-af98-8685b3f68ce9"
+      }
+    ],
+    "pendingObserved": false,
+    "status": {
+      "containerStatuses": [
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:50:37Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": true,
+          "name": "9572c0ab-a140-4bbc-acb7-0a8acc648bde",
+          "startedAt": "2026-12-11T00:50:01Z"
+        },
+        {
+          "exitCode": 0,
+          "finishedAt": "2026-12-11T00:50:41Z",
+          "imageID": "mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c",
+          "init": false,
+          "name": "app",
+          "startedAt": "2026-12-11T00:50:38Z"
+        }
+      ],
+      "phase": "Succeeded",
+      "scheduled": {
+        "lastTransitionTime": "2026-12-11T00:50:00Z",
+        "reason": null,
+        "status": "True"
+      },
+      "startTime": "2026-12-11T00:50:00Z"
+    },
+    "ttlSecondsAfterFinished": null,
+    "uid": "69906fd6-20ce-4ed2-88c9-805c0cafc837",
+    "volumes": [
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "tmp",
+        "secret": null
+      },
+      {
+        "configMap": null,
+        "emptyDir": true,
+        "name": "scanresult",
+        "secret": null
+      }
+    ]
+  }
+]

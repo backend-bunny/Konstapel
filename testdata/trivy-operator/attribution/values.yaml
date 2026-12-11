@@ -1,0 +1,23 @@
+# Helm values for the scan-attribution investigation fixtures
+# (scripts/capture-trivy-attribution.sh). Operator and scanner image references
+# come from scripts/runtime.env; scenario-specific settings are applied by the
+# capture script (ConfigMap edits, helm upgrades) and recorded per scenario.
+# Only the scenario namespaces are scanned. The scan-job TTL is set, as the task
+# 1.3 freshness rule requires, so the investigation runs under the prerequisites
+# Konstapel would demand.
+targetNamespaces: attr,attr-paths,attr-tenant
+operator:
+  vulnerabilityScannerEnabled: true
+  sbomGenerationEnabled: false
+  clusterSbomCacheEnabled: false
+  configAuditScannerEnabled: false
+  rbacAssessmentScannerEnabled: false
+  infraAssessmentScannerEnabled: false
+  clusterComplianceEnabled: false
+  scanJobTimeout: 10m
+  scanJobTTL: 10m
+  scanJobsConcurrentLimit: 3
+  scannerReportTTL: "24h"
+  metricsFindingsEnabled: false
+serviceMonitor:
+  enabled: false

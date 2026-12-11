@@ -1,0 +1,62 @@
+{
+  "after": {
+    "at": "2026-12-11T00:23:11Z",
+    "data": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "resourceVersion": "1988"
+  },
+  "before": {
+    "at": "2026-12-11T00:17:02Z",
+    "data": {
+      "trivy.additionalVulnerabilityReportFields": "",
+      "trivy.command": "image",
+      "trivy.dbRepository": "mirror.gcr.io/aquasec/trivy-db",
+      "trivy.dbRepositoryInsecure": "false",
+      "trivy.filesystemScanCacheDir": "/var/trivyoperator/trivy-db",
+      "trivy.imagePullPolicy": "IfNotPresent",
+      "trivy.imageScanCacheDir": "/tmp/trivy/.cache",
+      "trivy.includeDevDeps": "false",
+      "trivy.javaDbRepository": "mirror.gcr.io/aquasec/trivy-java-db",
+      "trivy.mode": "Standalone",
+      "trivy.repository": "mirror.gcr.io/aquasec/trivy",
+      "trivy.resources.limits.cpu": "500m",
+      "trivy.resources.limits.memory": "500M",
+      "trivy.resources.requests.cpu": "100m",
+      "trivy.resources.requests.memory": "100M",
+      "trivy.sbomSources": "",
+      "trivy.severity": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
+      "trivy.skipJavaDBUpdate": "false",
+      "trivy.slow": "true",
+      "trivy.supportedConfigAuditKinds": "Workload,Service,Role,ClusterRole,NetworkPolicy,Ingress,LimitRange,ResourceQuota,PersistentVolume,PersistentVolumeClaim",
+      "trivy.tag": "0.76.1",
+      "trivy.timeout": "5m0s",
+      "trivy.useBuiltinRegoPolicies": "false",
+      "trivy.useEmbeddedRegoPolicies": "true"
+    },
+    "resourceVersion": "1430"
+  }
+}
