@@ -31,6 +31,9 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
+// testOnlyMinimum is never a real release number.
+const testOnlyMinimum = "1.2.3"
+
 func trivyArchive(t *testing.T) *bundle.Archive {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(stack.RepoRoot, "bundles", "konstapel-trivy-image-checks", "definition.unreleased.json"))
@@ -41,6 +44,9 @@ func trivyArchive(t *testing.T) *bundle.Archive {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Test-only minimum: the real definition states none until a controller
+	// release supports konstapel-trivy/v1.
+	def.Compatibility.Konstapel = testOnlyMinimum
 	def.Source = bundle.Source{Repository: provfixture.SourceRepository, Revision: strings.Repeat("f", 40)}
 	// The publication record the shared verifier reads must name test
 	// files, and the real bundle carries none until the release workflow can
@@ -105,7 +111,7 @@ func TestTrivyBundleThroughTheStack(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("refused under the production providers despite a valid signature", func(t *testing.T) {
-		w := newTrivyWorld(t, key, "0.6.0", nil, signed(t, key, a))
+		w := newTrivyWorld(t, key, testOnlyMinimum, nil, signed(t, key, a))
 		_, err := w.Stack.Content.Content(ctx, ref(a))
 		if targeting.ContentErrorClassOf(err) != targeting.ContentErrorIncompatible || !errors.Is(err, resolve.ErrIncompatible) ||
 			!strings.Contains(err.Error(), trivy.Contract) {
@@ -117,7 +123,7 @@ func TestTrivyBundleThroughTheStack(t *testing.T) {
 	})
 
 	t.Run("served as verified reporting-only content where Trivy is installed", func(t *testing.T) {
-		w := newTrivyWorld(t, key, "0.6.0", []string{kyverno.Contract, trivy.Contract}, signed(t, key, a))
+		w := newTrivyWorld(t, key, testOnlyMinimum, []string{kyverno.Contract, trivy.Contract}, signed(t, key, a))
 		c, err := w.Stack.Content.Content(ctx, ref(a))
 		if err != nil {
 			t.Fatal(err)
@@ -137,14 +143,14 @@ func TestTrivyBundleThroughTheStack(t *testing.T) {
 	})
 
 	t.Run("signature is required", func(t *testing.T) {
-		w := newTrivyWorld(t, key, "0.6.0", []string{kyverno.Contract, trivy.Contract}, signed(t, other, a))
+		w := newTrivyWorld(t, key, testOnlyMinimum, []string{kyverno.Contract, trivy.Contract}, signed(t, other, a))
 		if _, err := w.Stack.Content.Content(ctx, ref(a)); targeting.ContentErrorClassOf(err) != targeting.ContentErrorUntrusted {
 			t.Fatalf("content signed by an untrusted key: %v", err)
 		}
 	})
 
 	t.Run("a controller older than the minimum refuses it", func(t *testing.T) {
-		w := newTrivyWorld(t, key, "0.5.0", []string{kyverno.Contract, trivy.Contract}, signed(t, key, a))
+		w := newTrivyWorld(t, key, "1.2.2", []string{kyverno.Contract, trivy.Contract}, signed(t, key, a))
 		if _, err := w.Stack.Content.Content(ctx, ref(a)); targeting.ContentErrorClassOf(err) != targeting.ContentErrorIncompatible {
 			t.Fatalf("error %v", err)
 		}

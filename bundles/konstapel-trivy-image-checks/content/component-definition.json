@@ -23,7 +23,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial RA-5 technical evidence: whether every expected container image of the selected namespaced workloads has attributable, complete and fresh Trivy Operator vulnerability scan evidence. It does not assess scan frequency or timing against organization-defined values, scanning outside container images (hosts, nodes, cluster configuration, source code, other hosted applications), the Trivy database or scanner choice, remediation, information sharing, or full RA-5/Moderate satisfaction.",
+            "value": "Partial RA-5 technical evidence. Scan coverage (ImageScanCoverage): evidence that the expected container images of the selected namespaced workloads have attributable, sufficiently fresh Trivy Operator vulnerability reports. It does not assess the vulnerabilities found. Neither check proves full RA-5 implementation. Exclusions: non-image assets (hosts, nodes, cluster configuration, source code, other hosted applications); scan-frequency requirements beyond the configured freshness policy; scanner and vulnerability-database updates; remediation; organizational analysis.",
             "remarks": "rule_set_0"
           },
           {
@@ -35,7 +35,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial RA-5 technical evidence: whether the usable findings in the scanned container images of the selected namespaced workloads stay below the configured minimumSeverity threshold. A pass is not whole-control satisfaction: it says nothing about unscanned images or scanners other than the observed Trivy Operator reports, vulnerabilities Trivy does not detect, reachability or exploitability, analysis and remediation procedures (RA-5 d, SI-2), organization-defined parameters, or other controls.",
+            "value": "Partial RA-5 technical evidence. Vulnerability exposure (ImageVulnerabilityExposure): assessment of the reported vulnerabilities of the scanned container images against the configured minimumSeverity policy. A pass does not imply that scanning or analysis satisfies the whole statement. Absence of findings is unknown, not a pass, while scanner filtering provenance is unverified. Trivy is unregistered and unsupported. Neither check proves full RA-5 implementation. Exclusions: non-image assets (hosts, nodes, cluster configuration, source code, other hosted applications); scan-frequency requirements beyond the configured freshness policy; scanner and vulnerability-database updates; remediation; organizational analysis.",
             "remarks": "rule_set_1"
           }
         ],
@@ -55,12 +55,12 @@
               {
                 "uuid": "b04bd47d-a9fa-4c3c-8ef5-15b5f157dcb8",
                 "control-id": "ra-5",
-                "description": "Partial technical evidence only; RA-5 b-f, the organization-defined parameters and remediation are not assessed.",
+                "description": "Partial technical evidence only, mapped to ra-5_smt.a. Statements ra-5_smt.b to ra-5_smt.f (tooling standards, analysis, remediation, information sharing, updating the vulnerabilities scanned), the organization-defined parameters and remediation are not assessed. Additional mappings are deferred to a reviewed follow-up with explicit evidence requirements.",
                 "statements": [
                   {
                     "statement-id": "ra-5_smt.a",
                     "uuid": "b56ecb69-ad80-4df1-ab8d-4d64d4b794b5",
-                    "description": "Technical evidence that container images of selected workloads are scanned for vulnerabilities and what the scans found; partial coverage of 'monitor and scan for vulnerabilities in the system and hosted applications' only.",
+                    "description": "Partial evidence for ra-5_smt.a (\"Monitor and scan for vulnerabilities in the system and hosted applications {{ insert: param, ra-5_prm_1 }} and when new vulnerabilities potentially affecting the system are identified and reported;\"). Scan coverage evidences attributable, sufficiently fresh image scan reports; vulnerability exposure assesses reported image vulnerabilities against the configured severity policy. Neither proves the statement: non-image assets, scan frequency beyond the configured freshness policy, scanning when new vulnerabilities are identified and reported, and the organization-defined parameter are not assessed.",
                     "props": [
                       {
                         "name": "Rule_Id",

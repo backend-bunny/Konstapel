@@ -554,31 +554,56 @@ that Konstapel only reads reports from. Evaluation semantics belong to
 `trivy.Evaluate`, which does not exist yet.
 
 **Mappings are partial and deliberately few.** Both checks map to the single
-statement `ra-5_smt.a` ("Monitor and scan for vulnerabilities in the system
-and hosted applications") of control `ra-5` in the repository's pinned NIST SP
+statement `ra-5_smt.a` of control `ra-5` in the repository's pinned NIST SP
 800-53 Rev 5 catalog (catalog version 5.2.0, OSCAL 1.2.3, from
 `usnistgov/oscal-content` revision `f0de6d8d8c059d374f15e0ae07508d82e370fc1d`,
-the same bytes the Kyverno bundles ship and `content/SHA256SUMS` pins). `ra-5`
-is in the Moderate baseline. The rule descriptions state the limits and
-`internal/provider/trivy/bundle_test.go` checks them:
+the same bytes the Kyverno bundles ship and `content/SHA256SUMS` pins). The
+catalog's exact statement text is: "Monitor and scan for vulnerabilities in the
+system and hosted applications {{ insert: param, ra-5_prm_1 }} and when new
+vulnerabilities potentially affecting the system are identified and reported;".
+`ra-5` is in the Moderate baseline. The two checks give different
+evidence. The rule descriptions say so:
 
-- Coverage maps as technical evidence that the container images of selected
-  namespaced workloads have attributable, complete, fresh scan evidence. It
-  does not assess scan frequency against organization-defined values, anything
-  outside container images (hosts, nodes, cluster configuration, source
-  code), the scanner or database choice, remediation, information sharing, or
-  whole-control satisfaction.
-- Exposure maps as technical evidence of what those scans found against the
-  configured threshold. A pass is not whole-control satisfaction: it says
-  nothing about unscanned images, vulnerabilities Trivy does not report,
-  exploitability, analysis and remediation procedures (RA-5 d, SI-2),
-  organization-defined parameters or other controls.
-- Statements `ra-5_smt.b` to `.f`, remediation workflow and the objectives
-  (`ra-5_obj`) are not mapped.
+- Scan coverage (`ImageScanCoverage`): evidence that the expected container
+  images have attributable, sufficiently fresh vulnerability reports.
+- Vulnerability exposure (`ImageVulnerabilityExposure`): assessment of the
+  reported image vulnerabilities against the configured severity policy.
 
-`compatibility.konstapel` is `0.6.0`, the earliest controller that can ship
-the provider; it must be reconsidered when the provider is registered, before
-the first publication.
+Neither check proves full RA-5 implementation. Excluded are non-image assets,
+scan-frequency requirements beyond the configured freshness policy, scanner and
+vulnerability-database updates, remediation and organizational analysis. A
+passing exposure result does not imply that scanning or analysis satisfies the
+whole statement. The scanner-provenance limitation stays. Absence of findings
+is unknown while filtering provenance is unverified. Trivy is unregistered and
+unsupported. `internal/provider/trivy/bundle_test.go` pins the exact
+descriptions, the exclusions, the statement ID and the quoted catalog wording
+against the shipped catalog bytes.
+
+Statements `ra-5_smt.b` to `.f`, the remediation workflow and the objectives
+(`ra-5_obj`) are not mapped yet. This includes `ra-5_smt.c`, the analysis of
+scan reports. A reviewed follow-up with explicit evidence requirements may add
+it. Other additional mappings wait for that follow-up. This is a note, not new
+scope.
+
+The source definition states **no** `compatibility.konstapel`. The minimum
+controller is a planning condition, not a number. It is the first controller
+release that supports and registers `konstapel-trivy/v1`. The shared schema
+requires a SemVer value, and no placeholder is invented. `bundle.Build`
+refuses the definition as it stands. The tests inject a clearly test-only
+minimum (`TestTrivyBundleHasNoMinimumControllerYet`). Recording the real
+release is a step of publication.
+
+Publication prerequisites, none of them met:
+
+- The scanner-provenance blocker is resolved.
+- Trivy support is registered and passes live acceptance.
+- The minimum controller version is verified.
+- The reporting fixtures and the release validation pass.
+- A reviewed official-sources rule covers the intended artifact and publisher.
+
+Signed publication needs separate explicit owner authorization. A rehearsal
+that publishes artifacts needs it too. Neither is granted. Local release
+preparation and validation may continue.
 
 Same shared pipeline, with one recorded gap. The bundle is built by
 `bundle.Build` (`bundle_test.go` builds and content-checks it, as
