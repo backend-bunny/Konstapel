@@ -325,3 +325,34 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// Record versions other than 1, 2 and 3 are refused by storage validation,
+// whatever else the package holds (task 3.10, Decision 5). A version 3
+// record that names a version 1 or 2 is not read as a registered record
+// either: the record is decoded as version 3 or refused.
+func TestUnknownRecordVersionsAreRefused(t *testing.T) {
+	reg := intreetest.InTreeRegistry(t)
+	for name, version := range map[string]any{"0": 0, "4": 4, "negative": -1, "a string": "3", "absent": nil} {
+		t.Run(name, func(t *testing.T) {
+			p := writeInTree(t, intreetest.PackageOptions{})
+			raw, err := os.ReadFile(filepath.Join(p.Dir, collector.RegisteredRecordFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m map[string]any
+			if err := json.Unmarshal(raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			if version == nil {
+				delete(m, "version")
+			} else {
+				m["version"] = version
+			}
+			edited, _ := json.MarshalIndent(m, "", "  ")
+			intreetest.RewriteFile(t, p.Dir, collector.RegisteredRecordFile, edited)
+			if _, err := s3store.ValidatePackageWith(p.Dir, reg); err == nil {
+				t.Fatal("accepted")
+			}
+		})
+	}
+}

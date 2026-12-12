@@ -501,3 +501,32 @@ func (o readersOnly) CheckCapture(contract string, v int) error { return o.r.Che
 func (o readersOnly) CheckEvaluator(contract string, v int) error {
 	return o.r.CheckEvaluator(contract, v)
 }
+
+// Replay refuses a provider record whose version is not one it reads, and
+// never replays it as another version's package (task 3.10, Decision 5).
+func TestReplayRefusesUnknownRecordVersions(t *testing.T) {
+	reg := intreetest.InTreeRegistry(t)
+	for name, version := range map[string]any{"0": 0, "4": 4, "negative": -1, "a string": "3", "absent": nil} {
+		t.Run(name, func(t *testing.T) {
+			p := writeInTree(t, intreetest.PackageOptions{})
+			raw, err := os.ReadFile(filepath.Join(p.Dir, collector.RegisteredRecordFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m map[string]any
+			if err := json.Unmarshal(raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			if version == nil {
+				delete(m, "version")
+			} else {
+				m["version"] = version
+			}
+			edited, _ := json.MarshalIndent(m, "", "  ")
+			intreetest.RewriteFile(t, p.Dir, collector.RegisteredRecordFile, edited)
+			if r, err := c2p.ReplayPackageWith(p.Dir, reg); err == nil {
+				t.Fatalf("replayed: %s", r.Status)
+			}
+		})
+	}
+}
