@@ -21,7 +21,8 @@ const (
 // live test runs each one exactly once, in this order.
 var scanWalkthroughSteps = []string{
 	"namespace", "apply", "scheduled", "request-scan-field", "request", "request-run", "scan-run", "scan-status",
-	"reservation", "second-run", "second-run-state", "revoke", "revoked-status", "cleanup",
+	"reservation", "narrow-namespace", "narrow-binding", "narrow-run", "narrow-status", "combined-run", "combined-status",
+	"second-run", "second-run-state", "revoke", "revoked-status", "cleanup",
 }
 
 // walkthroughBlock is a marked command block: `<!-- scan-walkthrough: NAME -->`
@@ -99,7 +100,8 @@ func TestScanWalkthroughDocumentIsRunnable(t *testing.T) {
 		"no provider parameters", "Namespace selection never implies a cloud scope", "`ScanScopeNarrower`",
 		"**Revocation is asynchronous.** It cannot undo source access or scanning", "`spec.assessment.scan.acknowledgedUnconfirmedScan`",
 		"assessment-contract.md#unconfirmed-termination", "`Requested`", "`Started`", "`Completed`", "`NotPerformed`",
-		"**AWS scope**", "**IAM**", "**Report compatibility**", "**Live Prowler acceptance**",
+		"`--combined-scan-evidence`", "The flag is off by default", "This is the behavior of release 0.6.0", "`ResultAssessedWithExistingEvidence`", "`CrossesSourcePartition`",
+		"never falls back to existing evidence", "**AWS scope**", "**IAM**", "**Report compatibility**", "**Live Prowler acceptance**",
 	} {
 		if !strings.Contains(prose, want) {
 			t.Errorf("%s does not say %q", scanWalkthroughDoc, want)

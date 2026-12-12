@@ -575,9 +575,10 @@ reason). To get complete evidence, use
 the selector `{}` and no `checks` list, or a separate binding. A later
 change,
 [add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/proposal.md),
-plans to collect existing evidence for these expectations. Packages that
-combine both sources need a newer provider record, which 0.5.0 and earlier
-readers refuse.
+collects existing evidence for these expectations when the controller flag
+`--combined-scan-evidence` is on (see below). The flag is off by default.
+Packages that combine both sources need a newer provider record, which 0.5.0
+and earlier readers refuse.
 
 **Combined packages.** Releases from 0.6.0 read combined packages. The
 controller writes them only with `--combined-scan-evidence`, which is off
@@ -810,7 +811,7 @@ The run's package records, informationally, what became of its scan, as the
 | `NotPerformed` | No `Start` was sent. `reason` is the `NotAuthorized` or `Refused` reason, or why an authorized scan was not dispatched: `MinIntervalNotElapsed`, `PreviousScanUnterminated` (the previous scan of the binding is not known to have stopped), `ScanRevoked`, `ScanLost`, `StartFailed` (the provider refused it) or `RunEnded`. Packages of earlier builds can also have `DispatchUnavailable`. |
 | `Requested` | `Start` was, or may have been, sent and no operation was confirmed (`ScanTimedOut`, `ScanLost`, `ScanRevoked` after the reservation, `ProtocolViolation` without a usable identity). The provider may hold an operation the run does not track. |
 | `Started` | The provider confirmed an operation, but its result is not the package's capture. `reason` says why the scan ended: `ScanFailed`, `ScanCanceled`, `OperationUncertain`, `ResultLost`, `ScanTimedOut`, `ScanRevoked`, `ScanLost`, `RunEnded` or `ProtocolViolation`. Packages of earlier builds can also have `DispatchUnavailable`. The assessment uses existing evidence. |
-| `Completed` | The scan's result was retrieved and is the package's capture, assessed in it. `reason` is `ResultAssessed`, or `ScanScopeNarrower` when the scan covered only part of the run's expectations. |
+| `Completed` | The scan's result was retrieved and is the package's capture, assessed in it. `reason` is `ResultAssessed`, `ResultAssessedWithExistingEvidence` (combined package, flag `--combined-scan-evidence` on), or `ScanScopeNarrower` when the scan covered only part of the run's expectations and no existing evidence covers the rest. |
 
 `reservedAt` and `deadline` record the reservation taken before the first
 `Start`, and `operationID` the provider's operation, when they exist. A

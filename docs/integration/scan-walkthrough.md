@@ -1,13 +1,16 @@
 # Synthetic scan walkthrough and the future Prowler shape
 
 > **Status.** Scan dispatch is on `main`, but no Konstapel release has it
-> yet. Release 0.5.0 has no scans. Only a binding authorizes a scan. A
+> yet. Release 0.5.0 has no scans. Combined scan evidence is a controller
+> flag that is off by default. Only a binding authorizes a scan. A
 > binding without `spec.assessment.scan`, or with `mode: Disabled`, never
 > scans.
 
 The provider on this page is the example provider, a test/demo provider.
 Nothing on this page makes a provider or a scanner supported. A scan that
-is narrower than the run leaves some expectations missing (see step 4).
+is narrower than the run leaves some expectations missing, unless the
+controller flag `--combined-scan-evidence` is on (see step 5). The flag is
+off by default.
 
 This page follows one scan of the
 [reference scan worker](../../examples/external-provider/reporting/scan)
@@ -30,8 +33,10 @@ written, with `bash`, from the repository root. It compares each output
 block with the real output. It uses a disposable kind cluster, a real API
 server and the reference chart with `scan.enabled=true`. The assessment
 reconcilers of the controller run in the test process, with the default
-configuration. Acceptance group `external-providers` runs scans through
-the Helm-installed controller.
+configuration. Only the last run of step 5 sets the controller flag
+`--combined-scan-evidence` in the test process, because no chart value sets
+it. Acceptance group `external-providers` runs scans through the
+Helm-installed controller.
 
 ```sh
 task acceptance GROUP=providers OUTPUT=/absolute/fresh/path
@@ -53,7 +58,8 @@ You need these items:
 
 - A cluster with the Konstapel CRDs and roles, and a controller with the
   [external provider client](../charts.md#external-assessment-providers).
-  The controller needs no other setting for scans.
+  The controller needs no other setting for scans. Step 5 shows one
+  optional setting, the flag `--combined-scan-evidence`.
 - The [reference provider chart](external-provider-chart.md#install),
   installed with `--set scan.enabled=true`. The worker then serves `Start`,
   `Get` and `Cancel`, and it runs each scan as one disposable Job.
@@ -327,22 +333,140 @@ it:
 }
 ```
 
-**A scan narrower than the run.** This binding scans every target namespace
-and the only check. When the scan selector or the `checks` list is
-narrower than the run, the scan result has no evidence for the other
-expectations. In this version, those expectations stay missing and the run
-is incomplete. Evidence that the provider reports for them is withheld
-with the diagnostic `OutsideScanScope` and does not count. The run and the
-package record the limitation `ScanScopeNarrower`.
+**A scan narrower than the run.** This binding scans every target
+namespace and the only check. Step 5 shows a narrower scan.
 
-To get complete evidence, use the selector `{}` and no
-`checks` list, or use a separate binding. Task 4.5 will collect the
-existing evidence for the other expectations.
+## 5. A scan narrower than the run
 
-## 5. Revoke a scan
+A scan is narrower than the run when the scan selector or the `checks`
+list selects less than the binding targets and checks. The run inventory
+has every expectation. The scan result has evidence for the scan
+expectations only. The controller flag `--combined-scan-evidence` decides
+what happens to the other expectations. The flag is off by default, and it
+is not a chart value.
+
+Add a second namespace that the binding selects. Label `team-a` as the
+only namespace to scan:
+
+<!-- scan-walkthrough: narrow-namespace -->
+```sh
+kubectl create namespace team-b
+kubectl label namespace team-b scan-walkthrough=selected
+kubectl create deployment web --namespace team-b --image=registry.k8s.io/pause:3.10 --replicas=0
+kubectl label deployment web --namespace team-b owner=team-b
+kubectl label namespace team-a scan-walkthrough-scan=yes
+```
+
+A compliance administrator narrows the scan selector of the binding:
+
+<!-- scan-walkthrough: narrow-binding -->
+```sh
+kubectl patch compliancebinding scan-walkthrough --type merge \
+  -p '{"spec":{"assessment":{"scan":{"targets":{"namespaceSelector":{"matchLabels":{"scan-walkthrough-scan":"yes"}}}}}}}'
+```
+
+The minimum interval is one hour. At least one hour after the last
+reservation, start a manual run:
+
+<!-- scan-walkthrough: narrow-run -->
+```sh
+kubectl create -f - <<'EOF'
+apiVersion: compliance.erenius.io/v1alpha1
+kind: AssessmentRun
+metadata:
+  name: scan-walkthrough-narrow
+spec:
+  bindingRef: {name: scan-walkthrough}
+  scope: Binding
+EOF
+```
+
+**Flag off (the default).** This is the behavior of release 0.6.0. The
+scan result is the only capture of the run. It counts for the scan
+expectations only. The other expectation stays missing, and the run is
+incomplete. The package records the scan as `Completed` with the reason
+`ScanScopeNarrower`. The status shows the completeness, then the expected,
+attributable and missing counts:
+
+<!-- scan-walkthrough: narrow-status -->
+```sh
+kubectl get assessmentrun scan-walkthrough-narrow -o jsonpath='{.status.summary.evidence.completeness} {.status.summary.evidence.expected} {.status.summary.evidence.attributable} {.status.summary.evidence.missing}{"\n"}'
+```
+
+<!-- scan-walkthrough-output: narrow-status -->
+```text
+Incomplete 2 1 1
+```
+
+**Flag on.** An administrator of the controller sets
+`--combined-scan-evidence`. The flag needs `--external-provider-client-cert-dir`.
+The controller divides the run inventory before it collects more. This is
+the partition rule:
+
+- The scan partition is the expectations that the frozen scan input
+  authorized, by target and by check. A workload can have scanned checks
+  and other checks.
+- The existing evidence partition is every other expectation.
+- Each expectation has exactly one source. The whole inventory stays the
+  denominator.
+- An expectation of the scan partition never falls back to existing
+  evidence. Missing, stale, invalid or revoked scan evidence leaves it
+  incomplete.
+- A provider item that names expectations of both partitions is withheld
+  whole, with the diagnostic `CrossesSourcePartition`. Its expectations
+  stay missing.
+
+After the scan, the controller sends `Collect` for the existing evidence
+partition only. It sends `Collect` inside the collection window of the scan,
+and it never extends that window. It evaluates each source with the frozen
+evaluator. It publishes one combined package (provider record version 2),
+and it acknowledges both results after the package is durable. The scan is
+`Completed` with the reason `ResultAssessedWithExistingEvidence`.
+
+When `Collect` stops, or the window ends first, the scan expectations are
+still assessed. The other expectations are missing, and the run names
+`ScanScopeNarrower`, as with the flag off.
+
+Release 0.5.0 and earlier refuse a combined package. Release 0.6.0 reads
+it. The project has not decided to turn the flag on by default.
+
+The test sets the flag in its process. Then it starts a second manual run:
+
+<!-- scan-walkthrough: combined-run -->
+```sh
+kubectl create -f - <<'EOF'
+apiVersion: compliance.erenius.io/v1alpha1
+kind: AssessmentRun
+metadata:
+  name: scan-walkthrough-combined
+spec:
+  bindingRef: {name: scan-walkthrough}
+  scope: Binding
+EOF
+```
+
+The scan assesses `team-a`. The existing evidence assesses `team-b`. The
+run is complete:
+
+<!-- scan-walkthrough: combined-status -->
+```sh
+kubectl get assessmentrun scan-walkthrough-combined -o jsonpath='{.status.summary.evidence.completeness} {.status.summary.evidence.expected} {.status.summary.evidence.attributable} {.status.summary.evidence.missing}{"\n"}'
+```
+
+<!-- scan-walkthrough-output: combined-status -->
+```text
+Complete 2 2 0
+```
+
+`ScanScopeNarrower` still means that some expectations have no evidence
+from the scan, and no other source gave evidence for them. With the flag
+off, it appears for every narrower scan. With the flag on, it appears only
+when `Collect` did not give the existing evidence.
+
+## 6. Revoke a scan
 
 The minimum interval of this binding is one hour. At least one hour after
-the first reservation, start a second manual run:
+the last reservation, start another manual run:
 
 <!-- scan-walkthrough: second-run -->
 ```sh
@@ -422,13 +546,13 @@ the exact scan. Follow the
 [unconfirmed termination runbook](assessment-contract.md#unconfirmed-termination)
 first.
 
-## 6. Clean up
+## 7. Clean up
 
 <!-- scan-walkthrough: cleanup -->
 ```sh
 kubectl delete assessmentrequest scan-walkthrough --namespace team-a
 kubectl delete compliancebinding scan-walkthrough
-kubectl delete namespace team-a
+kubectl delete namespace team-a team-b
 ```
 
 The runs stay until their retention ends, as other runs do.
@@ -440,7 +564,9 @@ The runs stay until their retention ends, as other runs do.
 | Scheduled (step 2) | `NotPerformed` | `TriggerNotAuthorized` |
 | Request (step 3) | `NotPerformed` | `TriggerNotAuthorized` |
 | `scan-walkthrough-1` (step 4) | `Completed` | `ResultAssessed` |
-| `scan-walkthrough-2` (step 5) | `Started` | `ScanRevoked` |
+| `scan-walkthrough-narrow` (step 5, flag off) | `Completed` | `ScanScopeNarrower` |
+| `scan-walkthrough-combined` (step 5, flag on) | `Completed` | `ResultAssessedWithExistingEvidence` |
+| `scan-walkthrough-2` (step 6) | `Started` | `ScanRevoked` |
 
 Other dispositions are `Requested` (a `Start` was or can have been sent,
 and the provider reported no operation) and the other reasons in the

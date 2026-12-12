@@ -15,10 +15,11 @@ is a test/demo provider.
 
 **Scans are not in a release yet.** The controller sends `Start`, `Get` and
 `Cancel` when a binding authorizes a scan. It needs no other setting. No
-Konstapel release has scan dispatch yet. A scan narrower than its run carries
-the `ScanScopeNarrower` limitation. The limitation stays until
-[add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/tasks.md)
-is complete (planned in task 4.5).
+Konstapel release has scan dispatch yet. A scan narrower than its run
+carries the `ScanScopeNarrower` limitation. The controller flag
+`--combined-scan-evidence` can reduce that limitation. The flag is off by
+default and it is not a chart value. With the flag off, the behavior is the
+behavior of release 0.6.0.
 
 ## What CI runs
 
@@ -202,11 +203,35 @@ not repeat it.
 
 ### S5. Replay
 
-A scan's retained package replays as in step 5. A narrower scan carries the
-`ScanScopeNarrower` limitation. Report only the scan input's subjects and
-checks: the host withholds anything else with the diagnostic
-`OutsideScanScope`, and it never counts. A revoked or unfinished scan is
-disposed `Started`, not `Completed`
+A scan's retained package replays as in step 5. Report only the scan
+input's subjects and checks. The host withholds anything else with the
+diagnostic `OutsideScanScope`, and it never counts.
+
+A scan can be narrower than its run. Two cases exist:
+
+- **Flag off (the default).** The scan result is the only capture. The
+  expectations outside the scan stay missing, and the run carries the
+  limitation `ScanScopeNarrower`.
+- **Flag `--combined-scan-evidence` on.** The controller divides the run
+  inventory by expectation, before it collects more. The scan partition is
+  the expectations that the scan input authorized, by target and by check.
+  The existing evidence partition is every other expectation. The
+  controller sends `Collect` for the existing evidence partition only.
+  Each expectation has one source. The scan never falls back to existing
+  evidence. The package is a combined package (provider record version 2),
+  and the scan disposition is `Completed` with the reason
+  `ResultAssessedWithExistingEvidence`.
+
+Your provider does not need a change for combined runs. It must answer
+`Collect` for a partition that has some of the checks of a workload. Do not
+report an item that names expectations of the scan partition and of the
+existing evidence partition. The host withholds such an item whole, with the
+diagnostic `CrossesSourcePartition`. The limitation `ScanScopeNarrower`
+remains when the existing evidence is not collected, for example when
+`Collect` stops or the collection window ends. See the
+[walkthrough, step 5](scan-walkthrough.md#5-a-scan-narrower-than-the-run).
+
+A revoked or unfinished scan is disposed `Started`, not `Completed`
 ([dispositions](scan-walkthrough.md#dispositions-in-this-walkthrough)).
 
 ### S6. Uninstall and drain
