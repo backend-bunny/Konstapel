@@ -21,6 +21,12 @@ package controller
 //     trigger does not scan (NotAuthorized, TriggerNotAuthorized);
 //   - a manual run scans: Completed, a Confirmed termination on the
 //     binding's reservation, and a Completed (ResultAssessed) package;
+//   - a scan narrower than the run (one of two namespaces): with the
+//     controller flag --combined-scan-evidence off, the other expectation
+//     stays missing (ScanScopeNarrower, Incomplete); with it on (set on
+//     the in-process ExternalCollection, never a chart value), the run is
+//     Complete and the package is Completed
+//     (ResultAssessedWithExistingEvidence);
 //   - a later run, past minInterval (the run reconciler's clock is moved
 //     forward instead of waiting), is revoked after Start: Revoked with a
 //     Confirmed cancellation, incomplete evidence and a Started
@@ -224,7 +230,37 @@ func (l *live) scanWalkthrough(env scanWalkthroughEnv) {
 	disposition(r, string(publication.ScanCompleted), string(publication.ScanReasonResultAssessed))
 	l.record("walkthrough scan completed", map[string]any{"scan": r.Status.Scan, "reservation": binding().Status.Assessment.ScanReservation})
 
-	// Step 5: past minInterval (1h), a second scan is revoked after Start.
+	// Step 5: a scan narrower than the run, first with the controller flag
+	// off (0.6.0 behavior: the other expectation stays missing), then with
+	// --combined-scan-evidence on (the existing evidence covers it). The
+	// flag is a field of the in-process ExternalCollection: it is not a
+	// chart value.
+	run("narrow-namespace")
+	run("narrow-binding")
+	skew.Add(int64(2 * time.Hour))
+	env.reprobe()
+	run("narrow-run")
+	if got := admit("narrow"); got != "scan-walkthrough-narrow" {
+		t.Fatalf("admitted %s, want the documented scan-walkthrough-narrow", got)
+	}
+	r = until("the narrower scan completes and the run closes", "scan-walkthrough-narrow", runDone)
+	run("narrow-status")
+	disposition(r, string(publication.ScanCompleted), v1alpha1.ReasonScanScopeNarrower)
+	assess.External.CombinedEvidence = true
+	t.Cleanup(func() { assess.External.CombinedEvidence = false })
+	skew.Add(int64(2 * time.Hour))
+	env.reprobe()
+	run("combined-run")
+	if got := admit("combined"); got != "scan-walkthrough-combined" {
+		t.Fatalf("admitted %s, want the documented scan-walkthrough-combined", got)
+	}
+	r = until("the combined run closes", "scan-walkthrough-combined", runDone)
+	run("combined-status")
+	disposition(r, string(publication.ScanCompleted), string(publication.ScanReasonResultAssessedWithExistingEvidence))
+	assess.External.CombinedEvidence = false
+	l.record("walkthrough combined run", map[string]any{"scan": r.Status.Scan, "evidence": r.Status.Summary.Evidence})
+
+	// Step 6: past minInterval (1h), a second scan is revoked after Start.
 	skew.Add(int64(2 * time.Hour))
 	env.reprobe()
 	run("second-run")
