@@ -173,6 +173,21 @@ class RuleTests(unittest.TestCase):
         self.assertTrue(self.classify("docs/charts.md").acceptance)  # an acceptance script reads it
         self.assertFalse(self.classify("docs/development.md").acceptance)
 
+    def test_the_chart_image_upgrade_acceptance_follows_its_inputs(self):
+        # TestLiveHelmImageUpgrade (charts group) runs the upgrade command it
+        # parses from docs/charts.md on archives of the runtime chart.
+        self.assertIn("internal/controller", INPUTS["tagged"]["docs/charts.md"])
+        self.assertTrue(self.classify("docs/charts.md").acceptance)
+        self.assertTrue(self.classify("internal/controller/helm_image_upgrade_live_test.go").acceptance)
+        for path in ("charts/konstapel/values.yaml", "charts/konstapel/templates/controller.yaml",
+                     "charts/konstapel-crds/Chart.yaml", "melange.yaml", "apko.yaml", "scripts/image/build.sh"):
+            with self.subTest(path=path):
+                self.assertIsNotNone(self.classify(path).full)
+        # Documentation it does not read runs no acceptance.
+        for path in ("docs/development.md", "docs/integration/metrics.md", "docs/release-readiness.md"):
+            with self.subTest(path=path):
+                self.assertFalse(self.classify(path).acceptance)
+
     def test_openspec_specs_select_the_tests_that_read_them(self):
         result = self.classify("openspec/specs/policy-exceptions/spec.md")
         self.assertEqual(result.direct - result.wildcard, {"internal/exception"})

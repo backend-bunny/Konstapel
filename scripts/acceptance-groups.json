@@ -81,6 +81,7 @@
     "goTests": [
       "TestLiveCRDChartLifecycle",
       "TestLiveHelmInstall",
+      "TestLiveHelmImageUpgrade",
       "TestLiveHelmLateKyverno",
       "TestLiveHelmBundles",
       "TestLiveHelmMetrics",
