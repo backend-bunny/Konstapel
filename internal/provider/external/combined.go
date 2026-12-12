@@ -44,9 +44,11 @@ import (
 //     reads live configuration.
 //
 // Readers refuse every record that does not meet these rules, never
-// choosing between sources by order or freshness. This release reads
-// combined packages and writes none (readers before writers). Packages
-// with one source keep record version 1 (Record).
+// choosing between sources by order or freshness. Readers shipped first
+// (0.6.0, readers before writers); the controller writes combined
+// packages only behind its own writer setting (task 3.1 and 3.2,
+// internal/controller/assessment_combined.go). Packages with one source
+// keep record version 1 (Record).
 
 // RecordVersionCombined is the provider record version of a combined
 // package. Readers of version 1 only (0.5.0 and earlier) refuse it.
@@ -311,6 +313,62 @@ func (r CombinedRecord) partition() error {
 		}
 	}
 	return nil
+}
+
+// Partitions are the two partitions of a combined run's inventory inv
+// (design Decision 2): the scan's, the expectations of scan (the scan's
+// partition of inv, ScanPartition) that inv expects, and the existing
+// evidence's, every other expectation of inv. They are disjoint and
+// together inv. Each keeps a subject only with its checks of the
+// partition, in inv's order, and omits it when none remain (a partition
+// subject has at least one check); its scope lists exactly its subjects'
+// namespaces, in inv's order; the check kinds and supplements are inv's.
+// Either may be empty: a run is combined only when both are not.
+func Partitions(inv, scan Inventory) (Inventory, Inventory) {
+	scanned := map[Expectation]bool{}
+	for _, s := range scan.Subjects {
+		for _, c := range s.Checks {
+			scanned[Expectation{Subject: s.UID, Check: c}] = true
+		}
+	}
+	return restrict(inv, func(x Expectation) bool { return scanned[x] }), restrict(inv, func(x Expectation) bool { return !scanned[x] })
+}
+
+// restrict is inv with only the expectations keep accepts (Partitions).
+func restrict(inv Inventory, keep func(Expectation) bool) Inventory {
+	out := Inventory{Scope: provider.Scope{Cluster: inv.Scope.Cluster}, Subjects: []Subject{}, Supplements: inv.Supplements, CheckKinds: slices.Clone(inv.CheckKinds)}
+	namespaces := map[string]bool{}
+	for _, s := range inv.Subjects {
+		sub := s
+		sub.Checks = []string{}
+		for _, c := range s.Checks {
+			if keep(Expectation{Subject: s.UID, Check: c}) {
+				sub.Checks = append(sub.Checks, c)
+			}
+		}
+		if len(sub.Checks) == 0 {
+			continue
+		}
+		out.Subjects = append(out.Subjects, sub)
+		namespaces[s.NamespaceUID] = true
+	}
+	for _, n := range inv.Scope.Namespaces {
+		if namespaces[n.UID] {
+			out.Scope.Namespaces = append(out.Scope.Namespaces, n)
+		}
+	}
+	return out
+}
+
+// SourceAttribution is payload, a provider result of source kind,
+// attributed against the run's inventory inv within the source's
+// partition (AttributeSource).
+func SourceAttribution(inv, within Inventory, kind SourceKind, payload []byte) (Attribution, error) {
+	res, err := providerkit.ParseCollectionResult(payload, nil)
+	if err != nil {
+		return Attribution{}, err
+	}
+	return AttributeSource(inv, within, kind, res), nil
 }
 
 // SourceInput is the evaluation input of source s for payload: the

@@ -363,7 +363,7 @@ func project(inv Inventory, within *Inventory, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	attr, kept := attribute(inv, within, res)
+	attr, kept := attribute(inv, within, scanScope, res)
 	if attr.Clean() {
 		return payload, nil
 	}

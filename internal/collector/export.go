@@ -93,6 +93,32 @@ type ExportRequest struct {
 	// changes the evidence, outcomes or package kind. Without it the
 	// summary is exactly as before.
 	Scan *publication.ScanDisposition
+	// Sources, when set, name the evidence source of each expected
+	// observation of a combined registered package, by its key
+	// (Expected.Key): its OSCAL subject carries the source and its
+	// operation or result identity as namespaced properties
+	// (add-narrow-scan-combined-evidence design Decision 5). It changes
+	// nothing else; without it the package is exactly as before.
+	Sources map[string]EvidenceSource
+}
+
+// EvidenceSource is the source of one expected observation of a combined
+// package, as its OSCAL subject names it.
+type EvidenceSource struct {
+	// Source is the provider record's source: "Scan" (newly scanned by
+	// the run's scan) or "Existing" (previously available evidence
+	// collected for the run's other expectations).
+	Source string
+	// OperationID is the scan's operation identity, in a binding package
+	// only; ResultSHA256 the captured provider result's digest, empty
+	// when the source was not captured.
+	OperationID, ResultSHA256 string
+}
+
+// sourceRemarks explain each source to readers of the OSCAL results.
+var sourceRemarks = map[string]string{
+	"Scan":     "Newly scanned: the result of this run's scan, for the expectations the scan was authorized for.",
+	"Existing": "Previously available: existing evidence collected by this run for the expectations outside its scan's authorized scope.",
 }
 
 // RegisteredCapture is what a registered provider's package retains.
@@ -102,6 +128,11 @@ type RegisteredCapture struct {
 	// collection closed without a capture: no capture.json is written,
 	// and the request must carry a Failure or expect no observation.
 	Capture []byte
+	// Existing is the existing evidence's version 3 capture document of
+	// a combined package (provider record version 2), written as
+	// ExistingCaptureFile byte for byte with role capture; nil for every
+	// other package and when the existing evidence was not captured.
+	Existing []byte
 	// Record is the provider record (RegisteredRecordFile): the frozen
 	// inventory, scope view, evaluation inputs and the evaluator's
 	// observations.
@@ -115,9 +146,55 @@ const RegisteredRecordFile = "provider-record.json"
 // ExistingCaptureFile is the second capture document of a combined
 // registered package (add-narrow-scan-combined-evidence): the version 3
 // envelope of the existing evidence collected beside a narrower scan,
-// role capture. Only a provider record of version 2 names it; this
-// release reads it and writes none.
+// role capture. Only a provider record of version 2 names it.
 const ExistingCaptureFile = "existing-capture.json"
+
+// checkSources checks a combined package's evidence sources: every
+// expected observation has exactly one known source, a namespace package
+// names no operation identity, and only a registered package has them.
+func checkSources(req ExportRequest) error {
+	if req.Sources == nil {
+		return nil
+	}
+	if req.Registered == nil {
+		return errors.New("evidence sources: only a registered provider's combined package names them")
+	}
+	if len(req.Sources) != len(req.Capture.Expected) {
+		return fmt.Errorf("evidence sources: %d sources for %d expected observations", len(req.Sources), len(req.Capture.Expected))
+	}
+	for _, e := range req.Capture.Expected {
+		src, ok := req.Sources[e.Key()]
+		switch {
+		case !ok:
+			return fmt.Errorf("evidence sources: expected observation %s has no source", e.Key())
+		case sourceRemarks[src.Source] == "":
+			return fmt.Errorf("evidence sources: unknown source %q", src.Source)
+		case src.OperationID != "" && (src.Source != "Scan" || req.Scope.Kind == publication.ScopeNamespace):
+			return errors.New("evidence sources: only the scan source of a binding package names an operation identity")
+		}
+	}
+	return nil
+}
+
+// sourceProps are the OSCAL properties naming an expected observation's
+// evidence source (ExportRequest.Sources).
+func sourceProps(src EvidenceSource) []oscal.Property {
+	out := []oscal.Property{{Name: "evidence-source", Ns: ns, Value: src.Source, Remarks: sourceRemarks[src.Source]}}
+	if src.OperationID != "" {
+		out = append(out, oscal.Property{Name: "evidence-source-operation", Ns: ns, Value: src.OperationID})
+	}
+	if src.ResultSHA256 != "" {
+		out = append(out, oscal.Property{Name: "evidence-source-result-sha256", Ns: ns, Value: src.ResultSHA256})
+	}
+	return out
+}
+
+// subjectResourceID is the OSCAL resource identity of the subject of an
+// expected observation, by its key.
+func subjectResourceID(key string) string {
+	h := sha256.Sum256([]byte(key))
+	return "konstapel:" + hex.EncodeToString(h[:16])
+}
 
 // writeSnapshot writes the package's capture and evaluation. With frozen
 // inputs the capture is a payload 3 envelope, written only when the inputs
@@ -134,8 +211,15 @@ func writeSnapshot(req ExportRequest) error {
 		switch {
 		case r.Capture == nil && req.Failure == nil && len(req.Capture.Expected) > 0:
 			return errors.New("a registered package without a capture must be a diagnostic or expect nothing")
+		case r.Existing != nil && r.Capture == nil:
+			return errors.New("a combined package retains the scan's capture beside the existing evidence's")
 		case r.Capture != nil:
 			if err := os.WriteFile(filepath.Join(req.Out, CaptureFile), r.Capture, 0o644); err != nil {
+				return err
+			}
+		}
+		if r.Existing != nil {
+			if err := os.WriteFile(filepath.Join(req.Out, ExistingCaptureFile), r.Existing, 0o644); err != nil {
 				return err
 			}
 		}
@@ -190,6 +274,9 @@ func Export(ctx context.Context, req ExportRequest) (publication.Descriptor, err
 	// The package converts exactly the frozen evaluation of its capture.
 	if err := (Snapshot{Capture: req.Capture, Evaluation: req.Evaluation}).Validate(); err != nil {
 		return publication.Descriptor{}, fmt.Errorf("evaluation: %w", err)
+	}
+	if err := checkSources(req); err != nil {
+		return publication.Descriptor{}, err
 	}
 	if err := writeSnapshot(req); err != nil {
 		return publication.Descriptor{}, err
@@ -539,6 +626,12 @@ func (p *oscalPart) export(ctx context.Context, req ExportRequest) error {
 		return fmt.Errorf("report: %w", err)
 	}
 	ev := req.Evaluation.Evidence
+	// sources are the evidence sources of a combined package's subjects,
+	// by their resource identity.
+	sources := map[string]EvidenceSource{}
+	for key, src := range req.Sources {
+		sources[subjectResourceID(key)] = src
+	}
 	for i := range ar.Results {
 		r := &ar.Results[i]
 		r.Title = "Konstapel continuous assessment"
@@ -580,13 +673,21 @@ func (p *oscalPart) export(ctx context.Context, req ExportRequest) error {
 						return p.Name == "evidence-state" && p.Value == string(Attributable)
 					})
 					kept := []oscal.Property{}
+					var source *EvidenceSource
 					for _, p := range *s.Props {
 						// Never present an evaluation time for unattributable evidence.
 						p.Value = strings.TrimSpace(p.Value)
 						if p.Value == "" || (!attributable && p.Name == "evaluated-on") {
 							continue
 						}
+						if src, ok := sources[p.Value]; ok && p.Name == "resource-id" {
+							source = &src
+						}
 						kept = append(kept, p)
+					}
+					if source != nil {
+						// A combined package's subject names its one source.
+						kept = append(kept, sourceProps(*source)...)
 					}
 					s.Props = &kept
 				}
@@ -784,11 +885,10 @@ func pvpResults(c CaptureV2, ev Evaluation) ([]policy.PVPResult, bool) {
 			order = append(order, lp)
 		}
 		o := byKey[e.Key()]
-		h := sha256.Sum256([]byte(e.Key()))
 		s := policy.Subject{
 			Title:      fmt.Sprintf("%s %s/%s (binding %s, check %d)", e.Workload.Resource, e.Workload.Namespace, e.Workload.Name, e.Contribution.BindingUID, e.Check.Index),
 			Type:       "inventory-item",
-			ResourceID: "konstapel:" + hex.EncodeToString(h[:16]),
+			ResourceID: subjectResourceID(e.Key()),
 			Result:     policy.ResultError,
 			Reason:     reason(o),
 			Props: []policy.Property{
@@ -868,7 +968,7 @@ func exportRole(p string) publication.FileRole {
 		return publication.RoleSystemSecurityPlan
 	case p == "content/component-definition.json":
 		return publication.RoleComponentDefinition
-	case p == "capture.json":
+	case p == "capture.json", p == ExistingCaptureFile:
 		return publication.RoleCapture
 	case p == "evaluation.json":
 		return publication.RoleEvidenceExtract

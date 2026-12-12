@@ -76,6 +76,12 @@ type ExternalCollection struct {
 	// Dialer reaches the frozen source endpoint. Its Registration reader
 	// defaults to Catalog.Reader.
 	Dialer *external.Dialer
+	// CombinedEvidence writes combined packages for retrieved scans
+	// narrower than their run (ExternalProviders.CombinedEvidence,
+	// assessment_combined.go). Off, such runs keep the interim
+	// ScanScopeNarrower limitation, exactly as the reading release (0.6.0)
+	// closes them.
+	CombinedEvidence bool
 }
 
 const (
@@ -416,6 +422,19 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 		return true, ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, ReasonProviderUnavailable,
 			"registered external providers are no longer enabled on this controller; the run's frozen registration is not contacted")
 	}
+	if x.CombinedEvidence {
+		// A combined closure staged before a restart is finished as it
+		// was closed (assessment_combined.go). Without the writer setting
+		// it is not read, exactly as the reading release ignores it.
+		var cc combinedClosure
+		switch err := assessment.Read(filepath.Join(dir, combinedClosed), &cc); {
+		case err == nil:
+			res, err := r.finishCombined(ctx, run, b, &p, &cc)
+			return true, res, err
+		case !errors.Is(err, os.ErrNotExist):
+			return true, ctrl.Result{}, err
+		}
+	}
 	_, timeout, _, err := bindingDurations(b)
 	if err != nil {
 		return true, ctrl.Result{}, err
@@ -449,6 +468,13 @@ func (r *AssessmentRunReconciler) collectExternal(ctx context.Context, run *v1al
 		if err != nil {
 			return true, ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, v1alpha1.ReasonCaptureLost,
 				"the retrieved scan result is no longer staged as it was verified: "+truncate(err.Error()))
+		}
+		if scanPart, existingPart, ok := combinedPartitions(&p, part); ok && x.CombinedEvidence {
+			// A scan narrower than its run, with the writer setting: the
+			// run collects existing evidence for its other expectations
+			// and publishes a combined package (assessment_combined.go).
+			res, err := r.collectCombined(ctx, run, b, x, &p, c, scanPart, existingPart, deadline)
+			return true, res, err
 		}
 		closed.ScanPartition = &part
 		if closed.ScanLimitation = narrowerScan(&p, part); closed.ScanLimitation != nil {

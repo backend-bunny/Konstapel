@@ -32,41 +32,51 @@ import (
 )
 
 // frozenReporting serves and freezes one real reporting-only bundle of a
-// registered contract: one check of kind, expecting Deployments.
+// registered contract: its checks of kind, each expecting Deployments.
 type frozenReporting struct {
-	ref                   v1alpha1.BundleReference
-	contract, kind, check string
-	archive               *bundle.Archive
-	id                    bundle.FrozenIdentity
-	def                   map[string]any
+	ref            v1alpha1.BundleReference
+	contract, kind string
+	checks         []string
+	archive        *bundle.Archive
+	id             bundle.FrozenIdentity
+	defs           map[string]map[string]any
 }
 
 func newFrozenReporting(t testing.TB) *frozenReporting {
 	return newFrozenReportingFor(t, externaltest.Provider+"/v1", externaltest.CheckKindName, "posture")
 }
 
-func newFrozenReportingFor(t testing.TB, contract, kind, check string) *frozenReporting {
+func newFrozenReportingFor(t testing.TB, contract, kind string, checks ...string) *frozenReporting {
 	t.Helper()
 	i := strings.LastIndex(kind, "/")
+	var rc []bundletest.ReportingCheck
+	for _, c := range checks {
+		rc = append(rc, bundletest.ReportingCheck{Name: c})
+	}
 	a, err := bundletest.Reporting("../..", bundletest.ReportingOptions{Contract: contract,
-		APIVersion: kind[:i], Kind: kind[i+1:], Checks: []bundletest.ReportingCheck{{Name: check}}})
+		APIVersion: kind[:i], Kind: kind[i+1:], Checks: rc})
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := a.Descriptor
-	s := &frozenReporting{ref: v1alpha1.BundleReference{Name: d.Name, Digest: a.ManifestDigest}, contract: contract, kind: kind, check: check, archive: a,
+	s := &frozenReporting{ref: v1alpha1.BundleReference{Name: d.Name, Digest: a.ManifestDigest}, contract: contract, kind: kind, checks: checks, archive: a,
 		id: bundle.FrozenIdentity{FrozenVersion: bundle.FrozenVersion, Name: d.Name, Version: d.Version, Source: d.Source,
-			Digests: bundle.Digests{Revision: d.Source.Revision, Content: d.ContentDigest(), Archive: a.LayerDigest, OCI: a.ManifestDigest}}}
+			Digests: bundle.Digests{Revision: d.Source.Revision, Content: d.ContentDigest(), Archive: a.LayerDigest, OCI: a.ManifestDigest}},
+		defs: map[string]map[string]any{}}
 	f, err := bundle.WriteFrozen(filepath.Join(t.TempDir(), "f"), a.Manifest, a.Layer, s.id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := yaml.YAMLToJSON(f.Payload["content/checks/"+check+".yaml"].Data)
-	if err == nil {
-		err = json.Unmarshal(raw, &s.def)
-	}
-	if err != nil {
-		t.Fatal(err)
+	for _, c := range checks {
+		var def map[string]any
+		raw, err := yaml.YAMLToJSON(f.Payload["content/checks/"+c+".yaml"].Data)
+		if err == nil {
+			err = json.Unmarshal(raw, &def)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.defs[c] = def
 	}
 	return s
 }
@@ -75,12 +85,13 @@ func (s *frozenReporting) Content(ctx context.Context, ref v1alpha1.BundleRefere
 	if ref != s.ref {
 		return content.Content(ctx, ref)
 	}
-	return &targeting.Content{
-		Bundle: targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: s.contract,
-			Policies: []targeting.BundlePolicy{{Name: s.check, Scope: targeting.ScopeNamespaced, Kind: s.kind}}},
-		Policies: map[string]targeting.PolicySource{s.check: {Manifest: s.def, ParametersValidated: true, SourceDigest: "sha256:" + strings.Repeat("5", 64),
-			Resources: []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}}},
-	}, nil
+	c := &targeting.Content{Bundle: targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: s.contract}, Policies: map[string]targeting.PolicySource{}}
+	for _, check := range s.checks {
+		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: check, Scope: targeting.ScopeNamespaced, Kind: s.kind})
+		c.Policies[check] = targeting.PolicySource{Manifest: s.defs[check], ParametersValidated: true, SourceDigest: "sha256:" + strings.Repeat("5", 64),
+			Resources: []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}}
+	}
+	return c, nil
 }
 
 func (s *frozenReporting) Freeze(_ context.Context, ref v1alpha1.BundleReference, dir string) (*bundle.Frozen, bool, error) {
