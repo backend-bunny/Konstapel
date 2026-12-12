@@ -1841,6 +1841,60 @@ controller freezes both before export. A package retains them as
   evaluation. A payload 3 is re-evaluated at its recorded closure with its
   recorded inputs only, so the replay's wall clock changes nothing.
 
+### Provider record versions
+
+A package of a provider's run holds a `provider-record.json`. Its `version`
+says which provider type wrote the package. The reader depends on that
+number alone and decodes strictly.
+
+| Record version | Provider type | Written by | Read by this build |
+| --- | --- | --- | --- |
+| 1 | Registered provider, one capture (or none) | The controller, for a registered provider's run | Yes |
+| 2 | Registered provider, combined package (`capture.json` and `existing-capture.json`) | No release yet ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Yes |
+| 3 | In-tree reporting-only provider | The shared in-tree run, only for a registry that installs an in-tree implementation of the contract. Production installs none, so no production run writes one | Yes |
+
+Kyverno packages hold no provider record. Their capture is the
+[envelope](#retained-formats) above. No release writes a registered
+provider's package as version 3, or an in-tree provider's as version 1 or
+2. The reader refuses any other version, a missing one and a non-number.
+
+The identity checks differ by type. Both types share these rules:
+
+- The descriptor inventories every file.
+- The stored evaluation is one evaluation of the record's view, and equals
+  the derivation from its results.
+- The uncaptured rules hold.
+- The OSCAL checks pass.
+- A namespace package discloses only its namespace.
+
+| Check | Registered (1 and 2) | In-tree (3) |
+| --- | --- | --- |
+| Identity in the record | The frozen registration: UID, revision, release digest, protocol and capabilities | None. The reader refuses a record or capture with a registration, UID, revision, release digest, protocol, capabilities, endpoint or implementation (`ErrRemoteIdentity`) |
+| Capture header | Carries the record's registration | Equals the record's `provider` (contract, payload version, evaluator version, inventory shape) and has no registration |
+| Who must know the provider | Nobody. The record carries the registration. Recomputation needs an operator-installed `Replayer` of the same contract and evaluator version | The reading build installs the contract as reporting-only, with the same inventory shape and the recorded check kinds. It reads the payload and evaluator versions and has the in-tree implementation |
+| Evaluation | The provider records it. The host does not recompute it | The installed pure evaluator recomputes it. It must equal the record's results and the stored evaluation |
+| Namespace disclosure | `external.Disclosures` | The provider's namespace extractor, before anything evaluates the payload |
+
+The production registry installs Kyverno only. It refuses every version 3
+package as an unsupported provider
+(`TestInTreePackagesRequireTheInstalledProvider`,
+`TestProductionRefusesTestOnlyInTreePackages`). Trivy is not registered and
+is not supported. Its upstream attribution question is open. Nothing here is
+Trivy's collection, payload or evaluator.
+
+Readers ship before writers:
+
+| Release | Version 3 |
+| --- | --- |
+| 0.5.0 and earlier | Refuse it explicitly. Storage validation, replay and the plugin fail with `provider-record.json: json: unknown field "provider"`. Nothing reads it as a registered, Kyverno or empty package |
+| 0.6.0 | Reads it in storage validation, `c2p.ReplayPackage`, `konstapel replay` and the plugin. It writes none |
+| The next release | Is the first to contain the shared in-tree run, the version 3 writer. It still writes none in production, because production has no in-tree reporting provider. A release that installs one needs a later, separate decision |
+
+Rolling back to 0.6.0 or later reads every package this project could have
+written. Rolling back to 0.5.0 or earlier refuses version 3 packages and
+never misreads them. Versions 1 and 2 keep their readers and bytes in every
+release.
+
 ### Replay: retrieval and re-evaluation
 
 Replaying a continuous package gives two separate results:
@@ -1981,6 +2035,43 @@ The tests:
   is fetched.
 - `TestConvertRefusesAContinuousCapture` checks that `konstapel convert`
   refuses a continuous capture before converting.
+
+### Replay of an in-tree package (record version 3)
+
+`c2p.ReplayPackage(dir)` reads only the record's version. It sends version 3
+to the in-tree replay and every other record to the registered replay as
+before. The registered replay refuses version 3 and says it is an in-tree
+provider's record. In-tree replay reads the package alone. It uses no
+cluster, binding, profile, content cache, registry, scanner or clock. Unlike
+storage validation, it does not require the evaluator version.
+
+| Reading build | Status | Exit of `konstapel replay` |
+| --- | --- | --- |
+| Installs the contract as recorded, has the in-tree implementation and evaluates with the recorded evaluator version | `Recomputed`. The pure evaluator runs on the record's frozen inputs at the record's evaluation time. It reproduces the recorded results and the stored evaluation exactly. The report names the recorded `maxEvidenceAge` | 0 |
+| The same, but without the recorded evaluator version, or the package has no capture | `Unavailable`. The report holds the verified stored evaluation and a reason. The reason names both versions or says nothing can be evaluated | 2 |
+| Does not install the contract or its version, cannot read the payload version, is not reporting-only, or has another inventory shape or check kind | Error (`ErrUnsupportedCapture`) | 1 |
+| Lacks the in-tree implementation for a captured package | Error (`ErrUnsupportedCapture`) | 1 |
+| Finds a remote identity, a header that is not the record's provider, another stored evaluation or an undisclosed namespace | Error, never `Unavailable` | 1 |
+| Cannot reproduce the recorded results | Error, never `Unavailable` | 1 |
+
+`konstapel replay` uses the production registry, which installs no in-tree
+provider. It therefore exits 1 for every version 3 package today
+("provider ... is not installed"). The tests check the statuses with
+test-only packages and a test registry. They are
+`TestReplayCommandReadsInTreePackages` in `cmd/konstapel` and
+`TestInTreePackagesReplay` in `internal/provider/c2p`. No shipped command
+replays a version 3 package. The plugin converts a version 3 package's
+`capture.json` only under the conditions of `Recomputed`, and never
+generates.
+
+The shared-path matrix runs in `task check` with the other Go tests:
+
+```sh
+devbox run -- go test ./internal/provider/external ./internal/s3store ./internal/provider/c2p ./cmd/konstapel \
+  -run 'InTree|UnknownRecordVersions|RegisteredReaders|ReplayCommand'
+devbox run -- go test ./internal/controller -run 'RegisteredReadersAreUnchanged|InTree|ProductionRunsWriteNoInTreeRecord'
+devbox run -- go test ./internal/provider/installed
+```
 
 ## Test-only boundary
 
