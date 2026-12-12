@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.6.0](https://github.com/backend-bunny/Konstapel/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **provider:** a ComplianceProfile that sets exceptions.eligibility SelfService for a check of a registered external provider no longer resolves that check (Resolved=False, InvalidConfiguration). Remove the setting or set Forbidden. Releases 0.4.0 and 0.5.0 accepted it, but admission refused every exception for such a check.
+
+### Features
+
+* **api:** binding scan authorization block (4.1.1) ([#448](https://github.com/backend-bunny/Konstapel/issues/448)) ([4165899](https://github.com/backend-bunny/Konstapel/commit/416589915d30f2269fff663bd4f4bcb6792c796d))
+* **bundle:** initial Trivy check bundle source with partial RA-5 mapping (5.4, unreleased) ([#536](https://github.com/backend-bunny/Konstapel/issues/536)) ([06d7eaa](https://github.com/backend-bunny/Konstapel/commit/06d7eaac29471b7b28ac170cb4ebced9626be8a4))
+* **bundle:** release fixture runner for reporting-only content (6.6) ([#545](https://github.com/backend-bunny/Konstapel/issues/545)) ([8bf6315](https://github.com/backend-bunny/Konstapel/commit/8bf6315f267851e97f1e1c0acb6ee8d5bc7b64b6))
+* **controller:** freeze binding-authorized scans, dispatch gated off (4.1.2) ([#469](https://github.com/backend-bunny/Konstapel/issues/469)) ([31b6fc6](https://github.com/backend-bunny/Konstapel/commit/31b6fc6144ddf79075c568f1f483c8531d1d23a8))
+* **controller:** poll, retrieve and cancel scans in phased deadlines (4.3) ([#490](https://github.com/backend-bunny/Konstapel/issues/490)) ([544ba74](https://github.com/backend-bunny/Konstapel/commit/544ba74dddfaf8542821e07442c59b5c577a92fc))
+* **controller:** remove the scan dispatch gate (4.3.a) ([#510](https://github.com/backend-bunny/Konstapel/issues/510)) ([2d75ef7](https://github.com/backend-bunny/Konstapel/commit/2d75ef7eb40f3807d844efd48d938338abd13053))
+* **inventory:** resolve Pod platform from its assigned Node (3.1) ([#544](https://github.com/backend-bunny/Konstapel/issues/544)) ([85bf007](https://github.com/backend-bunny/Konstapel/commit/85bf0078ea879119fec89e3b439998ad67d217cf))
+* **provider:** durable scan operations and synthetic Job worker (4.2) ([#451](https://github.com/backend-bunny/Konstapel/issues/451)) ([ea88b6c](https://github.com/backend-bunny/Konstapel/commit/ea88b6ce16e78f387850d46ddc4a8c2efeeaa8b4))
+* **provider:** offline replay and plugin conversion of provider record version 3 (trivy 3.8) ([#553](https://github.com/backend-bunny/Konstapel/issues/553)) ([b0701af](https://github.com/backend-bunny/Konstapel/commit/b0701af49a4c047049d2ee6e59bb17b628752e26))
+* **provider:** provider record version 3 reader and record validation (trivy 3.6, 3.7) ([#551](https://github.com/backend-bunny/Konstapel/issues/551)) ([8108b14](https://github.com/backend-bunny/Konstapel/commit/8108b14055359392c8539b6e84ef6a151225ac3a))
+* **provider:** read combined narrow-scan packages (record v2) (1.1, 2.2-2.4) ([#509](https://github.com/backend-bunny/Konstapel/issues/509)) ([c5cb0e4](https://github.com/backend-bunny/Konstapel/commit/c5cb0e49261dc27d4f2cc5510b40ba8e0013a355))
+* **targeting:** reporting-only check revisions (trivy 2.2) ([#525](https://github.com/backend-bunny/Konstapel/issues/525)) ([53cf724](https://github.com/backend-bunny/Konstapel/commit/53cf724e25462284166a9a306736c339478530cd))
+* **trivy:** add konstapel-trivy/v1 descriptor, unregistered (2.1) ([#523](https://github.com/backend-bunny/Konstapel/issues/523)) ([1c3df0e](https://github.com/backend-bunny/Konstapel/commit/1c3df0e67103b50a8c99a22e390ae317e7e05479))
+* **trivy:** host container inventory for providers (3.1) ([#534](https://github.com/backend-bunny/Konstapel/issues/534)) ([8f57423](https://github.com/backend-bunny/Konstapel/commit/8f57423849e02305665302fb525246fefb17702a))
+* **trivy:** make Trivy checks exception-ineligible (2.5) ([#527](https://github.com/backend-bunny/Konstapel/issues/527)) ([40a048e](https://github.com/backend-bunny/Konstapel/commit/40a048e422072ed99cb0d1053bc0635e23a488cb))
+* **trivy:** provider readiness in binding status and metrics (2.3) ([#531](https://github.com/backend-bunny/Konstapel/issues/531)) ([e3a589a](https://github.com/backend-bunny/Konstapel/commit/e3a589a6dcaea4ce0d589b1cd0f3ff9d8ba496c3))
+
+
+### Bug Fixes
+
+* **controller:** block scans until the previous scan's termination is confirmed (4.3) ([#494](https://github.com/backend-bunny/Konstapel/issues/494)) ([5b7bbbe](https://github.com/backend-bunny/Konstapel/commit/5b7bbbe9260b79f9acb0e6a20e7dfc78393b60a5))
+* **deps:** update go modules ([#506](https://github.com/backend-bunny/Konstapel/issues/506)) ([08acd13](https://github.com/backend-bunny/Konstapel/commit/08acd1322d991d80f236d6db257ab9263757925a))
+* **deps:** update go modules ([#511](https://github.com/backend-bunny/Konstapel/issues/511)) ([04f3474](https://github.com/backend-bunny/Konstapel/commit/04f3474ff14bfda81c02dade4bea92c25f9d708a))
+* **deps:** update go modules ([#514](https://github.com/backend-bunny/Konstapel/issues/514)) ([8a5104a](https://github.com/backend-bunny/Konstapel/commit/8a5104a10d1447bde78d74cd3b6c00a3000d7289))
+* **deps:** update go modules ([#522](https://github.com/backend-bunny/Konstapel/issues/522)) ([b088ed7](https://github.com/backend-bunny/Konstapel/commit/b088ed7389a703dfc6dffe7a992753333d6f4fa4))
+* **deps:** update go modules ([#526](https://github.com/backend-bunny/Konstapel/issues/526)) ([5cf950b](https://github.com/backend-bunny/Konstapel/commit/5cf950b627387bf9dee653a6a759ec234d9e33ca))
+* **deps:** update go modules ([#539](https://github.com/backend-bunny/Konstapel/issues/539)) ([d424f9c](https://github.com/backend-bunny/Konstapel/commit/d424f9c69f508f76deb9295d9cd0dd9bdc3404d1))
+* **deps:** update k8s.io/utils digest to 0fdc4ec ([#519](https://github.com/backend-bunny/Konstapel/issues/519)) ([de6bbaa](https://github.com/backend-bunny/Konstapel/commit/de6bbaa86dd7840948da7bca75dc460c19409b70))
+* **deps:** update k8s.io/utils digest to 0fdc4ec ([#528](https://github.com/backend-bunny/Konstapel/issues/528)) ([2fa0aba](https://github.com/backend-bunny/Konstapel/commit/2fa0aba7a4cf8f40c1696f848973d4827a4aaa64))
+* **deps:** update module github.com/aws/smithy-go to v1.30.0 ([#556](https://github.com/backend-bunny/Konstapel/issues/556)) ([38d65c5](https://github.com/backend-bunny/Konstapel/commit/38d65c5cddbe07de84e4c8f30852d73df68a547a))
+* **deps:** update module google.golang.org/grpc to v1.86.0 ([#548](https://github.com/backend-bunny/Konstapel/issues/548)) ([204a53a](https://github.com/backend-bunny/Konstapel/commit/204a53af3a684fa401f69404b778677a9111ad43))
+* **provider:** refuse provider records with an incomplete registration identity (trivy 3.6.1) ([#543](https://github.com/backend-bunny/Konstapel/issues/543)) ([6ddcfec](https://github.com/backend-bunny/Konstapel/commit/6ddcfec7e03cf45d7c41100a0e337aebc5cd34b9))
+* **provider:** reject SelfService on registered external checks ([#546](https://github.com/backend-bunny/Konstapel/issues/546)) ([29b24d0](https://github.com/backend-bunny/Konstapel/commit/29b24d0ec65768d2ae9bf11a2eac85aa4e413a0e))
+* **scan-worker:** never exceed the frozen deadline by a sub-second, test and document the shorten call ([#495](https://github.com/backend-bunny/Konstapel/issues/495)) ([b6ef1c2](https://github.com/backend-bunny/Konstapel/commit/b6ef1c25eb299907453eda4c8f930d3b492ff0ad))
+* **scan-worker:** never let resume latency extend the Job's runtime bound ([#493](https://github.com/backend-bunny/Konstapel/issues/493)) ([a47ff6e](https://github.com/backend-bunny/Konstapel/commit/a47ff6e43fd93d95bf47ada8f5035e22da52e701))
+* **scan:** attribute a narrow scan's result only within its authorized scope (2.1) ([#501](https://github.com/backend-bunny/Konstapel/issues/501)) ([c3033aa](https://github.com/backend-bunny/Konstapel/commit/c3033aa03676c6906d825ea93142b89d29ef3209))
+
+
+### Build and Image
+
+* add the documentation lint wrapper with tests (1.3) ([#486](https://github.com/backend-bunny/Konstapel/issues/486)) ([ffc41ff](https://github.com/backend-bunny/Konstapel/commit/ffc41fff24d92dd9dd452d9fc1f896f244b1b3c4))
+* **deps:** lock file maintenance ([#503](https://github.com/backend-bunny/Konstapel/issues/503)) ([2af4ff2](https://github.com/backend-bunny/Konstapel/commit/2af4ff2a84081d2fafa9e8f577c21aa8cfaac324))
+* **deps:** refresh image runtime lock ([#505](https://github.com/backend-bunny/Konstapel/issues/505)) ([64a587c](https://github.com/backend-bunny/Konstapel/commit/64a587c0fb32ef675f8d92f3c9ae444275269872))
+* **deps:** update dependency nodejs to v26 ([#450](https://github.com/backend-bunny/Konstapel/issues/450)) ([65b4c26](https://github.com/backend-bunny/Konstapel/commit/65b4c26973823173f7115d9342ba52e8481262a7))
+* **deps:** update dependency renovate to v44.262.1 ([#524](https://github.com/backend-bunny/Konstapel/issues/524)) ([44bd93a](https://github.com/backend-bunny/Konstapel/commit/44bd93acfcd088a43265cf8e64c60768003ef07e))
+* vendor the reviewed structural linter for the documentation (1.2) ([#483](https://github.com/backend-bunny/Konstapel/issues/483)) ([4d0f566](https://github.com/backend-bunny/Konstapel/commit/4d0f566d2fcb9b3773fb1b168352958da4baff46))
+
 ## [0.5.0](https://github.com/backend-bunny/Konstapel/compare/v0.4.0...v0.5.0) (2026-12-04)
 
 
