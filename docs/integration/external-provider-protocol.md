@@ -1069,7 +1069,7 @@ record. 0.5.0 did not do this check. Every package that 0.5.0 wrote passes it.
 A combined package holds two sources for one run: the retrieved result
 of a scan narrower than the run, and existing evidence (`Collect`) for the
 run's other expectations
-([add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/design.md)).
+([add-narrow-scan-combined-evidence](../../openspec/changes/archive/2026-12-12-add-narrow-scan-combined-evidence/design.md)).
 Releases from 0.6.0 read combined packages. The controller writes them
 only with `--combined-scan-evidence` (off by default, not a chart value).
 Without the setting, a narrower scan keeps the interim

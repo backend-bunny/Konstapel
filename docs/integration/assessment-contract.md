@@ -574,7 +574,7 @@ evidence message and in its package (a stale scope, and the disposition
 reason). To get complete evidence, use
 the selector `{}` and no `checks` list, or a separate binding. A later
 change,
-[add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/proposal.md),
+[add-narrow-scan-combined-evidence](../../openspec/changes/archive/2026-12-12-add-narrow-scan-combined-evidence/proposal.md),
 collects existing evidence for these expectations when the controller flag
 `--combined-scan-evidence` is on (see below). The flag is off by default.
 Packages that combine both sources need a newer provider record, which 0.5.0

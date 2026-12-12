@@ -253,7 +253,7 @@ No release had it, and no chart passed it.
 
 ### New in 0.6.0: combined package readers
 
-[add-narrow-scan-combined-evidence](../openspec/changes/add-narrow-scan-combined-evidence/proposal.md)
+[add-narrow-scan-combined-evidence](../openspec/changes/archive/2026-12-12-add-narrow-scan-combined-evidence/proposal.md)
 group 2 (#509, owner decision 2026-12-08). This release reads combined
 packages and writes none. Writers (group 3) and the cross-release check
 (4.1) are open. The contract is in
