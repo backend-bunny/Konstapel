@@ -2,8 +2,9 @@
 
 ## 1. Canonical dashboards and query semantics
 
-- [ ] 1.1 Establish the panel-to-metric matrix and pin tested stable Grafana, sidecar and Grafana Operator v5 releases using existing test dependency conventions; verify the selected GrafanaDashboard schema supports inline JSON, datasource resolution, instance selection and UID/folder handling, and document exact versions and unsupported dimensions.
+- [x] 1.1 Establish the panel-to-metric matrix and pin tested stable Grafana, sidecar and Grafana Operator v5 releases using existing test dependency conventions; verify the selected GrafanaDashboard schema supports inline JSON, datasource resolution, instance selection and UID/folder handling, and document exact versions and unsupported dimensions.
   <!-- agent: tier=standard risk=medium -->
+  Evidence (2026-12-13): pins in `scripts/runtime.env` (Grafana 13.3.3, k8s-sidecar 2.14.3, Grafana Operator v5.26.0, digests, Renovate-tracked, `task deps:check`); schema check `internal/charttest/grafanadashboard_schema_test.go` against the vendored CRD; versions, schema findings, unsupported dimensions, panel-to-metric matrix and open questions in `compatibility.md`.
 - [ ] 1.2 Implement canonical assessment-overview JSON with distinct current/latest-closed results, completeness and freshness; add executable tests for its actual queries covering mixed outcomes, missing/unknown/rejected evidence, no targets, never assessed and expiry, and document panel units and the absence of a compliance percentage.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 1.3 Implement canonical operational-health JSON for scrape/projection, binding/capability readiness, scheduling and storage; verify actual queries against disabled domains, failed scrapes, stale projections, failed publications and retention backlogs using existing promtool fixtures, and link runbooks.
