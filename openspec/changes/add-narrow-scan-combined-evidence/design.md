@@ -291,7 +291,10 @@ and both partitions against the namespace.
    default behind its own writer setting until a release with the readers
    has shipped. (The `--experimental-scan-dispatch` gate first named here was
    removed by add-external-assessment-providers task 4.3.a, owner decision
-   2026-12-08.)
+   2026-12-08.) Group 3 implements the writer setting as the controller
+   flag `--combined-scan-evidence`, not a chart value, off by default. The
+   reading release 0.6.0 shipped on 2026-12-12; turning combined writing on
+   by default is an owner decision.
 3. Rollback from the writing release to the reading release: published
    combined packages stay readable. A run in progress stages its combined
    closure under a new staging name that the reading release does not read;

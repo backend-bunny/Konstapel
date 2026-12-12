@@ -27,9 +27,10 @@ import (
 )
 
 // Readers of combined packages (add-narrow-scan-combined-evidence tasks
-// 2.3 and 2.4, owner decision 2026-12-08). No release writes a combined
-// package yet (readers before writers), so combinePackage builds one from
-// a published single-source package as the writer of task 3.2 will: each
+// 2.3 and 2.4, owner decision 2026-12-08). The retained fixture predates
+// the writer (assessment_combined.go, tasks 3.1 and 3.2), so
+// combinePackage builds one from a published single-source package as
+// the writer does: each
 // provider result attributed and projected within its source's partition
 // of the run's inventory, evaluated, the assessments combined into
 // provider record version 2, the existing evidence retained as its own

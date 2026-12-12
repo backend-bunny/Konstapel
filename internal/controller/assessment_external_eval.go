@@ -316,6 +316,9 @@ type recordPackage struct {
 	Registered *collector.RegisteredCapture
 	Failure    *collector.ContentFailure
 	Scan       *publication.ScanDisposition
+	// Sources are a combined package's evidence sources by expected
+	// observation (collector.ExportRequest.Sources); nil otherwise.
+	Sources map[string]collector.EvidenceSource
 	// Expires is appended to an export failure's message.
 	Expires string
 }
@@ -333,7 +336,7 @@ func (r *AssessmentRunReconciler) packageRecord(ctx context.Context, run *v1alph
 	}
 	req := collector.ExportRequest{Root: r.Runtime.ContentRoot, Out: pkg, Run: publication.RunRef{ClusterID: rp.View.Cluster, BindingUID: string(b.UID), RunUID: string(run.UID)},
 		Scope: rp.Scope, BindingConfiguration: run.Status.BindingConfiguration, Capture: rp.View, Evaluation: rp.Evaluation, Registered: rp.Registered,
-		Failure: rp.Failure, Scan: rp.Scan}
+		Failure: rp.Failure, Scan: rp.Scan, Sources: rp.Sources}
 	if err := r.exportContent(run, &req); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -478,6 +481,13 @@ func (r *AssessmentRunReconciler) publishUncaptured(ctx context.Context, run *v1
 // expires too. The note never names the provider's result identifier.
 func (r *AssessmentRunReconciler) acknowledgeExternal(ctx context.Context, run *v1alpha1.AssessmentRun) string {
 	dir := r.staging(run)
+	if _, err := os.Stat(filepath.Join(dir, externalClosed)); errors.Is(err, os.ErrNotExist) {
+		// No single-source closure: a combined run's results, if any
+		// (the first closure staged is the one published).
+		if _, err := os.Stat(filepath.Join(dir, combinedClosed)); err == nil {
+			return r.acknowledgeCombined(ctx, run)
+		}
+	}
 	var p externalPlan
 	var c externalClosure
 	var st externalStage

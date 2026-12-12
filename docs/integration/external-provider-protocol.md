@@ -1070,9 +1070,11 @@ A combined package holds two sources for one run: the retrieved result
 of a scan narrower than the run, and existing evidence (`Collect`) for the
 run's other expectations
 ([add-narrow-scan-combined-evidence](../../openspec/changes/add-narrow-scan-combined-evidence/design.md)).
-This release reads combined packages. It writes none: no release writes
-them before a release with these readers has shipped. Packages with one
-source keep provider record version 1 and are unchanged.
+Releases from 0.6.0 read combined packages. The controller writes them
+only with `--combined-scan-evidence` (off by default, not a chart value).
+Without the setting, a narrower scan keeps the interim
+`ScanScopeNarrower` rule. Packages with one source keep provider record
+version 1 and are unchanged.
 
 | File | Content |
 | --- | --- |

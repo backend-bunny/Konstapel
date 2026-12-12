@@ -61,6 +61,14 @@ type ExternalProviders struct {
 	// compatible observation new work may rely on, defaults to
 	// external.DefaultMaxStatusAge and must exceed ProbeInterval.
 	ProbeInterval, ProbeTimeout, MaxStatusAge time.Duration
+	// CombinedEvidence is the combined evidence writer setting
+	// (--combined-scan-evidence, add-narrow-scan-combined-evidence tasks
+	// 3.1 and 3.2): a run whose retrieved scan is narrower than its
+	// inventory also collects existing evidence for the other
+	// expectations and publishes a combined package (provider record
+	// version 2). Off by default: such runs keep the interim
+	// ScanScopeNarrower limitation. It needs external providers.
+	CombinedEvidence bool
 	// address overrides the address dialed for an endpoint (tests).
 	address func(external.Endpoint) string
 }
@@ -86,6 +94,9 @@ func (e ExternalProviders) withDefaults() ExternalProviders {
 // kit's checks now.
 func (e ExternalProviders) Validate() error {
 	if !e.Enabled() {
+		if e.CombinedEvidence {
+			return errors.New("combined scan evidence needs external providers: set --external-provider-client-cert-dir, or leave --combined-scan-evidence off")
+		}
 		return nil
 	}
 	e = e.withDefaults()

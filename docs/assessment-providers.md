@@ -1602,12 +1602,11 @@ written by earlier releases would pass them too.
 ]
 ```
 
-- **Combined packages are read here and written nowhere.** Provider
-  record version 2 binds two captures of a registered provider's run
-  (add-narrow-scan-combined-evidence). This build reads it and writes none.
-  The release that writes it may ship only after a release with these
-  readers. A rollback from that release is supported only to a release
-  with these readers. 0.5.0 and earlier refuse such a package explicitly,
+- **Combined packages.** Provider record version 2 binds two captures of
+  a registered provider's run (add-narrow-scan-combined-evidence). Releases
+  from 0.6.0 read it. This build writes it only when the controller runs
+  with `--combined-scan-evidence` (off by default). A rollback from a
+  build that wrote one is supported only to a release with these readers. 0.5.0 and earlier refuse such a package explicitly,
   never as the scan result alone
   (`TestRegisteredPackageReadersAndASecondSource`). This build also refuses
   a second capture beside a version 1 record, which 0.5.0 ignored.
@@ -1850,7 +1849,7 @@ number alone and decodes strictly.
 | Record version | Provider type | Written by | Read by this build |
 | --- | --- | --- | --- |
 | 1 | Registered provider, one capture (or none) | The controller, for a registered provider's run | Yes |
-| 2 | Registered provider, combined package (`capture.json` and `existing-capture.json`) | No release yet ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Yes |
+| 2 | Registered provider, combined package (`capture.json` and `existing-capture.json`) | The controller, for a registered provider's run whose retrieved scan is narrower than the run, only with `--combined-scan-evidence` (off by default). No release yet ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Yes |
 | 3 | In-tree reporting-only provider | The shared in-tree run, only for a registry that installs an in-tree implementation of the contract. Production installs none, so no production run writes one | Yes |
 
 Kyverno packages hold no provider record. Their capture is the

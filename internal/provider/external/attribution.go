@@ -2,6 +2,7 @@ package external
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	providerv1 "github.com/backend-bunny/Konstapel/pkg/providerapi/v1"
@@ -36,6 +37,16 @@ const (
 	// for, or a supplement's parent is no subject of the scan (a scan
 	// narrower than its run, AttributeWithin).
 	DiagnosticOutsideScanScope DiagnosticReason = "OutsideScanScope"
+	// DiagnosticInsideScanScope: the existing evidence of a combined run
+	// names an expectation of the scan's partition, which the scan's
+	// result alone assesses (AttributeSource, design Decision 2 of
+	// add-narrow-scan-combined-evidence).
+	DiagnosticInsideScanScope DiagnosticReason = "InsideScanScope"
+	// DiagnosticCrossesSourcePartition: an evidence item of either source
+	// of a combined run names expectations of both partitions. Protocol
+	// revision 2 defines no split of an item, so it is withheld whole
+	// (AttributeSource).
+	DiagnosticCrossesSourcePartition DiagnosticReason = "CrossesSourcePartition"
 )
 
 // Diagnostic is one withheld item. Item locates it in the result, for
@@ -120,7 +131,7 @@ func (a *Attribution) diagnose(reason DiagnosticReason, item, format string, arg
 //
 // Withheld items and limitations are diagnostics, never evidence.
 func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
-	a, _ := attribute(inv, nil, res)
+	a, _ := attribute(inv, nil, partitionRule{}, res)
 	return a
 }
 
@@ -137,13 +148,63 @@ func Attribute(inv Inventory, res *providerv1.CollectionResult) Attribution {
 // expectations without an accepted item is missing, so an expectation
 // outside the scan's scope is always missing.
 func AttributeWithin(inv, within Inventory, res *providerv1.CollectionResult) Attribution {
-	a, _ := attribute(inv, &within, res)
+	a, _ := attribute(inv, &within, scanScope, res)
 	return a
 }
 
-// attribute is Attribute, or AttributeWithin when within is set; kept
-// reports which of res's limitations it kept.
-func attribute(inv Inventory, within *Inventory, res *providerv1.CollectionResult) (Attribution, []bool) {
+// AttributeSource attributes the result of one source of a combined run
+// (add-narrow-scan-combined-evidence design Decision 2): within is the
+// source's partition of inv, the scan's (ScanPartition) or the existing
+// evidence's (Partitions). It accepts exactly what AttributeWithin
+// accepts, and names what it withholds for the source: an item that
+// names expectations of both partitions is withheld whole as
+// CrossesSourcePartition, since protocol revision 2 defines no split of
+// an item; anything else of the other partition is OutsideScanScope in
+// the scan's result and InsideScanScope in the existing evidence.
+func AttributeSource(inv, within Inventory, kind SourceKind, res *providerv1.CollectionResult) Attribution {
+	rule := scanScope
+	if kind == SourceExisting {
+		rule = existingScope
+	}
+	rule.crossing = true
+	a, _ := attribute(inv, &within, rule, res)
+	return a
+}
+
+// partitionRule names what attribution within a partition withholds.
+type partitionRule struct {
+	outside DiagnosticReason
+	// evidence, supplement and limitation are the messages of an
+	// evidence item, a supplement and a limitation of the other
+	// partition.
+	evidence, supplement, limitation string
+	// crossing withholds an item that names expectations of both
+	// partitions as CrossesSourcePartition.
+	crossing bool
+}
+
+var (
+	// scanScope is the scan's: everything outside its authorized scope.
+	scanScope = partitionRule{outside: DiagnosticOutsideScanScope,
+		evidence:   "withheld: attribution %d names an expectation outside the scan's authorized scope",
+		supplement: "withheld: its parent is outside the scan's authorized scope",
+		limitation: "ignored: it names a subject or check outside the scan's authorized scope"}
+	// existingScope is the existing evidence's: everything the run's scan
+	// assesses.
+	existingScope = partitionRule{outside: DiagnosticInsideScanScope,
+		evidence:   "withheld: attribution %d names an expectation the run's scan assesses, so only the scan's result counts for it",
+		supplement: "withheld: its parent's expectations are assessed by the run's scan only",
+		limitation: "ignored: it names a subject or check the run's scan assesses"}
+)
+
+// crossesPartitions is the message of an item withheld whole because it
+// names expectations of both sources.
+const crossesPartitions = "withheld whole: it names expectations of both sources (the scan's and the existing evidence's) and cannot be split"
+
+// attribute is Attribute, or AttributeWithin or AttributeSource when
+// within is set (rule names what lies outside it); kept reports which of
+// res's limitations it kept.
+func attribute(inv Inventory, within *Inventory, rule partitionRule, res *providerv1.CollectionResult) (Attribution, []bool) {
 	a := Attribution{Evidence: []Evidence{}, Missing: []Missing{}}
 	expected := map[string]map[string]bool{}
 	workload := map[string]bool{}
@@ -179,7 +240,7 @@ func attribute(inv Inventory, within *Inventory, res *providerv1.CollectionResul
 		case !workload[s.GetParent()]:
 			a.diagnose(DiagnosticOrphanSupplement, item, "withheld: its parent is not a workload subject of the inventory")
 		case authorized != nil && authorized[s.GetParent()] == nil:
-			a.diagnose(DiagnosticOutsideScanScope, item, "withheld: its parent is outside the scan's authorized scope")
+			a.diagnose(rule.outside, item, "%s", rule.supplement)
 		default:
 			parent[s.GetId()] = s.GetParent()
 			a.Supplements = append(a.Supplements, Supplement{ID: s.GetId(), Parent: s.GetParent(), Kind: s.GetKind(), Name: s.GetName()})
@@ -214,16 +275,27 @@ func attribute(inv Inventory, within *Inventory, res *providerv1.CollectionResul
 	}
 	covered := map[Expectation]bool{}
 	for i, e := range res.GetEvidence() {
+		item := fmt.Sprintf("evidence[%d]", i)
+		// crosses reports whether the item also names an expectation of
+		// the run inside within: it has observations in both partitions.
+		crosses := func() bool {
+			return slices.ContainsFunc(e.GetAttributions(), func(at *providerv1.Attribution) bool {
+				checks := checksOf(at.GetSubject())
+				return checks != nil && checks[at.GetCheck()] && inScan(at.GetSubject(), at.GetCheck())
+			})
+		}
 		ok := true
 		for j, at := range e.GetAttributions() {
 			checks := checksOf(at.GetSubject())
 			switch {
 			case checks == nil:
-				a.diagnose(DiagnosticOutOfScope, fmt.Sprintf("evidence[%d]", i), "withheld: attribution %d names a subject outside the inventory", j)
+				a.diagnose(DiagnosticOutOfScope, item, "withheld: attribution %d names a subject outside the inventory", j)
 			case !checks[at.GetCheck()]:
-				a.diagnose(DiagnosticUnexpectedCheck, fmt.Sprintf("evidence[%d]", i), "withheld: attribution %d names a check not expected for its subject", j)
+				a.diagnose(DiagnosticUnexpectedCheck, item, "withheld: attribution %d names a check not expected for its subject", j)
+			case !inScan(at.GetSubject(), at.GetCheck()) && rule.crossing && crosses():
+				a.diagnose(DiagnosticCrossesSourcePartition, item, "%s", crossesPartitions)
 			case !inScan(at.GetSubject(), at.GetCheck()):
-				a.diagnose(DiagnosticOutsideScanScope, fmt.Sprintf("evidence[%d]", i), "withheld: attribution %d names an expectation outside the scan's authorized scope", j)
+				a.diagnose(rule.outside, item, rule.evidence, j)
 			default:
 				continue
 			}
@@ -254,7 +326,7 @@ func attribute(inv Inventory, within *Inventory, res *providerv1.CollectionResul
 			a.diagnose(DiagnosticUnexpectedCheck, fmt.Sprintf("limitations[%d]", i), "ignored: it names a check not expected for its subject")
 			continue
 		case !inScan(l.GetSubject(), l.GetCheck()):
-			a.diagnose(DiagnosticOutsideScanScope, fmt.Sprintf("limitations[%d]", i), "ignored: it names a subject or check outside the scan's authorized scope")
+			a.diagnose(rule.outside, fmt.Sprintf("limitations[%d]", i), "%s", rule.limitation)
 			continue
 		}
 		kept[i] = true

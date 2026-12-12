@@ -428,7 +428,7 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 	if opts.ExternalProviders.Enabled() {
 		// Runs of registered reporting-only contracts collect from the
 		// frozen registration's source endpoint.
-		extRuns = &ExternalCollection{Catalog: br.Providers, Dialer: ext.dialer(mgr, currentRuntime().ControllerNamespace)}
+		extRuns = &ExternalCollection{Catalog: br.Providers, Dialer: ext.dialer(mgr, currentRuntime().ControllerNamespace), CombinedEvidence: ext.CombinedEvidence}
 	}
 	if err := setupAssessments(mgr, opts.Content, engine, reports, watches, assessmentEvents, br.Cluster, opts.EnginePoll, observeRun, attachmentStore, opts.CollectionLimits, extRuns); err != nil {
 		return nil, err

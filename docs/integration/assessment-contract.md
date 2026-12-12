@@ -579,10 +579,17 @@ plans to collect existing evidence for these expectations. Packages that
 combine both sources need a newer provider record, which 0.5.0 and earlier
 readers refuse.
 
-**Combined packages (readers only).** This release reads combined packages
-and writes none. Its narrower scans keep the interim rule above. A later
-release writes them; readers ship first, so a rollback to this release
-still reads them. The contract they follow (owner decision 2026-12-08):
+**Combined packages.** Releases from 0.6.0 read combined packages. The
+controller writes them only with `--combined-scan-evidence`, which is off
+by default and is not a chart value. Without it, narrower scans keep the
+interim rule above. With it, a run whose retrieved scan is narrower than
+the run sends `Collect` for the other expectations within the scan's
+collection window and publishes one combined package. The scan is
+`Completed` with the reason `ResultAssessedWithExistingEvidence`. When
+that `Collect` stops or the window ends first, the other expectations are
+missing and the run names `ScanScopeNarrower`. Readers ship first, so a
+rollback to 0.6.0 still reads these packages. The contract they follow
+(owner decision 2026-12-08):
 
 - **Partition.** The run's frozen inventory is divided before collection.
   The scan's partition is the expectations the frozen scan input
@@ -598,8 +605,10 @@ still reads them. The contract they follow (owner decision 2026-12-08):
 - **No double count.** Each source's result is attributed against its own
   partition. The host withholds, whole, an item for the other source's
   expectations and an item whose attributions cross both partitions, with
-  a diagnostic. The provider protocol does not define how to split an item
-  without changing its meaning, so the host never splits one. The
+  a diagnostic: `OutsideScanScope` in the scan result, `InsideScanScope`
+  in the existing evidence and `CrossesSourcePartition` for an item of
+  both partitions. The provider protocol does not define how to split an
+  item without changing its meaning, so the host never splits one. The
   affected expectations stay in the denominator. They are never out of
   scope.
 - **Provenance.** `capture.json` retains the scan result and
@@ -609,7 +618,9 @@ still reads them. The contract they follow (owner decision 2026-12-08):
   each result. A binding package records the scan's operation identity. A
   namespace package and the existing evidence never record one. The record
   holds every input of both evaluations, so replay never reads live
-  configuration.
+  configuration. Each OSCAL subject names its source
+  (`evidence-source`: `Scan` or `Existing`) with the result digest, and in
+  a binding package the scan's operation identity.
 - **Readers refuse ambiguity.** Storage validation and replay refuse
   overlapping or incomplete partitions, a capture that retains anything its
   partition does not accept, a result assessed from the wrong source or

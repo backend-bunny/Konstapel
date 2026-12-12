@@ -183,6 +183,7 @@ func runController(args []string) error {
 	revocation := fs.Bool("exception-revocation-processing", false, "persist ComplianceException revocation records and release their finalizer; needs --webhook-cert-dir, the exception admission webhooks registered with failurePolicy Fail, and the gated config/rbac/controller/exception-revocation.yaml grant. Off by default")
 	leaderNS := fs.String("leader-election-namespace", os.Getenv("POD_NAMESPACE"), "namespace of the leader-election Lease (defaults to the pod namespace)")
 	externalCerts := fs.String("external-provider-client-cert-dir", "", "directory with tls.crt and tls.key: the controller's client certificate for registered external assessment providers (AssessmentProvider). Setting it probes registrations over mutual TLS and lets new work select them; empty (the default) watches, contacts and selects no external provider")
+	combined := fs.Bool("combined-scan-evidence", false, "for a retrieved scan narrower than its run (a narrower scan selector or fewer checks), also collect existing evidence for the run's other expectations within the scan's collection window and publish one combined package (provider record version 2, existing-capture.json) instead of leaving them missing under ScanScopeNarrower. Needs --external-provider-client-cert-dir. Releases from 0.6.0 read combined packages; 0.5.0 and earlier refuse them. Off by default")
 	scanDispatch := addRemovedScanDispatchFlag(fs)
 	readers := fs.String("protected-package-readers", "", "the download Deployment (in the pod namespace) that must run this controller's image before platform packages carry supporting evidence, or \"none\" without a download service; empty carries none")
 	bundleOpts := addBundleFlags(fs)
@@ -263,7 +264,7 @@ func runController(args []string) error {
 		LocalBundle:             VendoredBundle,
 		Bundles:                 bundles,
 		CollectionLimits:        collectionLimits,
-		ExternalProviders:       controller.ExternalProviders{ClientCertDir: *externalCerts},
+		ExternalProviders:       controller.ExternalProviders{ClientCertDir: *externalCerts, CombinedEvidence: *combined},
 		Observability:           hub,
 	})
 	if err != nil {

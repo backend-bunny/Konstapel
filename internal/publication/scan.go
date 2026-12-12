@@ -78,6 +78,12 @@ const ScanReasonResultNotRetrieved = "ResultNotRetrieved"
 // covers the run's whole inventory.
 const ScanReasonResultAssessed = "ResultAssessed"
 
+// ScanReasonResultAssessedWithExistingEvidence is the reason of a
+// Completed scan narrower than its run whose result is assessed for the
+// scan's expectations and existing evidence, collected in the same run,
+// for the others (a combined package, add-narrow-scan-combined-evidence).
+const ScanReasonResultAssessedWithExistingEvidence = "ResultAssessedWithExistingEvidence"
+
 var (
 	scanOutcomes       = []ScanOutcome{ScanRequested, ScanStarted, ScanCompleted, ScanNotPerformed}
 	scanAuthorizations = []string{"Authorized", "NotAuthorized", "Refused"}
