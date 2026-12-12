@@ -870,6 +870,18 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 			return r.startExternal(ctx, run, b, p, now)
 		}
 	}
+	// An in-tree reporting-only contract takes the shared record path
+	// (assessment_intree.go). With no in-tree reporting implementation
+	// installed (production), nothing is read and every binding continues
+	// below.
+	switch p, profile, serr, err := r.Assess.planInTree(ctx, b, runNamespaceUID(run)); {
+	case err != nil:
+		return ctrl.Result{}, err
+	case serr != nil:
+		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, ReasonProviderUnavailable, serr.Error())
+	case p != nil:
+		return r.startInTree(ctx, run, b, p, profile, now)
+	}
 	c, limits, _, profile, awaiting, err := r.Assess.snapshotContent(ctx, b, now)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -1000,6 +1012,9 @@ func (r *AssessmentRunReconciler) boundaries(c collector.CaptureV2) []collector.
 
 func (r *AssessmentRunReconciler) collect(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, now time.Time) (ctrl.Result, error) {
 	if handled, res, err := r.collectExternal(ctx, run, b); handled {
+		return res, err
+	}
+	if handled, res, err := r.collectInTree(ctx, run, b); handled {
 		return res, err
 	}
 	var c collector.CaptureV2

@@ -328,7 +328,8 @@ func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 	root := repoRoot(t)
 	clock := []string{"Now", "Since", "Until", "After", "AfterFunc", "Tick", "NewTimer", "NewTicker", "Sleep"}
 	for _, f := range []string{"internal/collector/freshness.go", "internal/provider/kyverno/evaluate.go", "internal/provider/reporttest/reporttest.go",
-		"internal/provider/reporttest/intree.go", "internal/provider/external/intree.go", "internal/bundle/reportfixture/reportfixture.go"} {
+		"internal/provider/reporttest/intree.go", "internal/provider/reporttest/intreetest/containers.go", "internal/provider/external/intree.go",
+		"internal/bundle/reportfixture/reportfixture.go"} {
 		for _, call := range selectors(t, filepath.Join(root, f)) {
 			if pkg, name, _ := strings.Cut(call, "."); pkg == "time" && slices.Contains(clock, name) {
 				t.Errorf("%s reads the clock: %s", f, call)
@@ -376,6 +377,15 @@ func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 				// (provider.ReportingInput.At); it never evaluates Kyverno
 				// content.
 				if rel == filepath.Join("internal", "provider", "external", "intree.go") && call == "impl.Evaluate" {
+					continue
+				}
+				// The shared in-tree run (add-trivy-vulnerability-assessment
+				// 3.9) evaluates a closed capture with the installed
+				// provider's pure evaluator at the run's closure, passed as
+				// the record's explicit evaluation time
+				// (provider.ReportingInput.At), and stages the answer before
+				// using it; it never evaluates Kyverno content.
+				if rel == filepath.Join("internal", "controller", "assessment_intree.go") && call == "impl.Evaluate" {
 					continue
 				}
 				if pkg != "kyverno" || name != "Evaluate" {

@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,10 +27,27 @@ import (
 // no in-tree reporting-only provider is registered, so production reads
 // no in-tree package and writes none. Test registries install the
 // test-only provider's (internal/provider/reporttest).
+//
+// The implementation also collects (task 3.9): the host's in-tree run
+// (internal/controller, assessment_intree.go) calls Collect through the
+// host's bounded Collect, over the readers of the descriptor's declared
+// reads only. Collection is the in-tree execution adapter; the external
+// protocol adapter of registered providers is separate, and neither calls
+// the other.
 
 // Reporting is an installed reporting-only provider's in-tree
 // implementation of the shared record path.
 type Reporting interface {
+	// Collect reads the provider's evidence for one run's frozen inputs and
+	// returns the capture payload and the limitations it met. The host
+	// calls it through Collect only: src grants the readers of the
+	// descriptor's declared reads, limited to in.Scope and sharing the
+	// host's bounds, and Collect decides what a stopped or canceled
+	// collection means. It never widens the scope, never derives expected
+	// subjects from what it reads, never writes and never evaluates. The
+	// payload repeats nothing the record does not freeze: Evaluate, given
+	// the same frozen inputs, is what reads it.
+	Collect(ctx context.Context, in ReportingCollection, src Sources) (json.RawMessage, []string, error)
 	// Evaluate evaluates a retained payload with the frozen inputs its
 	// provider record records, at in.At. It is pure: it reads only in,
 	// never a clock, cluster, registry, binding, profile, content cache or
@@ -65,6 +83,22 @@ type ReportingInput struct {
 	// Checks are the frozen checks the run assesses.
 	Checks []ReportingCheck
 	// MaxEvidenceAge is the frozen effective evidence-age bound.
+	MaxEvidenceAge time.Duration
+}
+
+// ReportingCollection is one in-tree collection's frozen input: what the
+// host froze at the run's start, before anything is read. Its members are
+// those of the evaluation's input (ReportingInput) that exist before
+// collection, and the host-frozen scope.
+type ReportingCollection struct {
+	// Scope is the host-frozen collection scope: the cluster and the
+	// namespace instances of the inventory.
+	Scope Scope
+	// Subjects, Containers, Checks and MaxEvidenceAge are the frozen
+	// inputs the run's provider record records, as in ReportingInput.
+	Subjects       []ReportingSubject
+	Containers     json.RawMessage
+	Checks         []ReportingCheck
 	MaxEvidenceAge time.Duration
 }
 
@@ -149,6 +183,15 @@ func (r *Registry) WithReporting(impls map[string]Reporting) (*Registry, error) 
 		return nil, joinErrors("provider registry", errs)
 	}
 	return &out, nil
+}
+
+// ReportingContracts lists, sorted, the contracts with an installed
+// in-tree reporting implementation: the in-tree reporting-only providers
+// whose runs take the shared record path and write provider record
+// version 3. The production registry lists none, which is what keeps its
+// runs from writing such a record (readers before writers).
+func (r *Registry) ReportingContracts() []string {
+	return slices.Sorted(maps.Keys(r.reporting))
 }
 
 // ErrNoReporting marks a contract without an installed in-tree reporting

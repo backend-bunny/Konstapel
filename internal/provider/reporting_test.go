@@ -1,7 +1,10 @@
 package provider_test
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +21,9 @@ import (
 
 type nopReporting struct{}
 
+func (nopReporting) Collect(context.Context, provider.ReportingCollection, provider.Sources) (json.RawMessage, []string, error) {
+	return nil, nil, nil
+}
 func (nopReporting) Evaluate(provider.ReportingInput) (provider.ReportingEvaluation, error) {
 	return provider.ReportingEvaluation{}, nil
 }
@@ -34,6 +40,14 @@ func TestReportingImplementationsAreLookedUpByContract(t *testing.T) {
 	}
 	if impl, err := r.Reporting(reporttest.Contract); err != nil || impl == nil {
 		t.Fatalf("installed implementation: %v", err)
+	}
+	// Only contracts with an implementation are in-tree reporting
+	// providers; an installed reporting-only descriptor alone is not one.
+	if got := r.ReportingContracts(); !slices.Equal(got, []string{reporttest.Contract}) {
+		t.Fatalf("reporting contracts %v", got)
+	}
+	if got := base.ReportingContracts(); len(got) != 0 {
+		t.Fatalf("the base registry lists reporting contracts %v", got)
 	}
 	// The registry it was built from is unchanged.
 	if _, err := base.Reporting(reporttest.Contract); !errors.Is(err, provider.ErrNoReporting) {
