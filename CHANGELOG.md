@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/backend-bunny/Konstapel/compare/v0.6.0...v0.7.0) (2026-12-12)
+
+
+### Features
+
+* **controller:** shared in-tree run writing provider record version 3 (trivy 3.9) ([#555](https://github.com/backend-bunny/Konstapel/issues/555)) ([357f098](https://github.com/backend-bunny/Konstapel/commit/357f098b3003a9e000d4a4f678419aa7259df6ae))
+
 ## [0.6.0](https://github.com/backend-bunny/Konstapel/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
