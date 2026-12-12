@@ -111,6 +111,47 @@ Create the glossary and the lint, record the baseline, run the pilot, then merge
 - An independent reviewer checks a sample of at least 10 percent of the rewritten sections against the official specification and dictionary. The findings are fixed or recorded.
 - `AGENTS.md` and `docs/development.md` describe the rule and the lint.
 
+## Baseline (task 1.4)
+
+Recorded on main 46bb7b7 with `python3 scripts/docs-lint/docs_lint.py` in the Devbox environment, 33 in-scope files. The file list equals `README.md`, `vision.md`, `ARCHITECTURE.md` and the 30 paths of `site/publish-allowlist.txt` (computed independently, no extra and no missing file). Two runs (text, JSON and `--write-baseline`) gave identical numbers. Dictionary check: not performed (`STE_WORDLIST` unset), so the words were not checked against any approved-word list. Words are counted by the lint. Hard findings: 3,293. Advisory findings (passive voice, present perfect): 2,190. Rule `dangling-conjunction` has one finding (`docs/policy-preview.md`).
+
+| File | Words | Hard | Adv. | long-sentence | procedural-long | paragraph-long | semicolon | contraction | dangling-conjunction | synonym-rotation | passive-voice | present-perfect |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `ARCHITECTURE.md` | 1790 | 28 | 9 | 4 | 0 | 1 | 20 | 0 | 0 | 3 | 9 | 0 |
+| `README.md` | 641 | 3 | 10 | 1 | 0 | 0 | 2 | 0 | 0 | 0 | 10 | 0 |
+| `docs/README.md` | 878 | 16 | 4 | 6 | 0 | 0 | 10 | 0 | 0 | 0 | 3 | 1 |
+| `docs/architecture/README.md` | 2104 | 8 | 10 | 1 | 1 | 0 | 5 | 0 | 0 | 1 | 9 | 1 |
+| `docs/assessment-providers.md` | 15869 | 118 | 160 | 62 | 4 | 7 | 39 | 0 | 0 | 6 | 158 | 2 |
+| `docs/charts.md` | 13262 | 325 | 148 | 74 | 22 | 6 | 179 | 40 | 0 | 4 | 145 | 3 |
+| `docs/control-coverage.md` | 4854 | 57 | 70 | 31 | 1 | 1 | 20 | 1 | 0 | 3 | 69 | 1 |
+| `docs/development.md` | 4891 | 119 | 31 | 38 | 3 | 2 | 70 | 0 | 0 | 6 | 30 | 1 |
+| `docs/glossary.md` | 1153 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 6 | 0 |
+| `docs/images.md` | 1296 | 21 | 13 | 6 | 0 | 1 | 11 | 0 | 0 | 3 | 13 | 0 |
+| `docs/integration/alert-runbooks.md` | 2130 | 19 | 21 | 5 | 0 | 0 | 12 | 0 | 0 | 2 | 14 | 7 |
+| `docs/integration/assessment-contract.md` | 10295 | 133 | 137 | 55 | 5 | 5 | 61 | 0 | 0 | 7 | 134 | 3 |
+| `docs/integration/assessment-loop.md` | 1788 | 40 | 24 | 9 | 0 | 3 | 26 | 0 | 0 | 2 | 24 | 0 |
+| `docs/integration/assessment-workflows.md` | 641 | 3 | 9 | 0 | 0 | 0 | 2 | 0 | 0 | 1 | 9 | 0 |
+| `docs/integration/availability.md` | 8399 | 225 | 119 | 52 | 7 | 1 | 140 | 18 | 0 | 7 | 109 | 10 |
+| `docs/integration/bundle-audit-walkthrough.md` | 1192 | 29 | 12 | 12 | 3 | 0 | 12 | 0 | 0 | 2 | 12 | 0 |
+| `docs/integration/evidence-signing.md` | 6546 | 120 | 97 | 38 | 13 | 1 | 60 | 2 | 0 | 6 | 91 | 6 |
+| `docs/integration/external-provider-authoring.md` | 1362 | 28 | 4 | 9 | 4 | 1 | 11 | 0 | 0 | 3 | 4 | 0 |
+| `docs/integration/external-provider-chart.md` | 3994 | 87 | 37 | 30 | 3 | 1 | 48 | 0 | 0 | 5 | 37 | 0 |
+| `docs/integration/external-provider-protocol.md` | 8144 | 123 | 76 | 49 | 11 | 3 | 55 | 0 | 0 | 5 | 76 | 0 |
+| `docs/integration/external-provider-quickstart.md` | 2165 | 29 | 11 | 16 | 3 | 1 | 8 | 0 | 0 | 1 | 11 | 0 |
+| `docs/integration/kyverno-rbac.md` | 1647 | 28 | 25 | 6 | 0 | 0 | 10 | 10 | 0 | 2 | 23 | 2 |
+| `docs/integration/linux-hardening.md` | 5943 | 90 | 58 | 19 | 4 | 0 | 56 | 6 | 0 | 5 | 57 | 1 |
+| `docs/integration/metrics.md` | 4309 | 147 | 73 | 22 | 0 | 1 | 119 | 0 | 0 | 5 | 69 | 4 |
+| `docs/integration/policy-exceptions.md` | 5027 | 67 | 70 | 18 | 3 | 2 | 31 | 9 | 0 | 4 | 67 | 3 |
+| `docs/integration/reconciliation.md` | 392 | 5 | 5 | 1 | 0 | 0 | 3 | 0 | 0 | 1 | 5 | 0 |
+| `docs/integration/s3-evidence.md` | 8346 | 106 | 156 | 24 | 12 | 5 | 38 | 22 | 0 | 5 | 152 | 4 |
+| `docs/integration/targeting-api.md` | 4750 | 81 | 80 | 16 | 5 | 0 | 44 | 9 | 0 | 7 | 79 | 1 |
+| `docs/policy-bundles.md` | 33549 | 910 | 516 | 402 | 41 | 9 | 446 | 0 | 0 | 12 | 514 | 2 |
+| `docs/policy-preview.md` | 6922 | 102 | 82 | 50 | 4 | 1 | 39 | 2 | 1 | 5 | 80 | 2 |
+| `docs/releases.md` | 1872 | 37 | 14 | 8 | 5 | 2 | 15 | 5 | 0 | 2 | 13 | 1 |
+| `docs/supporting-evidence.md` | 7052 | 181 | 100 | 29 | 3 | 2 | 107 | 32 | 0 | 8 | 96 | 4 |
+| `vision.md` | 614 | 8 | 3 | 2 | 0 | 0 | 5 | 0 | 0 | 1 | 3 | 0 |
+| **Total** | 173817 | 3293 | 2190 | 1095 | 157 | 56 | 1704 | 156 | 1 | 124 | 2131 | 59 |
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.

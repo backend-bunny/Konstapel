@@ -8,8 +8,9 @@
   <!-- agent: tier=standard risk=medium -->
 - [x] 1.3 Write the wrapper with unit tests: in-scope file list, removal of generated blocks (line numbers stay), a 20-word limit for ordered-list items and imperative sentences, a six-sentence paragraph limit, a contraction check scoped to authored prose, a merged text and JSON report that states whether the dictionary check ran, an optional local word list from an environment variable, and ratchet mode; document the limits of both scripts; verify that the tests cover each rule, each skipped construct and the ratchet, and that report mode never fails a run.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 1.4 Run the lint on all in-scope documents and record the baseline (warnings for each file and rule, with the word counts); verify that two runs give the same numbers and that the file list equals `README.md`, `vision.md`, `ARCHITECTURE.md` and `site/publish-allowlist.txt`.
+- [x] 1.4 Run the lint on all in-scope documents and record the baseline (warnings for each file and rule, with the word counts); verify that two runs give the same numbers and that the file list equals `README.md`, `vision.md`, `ARCHITECTURE.md` and `site/publish-allowlist.txt`.
   <!-- agent: tier=standard risk=low -->
+  Evidence: baseline table in design.md "Baseline (task 1.4)"; two runs identical; 33 files equal the four sources; dictionary check not performed.
 
 ## 2. Pilot
 
