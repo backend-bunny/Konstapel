@@ -514,8 +514,12 @@ runtime chart to the same version, with the values you installed with:
 
 ```sh
 helm upgrade konstapel oci://ghcr.io/backend-bunny/charts/konstapel --version <newer version> \
-  --namespace konstapel-system --reuse-values
+  --namespace konstapel-system --reset-then-reuse-values
 ```
+
+Do not use `--reuse-values` for a version change. It keeps the old chart's
+pinned `image.digest`. Helm then reports the new chart version, but every pod
+keeps the old image.
 
 The rollout keeps two ready controllers and download servers, and Kyverno
 keeps enforcing the delivered policies throughout. A release's rollback
@@ -808,7 +812,7 @@ endpoints of `konstapel-webhook`.
 
 ```sh
 helm upgrade konstapel oci://ghcr.io/backend-bunny/charts/konstapel --version <version> \
-  --namespace konstapel-system --reuse-values -f docs/examples/charts/exception-webhooks.yaml
+  --namespace konstapel-system --reset-then-reuse-values -f docs/examples/charts/exception-webhooks.yaml
 ```
 
 To disable, turn [revocation processing](#exception-revocation-processing)

@@ -8,12 +8,13 @@ do not need the OpenSpec task history to interpret it.
 calls the release 0.6.0. If release-please proposes another version, the
 content still describes the first release after 0.5.0.
 
-**Pinned commit.** This page describes `main` at `b0701af` (#553), with
-every commit in `git log v0.5.0..b0701af`. An earlier version of this page
-described `main` at `204a53a` (#548). This version adds the five commits
-after it: #549 (this page), #550, #551, #552 (the previous version of this page) and #553. So it covers everything that 0.6.0 contains if `main` is still at
-`b0701af` when #472 is merged. Release-please cuts the release from the
-`main` commit at merge time. A commit merged after `b0701af` is not described here, and a
+**Pinned commit.** This page describes `main` at `64a587c` (#505), with
+every commit in `git log v0.5.0..64a587c`. An earlier version of this page
+described `main` at `b0701af` (#553). This version adds #554 (the previous version of this page), #556 and #505.
+
+This page covers everything that 0.6.0 contains if `main` is still at
+`64a587c` when #472 is merged. Release-please cuts the release from the
+`main` commit at merge time. A commit merged after `64a587c` is not described here, and a
 maintainer must review it before publication.
 
 Each claim names the test that backs it. "Release" means the check runs in
@@ -59,7 +60,7 @@ decision 2026-12-11).
 
 ## What changed since 0.5.0
 
-Every change in `git log v0.5.0..b0701af`, in summary. Documentation-only
+Every change in `git log v0.5.0..64a587c`, in summary. Documentation-only
 records of OpenSpec decisions and evidence (for example #499 and #500) and
 the earlier version of this page (#513) are not listed. The sections below
 give the evidence.
@@ -84,7 +85,7 @@ give the evidence.
 | Archive of add-external-assessment-providers (6.4), plans for the shared Trivy record path and for Grafana dashboards | #515, #537, #541 | Documentation and OpenSpec only |
 | Task tick for the bundle release fixture runner (6.6), with evidence from #545 | #550 | OpenSpec only |
 | PR test scoping in CI | #467, #474, #487, #489 | Development only |
-| Dependencies: Go modules in the image, Node.js 26, lock refreshes, test images, CI actions and tools | #506, #511, #514, #519, #522, #526, #528, #539, #548, #450, #503, #504, #502, #507, #508, #524, #529, #530, #512, #532, #538, #547 | See [upgrading](#upgrading-from-050) |
+| Dependencies: Go modules in the image, Node.js 26, lock refreshes, test images, CI actions and tools | #506, #511, #514, #519, #522, #526, #528, #539, #548, #450, #503, #504, #502, #507, #508, #524, #529, #530, #512, #532, #538, #547, #556, #505 | See [upgrading](#upgrading-from-050) |
 
 ## What ships
 
@@ -545,7 +546,7 @@ Other versions are untested, not known to be broken.
 | Helm | 4.3.1 |
 | Development tools (`devbox.json`) | Devbox 0.23.0, Go 1.27.3, git 2.56.1, ripgrep 16.0.0, Node.js 26.14.0 (documentation site only) |
 | Test OIDC issuer image | nginx 1.31.11-alpine |
-| Cosign (signature verification) | v3.1.6 (plain `cosign verify` requires the `sign/v1` predicate) |
+| Cosign (signature verification) | v3.1.6 pinned (plain `cosign verify` requires the `sign/v1` predicate). The Devbox binary reports GitVersion v3.1.3 ([known limitations](#known-limitations)) |
 | S3 | RustFS 1.0.3, all three versioning modes. AWS S3 and other services are untested ([S3 evidence](integration/s3-evidence.md#tested-compatibility)) |
 | OCI registries (bundles) | distribution `registry` 3.1.4 (tag-schema fallback) and zot v2.1.24 (referrers API). Official bundles are published to ghcr.io |
 
@@ -581,7 +582,9 @@ binding. The status query in
 lists the affected bindings after the upgrade.
 
 Upgrade the CRD chart first, then the runtime chart
-([Helm charts](charts.md#crd-chart)). The CRD chart keeps nine CRDs and the
+([Helm charts](charts.md#crd-chart)). Run the runtime upgrade with
+`--reset-then-reuse-values`, not `--reuse-values`, which keeps the 0.5.0
+image digest ([upgrade command](charts.md#runtime-chart)). The CRD chart keeps nine CRDs and the
 storage version `v1alpha1`. Every change is an optional field. No existing
 field is removed or narrowed:
 
@@ -597,11 +600,33 @@ The CRDs did not change after `c5cb0e4`. #543, #544, #545 and #546 change no
 CRD. The `ProviderReady` condition type (#531) is a Go constant, not a
 schema change.
 
-The runtime chart has no new values. Its controller ClusterRole gains one
-rule, `get` on `nodes` (#544). Review it if your platform approves RBAC
+The runtime chart has no new values.
+
+Its controller ClusterRole gains one rule, `get` on `nodes` (#544). Review it if your platform approves RBAC
 changes ([Node reads](#new-in-060-the-controller-can-read-nodes-by-name)).
-This upgrade has not been probed by hand on a cluster. The automated tests
-above cover it.
+**Manual upgrade probe (2026-12-12).** This is one manual run, not a CI
+test. We upgraded a 0.5.0 install on kind to `main` (release-PR head `beb4c8b`,
+image built locally) following the steps above. Results:
+
+- CRD changes were additions only. The controller ClusterRole gained only
+  `get` on `nodes`.
+- The rollout kept at least two ready controllers throughout.
+- A `SelfService` binding on a registered check became
+  `InvalidConfiguration` and named the check. Enforcement did not change.
+  The documented queries found it, the remediation worked, and valid
+  bindings published.
+- Packages written by 0.5.0 validated and replayed byte-identical.
+- A runtime rollback to 0.5.0 worked. 0.5.0 read 0.6.0 packages, including
+  the package with the scan member. Rolling forward again worked.
+- **Documentation bug found and fixed.** The documented upgrade command used
+  `--reuse-values`. With Helm 4.3.1 it keeps the old chart's pinned
+  `image.digest`. Helm then reported 0.6.0, but the pods kept the 0.5.0
+  image. Use `--reset-then-reuse-values`
+  ([upgrade command](charts.md#runtime-chart)).
+
+Not exercised: a mixed registered profile, a run frozen before the upgrade
+and completing after it, the Node-read audit, the image digest built by CI,
+and the #505 commit.
 
 Behavior changes to expect:
 
@@ -647,7 +672,7 @@ Behavior changes to expect:
   select Trivy content ([Trivy](#trivy-is-not-supported-in-060)).
 - **Dependencies in the image.** Go modules (#506, #511, #514, #522, #526,
   #539, #548, and `k8s.io/utils` in #519 and #528): the AWS SDK for Go v2
-  (S3 1.118.1, `config` 1.33.30, `credentials` 1.21.11, smithy-go 1.29.0),
+  (S3 1.118.1, `config` 1.33.30, `credentials` 1.21.11, smithy-go 1.30.0, #556),
   the Kubernetes libraries 0.37.4, ORAS 2.7.1, gRPC 1.86.0 and
   `golang.org/x` modules. None of them changes documented behavior.
 - **Development, test and CI only.** Node.js 26 for the documentation site
@@ -655,8 +680,8 @@ Behavior changes to expect:
   (#524) and release-please-action 5.0.1 and 5.0.2 (#512, #530). Test
   images: zot v2.1.24 (#502), `registry` 3.1.4 (#529), nginx 1.31.11
   (#532) and Prometheus 3.17.0 for promtool (#547). The PostgreSQL digest
-  of the test Sigstore stack (#507, #508, #538). The open Renovate PR #505
-  is not part of this assessment.
+  of the test Sigstore stack (#507, #508, #538). #505 refreshes the image
+  runtime lock: ca-certificates-bundle 20261020-r1 to 20261118-r0.
 
 **Rollback constraints:**
 
@@ -664,8 +689,8 @@ Behavior changes to expect:
   keep payload 3, which 0.5.0 reads. 0.5.0 does not parse `summary.json`
   (it only records the file's role), so the `scan` member does not change
   how it reads a package. This comes from the v0.5.0 source, not from a
-  cross-version test. Validation and replay of a scan run's package by
-  0.5.0 are not tested.
+  cross-version test. The manual upgrade probe of 2026-12-12 confirmed that
+  0.5.0 validates and replays a 0.6.0 package that has the scan member.
 - **Provider record version 3.** No release writes it, so a rollback to
   0.5.0 meets no such package. 0.5.0 refuses one explicitly
   (`provider-record.json: json: unknown field "provider"`). A later release
@@ -969,8 +994,13 @@ and status.
   ([availability](integration/availability.md#failover-under-traffic)). The
   three-node `availability` group starves on a shared small host. CI and the
   release workflow are the gate.
-- **Upgrade not hand-probed.** The 0.5.0 to 0.6.0 upgrade has not been run
-  by hand on a cluster. Only the automated tests cover it.
+- **Upgrade probed once by hand.** The 0.5.0 to 0.6.0 upgrade was run once
+  by hand on kind ([upgrading from 0.5.0](#upgrading-from-050)). It is not
+  a CI test, and the cases listed there as not exercised are untested.
+- **Cosign version mismatch in Devbox.** `devbox.json` pins `cosign@3.1.6`,
+  but the Devbox binary reports GitVersion v3.1.3. Verification still
+  passes, because the repository's payload check does not depend on the
+  version.
 - **Changelog wording.** The 0.6.0 changelog lists #469 as "dispatch gated
   off". #510 removes that gate before the release, so 0.6.0 has no gate.
   The changelog also lists Trivy entries as features (#523, #525, #527,
