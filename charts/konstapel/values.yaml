@@ -422,6 +422,14 @@ dashboards:
   # characters or has characters a UID cannot hold). Up to 20 characters of
   # [a-zA-Z0-9_-]. An explicit prefix is never changed by the chart.
   uidPrefix: ""
+  # Cluster form of the dashboards, off by default (empty). Set the name of
+  # the label that tells the clusters apart in an aggregated datasource, for
+  # example "cluster". The dashboards then get a cluster selector and every
+  # query is scoped by that label. Leave it empty when the datasource holds
+  # one cluster. The label must exist in the datasource. It cannot be one of
+  # the labels job, namespace, instance, binding, view, state, status, domain,
+  # condition, capability, operation, result or le.
+  cluster: ""
   configMap:
     enabled: false
     # Labels the Grafana dashboard sidecar selects ConfigMaps by (its LABEL

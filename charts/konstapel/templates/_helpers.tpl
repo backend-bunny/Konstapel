@@ -336,6 +336,17 @@ exclusive.
 {{- $d := .Values.dashboards -}}
 {{- $cm := $d.configMap -}}
 {{- $go := $d.grafanaOperator -}}
+{{- with $d.cluster -}}
+{{- if not (regexMatch "^[a-zA-Z_][a-zA-Z0-9_]*$" .) -}}
+{{- fail (printf "dashboards.cluster %q is not a Prometheus label name: use letters, digits and underscores, not starting with a digit" .) -}}
+{{- end -}}
+{{- if hasPrefix "__" . -}}
+{{- fail (printf "dashboards.cluster %q is reserved by Prometheus (the __ prefix)" .) -}}
+{{- end -}}
+{{- if has . (list "job" "namespace" "instance" "binding" "view" "state" "status" "domain" "condition" "capability" "operation" "result" "le") -}}
+{{- fail (printf "dashboards.cluster %q is a scrape or metric label of Konstapel: choose the label that tells the clusters apart in your datasource" .) -}}
+{{- end -}}
+{{- end -}}
 {{- if and $cm.enabled $go.enabled -}}
 {{- fail "dashboards.configMap.enabled and dashboards.grafanaOperator.enabled are mutually exclusive: enable one delivery, or two provisioners would own the same dashboards" -}}
 {{- end -}}
@@ -402,19 +413,59 @@ collide on a shared prefix.
 {{- end }}
 
 {{/*
-The canonical dashboard JSON for one dashboard (argument: dict "root" . "name"
-<file base name>), with this release's UID and the explicit datasource UID as
-the current value of the datasource variable. Minimal render of task 2.1: it
-changes nothing else; source equivalence and size checks are task 2.2.
+The dashboard JSON for one dashboard (argument: dict "root" . "name" <file base
+name>). It is the canonical JSON with three documented substitutions and no
+other change: this release's UID, the explicit datasource UID as the current
+value of the datasource variable, and, only with dashboards.cluster, the
+cluster form. The cluster form repeats the plain-text rewrite of the reference
+renderer clusterForm (internal/observability/dashboard_scope_test.go), which
+a test compares with this output: the cluster variable after datasource,
+label=~"$cluster" before every job matcher, the label before every
+"(job, namespace" grouping or join, and the cluster-scoped job variable
+query. A query or variable without a scope matcher fails the render.
 */}}
 {{- define "konstapel.dashboardJSON" -}}
 {{- $doc := .root.Files.Get (printf "dashboards/%s.json" .name) | fromJson -}}
 {{- $ds := .root.Values.dashboards.datasource.uid -}}
+{{- $label := .root.Values.dashboards.cluster -}}
 {{- $_ := set $doc "uid" (printf "%s-%s" (include "konstapel.dashboardUIDPrefix" .root) .name) -}}
+{{- if $label -}}
+{{- range $p := $doc.panels -}}
+{{- range $t := ($p.targets | default list) -}}
+{{- $r := $t.expr | replace `job=~"$job"` (printf `%s=~"$cluster", job=~"$job"` $label) | replace "(job, namespace" (printf "(%s, job, namespace" $label) -}}
+{{- if eq $r $t.expr -}}
+{{- fail (printf "dashboard %s: a query has no scope matcher for the cluster form: %s" $.name $t.expr) -}}
+{{- end -}}
+{{- $_ := set $t "expr" $r -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $vars := list -}}
 {{- range $v := $doc.templating.list -}}
 {{- if eq $v.name "datasource" -}}
 {{- $_ := set $v "current" (dict "selected" true "text" $ds "value" $ds) -}}
+{{- $vars = append $vars $v -}}
+{{- if $label -}}
+{{- $vars = append $vars (dict "name" "cluster" "label" "Cluster" "description" (printf "Values of the %s label in the datasource. Selectors are navigation, not access control." $label) "type" "query" "datasource" (dict "type" "prometheus" "uid" "${datasource}") "query" (dict "qryType" 1 "query" (printf "label_values(konstapel_observation_ready, %s)" $label) "refId" "cluster-variable") "refresh" 2 "sort" 1 "multi" true "includeAll" true "current" (dict "selected" true "text" "All" "value" "$__all") "allValue" ".*") -}}
+{{- end -}}
+{{- else -}}
+{{- if $label -}}
+{{- if eq $v.name "job" -}}
+{{- if ne $v.query.query "label_values(konstapel_observation_ready, job)" -}}
+{{- fail (printf "dashboard %s: the job variable query is not the canonical query" $.name) -}}
+{{- end -}}
+{{- $_ := set $v.query "query" (printf `label_values(konstapel_observation_ready{%s=~"$cluster"}, job)` $label) -}}
+{{- else -}}
+{{- $r := $v.query.query | replace `job=~"$job"` (printf `%s=~"$cluster", job=~"$job"` $label) | replace "(job, namespace" (printf "(%s, job, namespace" $label) -}}
+{{- if eq $r $v.query.query -}}
+{{- fail (printf "dashboard %s: variable %s has no scope matcher for the cluster form" $.name $v.name) -}}
+{{- end -}}
+{{- $_ := set $v.query "query" $r -}}
 {{- end -}}
 {{- end -}}
+{{- $vars = append $vars $v -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $doc.templating "list" $vars -}}
 {{- toJson $doc -}}
 {{- end }}

@@ -1269,11 +1269,57 @@ The UID does not change when you upgrade with the same values. A release named `
 
 If the UID and the Grafana instance stay the same, the operator can delete the dashboard that the new object created. The project did not test this yet. To avoid the risk, disable the mode and upgrade. Then enable the mode and upgrade again. Do this when you change the `instanceSelector` or `uidPrefix`. The ConfigMap names do not depend on any dashboard value.
 
-**Status.** The chart options set the names, the UIDs, the datasource and the selection. The content of each object is the canonical JSON of `charts/konstapel/dashboards/`. The chart sets only the UID and the datasource. The project plans checks of the object size and of the full source equivalence.
+**Cluster form.** The canonical JSON has no cluster selection. Use it when the datasource holds one cluster. An aggregated datasource holds several clusters. In this case set `dashboards.cluster` to the label that tells the clusters apart, for example `cluster`.
 
-The project also plans the installed acceptance and the cluster selection. The cluster selection has no value yet.
+The chart then adds a `cluster` variable to each dashboard. The chart adds `<label>=~"$cluster"` to every query. It adds the label to every grouping and join, so installations with the same names in two clusters stay separate.
 
-`internal/charttest` covers the defaults without CRDs, the missing API, missing and invalid values, both modes enabled, several releases and the stability of names and UIDs. It also validates each `GrafanaDashboard` against the CRD schema of the pinned Grafana Operator version.
+The label must exist in the datasource. The value is a Prometheus label name. It cannot start with `__`. It cannot be `job`, `namespace`, `instance`, `binding`, `view`, `state`, `status`, `domain`, `condition`, `capability`, `operation`, `result` or `le`. The render fails for such a value. The default is empty, and the dashboards have no cluster selection.
+
+**Content of the objects.** The JSON in each object is the canonical JSON of `charts/konstapel/dashboards/` with these changes and no other change:
+- The `uid` is the release UID.
+- The `datasource` variable has the datasource UID as its current value.
+- With `dashboards.cluster`, the cluster form applies.
+
+Every datasource reference in the JSON is the `datasource` variable. The JSON has no `${DS_...}` placeholder and no `__inputs` section, because the sidecar and the manual import do not replace them.
+
+**Size.** Kubernetes limits a ConfigMap to 1 MiB and the annotations of an object to 256 KiB. The two dashboards are each below 64 KiB. A test keeps each dashboard below 128 KiB, also with the longest values and a cluster label. This margin is important because `kubectl apply` copies the object into an annotation.
+
+**Sidecar prerequisites** (ConfigMap mode):
+1. Run the Grafana dashboard sidecar with `LABEL` and `LABEL_VALUE` equal to a label in `dashboards.configMap.labels`.
+2. Make the sidecar watch the release namespace. Set `NAMESPACE` to this namespace or to `ALL`.
+3. Set `RESOURCE` to `configmap` or `both`.
+4. To use a folder, set `FOLDER_ANNOTATION` to the value of `dashboards.configMap.folderAnnotation`.
+5. Give the sidecar the RBAC to read ConfigMaps in the namespace. The chart does not add this RBAC.
+
+**Grafana Operator prerequisites** (operator mode):
+1. Install the Grafana Operator v5 and its CRDs. The chart does not install them.
+2. Make the operator watch the release namespace. A namespace-scoped operator needs this namespace in its watch list.
+3. Create a `Grafana` resource with labels that match `instanceSelector`. Create it in the release namespace. The chart does not set `allowCrossNamespaceImport`, so the operator ignores a `Grafana` resource in another namespace.
+4. Check that a datasource with the UID of `dashboards.datasource.uid` exists in that Grafana.
+
+**Manual import.** You can import the dashboards without the chart. The project did not yet run these steps against a Grafana (planned in the installed checks).
+- For a datasource with one cluster, import the files of `charts/konstapel/dashboards/` in the Grafana user interface (Dashboards, New, Import). Select the Prometheus datasource in the `datasource` variable. The UIDs are `konstapel-assessment-overview` and `konstapel-operational-health`.
+- For an aggregated datasource, render the cluster form with `helm template` and extract the JSON. The chart ships no pre-generated cluster files. Use these commands:
+
+```sh
+helm template konstapel charts/konstapel --namespace konstapel-system \
+  --set image.digest=<image-digest> --set dashboards.datasource.uid=<datasource-uid> \
+  --set dashboards.configMap.enabled=true --set dashboards.cluster=<label> \
+  --show-only templates/dashboards.yaml > dashboards.yaml
+yq -r '.data["assessment-overview.json"] | select(. != null)' dashboards.yaml > assessment-overview.json
+yq -r '.data["operational-health.json"] | select(. != null)' dashboards.yaml > operational-health.json
+```
+
+Import the two files in the Grafana user interface. Imported dashboards have the UIDs of the release name `konstapel`. Set `dashboards.uidPrefix` to choose other UIDs.
+
+**Status.** The chart renders the objects from the canonical JSON. `internal/charttest` and `internal/observability` test these points:
+- The defaults, the missing API, missing and invalid values, both modes enabled, several releases and the stability of names and UIDs.
+- The size limits, the selectors and the datasource references.
+- The equivalence with the canonical JSON.
+- The equivalence of the cluster form with the reference renderer in `internal/observability`, with and without a cluster.
+- The validation of each `GrafanaDashboard` against the CRD schema of the pinned Grafana Operator version.
+
+The project plans the installed checks against Grafana, the sidecar and the Grafana Operator.
 
 ### OCI policy bundles
 
@@ -1621,6 +1667,7 @@ retention.
 - **`dashboards`:** optional Grafana dashboards, off by default. See [Grafana dashboards](#grafana-dashboards).
   - `datasource.uid`: the Prometheus datasource UID. Required with a mode.
   - `uidPrefix`: the dashboard UID prefix, at most 20 characters. Empty means the release name.
+  - `cluster`: the label that tells clusters apart in an aggregated datasource. Empty (the default) means no cluster selection.
   - `configMap`: `enabled` (false), `labels` (`grafana_dashboard: "1"`), `folder` and `folderAnnotation` (`grafana_folder`).
   - `grafanaOperator`: `enabled` (false), `instanceSelector` (`matchLabels` or `matchExpressions`, required), `folder` and `folderUID`.
 - **`exceptions`:** off by default; neither switch enables native exception grants.
