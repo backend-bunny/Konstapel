@@ -217,6 +217,38 @@ Batch on main 63ae3a6: `ARCHITECTURE.md`, `docs/architecture/README.md`, `docs/r
 
 **Effort.** About 7,300 words. Most of the work was the long sentences in `docs/releases.md` and `docs/images.md`. The extraction diff caught no wrong change. A review of the numbers in lists is needed because new numbered lists add numbers.
 
+## Batch 3.2 findings (task 3.2)
+
+Batch on main 6c0b403: `docs/development.md` and `docs/integration/alert-runbooks.md` (7,021 words before and 7,936 after, as the lint counts them; the task estimate of 7,000 matched the old size). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 138 to 8 (`docs/development.md` 119 to 6, `docs/integration/alert-runbooks.md` 19 to 2). Advisory findings went from 52 to 33.
+
+**Remaining hard findings and reasons.**
+- `synonym-rotation` "verify" and "check", "validate" and "check", "confirm" and "check", "delete" and "remove", "fetch" and "retrieve" (`docs/development.md`), "remove" and "delete", "confirmed" and "check" (`docs/integration/alert-runbooks.md`): the words name different actions (a check that Renovate runs and a verification of a checksum, "delete the run" and "remove the finalizer", "deletions not yet confirmed" is a status word of the source, "fetch the chart" and "the system retrieves the result"). Where the two words did name the same action in the table of commands, the text now uses "check".
+- `long-sentence` 29 words (`docs/development.md`, table cell of the shadow-mode allowlist): one enumeration of the paths that the allowlist skips. A split would break the table row, and the list is the statement.
+- `present-perfect` "had uncommitted" (`docs/development.md`): false positive. The text is "whether it had uncommitted changes", simple past in a subordinate clause.
+
+**Advisory findings.** Passive voice remains for status wording ("is pinned", "are held", "is disabled"), for test outcomes that name no actor ("is refused", "is validated") and where the source does not name the actor.
+
+**Checks.** The extraction diff (script in `/tmp`, not committed) shows no change in fenced blocks, headings, links, URLs, bold terms, HTML tags, status words and numbers, with these expected differences: counts of "not", "no" and "cannot" (contractions written in full, split sentences); the list numbers 1 to 4 of one new numbered list in the Sigstore section; the code spans that the extraction misses in the source because they ran over a line break (`go get github.com/google/trillian@<v>`, `scripts/fetch-chart.sh cert-manager`, `fork/exec …test: no such file or directory`); one more `crypto/mldsa` span (see below); slash words that the rewrite splits ("create/smoke/delete", "chart/CLI" and similar in prose and in table headers) and one more mention of "CI", "LikeC4" and "DOM". The `must` count went from 11 to 10 (see below). Readers: `internal/observability/runbooks_test.go` (every `kubectl get` path of the runbooks against the CRDs and the five parts of each of the seven runbooks), `internal/observability/queries_test.go` (the `promql` blocks), `internal/charttest/starter_rules_test.go` (the runbook anchors and the custom rule example) and `scripts/ci/test_scope.py` (names `docs/development.md` as a path). They pass. No heading changed in either file. The anchors that alert rules and dashboards link (`alert-runbooks.md#konstapel...`) and the heading "Temporary Go toolchain holds" that `renovate.json` names are unchanged. The site build passes.
+
+**Meaning review (judgment points).**
+- `docs/development.md` "Update failures must be resolved with compatible pins, not by disabling the check" became "Resolve update failures with compatible pins. Do not disable the check." The imperative states the same obligation.
+- `docs/development.md` "(`pkg/cryptoutils` imports it)" became "(its `pkg/cryptoutils` imports `crypto/mldsa`)". The pronoun "it" in the source had no clear antecedent. A reviewer must confirm that `crypto/mldsa` is the intended one.
+- `docs/development.md` "Piping logs through `tee` preserves failures" became "A pipe through `tee` preserves failures". The meaning of "preserves failures" stays as in the source.
+- `docs/development.md` "Before partitioning, full CI took about 26 minutes" became "Before the split into groups". "Partitioning" is the split of the acceptance matrix in groups.
+- `docs/development.md` the `external-providers` and `providers` cells: the long enumerations became short sentences with the subject added ("The tests check", "They run", "The system retrieves ..."). Where the source had no actor, the new text uses "the system" or "the controller" for the host. "installed download server" became "installed download service" (the glossary term). The parenthesis "(`Uncertain`, `Unconfirmed`, later scans `PreviousScanUnterminated` ...)" became "gives `Uncertain` and `Unconfirmed`. Later scans give ...". A reviewer must confirm "gives".
+- `docs/development.md` the `diagnostics/` list became a bulleted list of eight items, and the list of the scanned secret types of `scripts/ci/stage-evidence.py` became a bulleted list of eight items. The items are the same.
+- `docs/development.md` "at least 15" in the run budget is kept as in the source (minutes).
+- `docs/development.md` "Renovate's Devbox manager rejects" became "The Devbox manager of Renovate rejects". "currently" became "at this time". "used to be built" became "was built".
+- `docs/integration/alert-runbooks.md` "For 5 minutes, Prometheus has had no target" became "has no target" (present perfect removed). The sense is the hold duration, as in the source. The same change applies to the other "has had/has been" forms of the Meaning paragraphs.
+- `docs/integration/alert-runbooks.md` "Never silence these alerts by disabling verification, ..." became an introductory sentence and a list of five "Do not" instructions. Disable or tune a rule through its chart values.
+- `docs/integration/alert-runbooks.md` KonstapelPublicationFailing: "Retained failures alone never fire it, and neither do transient failures of other runs ..." became two sentences. The "Meaning" paragraph states two conditions in two sentences ("two conditions are true"), as the source joins them with "and".
+- `docs/integration/alert-runbooks.md` "once delivery catches up" became "when delivery is complete". The source phrase is a phrasal verb. A reviewer must confirm "complete".
+- `docs/integration/alert-runbooks.md` the first table (alerts, groups, hold) and the table of outcome states are unchanged. The text of the second table intro keeps the meaning that the states mirror the status of the assessment owner.
+
+**Effort.** About 8,000 words. The long enumerations in the acceptance group table cost the most. The extraction diff found no wrong change. It found two of my own mistakes while I wrote (a semicolon kept in a table cell and a wrongly cut sentence), and the lint found the rest.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
