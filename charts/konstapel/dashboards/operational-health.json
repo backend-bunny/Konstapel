@@ -25,6 +25,7 @@
       {
         "name": "datasource",
         "label": "Prometheus datasource",
+        "description": "The Prometheus datasource that scrapes the Konstapel controller metrics. Access to this datasource must already be restricted to platform administrators.",
         "type": "datasource",
         "query": "prometheus",
         "refresh": 1,
@@ -35,6 +36,7 @@
       {
         "name": "job",
         "label": "Scrape job",
+        "description": "The job label of the scrape target. Selectors are navigation, not access control.",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -57,8 +59,9 @@
         "allValue": ".*"
       },
       {
-        "name": "binding",
-        "label": "Binding",
+        "name": "namespace",
+        "label": "Scrape namespace",
+        "description": "The namespace label of the scrape target: the namespace of the Konstapel controller installation. It is not a workload or target namespace. Selectors are navigation, not access control.",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -66,7 +69,32 @@
         },
         "query": {
           "qryType": 1,
-          "query": "label_values(konstapel_binding_assessment_status{job=~\"$job\"}, binding)",
+          "query": "label_values(konstapel_observation_ready{job=~\"$job\"}, namespace)",
+          "refId": "namespace-variable"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "allValue": ".*"
+      },
+      {
+        "name": "binding",
+        "label": "Binding",
+        "description": "Binding names of the selected installations. Selectors are navigation, not access control.",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(konstapel_binding_assessment_status{job=~\"$job\", namespace=~\"$namespace\"}, binding)",
           "refId": "binding-variable"
         },
         "refresh": 2,
@@ -95,7 +123,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "This dashboard shows how Konstapel itself runs: scraping, domain projections, binding and capability readiness, scheduling, and evidence storage. It does not show assessment results and it shows **no compliance percentage**. A panel that shows *No data* means the series is absent (scrape failed, domain disabled, projection not ready, or no value yet). It does not mean zero or healthy. A disabled domain reports `enabled` 0 and `ready` 0 and exposes no data series. Backlog gauges have no `binding` label, so the `binding` selector does not filter them. Counters are per process and reset on restart. The `job` and `binding` selectors are navigation, not access control. Scrape namespace is the controller installation namespace, not a workload namespace. Panel links open the runbook of the matching starter alert."
+        "content": "This dashboard shows how Konstapel itself runs: scraping, domain projections, binding and capability readiness, scheduling, and evidence storage. It does not show assessment results and it shows **no compliance percentage**. A panel that shows *No data* means the series is absent (scrape failed, domain disabled, projection not ready, or no value yet). It does not mean zero or healthy. A disabled domain reports `enabled` 0 and `ready` 0 and exposes no data series. Backlog gauges have no `binding` label, so the `binding` selector does not filter them. Counters are per process and reset on restart. The datasource, `job`, `namespace` and `binding` selectors are navigation, not access control. The `namespace` selector is the scrape namespace: the namespace of the controller installation, not a workload or target namespace. One installation is one `job` and `namespace` pair, and every query keeps the two labels apart. Panel links open the runbook of the matching starter alert."
       }
     },
     {
@@ -115,7 +143,7 @@
       "id": 3,
       "type": "stat",
       "title": "Metrics scrape",
-      "description": "Prometheus `up` per scrape job. Down or No data means the other panels cannot be trusted as current. Unit: none (1 = up, 0 = down).",
+      "description": "Prometheus `up` per installation (scrape job and scrape namespace), lowest across replicas. Down or No data means the other panels cannot be trusted as current. Unit: none (1 = up, 0 = down).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -133,7 +161,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "min by (job) (up{job=~\"$job\"})",
+          "expr": "min by (job, namespace) (up{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -218,7 +246,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job) (konstapel_observation_ready{job=~\"$job\", domain=\"evidence_storage\"})",
+          "expr": "max by (job, namespace) (konstapel_observation_ready{job=~\"$job\", namespace=~\"$namespace\", domain=\"evidence_storage\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -303,7 +331,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, domain) (konstapel_observation_enabled{job=~\"$job\"}) == 1 unless on (job, domain) max by (job, domain) (konstapel_observation_ready{job=~\"$job\"}) == 1",
+          "expr": "max by (job, namespace, domain) (konstapel_observation_enabled{job=~\"$job\", namespace=~\"$namespace\"}) == 1 unless on (job, namespace, domain) max by (job, namespace, domain) (konstapel_observation_ready{job=~\"$job\", namespace=~\"$namespace\"}) == 1",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -383,7 +411,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, domain) (konstapel_observation_enabled{job=~\"$job\"})",
+          "expr": "max by (job, namespace, domain) (konstapel_observation_enabled{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -462,7 +490,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, domain) (konstapel_observation_ready{job=~\"$job\"})",
+          "expr": "max by (job, namespace, domain) (konstapel_observation_ready{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -548,7 +576,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max by (job, domain) (konstapel_observation_updated_timestamp_seconds{job=~\"$job\"})",
+          "expr": "time() - max by (job, namespace, domain) (konstapel_observation_updated_timestamp_seconds{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -631,7 +659,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding, condition, status) (konstapel_binding_condition{job=~\"$job\", binding=~\"$binding\"}) == 1",
+          "expr": "max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) == 1",
           "instant": true,
           "range": false,
           "format": "table"
@@ -712,7 +740,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (condition, status) (max by (job, binding, condition, status) (konstapel_binding_condition{job=~\"$job\", binding=~\"$binding\", status!=\"true\"}) == 1)",
+          "expr": "sum by (condition, status) (max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\", status!=\"true\"}) == 1)",
           "instant": true,
           "range": false,
           "format": "table"
@@ -782,7 +810,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, capability, status) (konstapel_capability_condition{job=~\"$job\"}) == 1",
+          "expr": "max by (job, namespace, capability, status) (konstapel_capability_condition{job=~\"$job\", namespace=~\"$namespace\"}) == 1",
           "instant": true,
           "range": false,
           "format": "table"
@@ -876,7 +904,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - (max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~\"$job\", binding=~\"$binding\"}) + max by (job, binding) (konstapel_binding_collection_timeout_seconds{job=~\"$job\", binding=~\"$binding\"}) + 600) > 0",
+          "expr": "time() - (max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) + max by (job, namespace, binding) (konstapel_binding_collection_timeout_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) + 600) > 0",
           "instant": true,
           "range": false,
           "format": "table"
@@ -950,7 +978,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~\"$job\", binding=~\"$binding\"}) - time()",
+          "expr": "max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) - time()",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1033,7 +1061,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding) (konstapel_binding_assessment_interval_seconds{job=~\"$job\", binding=~\"$binding\"})",
+          "expr": "max by (job, namespace, binding) (konstapel_binding_assessment_interval_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1096,7 +1124,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding) (konstapel_binding_max_evidence_age_seconds{job=~\"$job\", binding=~\"$binding\"})",
+          "expr": "max by (job, namespace, binding) (konstapel_binding_max_evidence_age_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1172,7 +1200,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job) (konstapel_publication_failed{job=~\"$job\"}) - max by (job) (konstapel_publication_retained_signing_failures{job=~\"$job\"})",
+          "expr": "max by (job, namespace) (konstapel_publication_failed{job=~\"$job\", namespace=~\"$namespace\"}) - max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -1241,7 +1269,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job) (konstapel_publication_pending{job=~\"$job\"})",
+          "expr": "max by (job, namespace) (konstapel_publication_pending{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -1310,7 +1338,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job) (konstapel_publication_retained_signing_failures{job=~\"$job\"})",
+          "expr": "max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -1379,7 +1407,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (job) (increase(konstapel_operation_attempts_total{job=~\"$job\", operation=\"evidence_publication\", result=\"failure\"}[15m]))",
+          "expr": "sum by (job, namespace) (increase(konstapel_operation_attempts_total{job=~\"$job\", namespace=~\"$namespace\", operation=\"evidence_publication\", result=\"failure\"}[15m]))",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -1448,7 +1476,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job) (konstapel_cleanup_pending{job=~\"$job\"})",
+          "expr": "max by (job, namespace) (konstapel_cleanup_pending{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -1517,7 +1545,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job) (konstapel_cleanup_blocked{job=~\"$job\"})",
+          "expr": "max by (job, namespace) (konstapel_cleanup_blocked{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -1586,7 +1614,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max by (job) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~\"$job\"})",
+          "expr": "time() - max by (job, namespace) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"

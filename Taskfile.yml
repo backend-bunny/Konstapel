@@ -32,7 +32,7 @@ tasks:
       # chart's Helm-rendered starter alerts (kept identical to the rendered
       # PrometheusRule by internal/charttest) with their rule tests. Needs
       # Docker (required in CI, skipped with a notice without a daemon).
-      - cmd: scripts/promtool.sh test rules testdata/observability/queries.test.yml testdata/observability/dashboard-assessment-overview.test.yml testdata/observability/dashboard-operational-health.test.yml
+      - cmd: scripts/promtool.sh test rules testdata/observability/queries.test.yml testdata/observability/dashboard-assessment-overview.test.yml testdata/observability/dashboard-operational-health.test.yml testdata/observability/dashboard-scope.test.yml
         if: '{{has "promtool" (splitList "," .PARTS)}}'
       - cmd: scripts/promtool.sh check rules testdata/observability/rules/konstapel.rules.yml testdata/observability/rules/konstapel-b.rules.yml
         if: '{{has "promtool" (splitList "," .PARTS)}}'

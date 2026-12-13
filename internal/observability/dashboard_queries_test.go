@@ -77,10 +77,51 @@ func loadDashboard(t *testing.T, path string) (dashboardDoc, []byte) {
 	return d, raw
 }
 
-// substitute resolves the template variables for "All" selected, the
-// dashboard default: job and binding match every value.
-func substitute(expr string) string {
-	return strings.NewReplacer("$job", ".*", "$binding", ".*").Replace(expr)
+// dashboardVariables are the template variables a query may reference.
+// cluster exists only in the cluster form (dashboard_scope_test.go).
+var dashboardVariables = map[string]bool{"job": true, "namespace": true, "binding": true, "cluster": true}
+
+var (
+	variableRef    = regexp.MustCompile(`\$(\w+)|\$\{(\w+)\}`)
+	grafanaSpecial = regexp.MustCompile(`[$^*{}\[\]'+?.()|]`)
+)
+
+// grafanaRegexEscape is Grafana's prometheusSpecialRegexEscape for a
+// multi-value or include-All variable: a backslash becomes four, and every
+// regular-expression metacharacter gets two, so that the PromQL string
+// literal holds one escaping backslash. The selector values of the tests
+// contain no quote; label values with a quote are not supported.
+func grafanaRegexEscape(v string) string {
+	v = strings.ReplaceAll(v, `\`, `\\\\`)
+	return grafanaSpecial.ReplaceAllString(v, `\\$0`)
+}
+
+// interpolate resolves the template variables as Grafana does for the
+// Prometheus datasource. Every selector is multi-value with All, whose
+// custom all value is ".*" and is not escaped. A variable missing from sel
+// is All. Selected values are escaped and, when more than one, joined as
+// (a|b). Prometheus anchors the regular expression, so ".*" also matches a
+// series that lacks the label.
+func interpolate(expr string, sel map[string][]string) string {
+	return variableRef.ReplaceAllStringFunc(expr, func(ref string) string {
+		m := variableRef.FindStringSubmatch(ref)
+		name := m[1] + m[2]
+		if !dashboardVariables[name] {
+			return ref
+		}
+		vals, ok := sel[name]
+		if !ok {
+			return ".*"
+		}
+		var esc []string
+		for _, v := range vals {
+			esc = append(esc, grafanaRegexEscape(v))
+		}
+		if len(esc) == 1 {
+			return esc[0]
+		}
+		return "(" + strings.Join(esc, "|") + ")"
+	})
 }
 
 type exp struct {
@@ -334,7 +375,7 @@ func checkDashboardQueries(t *testing.T, path, goldenPath string, scenarios []sc
 			if _, dup := exprs[p.Title]; dup {
 				t.Fatalf("panel %q has more than one query or a duplicate title", p.Title)
 			}
-			exprs[p.Title] = substitute(tg.Expr)
+			exprs[p.Title] = interpolate(tg.Expr, nil)
 		}
 	}
 	if len(exprs) == 0 {
@@ -389,7 +430,7 @@ func checkDashboardQueries(t *testing.T, path, goldenPath string, scenarios []sc
 // compliance percentage and no healthy-looking default for missing data.
 func TestAssessmentOverviewContract(t *testing.T) {
 	checkDashboardContract(t, overviewPath, func(e string) bool {
-		return strings.Contains(e, "max by (job, binding") || strings.Contains(e, "max by (job)")
+		return strings.Contains(e, "max by (job, namespace")
 	})
 	d, _ := loadOverview(t)
 	// Both views are present and distinct.
@@ -467,12 +508,86 @@ func checkDashboardContract(t *testing.T, path string, reduces func(expr string)
 	if !strings.Contains(string(raw), `"type": "datasource"`) {
 		t.Error("dashboard has no datasource variable")
 	}
-	// Only the view, job and binding dimensions: the unsupported ones stay out.
-	for _, bad := range []string{"namespace=~", "provider", "control", "cluster", "scan"} {
-		for _, p := range d.Panels {
-			if len(p.Targets) == 1 && strings.Contains(p.Targets[0].Expr, bad) {
+	// Only the scrape identity (job, namespace), view and binding
+	// dimensions: the unsupported ones stay out. The canonical form has no
+	// cluster selection; dashboard_scope_test.go renders and tests it.
+	for _, p := range d.Panels {
+		if len(p.Targets) != 1 {
+			continue
+		}
+		e := p.Targets[0].Expr
+		for _, problem := range queryScopeProblems(e, "") {
+			t.Errorf("panel %q: %s: %s", p.Title, problem, e)
+		}
+		rest := strings.NewReplacer(`namespace=~"$namespace"`, "", "job, namespace", "").Replace(e)
+		for _, bad := range []string{"namespace", "provider", "control", "cluster", "scan"} {
+			if strings.Contains(rest, bad) {
 				t.Errorf("panel %q uses unsupported dimension %q", p.Title, bad)
 			}
 		}
 	}
+	for _, v := range d.Templating.List {
+		if v.Type == "datasource" {
+			continue
+		}
+		var q struct {
+			Query string `json:"query"`
+		}
+		if err := json.Unmarshal(v.Query, &q); err != nil {
+			t.Fatal(err)
+		}
+		for _, problem := range queryScopeProblems(q.Query, "") {
+			if v.Name != "job" && v.Name != "namespace" {
+				t.Errorf("variable %q: %s: %s", v.Name, problem, q.Query)
+			}
+		}
+	}
+}
+
+var (
+	seriesSelector = regexp.MustCompile(`\b(konstapel_[a-z_]+|up)(\{[^}]*\})?(\[[0-9]+[smh]\])?`)
+	groupingList   = regexp.MustCompile(`\b(sum|min|max|count|by|on|ignoring|without)\s*\(([^()]*)\)`)
+	// Totals over the per-installation, per-binding maxima. They count
+	// check instances or bindings across the selected installations.
+	crossBindingTotals = map[string]bool{"state": true, "status": true, "condition, status": true}
+)
+
+// queryScopeProblems reports where expr loses the installation identity.
+// cluster is the cluster label of the cluster form, or "" for the
+// canonical form. Every series selector carries the scope matchers, every
+// grouping and join starts with the scope labels, except the cross-binding
+// totals, and only counters (_total) are read over a range: an instant
+// query cannot mix an old binding object, an old leader or another
+// installation into the current value.
+func queryScopeProblems(expr, cluster string) []string {
+	matchers, labels := `job=~"$job", namespace=~"$namespace"`, "job, namespace"
+	if cluster != "" {
+		matchers, labels = cluster+`=~"$cluster", `+matchers, cluster+", "+labels
+	}
+	var out []string
+	for _, m := range seriesSelector.FindAllStringSubmatch(expr, -1) {
+		if !strings.Contains(m[2], matchers) {
+			out = append(out, fmt.Sprintf("selector %s%s lacks the scope matchers %s", m[1], m[2], matchers))
+		}
+		if m[3] != "" && !strings.HasSuffix(m[1], "_total") {
+			out = append(out, fmt.Sprintf("range selector on %s, which is not a counter", m[1]))
+		}
+	}
+	for _, m := range groupingList.FindAllStringSubmatch(expr, -1) {
+		switch m[1] {
+		case "by", "on":
+			list := strings.TrimSpace(m[2])
+			if list != labels && !strings.HasPrefix(list, labels+", ") && !(m[1] == "by" && crossBindingTotals[list] && strings.Contains(expr, "sum by ("+list+")")) {
+				out = append(out, fmt.Sprintf("%s (%s) does not start with the scope labels %s", m[1], list, labels))
+			}
+		case "ignoring", "without":
+			out = append(out, m[1]+" may drop the scope labels")
+		}
+	}
+	for _, m := range variableRef.FindAllStringSubmatch(expr, -1) {
+		if name := m[1] + m[2]; !dashboardVariables[name] || (name == "cluster" && cluster == "") {
+			out = append(out, "unknown variable $"+name)
+		}
+	}
+	return out
 }
