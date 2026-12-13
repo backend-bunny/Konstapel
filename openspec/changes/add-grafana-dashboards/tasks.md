@@ -32,7 +32,7 @@
 
 ## 3. CI integration and final validation
 
-- [ ] 3.1 Wire dashboard/query/chart checks into existing Task and CI paths and extend scope inputs/test inventory for dashboard sources, templates and dependency pins; verify those changes select the appropriate tests and installed acceptance, retain cleanup/logging conventions, and document any measured monitoring budget adjustment.
+- [x] 3.1 Wire dashboard/query/chart checks into existing Task and CI paths and extend scope inputs/test inventory for dashboard sources, templates and dependency pins; verify those changes select the appropriate tests and installed acceptance, retain cleanup/logging conventions, and document any measured monitoring budget adjustment.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 3.2 Complete the administrator troubleshooting guide and metrics/docs links using the project glossary and published-documentation style; execute all three delivery walkthroughs, run task check and applicable monitoring/chart acceptance, and review spec scenarios with recorded versioned evidence before claiming support.
   <!-- agent: tier=standard risk=medium -->

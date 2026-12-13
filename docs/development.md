@@ -82,7 +82,8 @@ Every changed path goes through the rules in `scripts/ci/scope-rules.json`. A ru
 | Other `docs/` files and OpenSpec files | The Python tests (they read some `openspec/` and `docs/` files) |
 | `README.md`, root prose, `docs/research/`, `docs/architecture/`, `site/` sources | Nothing, apart from the documentation site build |
 | `site/package.json`, `site/package-lock.json` | `deps:check` |
-| `go.mod`, `go.sum`, `api/**`, `proto/**`, `.github/**`, `scripts/**` (except `scripts/docs-site.sh`), `Taskfile.yml`, `devbox.*`, charts, `config/`, `content/`, `testdata/`, bundles, and any path no rule covers | Everything |
+| `charts/konstapel/dashboards/**`, `charts/konstapel/templates/*dashboard*`, the `KONSTAPEL_GRAFANA_*` and `KONSTAPEL_BROWSER_*` pins of `scripts/runtime.env`, `scripts/fetch-grafana-operator.sh`, `testdata/charts/grafana-operator/`, `testdata/observability/dashboard-*.test.yml` and the Grafana live test files | The Go tests that read the file, the Python tests, the promtool tests and live acceptance (all groups). A pin change also runs `deps:check`. The change of `scripts/runtime.env` must touch only these pins |
+| `go.mod`, `go.sum`, `api/**`, `proto/**`, `.github/**`, `scripts/**` (except `scripts/docs-site.sh`), `Taskfile.yml`, `devbox.*`, other chart files, other `scripts/runtime.env` lines, `config/`, `content/`, `testdata/`, bundles, and any path no rule covers | Everything |
 | An empty diff, an unreadable diff, missing revisions, a main push, a schedule, a manual run | Everything |
 
 The classifier fails closed. It never skips a step that it cannot prove unaffected.

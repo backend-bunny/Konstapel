@@ -25,6 +25,11 @@ Writes key=value lines for $GITHUB_OUTPUT:
 
 `--print-map [--rev REV | --worktree]` prints the derived input map instead.
 
+A rule may name `variables`: it then applies to a KEY=value file only when every
+changed line sets a variable that one of the patterns matches. Any other line, or a
+diff that cannot be read, leaves the rule unmatched, so the full run follows. It
+never changes which live groups run: acceptance stays all-or-nothing.
+
 Fails closed: an unreadable or empty diff, missing revisions, any event but a
 pull request, a path that no rule covers, and any error computing the Go closure
 all select the full run. See docs/development.md.
@@ -117,11 +122,23 @@ def matching_pattern(path, patterns):
     return next((p for p in patterns if glob_regex(p).match(path)), None)
 
 
-def classify_paths(paths, rules, inputs):
+def rule_applies(rule, path, pins):
+    """Whether a rule covers the path. A `variables` rule also needs the diff of the
+    path to touch only variables its patterns match (`pins`: path -> names, or None)."""
+    if rule.get("also") or not matches(path, rule["match"]):
+        return False
+    allowed = rule.get("variables")
+    if allowed is None:
+        return True
+    names = (pins or {}).get(path)
+    return bool(names) and all(any(re.fullmatch(p, n) for p in allowed) for n in names)
+
+
+def classify_paths(paths, rules, inputs, pins=None):
     result = Result()
     code = rules["code"]
     for path in paths:
-        matched = next((r for r in rules["rules"] if not r.get("also") and matches(path, r["match"])), None)
+        matched = next((r for r in rules["rules"] if rule_applies(r, path, pins)), None)
         needs = {}
         if matched:
             needs = dict(matched["needs"])
@@ -271,6 +288,32 @@ def full_selection(reason, diagnostics=(), reasons=()):
 REVISION_PRIORITY = {"tested": 0, "head": 1, "base": 2}
 
 
+def pin_changes(root, base, head, paths, rules):
+    """{path: changed variable names, or None} for the paths of `variables` rules.
+    None (unreadable diff, a comment, a blank or any line that is not NAME=value)
+    never matches a rule, so the path stays unmatched and the full run follows."""
+    wanted = [p for p in paths if any(r.get("variables") is not None and matches(p, r["match"])
+                                      for r in rules["rules"])]
+    found = {}
+    for path in wanted:
+        diff = subprocess.run(["git", "diff", "--no-ext-diff", "--no-renames", "-U0", f"{base}...{head}", "--", path],
+                              cwd=root, capture_output=True)
+        if diff.returncode != 0:
+            found[path] = None
+            continue
+        names = set()
+        for raw in diff.stdout.decode("utf-8", "surrogateescape").splitlines():
+            if raw.startswith(("+++", "---")) or raw[:1] not in ("+", "-"):
+                continue
+            name = re.fullmatch(r"[+-]([A-Z][A-Z0-9_]*)=.*", raw)
+            if not name:
+                names = None
+                break
+            names.add(name.group(1))
+        found[path] = names
+    return found
+
+
 def build_inputs(root, base, head):
     """The input map for this PR: the union of the maps of the merge base, the PR
     head and the tested checkout (HEAD; the merge result in Actions), each
@@ -351,7 +394,7 @@ def decide(root, env):
         note = f"Input discovery failed: {error}"
         return full_selection(note, [note]), legacy, False
 
-    result = classify_paths(paths, rules, inputs)
+    result = classify_paths(paths, rules, inputs, pin_changes(root, base, head, paths, rules))
     diagnostics = wildcard_diagnostics(result, inputs["wildcard"])
     if result.full:
         scoped = full_selection(result.full, diagnostics, result.reasons)
