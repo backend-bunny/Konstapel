@@ -8,7 +8,7 @@ Pins live in `scripts/runtime.env`, next to the other test dependencies. Renovat
 
 | Component | Pin | Source and note |
 | --- | --- | --- |
-| Grafana | `docker.io/grafana/grafana:13.3.3@sha256:0446304a...61e64` | Release published 2026-12-08. Latest patch of the 13.3 line. 13.4.0 was released the same day and is only five days old, so it is not chosen. |
+| Grafana | `docker.io/grafana/grafana:13.4.0@sha256:0dcf4655...0d68b2` | Renovate moved the pin from 13.3.3 to 13.4.0 (PR #570, merged). |
 | Dashboard sidecar | `quay.io/kiwigrid/k8s-sidecar:2.14.3@sha256:52d311dc...c0880` | Release 2026-11-02. Env contract used: `LABEL`, `LABEL_VALUE`, `FOLDER`, `FOLDER_ANNOTATION`, `NAMESPACE`, `RESOURCE=configmap`. |
 | Grafana Operator | `v5.26.0`, image `ghcr.io/grafana/grafana-operator:v5.26.0@sha256:f7051c56...6c5df` | Release 2026-11-16. Install manifest asset `kustomize-namespace_scoped.yaml` (sha256 `7655f1a3...2ea18`). CRD asset `crds.yaml` (sha256 `bbec2889...b695`). |
 | Vendored CRD | `testdata/charts/grafana-operator/grafana.integreatly.org_grafanadashboards.yaml` (sha256 `f032bce0...ae2b`) | The one `GrafanaDashboard` document of the release `crds.yaml`. Renew with `scripts/fetch-grafana-operator.sh --refresh`. |
@@ -88,7 +88,7 @@ Design table items without a gap: Results, Completeness, Freshness, Scheduling, 
 
 ## Open questions for the owner
 
-1. Grafana minor: 13.3.3 chosen because 13.4.0 is five days old. Accept, or pin the newest minor, or test also an older supported line (for example 12.4.17)? The design names one tested version only.
+1. Grafana minor: resolved. Renovate moved the pin to 13.4.0 (PR #570). The design names one tested version only.
 2. Operator install method for installed acceptance (task 2.4): the pinned `kustomize-namespace_scoped.yaml` release asset (matches the Prometheus Operator bundle pattern) or the upstream Helm chart. The asset is pinned now. Switching later means changing pins.
 3. Datasource binding: the operator substitutes `${INPUT}` text, the sidecar does not. Should canonical JSON carry one placeholder form that a helper rewrites per mode (design decision 3 allows a helper), or should it use a datasource template variable with `spec.variables` for the operator? Left to task 1.2/2.2.
 4. Immutable `uid` and `instanceSelector`: should a change recreate the GrafanaDashboard (delete, then create) or should the chart reject the change at upgrade? Affects 2.1/2.4.
@@ -132,3 +132,22 @@ Absence of a compliance percentage: the dashboard has no percentage, ratio or sc
 ### Query tests
 
 `TestAssessmentOverviewQueries` reads the queries from the JSON, substitutes the variables with All, and writes `testdata/observability/dashboard-assessment-overview.test.yml` (`go test ./internal/observability -update`). The series come from real Hubs. `promtool test rules` runs in the promtool part of `task test`. Scenarios: mixed outcomes with missing, unknown, accepted-risk and rejected evidence on a leader plus a follower; known empty scope (`no_targets`); never assessed and not yet evaluated; expiry passing while the closed run passed; expired evidence already withdrawn by the owner; scrape failure; projection not ready on all replicas. Every panel must have a case with a non-empty result. Replica transitions, counter resets, binding recreation and special-character interpolation are task 1.4.
+
+## Operational health dashboard (task 1.3)
+
+File: `charts/konstapel/dashboards/operational-health.json`, default UID `konstapel-operational-health`. It uses the same conventions as the overview: the `datasource` template variable, the `job` and `binding` selectors (All is `.*`), instant queries only, built-in panels only, `max by (job, ...)` across replicas, and no `or vector(0)`. Every panel has a description and a unit. It shows no assessment results and no compliance percentage.
+
+| Concern | Panels (metrics) | Runbook anchor |
+| --- | --- | --- |
+| Scrape and projection | Metrics scrape (`up`), Evidence storage projection, Enabled domains not ready, Domain enabled, Domain projection ready, Domain projection age (`konstapel_observation_*`) | `konstapelmetricsunavailable`, `konstapelobservationunavailable` |
+| Binding and capability readiness | Binding conditions, Bindings with a condition not true (`konstapel_binding_condition`), Capabilities (`konstapel_capability_condition`) | `konstapelbindingunresolved`, `konstapelengineunavailable` |
+| Scheduling | Scheduled work overdue (due + collection timeout + 600 s grace, the documented query), Time until next scheduled run, Assessment interval, Evidence age limit | `konstapelassessmentoverdue` |
+| Storage and retention | Publications pending, Publications failed retrying (failed minus retained signing failures), Retained signing failures, Failed publication attempts in 15 minutes (`increase`, summed over processes), Cleanup pending, Cleanup blocked, Oldest pending cleanup time past expiry | `konstapelpublicationfailing`, `konstapelcleanupblocked` |
+
+Panel links use the same GitHub URL form as the chart's `runbookURL` values. `TestOperationalHealthContract` requires every link to match an existing `##` heading of `docs/integration/alert-runbooks.md`, and requires a link for each of the seven starter alerts.
+
+Behavior the tests fix (`TestOperationalHealthQueries` generates `testdata/observability/dashboard-operational-health.test.yml` from Hub fixtures, six scenarios): healthy owners with bundle resolution disabled (enabled 0, ready 0, not listed as a problem) and mixed `true`, `false` and `unknown` conditions; overdue scheduling, with a never-planned binding that has no due time and no row; failed publications and a retention backlog on two processes; failed scrape (every other panel is No data, never zero); stale projections (readiness 0, age shown, binding and backlog series withdrawn); all owner domains disabled.
+
+Wiring fix: task 1.2 generated `dashboard-assessment-overview.test.yml` but the Taskfile promtool line did not run it. The existing `promtool test rules` line of `task test` now runs it and the new file.
+
+Not in this task: cluster selection and interpolation, multi-installation joins, replica transitions, counter resets and binding recreation (task 1.4). Operation duration histograms, bundle resolution attempts and signing recovery requests are not shown.
