@@ -330,6 +330,10 @@ The checks are a second phase of `TestLiveHelmMonitoring` (`grafanaOperatorDashb
 | Uninstall | `helm uninstall` of the second release removes its resources and dashboards. The first release's dashboard versions do not change. |
 | Disable | The first release's resources and dashboards go. The manual-import dashboards and the escape probe of the 2.3 phase do not change. |
 
+### CI evidence
+
+Run 49164594883, `acceptance-live (monitoring)`, head `78bb532` (2026-12-13): `TestLiveHelmMonitoring` passed in 1130.82s and the job in 22m53s, within the 35-minute budget. The operator phase ran from the operator install (21:25:08Z) to the last disable (21:27:57Z), about 3 minutes, including the 60-second Q7 observation window. Every step recorded a result: migration from the ConfigMap mode with the same UIDs, reconciliation, panels and the browser check, upgrade, two releases, the version and image-digest upgrade, the Q7 record, the disable and enable route, uninstall and disable. The Q7 record repeated the prototype result: `konstapel-dash-assessment-overview` was still missing 60 seconds after the selector change. The first CI run (49161732083) failed only at the last step, because it counted the GrafanaDashboard resources once, 1 second after Grafana stopped serving the UIDs, while the operator finalizer still ran. The three resource-count checks now wait up to 2 minutes for zero resources. The assertion is unchanged.
+
 ### Open question 7: result
 
 Prototype run on a disposable kind cluster (2026-12-13, operator v5.26.0 at the digest pin, Grafana 13.4.0, two dashboard-only releases, Helm 4.3.1), the same steps as the phase, with 12 minutes of observation:
