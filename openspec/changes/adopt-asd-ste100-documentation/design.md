@@ -557,6 +557,54 @@ All marker sentences, all fenced blocks, the five tables that tests read in the 
 
 **Effort.** About 6,700 words with tables. About a third of the prose is key-handling text that stays verbatim, so the rewrite was smaller than the word count suggests. The second pass on the trust, verification and recovery statements cost the most.
 
+## Batch 3.12 findings (task 3.12)
+
+Batch on main 8cedee5: `docs/integration/external-provider-protocol.md` (8,144 words before and 8,921 after, as the lint counts them, with tables and fenced blocks; the task estimate was 7,800). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 123 to 11. Advisory findings went from 76 to 77.
+
+**Remaining hard findings and reasons.**
+- `semicolon` (5) and `long-sentence` (3) are all in table cells: the `subjects` row of "Scan input version 1", the "Protocol version" row of the version table, the `Available` and `Compatible` rows of the condition table, and the `capture.json`, `provider-record.json` and `evaluation.json` rows of the two evidence tables. The tables stay byte-identical, as in batches 3.10 and 3.11, because tests and other documents read their cells and the generated tables must not change.
+- `synonym-rotation` (3): "delete" and "remove" (delete a registration, and remove the `exceptions` field), "fix" and "correct" ("fixed text" of a reason, and correct a profile), "retrieve" and "get" (the stored evaluation is retrieved, and the RPC `Get`). Each pair names a different action or a fixed name.
+
+**Advisory findings.** Passive voice remains where the source does not name the actor, and for states of a message or a field ("is set", "is bounded", "is repeated", "is malformed"). The progressive "being deleted" in "Selection" step 4 is kept: it matches a registration that is in deletion.
+
+**Which files read this document.**
+- `pkg/providerkit/protocol_doc_test.go` (`TestProtocolReference`): the six generated tables between the `BEGIN GENERATED` and `END GENERATED` markers (`rpcs`, `capabilities`, `operation-states`, `evidence-states`, `error-reasons`, `limits`).
+- `internal/provider/external/status_test.go` (`TestRegistrationReasonsAreDocumented`): every condition, reason and frozen-identity name in a code span between "## Registration, selection and status" and "## What is not specified here".
+- `scripts/examples/external-provider.sh`: the five replay commands, quoted verbatim, in "Replay walkthrough". The check was repeated with `grep -F` on the new text.
+- Comments in `internal/controller/combined_package_test.go` and `internal/controller/external_replay_fixture_test.go` name the replay walkthrough.
+- Anchors that other documents link: `#registration-selection-and-status`, `#assessment-runs-of-registered-providers`, `#host-collection-seam`, `#scan-input-version-1`, `#combined-packages-provider-record-version-2`, `#exception-eligibility-of-registered-checks`, `#find-the-affected-profiles`, `#transport-and-identity`, `#inventory`, `#errors`, `#request-header-and-versions`, `#start-get-and-cancel`, `#frozen-registration-identity`, `#evidence-formats-and-offline-replay`. No heading changed.
+
+All generated blocks, fenced blocks, tables and headings are byte-identical. The extraction diff (script in `/tmp`, not committed) shows no change in any fenced block, heading, link, URL, comment, bold lead, status word or number. Expected differences: code spans that the old line wrap had split across lines (`TransportLimits{Protocol: srv.Limits()}`, `replay unavailable`, `workload exceptions are unsupported`, the `ERROR_REASON_LIMIT_EXCEEDED` after "Exceeding a protocol bound is"), a few more names in code spans where a pronoun became the name (`NewClientTLSFrom`, `input`, `subject`, `check`, `raw`, `provider`, `protocol_version`, `status.identity`), and modal counts ("never" 59 to 58 and "no" 52 to 56 from "It is never defaulted" to "No default value is ever used for it" and from split sentences, "may" 7 to 8 from "possibly of an upgraded release", "must" 26 to 28 from "required to describe" and from the third clause of "Selection" step 6, which continues the same "must").
+
+**Protocol-statement review (second pass).** Each MUST-style, idempotency, retry, version, deadline and error statement was compared old against new for actor, condition, scope, negation and modal strength. Result: no statement changed. Judgment points:
+- "It sends `Cancel`, then `Get`, at most 5 times, also to a registration with `newRequests: Disabled`" became two sentences. "It sends them to a registration with `newRequests: Disabled` too" keeps "them" on `Cancel` and `Get`.
+- "A provider must keep `Get` and `Cancel` available ... and must answer `Cancel` of a terminal operation ..." became two sentences with "must" in each.
+- "A late `SUCCEEDED` after a cancellation is never read: its result expires ..." became two sentences. "Its" is the late result.
+- "It is never defaulted" became "No default value is ever used for it". The negation stays.
+- "A provider should stop its work at that deadline, but the protocol does not prove it" became "... The protocol does not prove that it does." "Should" stays.
+- The refusal list of `providerkit.CheckInventory` and the list of `ERROR_REASON_INVALID_REQUEST` cases of scan input became lists with the same members. The "more subjects than `max_subjects`" case is its own sentence with `ERROR_REASON_LIMIT_EXCEEDED`.
+- Resume: "it returns the bytes received so far together with the error" and "it returns no bytes" keep `Client.ResumeResult` as the subject of "it". The kit's `Server` check is a separate sentence.
+- Acknowledge: "then may release its staging" stays "Then it may release its staging". "After that, reading it fails ..." starts a new paragraph, and "that" is still "until then, or until `expires_at`".
+- Check order: the items of both numbered lists keep their order and their reason codes. Item 3 of the provider order keeps its two cases.
+- Identity rules: the conditions of "A peer is authorized only when" are a nested list of the same four conditions. "Names compare case-insensitively" and the never-match list are unchanged.
+- Deadlines: "the provider refuses one in its tap handle, before reading messages" became "before it reads messages". The client refusal and the provider refusal stay two actors.
+- Selection: step 3 "Registrations of the name at other contract versions only are `IncompatibleVersion`" became "If the registrations of the name have only other contract versions, the contract is `IncompatibleVersion`". Step 5 keeps "whatever their order, age or health" as "This is true whatever their order, age or health".
+- Frozen identity: the list of frozen data and the list of end reasons have the same members as the source sentences. "It is never reinterpreted" became "Frozen work is never reinterpreted".
+- Collection seam step 1: "capabilities the frozen revision does not allow end the collection" became "A capability that the frozen revision does not allow ends it in the same way". A reviewer must confirm.
+- Collection seam step 3: the description check, the durable transfer, the resume rule, the `result-lost` rule and the acknowledgement rule keep their conditions. "never acknowledges" has the collection as its subject, as in the source.
+- Assessment runs, Acknowledgement: "if it was removed or replaced after capture, nothing is evaluated ..., or, after publication, nothing is acknowledged" became two conditional sentences. "Neither ever names the result identifier" follows both. A reviewer must confirm.
+- Assessment runs, Evaluation: the four assessment rules are a list with the same conditions. "Evidence evaluated after the evaluation time is rejected" is byte-identical. A registration that allows no evaluation, and an unavailable, incompatible or malformed evaluator, give the same result, `EvaluationUnavailable`.
+- Replay: "possibly of an upgraded release" became "It may be of an upgraded release". "An incompatible or unavailable evaluator, or results that differ, are errors" became a sentence with the same three cases.
+- Combined packages: the six reader checks keep their text. "Each reads back under the recorded registration, is the result's bytes unless recorded as `projected`, and retains nothing its partition does not accept" became three sentences with "Each one" as the subject.
+- Offline replay: "so a flag would not be minimal; it is not provided" became "so a flag would not be minimal. The project does not provide such a flag". The actor "the project" is an addition. A reviewer must confirm.
+- "Konstapel's only supported provider is still the in-tree Kyverno provider" became "The in-tree Kyverno provider is still the only supported provider of Konstapel". The order of words changed, and "only" is kept.
+
+**Tests run.** `TestProtocolReference` (`pkg/providerkit`) and `TestRegistrationReasonsAreDocumented` (`internal/provider/external`) pass. `scripts/generate.sh --check` passes. The five replay commands that `scripts/examples/external-provider.sh` greps for are in the new text (checked with `grep -F`). `scripts/ci/test_docs_lint.py` and `scripts/ci/test_scope.py` pass (126 tests). The site build passes. Local `task check` was not run: the host load average was above 17 and `go test` runs of other tasks were active, so CI `checks` is the full check. The script `scripts/examples/external-provider.sh` and the live tests were not run locally, because no fenced block and no replay command changed.
+
+**Effort.** The document has many tables and generated blocks (about a third of its text), and the prose is dense with protocol conditions. A script (in `/tmp`, not committed) copied the verbatim ranges by line number, so the tables and fences could not drift. Paragraphs that had more than six sentences became two paragraphs without a change in sentence order.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
