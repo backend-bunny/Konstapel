@@ -329,6 +329,35 @@ Batch on main 738d97d: `docs/integration/targeting-api.md` (4,750 words before a
 
 **Effort.** About 5,000 words. The Rendering and Readiness recheck lists cost the most.
 
+## Batch 3.6 findings (task 3.6)
+
+Batch on main 46fefbb: `docs/integration/policy-exceptions.md` (about 5,030 words before and 5,296 after, as the lint counts them; the task estimate was 5,700). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 67 to 4. Advisory findings went from 70 to 39.
+
+**Remaining hard findings and reasons.** All four are `synonym-rotation`. "confirm" (what a live test shows) and "check" (what a script or the webhook does). "remove" (an annotation, a finalizer, a webhook) and "delete" (the Kubernetes verb and the `kubectl delete` operation). "validate" (the CRD validation of the examples and the validation of a renewal) and "check". "erase" (the loss of the only copy of a revocation) and "delete". Each pair names a different action. Kept to keep the strength of the statement.
+
+**Advisory findings.** Passive voice remains for status wording ("is blocked", "is recorded", "is rejected", "is kept") and where the source does not name the actor.
+
+**Which files read this document.** No Go test or script reads its text. Several tests and comments name its path (`internal/hardening/split_exceptions_test.go`, `internal/controller/exception.go`, which quotes the path in an admission message). Other documents link to its anchors: `README.md` (the page), `docs/charts.md` (`#acceptance-admission`, `#revocation-processing`), `docs/policy-preview.md` (`#revocation`), `docs/integration/linux-hardening.md` (`#engine-expiry-gate-kyverno-1192`, `#engine-namespace-identity-gate-kyverno-1192`). No heading changed. The Go tests of `api/v1alpha1`, `internal/exception`, `internal/hardening`, `internal/observability` and `internal/charttest` pass, and so do the Python tests in `scripts/ci`. The live tests were not run, because no fenced block changed and CI runs the acceptance groups.
+
+**Checks.** The extraction diff (script in `/tmp`, not committed) shows no change in fenced blocks (six, byte-identical), headings, links, URLs, comments and status words. Expected differences: counts of "not", "no", "never", "cannot", "must" and "only" (split sentences, contractions, added "Therefore" sentences), two more "CRD", one more "group 4", one more `Terminating` ("stays `Terminating` too"), and the multi-line code span that the script cannot match. The site build passes.
+
+**Meaning review (judgment points).**
+- "not when an engine stopped granting" became "not when an engine no longer granted" (the `-ing` form is not a simple verb form). The same change was made for "evidence that any engine has stopped granting" ("no longer grants").
+- The list of webhook configuration checks in "Revocation processing" became a bullet list with the same five conditions. "is not being deleted" became "is not marked for deletion".
+- "Missing or `null` is rejected" became "The CRD rejects a missing or `null` selector", because the introduction says that the CRD enforces the rules. "Blank or whitespace-only values are rejected" became the same form.
+- "Resources ... read as `false`" and "a policy that is now `Forbidden` and one whose configuration cannot be resolved" keep the source wording, including the ambiguity of "one".
+- "has read the record back ... and found it matching" became "reads the record back ... and finds a match".
+- "Do not work around the gap with a Konstapel workload webhook" became "Do not use a Konstapel workload webhook to avoid the gap".
+- "has not been backported to" became "the fix is not backported to".
+- "If one replica enforced expiry, it would have denied about half" became "it would deny about half". The condition and the result are the same.
+- "Widening the scope means creating a new resource" became "To widen the scope, create a new resource".
+- "Re-read, check that you still mean to revoke" became "Read the exception again. Check that you still intend to revoke".
+- Table cells with semicolons became sentences. The access table row for the gated ClusterRole became a longer cell with short sentences, because a cell cannot have a list.
+
+**Effort.** About 5,000 words. The revocation processing and revocation record sections cost the most, because of the strength of the statements (may, must, only, never) and the number of conditions.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
