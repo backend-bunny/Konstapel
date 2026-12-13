@@ -268,7 +268,7 @@ func TestControlCoverageDocExamples(t *testing.T) {
 	}
 	// The documentation keeps policy parameters apart from OSCAL parameters,
 	// and the example row shows no policy parameter as an OSCAL value.
-	if !strings.Contains(doc, "`policyParameters` hold engine configuration, never values of the control's\nOSCAL parameters") {
+	if !strings.Contains(doc, "`policyParameters` hold engine configuration. They never hold values of the\nOSCAL parameters of the control") {
 		t.Error("the documentation does not separate policy parameters from OSCAL parameters")
 	}
 	// Row counts are documented as overlapping, never as a sum.
