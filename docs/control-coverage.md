@@ -1,23 +1,26 @@
 # Control coverage
 
-Konstapel's control coverage view lists every control the selected compliance
-baseline contains, with the authored technical checks available for each one
-and whether the binding's `ComplianceProfile` selects them. Every control in
-the baseline is listed. A missing check, a passing check, or an attached
-document never adds a control to the list or removes one from it.
+The control coverage view of Konstapel lists every control that the selected
+compliance baseline contains. For each control, it shows the authored technical
+checks that are available. It also shows whether the `ComplianceProfile` of the
+binding selects them. The view lists every control in the baseline. A missing
+check, a passing check, or an attached document never adds a control to the
+list. It also never removes a control from the list.
 
 > **Status.** `internal/coverage` implements the baseline reader, the mapping
-> join, the report model (`add-control-coverage-reporting` group 1), the
-> join of the assessment owner's frozen technical evidence (group 2), and the
-> deterministic `coverage.json` and `coverage.txt` that every assessment run's
-> package now carries ([Reports in assessment packages](#reports-in-assessment-packages)).
+> join, and the report model (`add-control-coverage-reporting` group 1). It
+> also implements the join of the frozen technical evidence of the assessment
+> owner (group 2). It implements the deterministic `coverage.json` and
+> `coverage.txt` that the package of every assessment run now carries
+> ([Reports in assessment packages](#reports-in-assessment-packages)).
+>
 > Run, request and binding status carry a bounded coverage summary
 > ([Inspecting coverage](#inspecting-coverage)). Accepted risk is not joined
-> yet: the exception owner's projection does not exist, so no observation is
-> reported as an accepted risk. Reports carry the versioned
-> supporting-evidence section, fed by the platform's EvidenceAttachment
-> records ([Supporting evidence](#supporting-evidence)), and apply the
-> [scope projection](#scope-projection).
+> yet. The projection of the exception owner does not exist, so no observation
+> is reported as an accepted risk. Reports carry the versioned
+> supporting-evidence section. The EvidenceAttachment records of the platform
+> supply it ([Supporting evidence](#supporting-evidence)). Reports also apply
+> the [scope projection](#scope-projection).
 
 ## Inputs
 
@@ -25,119 +28,123 @@ Coverage reads exactly one verified content handle:
 
 | Handle | Constructor | Source |
 | --- | --- | --- |
-| Frozen bundle | `coverage.FromFrozen` | An assessment's frozen copy (`bundle.ReadFrozen` or the content owner's `Freeze`). |
-| Cache entry | `coverage.FromDescriptor` | An integrity-checked cache entry's descriptor and payload. |
-| Vendored tree | `coverage.FromVendored` | The image's `content/` tree. Its digest is the sha256 of `content/SHA256SUMS` and must equal the pinned digest. |
+| Frozen bundle | `coverage.FromFrozen` | The frozen copy of an assessment (`bundle.ReadFrozen` or the `Freeze` of the content owner). |
+| Cache entry | `coverage.FromDescriptor` | The descriptor and payload of a cache entry that passed the integrity check. |
+| Vendored tree | `coverage.FromVendored` | The `content/` tree of the image. Its digest is the sha256 of `content/SHA256SUMS` and must equal the pinned digest. |
 
-The reader only opens files listed in the handle's inventory, and it checks
-each file against its recorded digest again before use. Imports must resolve
-inside that set of files and are never fetched. The vendored `SHA256SUMS`
-does not list the authored component definitions. A vendored handle therefore
-resolves the baseline when the caller names the profile (`Options.Profile`),
-but its mappings are unresolved.
+The reader opens only the files that the inventory of the handle lists. It
+checks each file against its recorded digest again before it uses the file.
+Imports must resolve inside that set of files. The reader never fetches an
+import. The vendored `SHA256SUMS` does not list the authored component
+definitions. A vendored handle therefore resolves the baseline when the caller
+names the profile (`Options.Profile`), but its mappings are unresolved.
 
-The caller supplies the controller's own trusted OSCAL schemas
-(`Options.Schemas`, keyed by version), never the copy inside the bundle.
-Before decoding any document, the reader checks that:
+The caller supplies the trusted OSCAL schemas that the controller owns
+(`Options.Schemas`, keyed by version). The caller never supplies the copy
+inside the bundle. Before the reader decodes a document, it checks that:
 
-- no JSON key repeats;
-- the document has a single OSCAL root;
-- its `oscal-version` matches the version the content declares for it;
+- no JSON key repeats.
+- the document has a single OSCAL root.
+- its `oscal-version` matches the version that the content declares for it.
 - it is valid against the trusted schema for that version.
 
 The supported versions are 1.1.3 (authored C2P component definitions) and
 1.2.3 (the official NIST catalog and profile). The reader decodes each
-document at its own version, never through an older export model, so it
-does not silently drop selection or statement semantics.
+document at its own version. It never decodes through an older export model,
+so it does not silently drop selection or statement semantics.
 
 ## Supported profile resolution
 
-The baseline is the content's single declared profile entry point, or the one
-named in `Options.Profile`. The supported semantics are versioned as
-`konstapel.io/oscal-profile-selection/v1` (`coverage.Semantics`, recorded in
-every report):
+The baseline is the single profile entry point that the content declares, or
+the profile that `Options.Profile` names. The supported semantics have the
+version `konstapel.io/oscal-profile-selection/v1` (`coverage.Semantics`,
+recorded in every report):
 
 - **Imports.** A profile can import a catalog or another profile inside the
   content. An import is either a relative `href` or `#uuid`. A `#uuid` names a
-  back-matter resource, which must have exactly one JSON `rlink` that resolves
-  to an inventoried file. Remote links and links to other formats are ignored
-  and never fetched.
+  back-matter resource. This resource must have exactly one JSON `rlink` that
+  resolves to an inventoried file. The reader ignores remote links and links to
+  other formats. It never fetches them.
 - **Selection.** Use `include-all`, or `include-controls` by `with-ids`, with
   `with-child-controls` set to `yes` or `no`. `exclude-controls` works by
   `with-ids`. If an import of another profile selects a control, that profile
   must make the control available.
 - **Merge.** `as-is`, `flat` or no merge, with combine `use-first` or `keep`.
-  The inventory is a set of catalog control IDs, so structuring directives
-  do not change which controls are in it.
+  The inventory is a set of catalog control IDs. The structuring directives
+  therefore do not change which controls are in it.
 - **One catalog.** Every import in the chain must resolve to the same
   catalog (by digest).
 
 Anything else makes the inventory **unresolved**. That covers `matching`
 selection patterns, `custom` merge, combine `merge`, any `modify` (`alters` or
 `set-parameters`), imports of other models, import cycles, and chains deeper
-than 8 profiles. An unresolved report lists no controls, only the documents it
-read and coded limitations. It never falls back to the whole catalog, the
-mapped subset, or a zero-control success.
+than 8 profiles. An unresolved report lists no controls. It lists only the
+documents that the reader read and coded limitations. It never falls back to
+the whole catalog, to the mapped subset, or to a zero-control success.
 
 ### Identity
 
-- **Controls.** Every control is qualified by the digest of its catalog. A
-  report has one catalog (`inventory.catalog`), so a row's `id` together with
-  that digest is the control's identity. An ID from another catalog revision is
-  never attributed to a control in this baseline.
+- **Controls.** The digest of its catalog qualifies every control. A
+  report has one catalog (`inventory.catalog`), so the `id` of a row together
+  with that digest is the identity of the control. The reader never attributes
+  an ID from another catalog revision to a control in this baseline.
 - **Enhancements.** Selected enhancements keep their own IDs, with a `parent`
   reference. The reader indexes controls recursively under catalog groups, and
   `groups` lists the enclosing groups, outermost first. The catalog defines
-  these groups, for example NIST families; the model assumes no framework.
-- **Statements.** A control's statements are its `statement` part and the
-  nested `item` parts. Membership is checked within the referenced control,
-  not against every ID in the catalog. Mapping `ac-6` to `cm-6_smt.b` is
-  rejected even though `cm-6_smt.b` exists.
-- **Duplicates.** If the profile selects the same control more than once
-  (repeated `with-ids`, or across imports), the control counts once and a
-  `DuplicateSelection` notice is recorded.
+  these groups, for example NIST families. The model assumes no framework.
+- **Statements.** The statements of a control are its `statement` part and the
+  nested `item` parts. The reader checks membership within the referenced
+  control, not against every ID in the catalog. It rejects the mapping of
+  `ac-6` to `cm-6_smt.b`, although `cm-6_smt.b` exists.
+- **Duplicates.** The profile can select the same control more than once
+  (repeated `with-ids`, or across imports). The control then counts once, and
+  the reader records a `DuplicateSelection` notice.
 
 ## Mappings and coverage states
 
-The reader takes authored mappings from every declared component definition,
-following the C2P convention:
+The reader takes authored mappings from every declared component definition.
+It follows the C2P convention:
 
-- Software components declare rule sets: `Rule_Id` with a `Rule_Description`,
-  optionally with `Parameter_Id` declarations, grouped by `remarks`.
-- Implemented requirements map rules (`Rule_Id` props) to statements or, at
-  requirement level, to the whole requirement.
-- A validation component declares each rule's `Check_Id`.
+- Software components declare rule sets. A rule set has a `Rule_Id` with a
+  `Rule_Description`, optionally with `Parameter_Id` declarations, grouped by
+  `remarks`.
+- Implemented requirements map rules (`Rule_Id` props) to statements. At
+  requirement level, they map rules to the whole requirement.
+- A validation component declares the `Check_Id` of each rule.
 
-A rule is joined to its logical policy through the bundle descriptor's checks.
-Joining never assumes that the rule ID, policy name and validation index are
-interchangeable. A control-implementation `source` must resolve to the
-baseline's catalog, profile, or an imported profile.
+The checks of the bundle descriptor join a rule to its logical policy. The join
+never assumes that the rule ID, the policy name and the validation index are
+interchangeable. The `source` of a control implementation must resolve to the
+catalog of the baseline, to its profile, or to an imported profile.
 
 Each check under a control has a selection state:
 
 | Check state | Meaning |
 | --- | --- |
-| `selected` | The profile selects the check's policy. Its observations ([technical evidence](#technical-evidence)) are partial technical evidence within the authored limits. |
+| `selected` | The profile selects the policy of the check. Its observations ([technical evidence](#technical-evidence)) are partial technical evidence within the authored limits. |
 | `unselected` | The check is available in the content, but the profile omits its policy. Nothing is evaluated. |
-| `unresolved` | The mapping cannot be trusted, for example because of a wrong-control statement, an undeclared rule or check, an unknown parameter, or a selection that pins other content. |
+| `unresolved` | The mapping cannot be trusted. For example, there is a wrong-control statement, an undeclared rule or check, an unknown parameter, or a selection that pins other content. |
 
 Each control has an `automation` state:
 
 | Control state | Meaning |
 | --- | --- |
-| `none` | No authored technical mapping targets the control. It has no automated assessment, and the state is neither a pass nor "not applicable". |
+| `none` | No authored technical mapping targets the control. It has no automated assessment. The state is neither a pass nor "not applicable". |
 | `unselected` | Mappings exist, but none of their checks is selected. |
-| `partial` | At least one selected check is mapped. Coverage is bounded by each rule's and statement's authored description. |
-| `unknown` | A mapping for the control is unresolved, or the mapping documents themselves could not be read. In either case neither `none` nor `partial` can be claimed. |
+| `partial` | At least one selected check is mapped. The authored description of each rule and statement bounds the coverage. |
+| `unknown` | A mapping for the control is unresolved, or the reader could not read the mapping documents. In both cases, you cannot claim `none` or `partial`. |
 
-There is no `full` state and no count or percentage of satisfied controls.
-Passing checks, or every selected check passing, never mark a control, a
-statement or the baseline satisfied. Some mappings are not attributed and
-leave the controls they name unchanged. That happens when a mapping names a
-control the catalog has but the baseline does not select
-(`MappingControlNotSelected`), a control the catalog does not have
-(`MappingControlUnknown`), or a control in another catalog
-(`MappingCatalogMismatch`). Each case appears as a report limitation.
+There is no `full` state.
+
+There is no count or percentage of satisfied
+controls. Passing checks, or every selected check passing, never mark a
+control, a statement or the baseline as satisfied. Some mappings are not
+attributed, and they leave the controls that they name unchanged. This happens
+when a mapping names a control that the catalog has but the baseline does not
+select (`MappingControlNotSelected`). It also happens when a mapping names a
+control that the catalog does not have (`MappingControlUnknown`), or a control
+in another catalog (`MappingCatalogMismatch`). Each case appears as a report
+limitation.
 
 ### Parameters
 
@@ -145,137 +152,143 @@ The report keeps three kinds of parameters apart:
 
 | Field | What it is |
 | --- | --- |
-| Control `parameters` | The control's OSCAL parameters (organization-defined parameters) as the profile resolves them. The supported semantics forbid `modify`, so these are the catalog's own parameters. |
-| Check `ruleParameters` and `oscalParameters` | Authored values in the component definition. A `set-parameter` naming a rule's `Parameter_Id` configures that rule. One naming an OSCAL parameter of the control is an authored setting of that parameter. Any other name is `ParameterUnresolved`. |
-| Check `policyParameters` | The `ComplianceProfile`'s engine settings for a selected policy. |
+| Control `parameters` | The OSCAL parameters of the control (organization-defined parameters), as the profile resolves them. The supported semantics forbid `modify`, so these are the own parameters of the catalog. |
+| Check `ruleParameters` and `oscalParameters` | Authored values in the component definition. A `set-parameter` that names the `Parameter_Id` of a rule configures that rule. A `set-parameter` that names an OSCAL parameter of the control is an authored setting of that parameter. Any other name is `ParameterUnresolved`. |
+| Check `policyParameters` | The engine settings of the `ComplianceProfile` for a selected policy. |
 
-`policyParameters` hold engine configuration, never values of the control's
-OSCAL parameters, and are never matched to them. A policy parameter
-contributes to a control parameter only through an authored mapping in the
-component definition.
+`policyParameters` hold engine configuration. They never hold values of the
+OSCAL parameters of the control, and the reader never matches them to those
+parameters. A policy parameter contributes to a control parameter only through
+an authored mapping in the component definition.
 
 ## Technical evidence
 
 Coverage joins the technical evidence of one assessment run to the control
-rows. The input (`coverage.Evidence`) is the assessment owner's frozen capture
-and its evaluation: `capture.json` and `evaluation.json` of a package, or the
-same values in memory. See the [assessment contract](integration/assessment-contract.md#collector-evidence-rules).
+rows. The input (`coverage.Evidence`) is the frozen capture of the assessment
+owner and its evaluation. These are `capture.json` and `evaluation.json` of a
+package, or the same values in memory. See the
+[assessment contract](integration/assessment-contract.md#collector-evidence-rules).
 
 ### The owner's results, unchanged
 
-`internal/collector` decides each expected observation's state when the
-capture closes: `Attributable`, `Missing`, `Rejected` or `Unresolved`, with
-its reasons. Coverage takes those states as recorded:
+`internal/collector` decides the state of each expected observation when the
+capture closes. The states are `Attributable`, `Missing`, `Rejected` and
+`Unresolved`, with their reasons. Coverage takes those states as recorded:
 
-- It does not re-evaluate freshness, attribution or continuity. It has no
-  evidence-age setting and reads no clock. The same capture evaluated with a
-  different `maxEvidenceAge` gives a different report only because the owner's
-  evaluation differs.
-- The report's time is the capture's closure. A report built for another time
-  is refused (`EvidenceScopeMismatch`), so a later reader never renews or
-  expires the evidence.
+- It does not evaluate freshness, attribution or continuity again. It has no
+  evidence-age setting and it reads no clock. If the same capture gives a
+  different report with a different `maxEvidenceAge`, the cause is only that
+  the evaluation of the owner differs.
+- The time of the report is the closure of the capture. The reader refuses a
+  report that is built for another time (`EvidenceScopeMismatch`). A later
+  reader therefore never renews or expires the evidence.
 - Missing, rejected and unresolved observations stay what they are. They are
-  never a pass, a failure or a finding, and conflicting results stay
-  unresolved.
-- Counts use the owner's rules (`collector.Tally`, the function `Evaluate`
-  uses). A Kyverno `warn` counts once as `unknown`, and the raw `warn` stays in
-  the observation record. A Linux-only check on a workload declaring Windows
-  counts as `notApplicable` for that check. The control is not marked not
-  applicable.
-- `technicalEvidence.evidence` and `.outcomes` are the owner's summary, copied
-  verbatim. Every expected observation appears once in
-  `technicalEvidence.observations`, with the owner's expected-observation
-  identity and evaluation exactly as recorded.
+  never a pass, a failure or a finding. Conflicting results stay unresolved.
+- Counts use the rules of the owner (`collector.Tally`, the function that
+  `Evaluate` uses). A Kyverno `warn` counts once as `unknown`, and the raw
+  `warn` stays in the observation record. A Linux-only check on a workload that
+  declares Windows counts as `notApplicable` for that check. The control is not
+  marked as not applicable.
+- `technicalEvidence.evidence` and `.outcomes` are the summary of the owner.
+  Coverage copies them verbatim. Every expected observation appears once in
+  `technicalEvidence.observations`, with the identity of the expected
+  observation and the evaluation of the owner, exactly as recorded.
 
-The evaluation must match its capture. Coverage checks that the capture's
-expected inventory is its derived inventory (`CaptureV2.Validate`). It also
-checks that each expected key has exactly one evaluation and that the owner's
-summary counts those evaluations. If any check fails, the evidence is
-`unresolved` (`EvidenceInconsistent`): the observations and summary are kept as
-recorded, but none is attributed to a control. A capture of another cluster, or
-one containing a binding outside the report's binding, is
-`EvidenceScopeMismatch` and is treated the same way. An identical repeated
-evaluation entry is counted once (`DuplicateObservation`).
+The evaluation must match its capture. Coverage checks that the expected
+inventory of the capture is its derived inventory (`CaptureV2.Validate`). It
+also checks that each expected key has exactly one evaluation, and that the
+summary of the owner counts those evaluations.
+
+If any check fails, the evidence
+is `unresolved` (`EvidenceInconsistent`). Coverage keeps the observations and
+the summary as recorded, but it attributes none of them to a control. A capture
+of another cluster is `EvidenceScopeMismatch`, and coverage treats it the same
+way. A capture that contains a binding outside the binding of the report is
+also `EvidenceScopeMismatch`. Coverage counts an identical repeated evaluation
+entry once (`DuplicateObservation`).
 
 `technicalEvidence.state` is `notProvided` when the report was built without
-evidence. Then no row has evidence, which is not the same as having no findings.
+evidence. Then no row has evidence. This is not the same as having no findings.
 
 ### Joining observations to controls
 
 An observation belongs to a binding contribution (binding, revision, engine
-policy). The capture's subject for that contribution names the bundle it was
-applied from. Observations are joined to a row's check through:
+policy). The subject of the capture for that contribution names the bundle that
+the contribution was applied from. The join assigns observations to the check
+of a row through these items:
 
-1. The contribution's bundle, which must be the report's content. A
-   contribution applied from another bundle is `otherContent`, even if its
-   policy or control identifiers coincide.
-2. The contribution's logical policy, which is the descriptor policy that
-   provides the check's rule.
-3. Every sub-validation of that policy's engine policy. A policy that declares
-   more than one check cannot assign its sub-validations to one rule, so its
-   checks' evidence is unresolved (`EvidenceCheckAmbiguous`). It is never split
-   by guess.
+1. The bundle of the contribution. It must be the content of the report. A
+   contribution that was applied from another bundle is `otherContent`, even if
+   its policy or control identifiers are the same.
+2. The logical policy of the contribution. This is the descriptor policy that
+   provides the rule of the check.
+3. Every sub-validation of the engine policy of that policy. A policy that
+   declares more than one check cannot assign its sub-validations to one rule.
+   The evidence of its checks is therefore unresolved
+   (`EvidenceCheckAmbiguous`). The join never splits it by guess.
 
-Only `selected` checks get evidence. Each contribution in
+Only `selected` checks receive evidence. Each contribution in
 `technicalEvidence.contributions` records its `attribution`:
 
 | Attribution | Meaning |
 | --- | --- |
-| `attributed` | A selected check of a baseline control is provided by the policy. |
+| `attributed` | The policy provides a selected check of a baseline control. |
 | `otherContent` | The contribution comes from another bundle (`EvidenceOtherContent`). |
 | `notSelected` | The selection does not select the policy (`EvidenceNotSelected`). |
-| `unmapped` | No selected baseline control maps the policy's checks (`EvidenceUnmapped`). |
+| `unmapped` | No selected baseline control maps the checks of the policy (`EvidenceUnmapped`). |
 | `unresolved` | The inventory, the mappings, the check, or the evidence itself is unresolved (`EvidenceUnattributed`, or a blocking evidence limitation). |
 
-Observations that are not attributed are still listed and still counted in the
-owner's summary. They are not reassigned to a guessed control.
+Observations that are not attributed stay in the list. The summary of the owner
+still counts them. The join does not reassign them to a guessed control.
 
 ### Counts: unique observations, not evaluations per row
 
 Every count in a report counts unique expected observations (by key) with
-the owner's rules. Observations are counted at several levels:
+the rules of the owner. The report counts observations at several levels:
 
 | Level | Field | Counts |
 | --- | --- | --- |
-| Report | `technicalEvidence.evidence`, `.outcomes` | The owner's summary of the whole capture. |
-| Control | row `evidence` | Unique observations of the row's selected checks. |
-| Statement | row `statementEvidence[]` | Unique observations of the selected checks mapped to the statement. A requirement-level mapping counts only for the control. |
-| Check | check `evidence` | Observations of the check's policy, with one `contributions[]` entry per binding contribution. |
+| Report | `technicalEvidence.evidence`, `.outcomes` | The summary of the owner for the whole capture. |
+| Control | row `evidence` | Unique observations of the selected checks of the row. |
+| Statement | row `statementEvidence[]` | Unique observations of the selected checks that are mapped to the statement. A requirement-level mapping counts only for the control. |
+| Check | check `evidence` | Observations of the policy of the check, with one `contributions[]` entry for each binding contribution. |
 
-A check can support several statements and controls. Its observations are then
-referenced by each of those rows, and each observation record's `controls`
+A check can support several statements and controls. Each of those rows then
+references its observations, and the `controls` of each observation record
 lists them. They are never several independent evaluations. Row counts
 therefore overlap and are **not additive**. No count of satisfied controls
 exists, and there is no aggregate across rows.
 
 Overlapping bindings, revisions and configurations of one check stay separate
 `contributions`, each with its own observation keys. Each of them is a separate
-expected observation in the owner's inventory, so the check counts each one.
-None of them adds coverage.
+expected observation in the inventory of the owner, so the check counts each
+one. None of them adds coverage.
 
 A stale scope makes the expected checks of its policy unknown. A binding-wide
 stale scope does the same for every policy of the binding. Each view of an
 affected check counts the stale scope (`staleScopes`) and is `Incomplete`. A
 selected check with no expected observations and no stale scope is `NoTargets`.
-It is not covered, it does not pass, and no missing observation is invented for
-it. A control with automation `none` has no evidence at all.
 
-An unresolved view (`resolved: false`) has no counts, because part of its
-evidence could not be attributed.
+It is not covered and it does not pass. Coverage does not invent a missing
+observation for it. A control with automation `none` has no evidence at all.
+
+An unresolved view (`resolved: false`) has no counts, because the reader could
+not attribute part of its evidence.
 
 ### Evidence is not coverage
 
-Automation states and evidence are separate dimensions. A row's `automation`
-says what is mapped and selected. Its `evidence` says what the selected checks
-observed. Evidence never changes `automation`, never produces `full`, and
-never makes a control, statement or baseline satisfied.
+Automation states and evidence are separate dimensions. The `automation` of a
+row says what is mapped and selected. Its `evidence` says what the selected
+checks observed. Evidence never changes `automation`, never produces `full`,
+and never makes a control, statement or baseline satisfied.
 
-The example below is regenerated by `TestControlCoverageDocExamples`. It
-selects all four hardening checks mapped to AC-6, and every observation passes
-on both pods. The evidence for those checks is `Complete`, but AC-6 is still
-`partial`: each check keeps its authored limit. The CM-6 and CM-7 rows reference
-subsets of the same observations, so the row counts sum to more than the
-report's unique count. The remaining controls have no automated assessment.
+`TestControlCoverageDocExamples` regenerates the example below. It
+selects all four hardening checks that are mapped to AC-6, and every
+observation passes on both pods. The evidence for those checks is `Complete`,
+but AC-6 is still `partial`, because each check keeps its authored limit. The
+CM-6 and CM-7 rows reference subsets of the same observations. The row counts
+therefore sum to more than the unique count of the report. The remaining
+controls have no automated assessment.
 
 <!-- coverage-evidence:begin -->
 ```
@@ -291,9 +304,9 @@ report   Complete: 8 expected, 8 attributable; pass 8 (unique observations)
 ```
 <!-- coverage-evidence:end -->
 
-An excerpt of the `ac-6` row of that example shows the control's evidence and
-one check's contribution. Observation keys are shown with `|` in place of their
-NUL separators.
+An excerpt of the `ac-6` row of that example shows the evidence of the control
+and the contribution of one check. The example shows observation keys with `|`
+in place of their NUL separators.
 
 <!-- coverage-evidence-row:begin -->
 ```
@@ -356,9 +369,10 @@ NUL separators.
 ## Limitations
 
 Every limitation has a `code`, an optional `document` and `subject`, and a
-message. A **blocking** limitation makes the thing it qualifies unresolved:
-the inventory, the mapping set, or one check. A non-blocking limitation
-records a deduplication or a mapping that was not attributed.
+message. A **blocking** limitation makes the thing that it qualifies
+unresolved. This thing is the inventory, the mapping set, or one check. A
+non-blocking limitation records a deduplication or a mapping that was not
+attributed.
 
 | Area | Codes |
 | --- | --- |
@@ -371,9 +385,9 @@ records a deduplication or a mapping that was not attributed.
 
 ## Examples: the pinned Moderate inventory
 
-The blocks below are regenerated by `TestControlCoverageDocExamples` in
-`internal/coverage` from the shipped bundles. If the pinned content changes,
-the test fails until this page is updated. To print the current blocks, run:
+`TestControlCoverageDocExamples` in `internal/coverage` regenerates the blocks
+below from the shipped bundles. If the pinned content changes, the test fails
+until you update this page. To print the current blocks, run:
 
 ```sh
 KONSTAPEL_UPDATE_DOCS=1 devbox run -- go test ./internal/coverage -run TestControlCoverageDocExamples -v
@@ -381,8 +395,8 @@ KONSTAPEL_UPDATE_DOCS=1 devbox run -- go test ./internal/coverage -run TestContr
 
 The Moderate profile selects every one of the 287 controls below, whichever
 policies a profile selects. The 18 physical and environmental (`pe`) controls
-have no technical mapping. They stay in the inventory with `none`; they do not
-disappear and are not counted as passing.
+have no technical mapping. They stay in the inventory with `none`. They do not
+disappear, and the report does not count them as passing.
 
 <!-- coverage-inventory:begin -->
 ```
@@ -408,7 +422,7 @@ konstapel-linux-hardening, profile selects disallow-privilege-escalation
 The `ac-6` row of the hardening example is shown below, abridged to two of its
 four mapped checks. One check is selected and one is not. The row is
 `partial`, and each check carries the authored limit of what it evidences. The
-row does not claim AC-6 or the Moderate baseline is satisfied. AC-6 has no
+row does not claim that AC-6 or the Moderate baseline is satisfied. AC-6 has no
 OSCAL parameters, so the row has no `parameters` field. The selected policy
 has no profile parameters, so the check has no `policyParameters` field.
 
@@ -476,65 +490,71 @@ has no profile parameters, so the check has no `policyParameters` field.
 
 ## Reports in assessment packages
 
-Every assessment run's package carries two files built from one report
-model: `coverage.json` (schema version `konstapel.io/coverage/v1`) and
-`coverage.txt`, a readable rendering of the same report. They are summary
-files of the package, inventoried in its descriptor with the roles
-`coverage-summary` and `coverage-summary-text` (see the
+The package of every assessment run carries two files. Both files come from one
+report model. They are `coverage.json` (schema version
+`konstapel.io/coverage/v1`) and `coverage.txt`, a readable rendering of the
+same report. They are summary files of the package. The descriptor of the
+package inventories them with the roles `coverage-summary` and
+`coverage-summary-text` (see the
 [assessment contract](integration/assessment-contract.md#package-export)).
-They are never OSCAL documents and never change the package's OSCAL
-results, evidence and outcome counts, kind, or the run's `EvidenceComplete`
-condition.
+
+They are never OSCAL documents. They never change the OSCAL results, the
+evidence and outcome counts, or the kind of the package. They also never change
+the `EvidenceComplete` condition of the run.
 
 ### What a report is built from
 
-The assessment controller builds the report when it exports the run, only
-from what the package carries:
+The assessment controller builds the report when it exports the run. It uses
+only what the package carries:
 
-- **Baseline content.** The frozen content of the bundle the binding's
-  profile selected when the run started, read back from the package and
-  verified again: a frozen OCI bundle under `bundles/<hex>/` (its manifest,
-  layer and files), or for a vendored run the `content/` tree whose
-  `SHA256SUMS` hashes to the pinned digest. The live cache, the registry and
-  the vendored tree of the image are never read for an OCI run.
-- **Selection.** The profile's policy selection, frozen with the run when
-  it started. A profile edited during collection does not change it.
+- **Baseline content.** The frozen content of the bundle that the profile of
+  the binding selected when the run started. The controller reads it back from
+  the package and verifies it again. It is a frozen OCI bundle under
+  `bundles/<hex>/` (its manifest, layer and files). For a vendored run, it is
+  the `content/` tree whose `SHA256SUMS` hashes to the pinned digest. For an
+  OCI run, the controller never reads the live cache, the registry or the
+  vendored tree of the image.
+- **Selection.** The policy selection of the profile, frozen with the run when
+  it started. If someone edits a profile during collection, the selection does
+  not change.
 - **Technical evidence.** The packaged capture and its evaluation, joined
   as described in [Technical evidence](#technical-evidence).
 
-`asOf` is the capture's closure time and the observation window is the
-capture's, never the time of rendering. `scope` names the package scope kind,
-cluster, binding (name and UID) and namespaces. `inputs.contentPath` is the
-package directory of the content (empty for the package root), and the
-document paths of `inventory` and `mappings` are relative to it.
-`sources` lists every file the report was built from by package-relative
-path and sha256: each OSCAL document read, `capture.json` and
-`evaluation.json`.
+`asOf` is the closure time of the capture. The observation window is the
+window of the capture, never the time of rendering. `scope` names the package
+scope kind, the cluster, the binding (name and UID) and the namespaces.
+`inputs.contentPath` is the package directory of the content (empty for the
+package root). The document paths of `inventory` and `mappings` are relative to
+it. `sources` lists every file that the report was built from, by
+package-relative path and sha256. These files are each OSCAL document that the
+reader read, `capture.json` and `evaluation.json`.
 
-A vendored run's `SHA256SUMS` does not list the shipped component
-definitions (see [Inputs](#inputs)), so its report resolves the Moderate
-inventory but reports the mappings as unresolved and every control as
-`unknown`. A run of an OCI bundle resolves both.
+The `SHA256SUMS` of a vendored run does not list the shipped component
+definitions (see [Inputs](#inputs)). The report of that run therefore resolves
+the Moderate inventory, but it reports the mappings as unresolved and every
+control as `unknown`. A run of an OCI bundle resolves both.
 
 ### Determinism and the text rendering
 
-Both files are deterministic: the same frozen inputs render the same bytes,
-whatever order the profile lists its policies in or the evaluation lists its
-observations in. Controls are ordered by ID, checks by rule, statements by
-ID, limitations by document, subject and code, observations by key and
-sources by path. The JSON is indented with two spaces and ends with a
+Both files are deterministic. The same frozen inputs render the same bytes,
+whatever order the profile lists its policies in, or the evaluation lists its
+observations in. The report orders controls by ID, checks by rule, statements
+by ID, limitations by document, subject and code, observations by key and
+sources by path. The JSON has an indent of two spaces and ends with a
 newline.
 
-The text names the JSON it renders in its third line,
-`Report JSON: coverage.json sha256 <hex>`, and then states every value of
-the report: scope, observation window, inputs and their digests, the
-inventory, mappings, the technical evidence with every observation, one
-block per control (qualified ID, automation, checks with their coverage
-limits, evidence views, limitations), the report limitations and the
-sources. Content strings have control characters replaced. This excerpt
-of the `incomplete` golden fixture (`internal/coverage/testdata/golden`)
-shows an enhancement without automation and a control whose mapped check
-the profile does not select:
+The text names the JSON that it renders in its third line,
+`Report JSON: coverage.json sha256 <hex>`.
+
+It then states every value of
+the report. These are the scope, the observation window, the inputs and their
+digests, the inventory, the mappings, and the technical evidence with every
+observation. They also include one block for each control (qualified ID,
+automation, checks with their coverage limits, evidence views, limitations),
+the report limitations and the sources. The renderer replaces control
+characters in content strings. This excerpt of the `incomplete` golden fixture
+(`internal/coverage/testdata/golden`) shows an enhancement without automation.
+It also shows a control whose mapped check the profile does not select:
 
 <!-- coverage-text:begin -->
 ```
@@ -562,57 +582,61 @@ the profile does not select:
 <!-- coverage-text:end -->
 
 The golden fixtures `complete`, `incomplete` and `no-automation` use the
-alternate-catalog fixture. Regenerate them after an intended change with
+alternate-catalog fixture. After an intended change, regenerate them with
 `devbox run -- go test ./internal/coverage -run TestRenderGolden -update`.
 
 ### Coverage diagnostics
 
-When no inventory can be read at all, the package still carries both
-files, as a coverage diagnostic: `inventory.resolved` is false, `controls`
-is empty, a blocking limitation explains why, and the technical evidence
-is kept as recorded but attributed to no control. No OSCAL finding is
-added or changed for it.
+Sometimes the reader cannot read any inventory. The package then still carries
+both files, as a coverage diagnostic. `inventory.resolved` is false and
+`controls` is empty. A blocking limitation explains why. Coverage keeps the
+technical evidence as recorded, but it attributes the evidence to no control.
+Coverage adds or changes no OSCAL finding for it.
 
 | Code | When |
 | --- | --- |
-| `ContentUnavailable` | The package is a Diagnostic and carries no content; the selected bundle is not packaged with the run (no assessed contribution was applied from it); its packaged copy no longer verifies; or the controller's OSCAL schemas are unreadable. |
+| `ContentUnavailable` | The package is a Diagnostic and carries no content. Or the selected bundle is not packaged with the run (no assessed contribution was applied from it). Or its packaged copy no longer verifies. Or the OSCAL schemas of the controller are unreadable. |
 | `BaselineNotSelected` | The binding selected no profile when the run started. |
-| `SelectionUnavailable` | The run's frozen selection is missing (a run started by an earlier controller); the current profile is never read in its place. |
+| `SelectionUnavailable` | The frozen selection of the run is missing (an earlier controller started the run). The controller never reads the current profile in its place. |
 
-Problems inside readable content are the ordinary limitations above, for
-example an unresolved profile import or mapping.
+Problems inside readable content are the ordinary limitations above. An
+example is an unresolved profile import or mapping.
 
-Coverage never blocks the technical evidence. If the report cannot be
-produced or its references do not verify, the controller logs why and
-publishes the package without coverage files, exactly as it was before
-coverage existed.
+Coverage never blocks the technical evidence. Sometimes the controller cannot
+produce the report, or its references do not verify. The controller then logs
+the reason and publishes the package without coverage files, exactly as it did
+before coverage existed.
 
 ### Verification
 
-`collector.VerifyCoverage` checks a package's coverage against its
-descriptor: a known schema version, a text bound to the JSON's sha256, and
-every source a clean relative path to an inventoried, non-coverage file
-with the same sha256, including the capture and evaluation.
-`coverage.VerifyFiles` checks that the JSON is canonical and strictly
-decodes (an unknown field fails) and that the text is exactly its
-rendering. Export runs the first and the controller checks the second
-before handing the files to it, so a package it keeps always passes
-`s3store.ValidatePackage`, which the S3 publisher runs before staging and
-which runs both.
+`collector.VerifyCoverage` checks the coverage of a package against its
+descriptor. It requires a known schema version, and a text that is bound to the
+sha256 of the JSON. It also requires that every source is a clean relative path
+to an inventoried, non-coverage file with the same sha256. This includes the
+capture and the evaluation. `coverage.VerifyFiles` checks that the JSON is
+canonical and strictly decodes (an unknown field fails). It also checks that
+the text is exactly its rendering.
+
+Export runs the first check. The controller
+runs the second check before it hands the files to export. A package that the
+controller keeps therefore always passes `s3store.ValidatePackage`. The S3
+publisher runs `s3store.ValidatePackage` before staging, and
+`s3store.ValidatePackage` runs both checks.
 
 ## Inspecting coverage
 
-Coverage is read from status and from downloaded packages. There is no
-coverage dashboard, query API or extra command: status carries a bounded
-summary and a reference, and the controls live in the package, which is
-fetched with the [existing download workflow](integration/assessment-workflows.md#namespace-download-handoff).
+You read coverage from status and from downloaded packages. There is no coverage
+dashboard, query API or extra command. Status carries a bounded summary and a
+reference. The controls are in the package. You download the package with the
+[existing download
+workflow](integration/assessment-workflows.md#namespace-download-handoff).
 
 ### Status summaries
 
 Every run whose package carries a coverage report records a summary of it
-in `status.summary.coverage`. A namespace run's summary is copied to its
-`AssessmentRequest`, so a team reads the summary of its own namespace's
-report without access to runs or bindings:
+in `status.summary.coverage`. The summary of a namespace run is copied to its
+`AssessmentRequest`. A team therefore reads the summary of the report of its
+own namespace, without access to runs or bindings:
 
 ```sh
 kubectl get assessmentrun <run> -o jsonpath='{.status.summary.coverage}'
@@ -620,46 +644,46 @@ kubectl -n team-a get assessmentrequest nightly-check -o jsonpath='{.status.summ
 ```
 
 The summary is the same small object for any baseline size. It counts
-controls by [automation state](#mappings-and-coverage-states) and limitations,
-and lists at most eight distinct blocking limitation codes; it names no
-control, statement, check, observation or document. No field counts
-satisfied or passing controls. `sha256` is the digest of the package's
-`coverage.json`, `asOf` its closure time, `inputsSha256` a digest of the
-binding UID, the scope's namespace UIDs and the profile selection frozen at
-run start, and `validUntil` the moment the oldest attributable observation
-the report counts exceeds the binding's `maxEvidenceAge`, as the run
-evaluated it at closure. A package without coverage leaves the field
-absent; the run's evidence, outcomes and `EvidenceComplete` condition are
-the same with or without it.
+controls by [automation state](#mappings-and-coverage-states) and limitations.
 
-Platform operators read the binding's current view in
+It lists at most eight distinct blocking limitation codes. It names no
+control, statement, check, observation or document. No field counts
+satisfied or passing controls. `sha256` is the digest of the `coverage.json`
+of the package. `asOf` is its closure time. `inputsSha256` is a digest of the
+binding UID, the namespace UIDs of the scope and the profile selection that was
+frozen at run start. `validUntil` is the moment when the oldest attributable
+observation that the report counts exceeds the `maxEvidenceAge` of the
+binding, as the run evaluated it at closure. A package without coverage leaves
+the field absent. The evidence, the outcomes and the `EvidenceComplete`
+condition of the run are the same with or without coverage.
+
+Platform operators read the current view of the binding in
 `status.assessment.current.coverage`:
 
 ```sh
 kubectl get compliancebinding <binding> -o jsonpath='{.status.assessment.current.coverage}'
 ```
 
-It names the newest committed full-binding run (`run`) and copies that run's
-summary unchanged. Namespace runs, failed or unpublished runs, and other
-bindings' runs never stand in for the binding. Its `state` is decided by the
-assessment controller every time it reconciles the binding, and the
-controller requeues the binding at `validUntil`, so expiry needs no new
-event:
+It names the newest committed full-binding run (`run`) and copies the summary
+of that run unchanged. Namespace runs, failed or unpublished runs, and runs of
+other bindings never stand in for the binding. The assessment controller
+decides its `state` every time that it reconciles the binding. The controller
+requeues the binding at `validUntil`, so expiry needs no new event:
 
 | State | Meaning |
 | --- | --- |
-| `Current` | The report's binding, namespaces and profile selection are the binding's current ones, its package is served, and `validUntil` has not passed. |
-| `ScopeChanged` | The binding's namespaces or its profile's bundle, policies or parameters differ from what the run assessed, or the run did not record them. Checked first. |
-| `Expired` | `validUntil` has passed, or the run's package is no longer available. |
-| `NoReport` | No committed full-binding run exists, or the newest one's package has no coverage report. An older report is never shown in its place. |
+| `Current` | The binding, the namespaces and the profile selection of the report are the current ones of the binding. Its package is served, and `validUntil` has not passed. |
+| `ScopeChanged` | The namespaces of the binding, or the bundle, policies or parameters of its profile, differ from what the run assessed. Or the run did not record them. The controller checks this state first. |
+| `Expired` | `validUntil` has passed, or the package of the run is no longer available. |
+| `NoReport` | No committed full-binding run exists, or the package of the newest run has no coverage report. The status never shows an older report in its place. |
 
-A state change never rewrites the run, its summary, or its package: an
+A state change never rewrites the run, its summary, or its package. An
 expired or out-of-scope report still describes its own scope at its own
-`asOf`, and reading it later is not a new assessment. The binding's live
-evidence in `status.assessment.current` is evaluated independently; coverage
-never changes it. For example, the vendored Moderate run of the controller
-tests records this summary, and the binding reports it as current until
-`validUntil`:
+`asOf`, and reading it later is not a new assessment. The controller evaluates
+the live evidence of the binding in `status.assessment.current` independently.
+Coverage never changes it. For example, the vendored Moderate run of the
+controller tests records this summary, and the binding reports it as current
+until `validUntil`:
 
 <!-- coverage-status:begin -->
 ```
@@ -699,18 +723,18 @@ tests records this summary, and the binding reports it as current until
 <!-- coverage-status:end -->
 
 That run read the vendored content, so its mappings are unresolved and most
-of its controls are `unknown` (see [What a report is built from](#what-a-report-is-built-from));
-a run of an OCI bundle reports resolved mappings.
+of its controls are `unknown` (see [What a report is built from](#what-a-report-is-built-from)).
+A run of an OCI bundle reports resolved mappings.
 
 ### Package files
 
-To see the controls, download the run's package as for any evidence: a team
-downloads its request's package with
-`GET /v1/namespaces/<namespace>/assessmentrequests/<name>/download?uid=<request uid>`,
-and a platform operator downloads any run with
+To see the controls, download the package of the run as you do for any
+evidence. A team downloads the package of its request with
+`GET /v1/namespaces/<namespace>/assessmentrequests/<name>/download?uid=<request uid>`.
+A platform operator downloads any run with
 `GET /v1/assessmentruns/<run uid>/download` (see the
 [download handoff](integration/assessment-workflows.md#namespace-download-handoff)).
-Unpack the archive and check that the report is the one status names:
+Unpack the archive. Check that the report is the one that status names:
 
 ```sh
 mkdir pkg && tar -xzf package.tar.gz -C pkg
@@ -719,7 +743,7 @@ less pkg/coverage.txt
 ```
 
 `coverage.txt` is the readable report. `coverage.json` holds the same report
-for tools; the queries below run against the `incomplete` golden fixture
+for tools. The queries below run against the `incomplete` golden fixture
 (`internal/coverage/testdata/golden/incomplete.json`), a binding package with
 one namespace:
 
@@ -747,124 +771,138 @@ $ jq -c '[.limitations[] | select(.blocking) | .code]' pkg/coverage.json
 ```
 <!-- coverage-jq:end -->
 
-A namespace package's report has the binding's full baseline inventory but
-only that namespace's observations; a sibling namespace never appears in its
-rows or sources. The `sources` section lists every package file the report
-was built from with its sha256, so a finding in a row can be traced to the
-package's `capture.json`, `evaluation.json` and OSCAL documents.
+The report in the package of a namespace has the full baseline inventory of the
+binding, but only the observations of that namespace. A sibling namespace never
+appears in its rows or sources. The `sources` section lists every package file
+that the report was built from, with its sha256. You can therefore trace a
+finding in a row to `capture.json`, `evaluation.json` and the OSCAL documents of
+the package.
 
 ## Scope projection
 
-A report is built for one package scope, and its inputs are projected for
-that scope before anything reads them: the JSON, the text, every limitation
+A report is built for one package scope. Before anything reads its inputs, the
+inputs are projected for that scope. The JSON, the text, every limitation
 and every coverage diagnostic see only the projected inputs.
 
 | Scope `kind` | `supportingEvidence.projection` | What the report contains |
 | --- | --- | --- |
 | `Binding` (a platform package) | `platform` | The inputs as supplied. |
-| `Namespace` (a team's package) | `namespace` | The full public baseline inventory and authored mappings; the technical evidence of that one namespace; sanitized supporting context. |
-| anything else | `namespace` | The inventory only. No namespace is authorized, so no technical evidence or supporting context is reported (`ScopeProjectionInvalid`). |
+| `Namespace` (a team's package) | `namespace` | The full public baseline inventory and the authored mappings. The technical evidence of that one namespace. Sanitized supporting context. |
+| anything else | `namespace` | The inventory only. No namespace is authorized, so the report has no technical evidence and no supporting context (`ScopeProjectionInvalid`). |
 
-The technical evidence of a namespace package is used only when it is
-verifiably the owner's projection to that namespace: the capture is
-projected to it and passes `collector.ValidateProjection`, every evaluated
-observation is one of its expected observations, and the evaluation's
-summary counts exactly those. Otherwise none of it is reported:
-`technicalEvidence.state` is `unresolved` with no summary or observations,
-and a blocking `EvidenceWithheld` limitation says so without repeating why,
-since the reason could name another namespace. The platform's binding
-package keeps the details.
+The report uses the technical evidence of a namespace package only when it is
+verifiably the projection of the owner to that namespace. The capture is
+projected to it and passes `collector.ValidateProjection`. Every evaluated
+observation is one of its expected observations. The summary of the evaluation
+counts exactly those observations. Otherwise the report contains none of the
+evidence. `technicalEvidence.state` is `unresolved` with no summary or
+observations. A blocking `EvidenceWithheld` limitation says so without a
+repeat of the reason, because the reason could name another namespace.
+
+The
+binding package of the platform keeps the details.
 
 A coverage diagnostic of a namespace package (see
-[Coverage diagnostics](#coverage-diagnostics)) keeps its code but uses a
-fixed message for it: the controller's detail is not vetted for the scope.
+[Coverage diagnostics](#coverage-diagnostics)) keeps its code, but it uses a
+fixed message for it. The controller does not vet its detail for the scope.
 
 ## Supporting evidence
 
-Supporting documents are context for a control, never evidence of its
-technical checks. The report's `supportingEvidence` section and each row's
-`supportingEvidence` references come from a separately versioned input,
-`SupportingEvidenceContext` (`konstapel.io/supporting-evidence-context/v1`,
+Supporting documents are context for a control. They are never evidence of its
+technical checks. The `supportingEvidence` section of the report and the
+`supportingEvidence` references of each row come from a separately versioned
+input, `SupportingEvidenceContext`
+(`konstapel.io/supporting-evidence-context/v1`,
 `internal/coverage/supporting.go`). Coverage owns this contract.
-[Supporting evidence](supporting-evidence.md) attachments own everything
+The attachments of [Supporting evidence](supporting-evidence.md) own everything
 behind it: registration, attribution, storage, validity, association and
 document copies.
 
 > **Status.** The attachment integration (`add-supporting-evidence-attachments`
-> task group 5) feeds every run's report: `available` with the binding's
-> entries (or none), `unavailable` when the records can't be read, and
-> `disabled` only for a run started by an earlier controller. See
+> task group 5) feeds the report of every run. The state is `available` with the
+> entries of the binding (or none). The state is `unavailable` when the
+> controller cannot read the records. The state is `disabled` only for a run
+> that an earlier controller started. See
 > [coverage and assessment packages](supporting-evidence.md#coverage-and-assessment-packages)
 > for what a run freezes and what a package carries.
 
 ### The consumer contract
 
-The attachment owner supplies one context per report, frozen for the run and
-already limited to the report's binding:
+The attachment owner supplies one context for each report. It is frozen for the
+run and already limited to the binding of the report:
 
 | Field | Meaning |
 | --- | --- |
 | `version` | `konstapel.io/supporting-evidence-context/v1`. Any other version, or an unknown field, fails (`ParseSupportingContext`). |
-| `integration` | `disabled` (no integration: documents are not considered, which is not "no documents"), `available` (an empty `entries` list then means no document is associated), or `unavailable` (the integration could not supply its context). |
-| `reason` | A CamelCase code, required for `unavailable` and forbidden otherwise. Never free text. |
-| `entries[]` | One per document and binding, with the fields below. |
+| `integration` | `disabled` means no integration. Coverage does not consider documents, and this is not "no documents". `available` means that the integration supplied its context. An empty `entries` list then means that no document is associated. `unavailable` means that the integration could not supply its context. |
+| `reason` | A CamelCase code. It is required for `unavailable` and forbidden otherwise. It is never free text. |
+| `entries[]` | One entry for each document and binding, with the fields below. |
 
 | Entry field | Meaning |
 | --- | --- |
-| `source` | The document's opaque identity (the record UID). |
-| `revision` | The registration's `sha256:` digest. Platform metadata. |
-| `observedAt` | When the owner observed the entry's states; never after the report's `asOf`. |
+| `source` | The opaque identity of the document (the record UID). |
+| `revision` | The `sha256:` digest of the registration. Platform metadata. |
+| `observedAt` | When the owner observed the states of the entry. Never after the `asOf` of the report. |
 | `bindingUID`, `catalogDigest`, `controls[]` | The association: exact binding UID, catalog digest, controls and optional statements. |
-| `association` | `pending`, `valid` or `mismatched`: the owner's resolution. |
+| `association` | `pending`, `valid` or `mismatched`: the resolution of the owner. |
 | `content`, `contentReason` | `pending`, `available` or `unavailable`, with an optional CamelCase reason. |
-| `validFrom`, `validUntil` | The declared, half-open validity: a platform claim, not an evaluation time. |
-| `withdrawn`, `changed` | Withdrawn during the capture; association or content changed during the capture. |
+| `validFrom`, `validUntil` | The declared, half-open validity. This is a platform claim, not an evaluation time. |
+| `withdrawn`, `changed` | The entry was withdrawn during the capture. Or its association or content changed during the capture. |
 | `access` | `included` (an authorized copy is in the package), `notIncluded` (metadata only), or `restricted` (sanitized: no private metadata). |
 | `document` | Private platform metadata: `title`, `issuer`, `scope`, `mediaType`, `size`, `sha256`, and `copy` (a clean path under `supporting-evidence/`, only with `included`). |
 
 There is no outcome, verdict or satisfaction field, and the decoder refuses
-one. A context that breaks the contract (a free-text reason, a disabled or
-unavailable context with entries, an empty validity window, an entry
-observed after `asOf`, an `included` entry without a copy or a copy outside
-`supporting-evidence/`, a `restricted` entry with private metadata, a
-repeated source) is reported as `unavailable` with reason `ContextInvalid`
-and a blocking `SupportingContextInvalid` limitation. None of its entries
-is reported, and the message names the rule broken, never a value. An
-`unavailable` integration gives a blocking `SupportingEvidenceUnavailable`
-limitation. Neither one is reported as an empty list.
+one. A context can break the contract in these ways. It can have a free-text
+reason. It can be a disabled or unavailable context with entries. It can have
+an empty validity window. It can have an entry that was observed after `asOf`.
+
+It can have an `included` entry without a copy, or with a copy outside
+`supporting-evidence/`. It can have a `restricted` entry with private metadata.
+It can have a repeated source.
+
+The report then shows `unavailable` with reason
+`ContextInvalid` and a blocking `SupportingContextInvalid` limitation. The
+report shows none of its entries, and the message names the rule that was
+broken, never a value. An `unavailable` integration gives a blocking
+`SupportingEvidenceUnavailable` limitation. The report shows neither case as an
+empty list.
 
 Coverage adds two things to each entry. `temporal` is the declared validity
-at the report's `asOf`: `notYetValid`, `current` or `expired`, so a
-historical report keeps the state it had at closure. `attribution` is
-`attributed` only when the entry is for the report's binding, the inventory
-is resolved, `catalogDigest` is the baseline catalog's digest, every control
-is selected and every statement belongs to its control. Otherwise it is
-`otherBinding`, `unresolved`, `otherCatalog` or `notInBaseline`, with a
-`SupportingNotAttributed` notice, and no row references it. The same
-identifier in another catalog is never attributed.
+at the `asOf` of the report: `notYetValid`, `current` or `expired`. A
+historical report therefore keeps the state that it had at closure.
 
-An attributed entry is referenced from each control row it names. A
-reference repeats the entry's states and lists the statements. It changes
-nothing else: the row's `automation`, checks, evidence views, the technical
-evidence, its counts and the status summary's automation counts are exactly
-as without the context. Whatever their states, documents never add a check,
-an expected observation or an outcome. An included copy is listed in
-`sources` with kind `supporting-document`, so package verification checks it.
+`attribution` is `attributed` only when all of these are true. The entry is for
+the binding of the report. The inventory is resolved. `catalogDigest` is the
+digest of the baseline catalog. Every control is selected. Every statement
+belongs to its control. 
 
-In a namespace package the projection removes `document` and `revision`,
-sets `access` to `restricted`, and drops entries for other bindings. A team
-sees that platform material exists for a control, with its validity and
-availability and opaque identity, but no title, issuer, scope description,
-digest, copy or link.
+Otherwise it is `otherBinding`, `unresolved`,
+`otherCatalog` or `notInBaseline`, with a `SupportingNotAttributed` notice, and
+no row references it. Coverage never attributes the same identifier in another
+catalog.
+
+Each control row that an attributed entry names references that entry. A
+reference repeats the states of the entry and lists the statements. It changes
+nothing else. The `automation` of the row, its checks and its evidence views do
+not change. The technical evidence, its counts and the automation counts of the
+status summary do not change either. Whatever their states, documents never add
+a check, an expected observation or an outcome. `sources` lists an included copy
+with kind `supporting-document`, so package verification checks it.
+
+In a namespace package, the projection removes `document` and `revision`.
+It sets `access` to `restricted`, and it drops entries for other bindings. A
+team sees that platform material exists for a control, with its validity,
+availability and opaque identity. The team sees no title, issuer, scope
+description, digest, copy or link.
 
 ### Example: a physical-security control
 
-The shared fixture `current` is a datacenter audit associated with `pe-3`
-(statement `pe-3_smt.a`) and `pe-6` for two bindings. Joined to a
-binding package of the hardening bundle, `pe-3` keeps `automation: none` and
-no checks or evidence. It gains a reference to the document and no verdict.
-The team-a namespace package of the same binding shows the sanitized entry
-only. These blocks are regenerated by `TestControlCoverageDocExamples`:
+The shared fixture `current` is a datacenter audit that is associated with
+`pe-3` (statement `pe-3_smt.a`) and `pe-6` for two bindings. Join it to a
+binding package of the hardening bundle. Then `pe-3` keeps `automation: none`
+and has no checks or evidence. It gains a reference to the document and no
+verdict. The team-a namespace package of the same binding shows only the
+sanitized entry. `TestControlCoverageDocExamples` regenerates these blocks:
 
 <!-- coverage-supporting:begin -->
 ```
@@ -917,8 +955,9 @@ namespace package, supportingEvidence.entries[0]:
 ```
 <!-- coverage-supporting:end -->
 
-The text rendering of the binding package's section and row (the second
-entry, for `bind-b`, is `otherBinding`; OSCAL parameter lines are omitted):
+This is the text rendering of the section and the row of the binding package.
+The second entry, for `bind-b`, is `otherBinding`. The rendering omits the
+OSCAL parameter lines:
 
 <!-- coverage-supporting-text:begin -->
 ```
@@ -951,9 +990,9 @@ Supporting evidence: available (projection platform)
 
 ### Consumer fixtures
 
-`internal/coverage/testdata/supporting/` holds the fixtures shared with
-`add-supporting-evidence-attachments`. All are for binding `bind-a` of the
-pinned Moderate catalog:
+`internal/coverage/testdata/supporting/` holds the fixtures that
+`add-supporting-evidence-attachments` shares. All are for binding `bind-a` of
+the pinned Moderate catalog:
 
 | Fixture | Shows |
 | --- | --- |
@@ -961,21 +1000,23 @@ pinned Moderate catalog:
 | `empty.json` | Available, no associated document. |
 | `unavailable.json` | Enabled but unavailable (`RecordsUnavailable`). |
 | `current.json` | A current, available, valid datacenter audit for `bind-a` and `bind-b`. |
-| `expired.json`, `future.json` | The same association, expired and not yet valid at the report's `asOf`. |
+| `expired.json`, `future.json` | The same association, expired and not yet valid at the `asOf` of the report. |
 | `restricted.json` | A sanitized entry, as a namespace sees it. |
 
 `TestSupportingFixturesNeverChangeTechnicalEvidence` checks that no fixture
-changes anything technical. The attachment integration's own tests should
-produce contexts these fixtures describe, and parse them with
-`ParseSupportingContext`.
+changes anything technical. The tests of the attachment integration should
+produce contexts that these fixtures describe. They should parse the contexts
+with `ParseSupportingContext`.
 
 ## Framework neutrality
 
 Nothing in the model is specific to NIST. Identifiers, labels, groups and
-statement IDs come from the catalog, and coverage states come from the
-authored mappings. The test suite resolves a small non-NIST fixture with the
-same code. That fixture's controls look like `op1` and `op1.e1`, its statements
-like `op1-req-a`, and it uses a two-level profile chain and a C2P component
-definition. The fixture shows that the model works for another catalog. It is
+statement IDs come from the catalog. The authored mappings give the coverage
+states. The test suite resolves a small non-NIST fixture with the same code.
+The controls of that fixture look like `op1` and `op1.e1`, and its statements
+look like `op1-req-a`. It uses a two-level profile chain and a C2P component
+definition.
+
+The fixture shows that the model works for another catalog. It is
 not a production adapter for another framework. NIST SP 800-53 Rev. 5 Moderate
 is the first real content.
