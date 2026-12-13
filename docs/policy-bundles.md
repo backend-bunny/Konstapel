@@ -2609,18 +2609,20 @@ These items are not verified:
 ## Organization publication and mirroring
 
 An organization publishes its own bundles, or mirrors the official ones into a
-private registry, with the same format and the same verifier as the official
+private registry. It uses the same format and the same verifier as the official
 release. Nothing here is a second trust path.
 
 ### Publish your own bundle
 
-Build with `bundle.Build` and package like the official bundles, then run
-`bundlerelease publish` against your repository (`-registry HOST/PREFIX`,
-credential in `BUNDLE_REGISTRY_USERNAME` and `BUNDLE_REGISTRY_PASSWORD`) with
-`-signing key` (your Cosign key) or `-signing keyless` (your CI identity) and
-`-sources FILE` naming your publisher rule. Consumers reference the bundle
-through a `BundleSource` whose publisher rule pins your key fingerprint or
-issuer and identity, and the provenance source repository and builder. See
+Build with `bundle.Build` and package like the official bundles. Then run
+`bundlerelease publish` against your repository. Use `-registry HOST/PREFIX`.
+The credential is in `BUNDLE_REGISTRY_USERNAME` and `BUNDLE_REGISTRY_PASSWORD`.
+Use `-signing key` (your Cosign key) or `-signing keyless` (your CI identity).
+Use `-sources FILE` to name your publisher rule.
+
+Consumers reference the bundle through a `BundleSource`. The publisher rule of
+this `BundleSource` pins your key fingerprint or issuer and identity. It also
+pins the provenance source repository and builder. See
 [Signing, trust roots and rotation](#signing-trust-roots-and-rotation).
 
 ### Mirror a published bundle
@@ -2631,30 +2633,36 @@ BUNDLE_REGISTRY_USERNAME=... BUNDLE_REGISTRY_PASSWORD=... \
     -to registry.example.org/mirror/NAME -digest sha256:HEX
 ```
 
-The source is read anonymously; the destination is written with the
-credential. The copy is by digest and never rewrites bytes: the subject
+The command reads the source anonymously. It writes the destination with the
+credential. The copy is by digest. It never rewrites bytes. The subject
 manifest, its layer, and the signature and provenance referrers keep their
-digests, so the original publisher's signature and provenance verify at the
-mirror. Point a `BundleSource` at the mirror with the same `publisher` rule
-and a different `repository`; the rule revision excludes the repository, so
+digests. Therefore the signature and provenance of the original publisher
+verify at the mirror.
+
+Point a `BundleSource` at the mirror with the same `publisher` rule and a
+different `repository`. The rule revision excludes the repository. Therefore
 only the location changes. A mirror is never a source of trust.
 
-The command refuses, before any write, a source that lacks the required
-signature or provenance referrers (`ErrMissingProofs`), and after the copy
-reads the destination back and fails if it does not return identical content
-and proofs. Publication-record referrers and tags are not copied; the
-consumer verifies by digest. A subject copied by other tools without its
-referrers is refused by verification (`ErrMissingProofs`).
+Before any write, the command refuses a source that lacks the required
+signature or provenance referrers (`ErrMissingProofs`). After the copy, the
+command reads the destination back. It fails if the destination does not return
+identical content and proofs. Publication-record referrers and tags are not
+copied. The consumer verifies by digest. A subject copied by other tools without
+its referrers is refused by verification (`ErrMissingProofs`).
 
 The command uses the system trust store for both registries and has no CA
-option. A destination with a private CA must be trusted by the machine that
-runs it: install the CA in the system store, or add it for the one command
-with Go's `SSL_CERT_DIR` (a directory holding the PEM file; Go still reads the
-system bundle file, so `ghcr.io` stays trusted), as the evidence below does.
-`SSL_CERT_FILE` instead replaces the system bundle and needs the public roots
-in the same file. The credential is sent only to the `-to` registry host.
+option. The machine that runs the command must trust a destination with a
+private CA. Install the CA in the system store.
 
-Check the mirror with the same command consumers rely on, under a copy of the
+Alternatively, add the private CA for the one command with Go's `SSL_CERT_DIR`.
+This variable is a directory that holds the PEM file. Go still reads the system bundle file. Therefore `ghcr.io`
+stays trusted. The evidence below uses this method.
+
+`SSL_CERT_FILE` instead replaces the system bundle and needs the public roots
+in the same file. The command sends the credential only to the `-to` registry
+host.
+
+Check the mirror with the same command that consumers rely on. Use a copy of the
 central source configuration in which only `repository` differs:
 
 ```sh
@@ -2663,19 +2671,20 @@ sed 's|repository: ghcr.io/backend-bunny/bundles/NAME|repository: registry.examp
 bundlerelease verify-release -sources mirror-sources.yaml -name NAME -digest sha256:HEX
 ```
 
-In the cluster, the mirror's `BundleSource` keeps the official `publisher`
-block and adds `credentialSecret` and `ca` (location access only; neither is
-part of the rule revision).
+In the cluster, the `BundleSource` of the mirror keeps the official `publisher`
+block. It adds `credentialSecret` and `ca`. These fields give location access
+only. Neither is part of the rule revision.
 
 ### Official release and its private mirror
 
-Run on 2026-11-12 by `KONSTAPEL_NETWORK_INTEROP=1 scripts/registry-compat.sh
-OUTPUT_DIR` (the `official mirror` cases, together with the rest of the suite;
-all 90 cases passed). It reads the
+This evidence comes from a run on 2026-11-12 of
+`KONSTAPEL_NETWORK_INTEROP=1 scripts/registry-compat.sh
+OUTPUT_DIR`. The run included the `official mirror` cases, together with the
+rest of the suite. All 90 cases passed. The run reads the
 [first official release](#first-official-release-konstapel-privileged-containers-010)
-anonymously from `ghcr.io` (nothing is written there) and mirrors it into the
-suite's private registries, over TLS with a throwaway CA and random htpasswd
-credentials:
+anonymously from `ghcr.io`. It writes nothing there. It mirrors the release into
+the private registries of the suite, over TLS with a throwaway CA and random
+htpasswd credentials:
 
 | | |
 | --- | --- |
@@ -2686,28 +2695,32 @@ credentials:
 
 What it shows:
 
-- the official release verifies directly: `release.VerifyRelease` reads it
-  anonymously (referrers through the tag schema) and the production verifier
+- The official release verifies directly. `release.VerifyRelease` reads it
+  anonymously, with referrers through the tag schema. The production verifier
   accepts it under `bundles/official-sources.yaml` with the embedded
-  public-good root (keyless signer and issuer as configured, source and
-  workflow commit `863f4853151bb342a46eefa57c31cb2d46e17cff`);
+  public-good root. The keyless signer and issuer are as configured. The source
+  and workflow commit is `863f4853151bb342a46eefa57c31cb2d46e17cff`.
 - `mirror.Mirror` copies the subject and exactly those two referrers into both
-  private registries; read through `kubeaccess` (ConfigMap CA added to the
-  system roots; a dockerconfigjson Secret for the distribution registry) the
-  mirror returns the identical manifest, layer and proof digests, and the
-  production verifier (`release.CheckRelease`, what `verify-release` runs)
-  accepts it under the official rule with only the location changed: the rule
-  revision stays `sha256:0812f19fc13d0ff42bba7420c2111c81ca9a87dbe11740be79c7e56f5184dcd8`
-  and the receipt equals the direct one except `retrievedFrom` (and the
-  verification time); the anonymous Zot mirror is also accepted by
-  `VerifyRelease` with only `repository` changed;
-- refused: the official subject copied without referrers (`ErrMissingProofs`,
-  and `mirror` refuses to copy it onward before any write); a copy that dropped
-  either the signature or the provenance referrer (`ErrMissingProofs`); the
-  official proofs re-pointed at a re-serialized official manifest or at
-  another bundle (`ErrNoValidProof`: the signed statement is for the official
-  digest); and the mirror under a rule naming a fork's workflow (`ErrSigner`);
-- the organization commands, with the throwaway CA added through
+  private registries. The reads go through `kubeaccess`, with a ConfigMap CA
+  that is added to the system roots and a dockerconfigjson Secret for the
+  distribution registry. The mirror returns the identical manifest, layer and
+  proof digests. The production verifier (`release.CheckRelease`, which
+  `verify-release` runs) accepts the mirror under the official rule with only
+  the location changed. The rule revision stays
+  `sha256:0812f19fc13d0ff42bba7420c2111c81ca9a87dbe11740be79c7e56f5184dcd8`.
+  The receipt equals the direct receipt except `retrievedFrom` and the
+  verification time. `VerifyRelease` also accepts the anonymous Zot mirror with
+  only `repository` changed.
+- These cases are refused:
+  - The official subject copied without referrers (`ErrMissingProofs`).
+    `mirror` refuses to copy this subject onward before any write.
+  - A copy that dropped either the signature or the provenance referrer
+    (`ErrMissingProofs`).
+  - The official proofs re-pointed at a re-serialized official manifest or at
+    another bundle. The result is `ErrNoValidProof`, because the signed
+    statement is for the official digest.
+  - The mirror under a rule that names the workflow of a fork (`ErrSigner`).
+- The organization commands follow. They run with the throwaway CA added through
   `SSL_CERT_DIR` and the credential in `BUNDLE_REGISTRY_*`:
 
   ```sh
@@ -2722,48 +2735,65 @@ What it shows:
   cosign verify-attestation "$MIRROR/org/konstapel-privileged-containers@$digest" --type slsaprovenance1 --certificate-identity "$id" --certificate-oidc-issuer "$iss"
   ```
 
-  `mirror` reports `proofs=2`; `verify-release` reports status `complete`
-  with the official signer, source and workflow commit and rule revision;
-  both Cosign commands pass against the Zot and the authenticated distribution
-  mirrors (Cosign fetching the public-good trusted root through Sigstore's TUF
-  repository) and `cosign verify` under the `refs/heads/dev` identity fails.
+  `mirror` reports `proofs=2`. `verify-release` reports status `complete` with
+  the official signer, source and workflow commit and rule revision. Both Cosign
+  commands pass against the Zot mirror and the authenticated distribution
+  mirror. Cosign fetches the public-good trusted root through the TUF repository
+  of Sigstore. A `cosign verify` under the `refs/heads/dev` identity fails.
 
-The case fails if the mirror drops a referrer, if verification at the mirror
-is skipped, or if the rule revision covered the repository; each was checked by
-a deliberately broken run. Not shown here: a mirror in a production registry
-product other than Zot and distribution, bearer-token registries, and the
-controller consuming the mirror on a cluster (the
-[walkthrough](integration/bundle-audit-walkthrough.md) consumes `ghcr.io`).
+The case fails if the mirror drops a referrer. It also fails if verification at
+the mirror is skipped, or if the rule revision covered the repository. A
+deliberately broken run checked each of these conditions.
+
+This evidence does not show these cases:
+
+- A mirror in a production registry product other than Zot and distribution.
+- Bearer-token registries.
+- The controller that consumes the mirror on a cluster. In the
+  [walkthrough](integration/bundle-audit-walkthrough.md), the controller
+  consumes `ghcr.io`.
 
 ### What has and has not been verified
 
-The registry compatibility suite (`scripts/registry-compat.sh`) copies a
-signed bundle from a distribution registry to a Zot with htpasswd writes:
-digests and proofs are identical, verification passes anonymously under the
-same rule with only the repository changed, a source without proofs is not
-mirrored and leaves nothing at the destination, and a subject-only copy fails
-verification. The official release and its private mirror are covered
+The registry compatibility suite (`scripts/registry-compat.sh`) copies a signed
+bundle from a distribution registry to a Zot with htpasswd writes. These results
+are verified:
+
+- The digests and proofs are identical.
+- Verification passes anonymously under the same rule with only the repository
+  changed.
+- A source without proofs is not mirrored and leaves nothing at the destination.
+- A subject-only copy fails verification.
+
+The official release and its private mirror are covered
 [above](#official-release-and-its-private-mirror). Mirroring from registries
 that require credentials for reading is not supported by the command.
 
 ## Safe materialization and the content cache
 
-Package `internal/bundle/cache` turns the digest-verified manifest and layer
-bytes from the [registry adapter](#registry-retrieval) into an extracted,
-verified, immutable tree on local disk that rendering and the assessment
-producer will read, retains the verification evidence beside it, and pins
-entries with leases. Package `internal/bundle/resolve` composes retrieval,
-the cache, the [verifier](#receipts-and-recheck) and in-memory acceptance
-records into one resolution of a pinned digest. The controller builds both when
-bundle sources are enabled (see [Controller wiring](#controller-wiring)); the
-chart does not mount a cache volume yet.
+Package `internal/bundle/cache` does these things:
 
-A cache entry is never an authorization. It proves only that the stored bytes
-are the ones the manifest digest names and that they passed the archive policy,
-the inventory check and the content check when stored. Trust, source rules and
-compatibility are evaluated separately, as an
-[acceptance](#acceptance-is-separate-from-cached-bytes) under the revisions
-current when the content is used.
+- It turns the digest-verified manifest and layer bytes from the
+  [registry adapter](#registry-retrieval) into an extracted, verified, immutable
+  tree on local disk. Rendering and the assessment producer will read this tree.
+- It retains the verification evidence beside the tree.
+- It pins entries with leases.
+
+Package `internal/bundle/resolve` composes retrieval, the cache, the
+[verifier](#receipts-and-recheck) and in-memory acceptance records into one
+resolution of a pinned digest. The controller builds both when bundle sources
+are enabled (see [Controller wiring](#controller-wiring)). The chart does not
+mount a cache volume yet.
+
+A cache entry is never an authorization. It proves only these facts:
+
+- The stored bytes are the ones that the manifest digest names.
+- The bytes passed the archive policy, the inventory check and the content check
+  when the cache stored them.
+
+Trust, source rules and compatibility are evaluated separately, as an
+[acceptance](#acceptance-is-separate-from-cached-bytes) under the revisions that
+are current when the content is used.
 
 ### Layout
 
@@ -2777,21 +2807,31 @@ current when the content is used.
 | `.lock` | the owner lock |
 
 Entries are addressed by the OCI manifest digest, the same identity targeting
-uses. A layer shared by two manifests is stored once. The integrity record
-holds the manifest and layer digests and sizes, the canonical inventory
-(`content`) digest, the digest of `bundle.json`, name, version, file count and
-unpacked size. It contains no time, so identical content always yields an
-identical record. Files are created read-only (`0444`, never executable,
-setuid, setgid or sticky). Directories are `0755` beneath a `0700` root.
-Archive modes, owners, times and extended attributes are ignored.
+uses. A layer shared by two manifests is stored once. The integrity record holds
+these items:
+
+- The manifest and layer digests and sizes.
+- The canonical inventory (`content`) digest.
+- The digest of `bundle.json`.
+- The name, the version, the file count and the unpacked size.
+
+The record contains no time. Therefore identical content always yields an
+identical record.
+
+Files are created read-only (`0444`, never executable, setuid, setgid or
+sticky). Directories are `0755` beneath a `0700` root. Archive modes, owners,
+times and extended attributes are ignored.
 
 ### Limits and defaults
 
-`cache.DefaultLimits()`. Every value is configurable, and `Limits.Validate`
-rejects non-positive values, values beyond what a filesystem can hold
-(a component above 255 bytes, a path above 3072 bytes), a descriptor limit
-above the unpacked limit, and a capacity that cannot hold one maximal entry
-while it stages.
+The defaults are `cache.DefaultLimits()`. Every value is configurable.
+`Limits.Validate` rejects these values:
+
+- Non-positive values.
+- Values beyond what a filesystem can hold (a component above 255 bytes, a path
+  above 3072 bytes).
+- A descriptor limit above the unpacked limit.
+- A capacity that cannot hold one maximal entry while the entry stages.
 
 | Limit | Default |
 | --- | --- |
@@ -2808,8 +2848,8 @@ Decompressed tar metadata (headers, PAX records, padding) is bounded at 16 KiB
 per entry on top of the unpacked limit. Capacity is charged in whole 4 KiB
 blocks per file and directory, at least one block each, to approximate disk
 allocation. With the defaults, one maximal entry plus its staging and its
-retained evidence needs about 372 MiB, and `Validate` requires the capacity to
-hold at least that.
+retained evidence needs about 372 MiB. `Validate` requires the capacity to hold
+at least this amount.
 
 ### Archive policy
 
@@ -2823,19 +2863,19 @@ or writing the bytes it governs. It rejects the following:
   `bundle.json` are rejected using the shared `bundle.ValidPayloadPath` rule.
   Over-long paths, over-long components and over-deep paths are rejected too.
 - **Entry types.** Symlinks, hardlinks, character and block devices, FIFOs,
-  directory entries (directories are implied by file paths and created by the
-  cache), contiguous files, PAX global headers and any other non-regular type.
-  tar cannot carry sockets.
+  directory entries, contiguous files, PAX global headers and any other
+  non-regular type. For directory entries, file paths imply the directories and
+  the cache creates them. tar cannot carry sockets.
 - **Collisions.** Any two paths that would collide on a case-insensitive
-  filesystem. This covers exact duplicates, case variants of a file or of
-  any directory component, and a path used both as a file and as a directory.
-  Unicode is not admitted at all, so normalization collisions (NFC/NFD, the
-  Kelvin sign) are impossible by construction rather than detected by
-  tables.
+  filesystem. This covers exact duplicates and case variants of a file or of
+  any directory component. It also covers a path used both as a file and as a
+  directory. Unicode is not admitted at all, so normalization collisions
+  (NFC/NFD, the Kelvin sign) are impossible by construction rather than
+  detected by tables.
 - **Malformed streams.** Data that is not gzip, a truncated or corrupt gzip
-  stream, a bad CRC or length, a second gzip member, bytes after the gzip
-  stream, anything other than zero padding after the tar end-of-archive marker,
-  truncated entries, and entry sizes that lie in either direction. A missing
+  stream, and a bad CRC or length. A second gzip member and bytes after the gzip
+  stream. Anything other than zero padding after the tar end-of-archive marker.
+  Truncated entries, and entry sizes that lie in either direction. A missing
   end-of-archive marker is tolerated, because the inventory check enforces
   completeness.
 - **Limits.** Any limit above. The compressed limit is enforced on bytes read.
@@ -2860,9 +2900,9 @@ or writing the bytes it governs. It rejects the following:
    nothing.
 4. Create `staging/<random>/` with 128 random bits, never a name derived from
    the archive. Write and fsync both blobs. Extract in a second pass under the
-   same policy: every file is created with `O_CREATE|O_EXCL` inside an
-   `os.Root` confined to the cache root, written exactly its declared size,
-   then fsynced and closed. Directories are synced deepest first.
+   same policy. Create every file with `O_CREATE|O_EXCL` inside an `os.Root`
+   confined to the cache root. Write exactly the declared size of the file. Then
+   fsync and close the file. Sync directories deepest first.
 5. Verify the staged tree on disk against the inventory derived from the
    layer. This is the on-disk equivalent of `Descriptor.VerifyPayload`, and it
    also rejects links, special files, unexpected directories and writable or
@@ -2873,11 +2913,14 @@ or writing the bytes it governs. It rejects the following:
    nothing.
 7. Write and sync the record and the staging directories.
 8. Promote under a commit lock. If an intact entry for the digest already
-   exists, discard the staged copy and return the existing entry, never
-   replacing it. Otherwise rename the blobs into `blobs/sha256/` (keeping an
-   intact existing blob and atomically replacing a corrupt one with the
-   verified copy), sync that directory, and rename the entry directory into
-   `content/sha256/`. That rename is the commit point. Finally sync `content/`.
+   exists, discard the staged copy. Return the existing entry and never replace
+   it. Otherwise do these actions in order:
+   - Rename the blobs into `blobs/sha256/`. Keep an intact existing blob.
+     Atomically replace a corrupt existing blob with the verified copy.
+   - Sync that directory.
+   - Rename the entry directory into `content/sha256/`. That rename is the
+     commit point.
+   - Finally sync `content/`.
 
 Every failure removes the staging directory and releases the reservation on
 every exit path, including a panic. Existing entries and anything outside the
@@ -2890,22 +2933,25 @@ after the same rollback.
 ### Reuse, integrity and recovery
 
 `Cache.Get(ctx, digest)` (and `Verify`) re-verifies an entry from its path
-digest down on every call, with no trust in the record. It checks that:
+digest down on every call, with no trust in the record. It checks these facts:
 
-- the manifest blob hashes to the digest and has the bundle shape;
-- the layer blob hashes to the digest the manifest names and passes the
-  archive policy as it is re-read;
-- the record is byte-for-byte the record those bytes produce;
-- the tree is exactly the inventory re-derived from the layer.
+- The manifest blob hashes to the digest and has the bundle shape.
+- The layer blob hashes to the digest that the manifest names and passes the
+  archive policy as it is re-read.
+- The record is byte-for-byte the record that those bytes produce.
+- The tree is exactly the inventory re-derived from the layer.
 
-A mismatch returns `ErrCorrupt`. The entry is first renamed out of
-`content/`, so it disappears atomically, and is then deleted. A corrupt entry
-is never returned. `Entry.Layer()` and `Entry.Manifest()` re-read the blobs
-and check their digests. The layer is the input `Verifier.Recheck` takes.
+A mismatch returns `ErrCorrupt`. The entry is first renamed out of `content/`.
+Therefore it disappears atomically. The entry is then deleted. A corrupt entry
+is never returned.
+
+`Entry.Layer()` and `Entry.Manifest()` re-read the blobs and check their
+digests. The layer is the input `Verifier.Recheck` takes.
+
 Verification detects at-rest corruption. It does not defend against another
-writer modifying the tree while it is in use: the cache root belongs to the
-controller alone. Limits apply on reuse too, so lowering them makes larger
-stored entries unusable.
+writer that changes the tree while it is in use. The reason is that the cache
+root belongs to the controller alone. Limits apply on reuse too. Therefore, if
+you lower the limits, larger stored entries become unusable.
 
 `Open` takes an exclusive `flock` on `.lock`, so a second owner, in-process or
 not, gets `ErrInUse`. Because of the lock, Open can treat all of `staging/` as
@@ -2923,65 +2969,82 @@ staging debris that the next Open removes.
 stored entry ([receipts and recheck](#receipts-and-recheck)), replacing any
 earlier one. It refuses, before writing anything, material that fails
 `RecheckBundle.Check`, is for another subject, or exceeds `MaxProofBytes`.
-Its charge (whole blocks of the file) is reserved first, evicting other
-unleased entries if needed but never the entry itself; the file is written in
-staging, fsynced and renamed over the old one under the commit lock, so either
-the old or the new material is in place after a crash.
 
-`Cache.Proofs(digest)` re-reads the file on every call and checks its size, the
-SHA-256 recorded when it was written (in memory, and in the file header after a
-restart), the strict canonical decoding (`verify.DecodeRecheckBundle`, which
-also checks every retained digest) and that it is for exactly this digest.
-Material that fails is removed and `ErrCorrupt` returned; the entry itself is
-kept, and `ErrNoProofs` follows until verified material is stored again. The
-material is removed with its entry on every removal path, and `Open` removes
+Its charge (whole blocks of the file) is reserved first. If needed, this
+reservation evicts other unleased entries, but never the entry itself. The file
+is written in staging, fsynced and renamed over the old one under the commit
+lock. Therefore either the old or the new material is in place after a crash.
+
+`Cache.Proofs(digest)` re-reads the file on every call. It checks these items:
+
+- The size of the file.
+- The SHA-256 recorded when it was written (in memory, and in the file header
+  after a restart).
+- The strict canonical decoding (`verify.DecodeRecheckBundle`, which also checks
+  every retained digest).
+- That the file is for exactly this digest.
+
+Material that fails is removed, and `ErrCorrupt` is returned. The entry itself
+is kept. `ErrNoProofs` follows until verified material is stored again. The
+material is removed with its entry on every removal path. `Open` removes
 material whose entry is gone or whose header is malformed (`Recovery().Proofs`).
-It is evidence for a recheck under current trust, never a decision: a
-well-formed file carrying other valid material for the subject is served after
-a restart (only the header hash remains to compare with), and the recheck then
-judges it like any other evidence.
+
+The retained material is evidence for a recheck under current trust. It is never
+a decision. After a restart, the cache serves a well-formed file that carries
+other valid material for the subject. Only the header hash remains to compare
+with. The recheck then judges this material like any other evidence.
 
 ### Capacity
 
 The charge covers stored blobs, entries, retained evidence and in-flight
-reservations, and `Stats()` reports it: capacity, used and reserved bytes,
-the number of leases, and per entry its charge (including its evidence, and
-its layer blob unless shared), the evidence charge, its leases and its last
-use. Reservation is the single admission point and entry removal a single
-internal path (detach from the index, then remove the files, then release the
-charge).
+reservations. `Stats()` reports the charge with these values:
+
+- The capacity, the used bytes and the reserved bytes.
+- The number of leases.
+- Per entry: its charge (including its evidence, and its layer blob unless
+  shared), the evidence charge, its leases and its last use.
+
+Reservation is the single admission point. Entry removal is a single internal
+path (detach from the index, then remove the files, then release the charge).
 
 ### Leases and eviction
 
 `Cache.Acquire(digest, holder, owner)` pins a stored entry and returns a
-`bundle.Lease` with a random 128-bit ID; `Release(lease)` ends it. Holders are
-`profile` (a desired profile references it), `applied` (the last applied
+`bundle.Lease` with a random 128-bit ID. `Release(lease)` ends the lease. Holders
+are `profile` (a desired profile references it), `applied` (the last applied
 contribution uses it) and `assessment` (an active assessment snapshot needs
-it). Several owners can lease one entry, each with its own lease. Only the
-exact lease returned can be released: an unknown, already released or altered
-lease (another owner, holder, digest or time under a known ID) is `ErrLease`
-and releases nothing. `PutLeased` stores content and leases it atomically, so
-it cannot be evicted between the two. Leases live in memory only; after a
-restart there are none, and owners re-acquire them from their own state.
+it). Several owners can lease one entry, each with its own lease.
+
+Only the exact lease returned can be released. An unknown, already released or
+changed lease (another owner, holder, digest or time under a known ID) is
+`ErrLease` and releases nothing. `PutLeased` stores content and leases it
+atomically. Therefore the content cannot be evicted between these two actions.
+Leases live in memory only. After a restart there are none, and owners
+re-acquire them from their own state.
 
 When a reservation does not fit, the cache evicts unleased entries in
-least-recently-used order (`Get` and `Acquire` count as use; ties go to the
-smaller digest). It first computes the shortest such prefix whose removal frees
-enough, counting a shared layer blob only when every entry using it is a
-victim. Only if that prefix suffices are the victims detached from the index
-and removed, under the commit lock, so no lease can be taken on a chosen
-victim. Otherwise the reservation fails with `ErrCapacity` having evicted and
-written nothing. Leased entries are never evicted: when leases pin too much of
-the capacity, new content fails rather than displacing content that is still
-needed. Eviction never touches staging, `OnRemove` reports each removed digest
-(the resolver drops its acceptances), and `Get` of an entry evicted while it
+least-recently-used order. `Get` and `Acquire` count as use. Ties go to the
+smaller digest. The cache first computes the shortest such prefix whose removal
+frees enough. It counts a shared layer blob only when every entry that uses it
+is a victim.
+
+Only if the shortest prefix suffices does the cache detach the victims from the
+index and remove them. It does this under the commit lock, so no lease can be
+taken on a chosen victim. If the prefix does not suffice, the reservation fails
+with `ErrCapacity`, having evicted and written nothing.
+
+Leased entries are never evicted. When leases pin too much of the capacity, new
+content fails. The cache does not displace content that is still needed.
+
+Eviction never touches staging. `OnRemove` reports each removed digest (the
+resolver drops its acceptances). A `Get` of an entry that was evicted while it
 was being read is `ErrNotFound`, never a corrupt read. An entry's files stay
 valid only while a lease is held.
 
 A leased entry is removed only when it is found corrupt. Its holders then get
-`ErrCorrupt` from `Get`, never the bytes, until they release it or the verified
-bytes are stored again under the same digest (the leases then pin the new
-copy).
+`ErrCorrupt` from `Get`, never the bytes. This lasts until they release it or
+the verified bytes are stored again under the same digest. The leases then pin
+the new copy.
 
 ### Acceptance is separate from cached bytes
 
@@ -3001,35 +3064,38 @@ revisions is never found. `Acceptances.InvalidateSource`, `InvalidateDigest`,
 Nothing is persisted: after a restart no acceptance exists until one is
 recomputed from retained evidence or a fresh verification.
 
-**Concurrent changes.** A resolution captures invalidation generations
-(global, per source and per digest) before it reads the revisions. It records
-its acceptance only if those generations and the revisions are unchanged, and
-checks both again immediately before adoption; otherwise it fails with
-`ErrStale`, records and adopts nothing, and releases its lease. Whoever changes
-configuration must first make `Revisions` return the new value and then
-invalidate, so a resolution either sees the new revisions or is refused.
-`Resolver.Confirm(handle)` repeats the check for a caller about to apply an
-earlier result.
+**Concurrent changes.** A resolution captures invalidation generations (global,
+per source and per digest) before it reads the revisions. It records its
+acceptance only if those generations and the revisions are unchanged. It checks
+both again immediately before adoption. If a generation or a revision differs at
+either check, the resolution fails with `ErrStale`. It records and adopts
+nothing, and it releases its lease.
+
+Whoever changes configuration must first make `Revisions` return the new value
+and then invalidate. Therefore a resolution either sees the new revisions or is
+refused. `Resolver.Confirm(handle)` repeats the check of the generations and the
+revisions for a caller about to apply an earlier result.
 
 ### Resolution and registry outages
 
 `Resolver.Resolve(ctx, {Name, Digest, Holder, Owner})` takes the source
 configured now for `Name`, leases the cached entry if there is one (and checks
-its integrity), then:
+its integrity). Then it uses the first of these paths that applies:
 
-1. an acceptance under the current revisions: the cached content is served,
-   with no registry request and no verification;
-2. otherwise, cached content with retained evidence: `Verifier.Recheck` under
-   the current rule and trust material, offline, then the compatibility check.
-   The receipt in the evidence is never used; the handle carries the
-   recomputed one, and changed claims replace the stored evidence;
-3. otherwise retrieval by digest through the registry adapter, full
-   verification (`Verifier.Accept`), the compatibility check, `PutLeased` and
-   `PutProofs`.
+1. If there is an acceptance under the current revisions, the resolver serves
+   the cached content. It makes no registry request and does no verification.
+2. Otherwise, if there is cached content with retained evidence, the resolver runs
+   `Verifier.Recheck` under the current rule and trust material, offline. Then
+   it runs the compatibility check. The receipt in the evidence is never used.
+   The handle carries the recomputed receipt. Changed claims replace the stored
+   evidence.
+3. Otherwise, the resolver retrieves the content by digest through the registry
+   adapter. It runs full verification (`Verifier.Accept`) and the compatibility
+   check. Then it runs `PutLeased` and `PutProofs`.
 
 It returns a `bundle.ResolvedContent` with a new lease that the caller
 releases (`Resolver.Release`), or an error wrapping `ErrUnresolved` with no
-lease held. There are no retries: the caller re-runs resolution.
+lease held. There are no retries. The caller re-runs resolution.
 
 | Situation, registry unavailable | Result |
 | --- | --- |
@@ -3049,21 +3115,26 @@ fresh evidence when that satisfies current trust.
 ### Restart and persistent storage
 
 The same rules apply to the default `emptyDir` and to an operator-provided
-persistent directory. After a restart `Open` recovers as described above,
-entries and evidence are re-verified on use and anything corrupt is removed and
-never served, and no acceptance or lease exists: acceptances are recomputed
-from retained evidence under the configuration current then, and leases are
-re-acquired by their owners. Reopening with a lower capacity keeps every entry;
-the next admission evicts unleased entries as needed, or fails with
-`ErrCapacity` if leases pin too much.
+persistent directory. After a restart, these things are true:
+
+- `Open` recovers as described above.
+- Entries and evidence are re-verified on use. Anything corrupt is removed and
+  never served.
+- No acceptance or lease exists. Acceptances are recomputed from retained
+  evidence under the configuration that is current at that time. Leases are
+  re-acquired by their owners.
+
+Reopening with a lower capacity keeps every entry. The next admission evicts
+unleased entries as needed, or fails with `ErrCapacity` if leases pin too much.
 
 ### Cache lifetime and outage behavior
 
-What an operator can rely on. The cache is a performance and availability aid
-for bundle content, never a source of trust and never durable storage.
+This section describes what an operator can rely on. The cache is a performance
+and availability aid for bundle content. It is never a source of trust and never
+durable storage.
 
-**What survives what.** The default cache directory is a bounded `emptyDir`
-(not mounted by the chart yet; see below). An `emptyDir` lives as long as its
+**What survives what.** The default cache directory is a bounded `emptyDir`. The
+chart does not mount it yet (see below). An `emptyDir` lives as long as its
 Pod, so:
 
 | Event | Cached content and retained evidence | Acceptances and leases |
@@ -3074,21 +3145,23 @@ Pod, so:
 | Lowering the capacity on reopen | every entry is kept; the next admission evicts unleased entries or fails with `ErrCapacity` | lost, as above |
 
 Nothing in the default configuration promises that cached bytes survive a Pod
-replacement, and nothing here should be read as durable storage. A persistent
+replacement. Nothing here should be read as durable storage. A persistent
 volume is an operator choice that only changes how often content has to be
-fetched again; it never changes what is trusted.
+fetched again. It never changes what is trusted.
 
 **What a cache hit means.** Cached bytes are never authorization. Serving them
 needs an acceptance under the current source rule, trust material (root or
-key) and compatibility revision, recomputed offline from the retained evidence
-when none is held (`Verifier.Recheck`; the stored receipt is data to compare
-against, not authority). Rotating registry credentials or pointing the source at
-a mirror changes none of those revisions, so it invalidates nothing. A changed
-rule, key, root or provider contract does, and the next resolution either
-re-verifies or fails.
+key) and compatibility revision. The acceptance is recomputed offline from the
+retained evidence when none is held (`Verifier.Recheck`). The stored receipt is
+data to compare against, not authority.
 
-**What operators see, and what to do.** Every failure is `ErrUnresolved`
-without a lease held; the controller (group 5) turns them into status
+Rotating registry credentials or pointing the source at a mirror changes none of
+the three revisions of an acceptance (rule, trust and compatibility). Therefore
+it invalidates no acceptance. A changed rule, key, root or provider contract
+invalidates acceptances. Then the next resolution either re-verifies or fails.
+
+**What operators see, and what to do.** Every failure is `ErrUnresolved`, and no
+lease is held. The controller (group 5) turns these failures into status
 conditions. Applied policies are never removed because resolution failed.
 
 | Result | Meaning | Action |
@@ -3104,111 +3177,142 @@ conditions. Applied policies are never removed because resolution failed.
 **Registry outages.** With the registry down, a bundle resolves only if its
 content and complete evidence are still cached and still satisfy the current
 trust configuration. A wiped cache, missing evidence, or changed trust stays
-unresolved; there is no stale success and no verification is skipped.
+unresolved. There is no stale success, and no verification is skipped.
 
-**Applied policies.** Resolution decides whether content may be newly used, not
-whether already applied policies keep running. When content becomes unresolved,
-policies already applied stay in place and are reported as stale or unresolved
-with the applied and desired revisions kept apart; content that failed to
-resolve is never newly installed or reapplied, and an exception cannot newly
-authorize anything meanwhile. After a process or cache loss the controller
-reconstructs applied ownership through the targeting contract; cached status
-alone never authorizes content. That reporting is the controller's (group 5) and
-is not implemented yet.
+**Applied policies.** Resolution decides whether content may be newly used. It
+does not decide whether already applied policies keep running. When content
+becomes unresolved, policies already applied stay in place. They are reported as
+stale or unresolved with the applied and desired revisions kept apart. That
+reporting is the controller's (group 5) and is not implemented yet.
 
-**Sizing.** The defaults (1 GiB total, 64 MiB compressed and 256 MiB unpacked
-per entry, 16 MiB of retained evidence per entry) exist to bound hostile
-content; the official bundle is well under 1 MiB compressed. Size the volume
-for the bundles you configure plus the worst-case reservation of one entry
-(about 372 MiB at the defaults), which is the minimum the configuration
-validation accepts.
+Content that failed to resolve is never newly installed or reapplied. While
+content is unresolved, an exception cannot newly authorize anything. After a
+process or cache loss, the controller reconstructs applied ownership through the
+targeting contract. Cached status alone never authorizes content.
+
+**Sizing.** The defaults exist to bound hostile content. They are 1 GiB total,
+64 MiB compressed and 256 MiB unpacked per entry, and 16 MiB of retained
+evidence per entry. The official bundle is well under 1 MiB compressed. Size the volume
+for the bundles that you configure plus the worst-case reservation of one entry
+(about 372 MiB at the defaults). This worst-case reservation is the minimum that
+the configuration validation accepts.
 
 **How the cases are tested.** `TestOutage` in `internal/bundle/resolve` runs
-each scenario above with and without a process restart, against a registry that
-is down and records whether it was called: reuse after restart (offline recheck,
-no registry request), a lost cache (the whole directory removed, as on Pod
-replacement) giving `ErrContentUnavailable`, missing and corrupt evidence giving
-`ErrProofUnavailable`, corrupt content, rotated-out or replaced keys and a
-changed builder giving `ErrUntrusted`, a removed source, an incompatible
-provider, and recovery when the registry returns. The cache package tests cover
-corruption and capacity after restart. The stale-applied-policy reporting is
-verified with the controller wiring, so task 4.5 is not ticked.
+each scenario above with and without a process restart. It runs against a
+registry that is down and records whether it was called. The scenarios are:
+
+- Reuse after restart (offline recheck, no registry request).
+- A lost cache (the whole directory removed, as on Pod replacement), which gives
+  `ErrContentUnavailable`.
+- Missing and corrupt evidence, which give `ErrProofUnavailable`.
+- Corrupt content.
+- Rotated-out or replaced keys and a changed builder, which give `ErrUntrusted`.
+- A removed source.
+- An incompatible provider.
+- Recovery when the registry returns.
+
+The cache package tests cover corruption and capacity after restart. The
+stale-applied-policy reporting is verified with the controller wiring, so task
+4.5 is not ticked.
 
 ### Not done yet
 
-- The cache volume itself: the default bounded `emptyDir` (which does not
+- The cache volume itself. The default bounded `emptyDir` (which does not
   survive Pod replacement) and the optional operator-provided persistent volume
-  are described above, but neither is mounted by the chart yet; and the
-  controller's reporting of stale applied policies (task 4.5 stays unticked
-  until it is verified with the controller wiring).
-- Controller wiring (group 5): configuration and Secret/ConfigMap watches
-  feeding `Revisions` and the invalidation calls, installing the compatibility
-  check and the content source ([using resolved bundles as a content
-  source](#using-resolved-bundles-as-a-content-source)), re-acquiring leases
-  from applied ownership after a restart, status conditions, retries, and the
-  chart's cache volume.
+  are described above. Neither is mounted by the chart yet.
+- The reporting of stale applied policies by the controller. Task 4.5 stays
+  unticked until it is verified with the controller wiring.
+- Controller wiring (group 5). It covers these items:
+  - Configuration and Secret/ConfigMap watches that feed `Revisions` and the
+    invalidation calls.
+  - Installation of the compatibility check and the content source ([using
+    resolved bundles as a content source](#using-resolved-bundles-as-a-content-source)).
+  - Re-acquisition of leases from applied ownership after a restart.
+  - Status conditions and retries.
+  - The cache volume of the chart.
 
 ### What has and has not been verified
 
-Verified by unit tests on a real temporary directory with `-race`. A
+Unit tests verify the cache on a real temporary directory with `-race`. A
 failure-injecting filesystem wrapper simulates `ENOSPC`, a process crash at
 every mutating step of a `Put`, and a panic. The tests cover:
 
-- every rejection class above, each checked to leave a snapshot of the cache
-  root, a sibling directory and a symlink unchanged and to perform no write;
-- the official bundle round trip, equal to `bundle.Unpack`;
-- inventory mismatches;
-- promotion atomicity seen by a polling observer, and commit ordering;
-- the destination-exists race, coalescing, and exact admission under
-  concurrent capacity pressure;
-- corruption of every stored component, with and without a restart, and
-  recovery;
-- retained evidence: round trip, replacement and restart, refusal without
-  writing, corruption of every part of the file with and without a restart,
-  reservation before writing (refused with zero writes and zero evictions,
-  never evicting its own entry), removal with its entry, `ENOSPC` while
-  writing it, concurrent replacement, and a crash at every mutating step of
-  `PutProofs`;
-- leases (several owners, double, foreign and altered releases), exact LRU
-  victim order and tie-break, refusal with zero evictions and writes when
-  leases pin the capacity, all-or-nothing eviction after reopening with a lower
-  capacity, eviction racing a `Get` at a deterministic point (`ErrNotFound` for
-  an unleased entry, untouched when leased), a leased entry found corrupt, and
-  a concurrent put/evict/lease stress test, with the accounting recounted from
-  disk afterwards.
+- Every rejection class above. Each class is checked to leave a snapshot of the
+  cache root, a sibling directory and a symlink unchanged and to perform no
+  write.
+- The official bundle round trip, which is equal to `bundle.Unpack`.
+- Inventory mismatches.
+- Promotion atomicity as a polling observer sees it, and commit ordering.
+- The destination-exists race, coalescing, and exact admission under concurrent
+  capacity pressure.
+- Corruption of every stored component, with and without a restart, and
+  recovery.
+- Retained evidence:
+  - The round trip, replacement and restart.
+  - Refusal without writing.
+  - Corruption of every part of the file, with and without a restart.
+  - Reservation before writing (refused with zero writes and zero evictions,
+    and it never evicts its own entry).
+  - Removal with its entry.
+  - `ENOSPC` while writing the evidence.
+  - Concurrent replacement.
+  - A crash at every mutating step of `PutProofs`.
+- Leases and eviction:
+  - Leases (several owners, double, foreign and changed releases).
+  - Exact LRU victim order and tie-break.
+  - Refusal with zero evictions and writes when leases pin the capacity.
+  - All-or-nothing eviction after reopening with a lower capacity.
+  - Eviction racing a `Get` at a deterministic point (`ErrNotFound` for an
+    unleased entry, untouched when leased).
+  - A leased entry found corrupt.
+  - A concurrent put/evict/lease stress test, with the accounting recounted from
+    disk afterwards.
 
 The resolver is tested with the real Cosign organization-key fixtures of the
 official bundle ([provenance verification](#provenance-verification)), a fake
-registry and real temporary directories: the three resolution paths, every
-acceptance key component (each change misses, a mirror or credential or CA
-change hits), every outage row above with and without a restart, an edited
-receipt (replaced by the recomputed one) and a consistent receipt over
-another key's evidence (no acceptance), invalidation and revision changes
-injected exactly between verification and recording and between recording
-and adoption on both the retrieval and the recheck path (`ErrStale`, nothing
-recorded, no lease left), and a concurrent resolve/invalidate stress test.
+registry and real temporary directories. The tests cover these items:
 
-Not verified: behaviour on a real full disk or quota (only injected), a real
-power loss (fsync ordering is checked from the operation log, not by cutting
-power), filesystems other than the test host's, keyless trust-root swaps
-through the resolver (the verifier's own tests cover them), and anything in
-the controller.
+- The three resolution paths.
+- Every acceptance key component. Each change misses. A mirror or credential or
+  CA change hits.
+- Every outage row above, with and without a restart.
+- An edited receipt (replaced by the recomputed one) and a consistent receipt
+  over the evidence of another key (no acceptance).
+- Invalidation and revision changes that are injected exactly between
+  verification and recording and between recording and adoption. The tests
+  inject them on both the retrieval path and the recheck path. The result is
+  `ErrStale`, nothing recorded and no lease left.
+- A concurrent resolve/invalidate stress test.
+
+These items are not verified:
+
+- Behavior on a real full disk or quota (only injected).
+- A real power loss. The fsync ordering is checked from the operation log, not
+  by cutting power.
+- Filesystems other than the test host's.
+- Keyless trust-root swaps through the resolver (the verifier's own tests cover
+  them).
+- Anything in the controller.
 
 ## Using resolved bundles as a content source
 
-`internal/bundle/content.OCIContent` implements `targeting.ContentSource`, the
-seam the profile, binding and exception-admission code already consume through
-`LocalContent`. It owns no transport, trust or caching: `resolve.Resolver`
-decides whether the pinned digest may be used now, the content cache supplies
-the integrity-checked bytes, and targeting keeps rendering, names and
-revisions. The controller serves it through a router that keeps the vendored
+`internal/bundle/content.OCIContent` implements `targeting.ContentSource`. This
+is the seam that the profile, binding and exception-admission code already
+consume through `LocalContent`. It owns no transport, trust or caching. The
+responsibilities are split as follows:
+
+- `resolve.Resolver` decides whether the pinned digest may be used now.
+- The content cache supplies the integrity-checked bytes.
+- Targeting keeps rendering, names and revisions.
+
+The controller serves `OCIContent` through a router that keeps the vendored
 bundle on `LocalContent` (see [Controller wiring](#controller-wiring)).
 
 ### Mapping
 
 `Content(ctx, {Name, Digest})` resolves exactly that name and OCI manifest
 digest. A handle or cache entry for any other name or digest is
-`DigestMismatch`: content is never substituted.
+`DigestMismatch`. Content is never substituted.
 
 | `targeting.Content` field | Value |
 | --- | --- |
@@ -3219,75 +3323,90 @@ digest. A handle or cache entry for any other name or digest is
 | `Policies[name].SourceDigest` | `sha256:` and the descriptor's recorded sha256 of that file (the bytes are re-hashed against it on every read) |
 | `Policies[name].ParametersValidated`, `ParameterSchema` | `true`, and the bytes of the policy's `parameterSchema` file (`nil` when it declares none) |
 
-For the official bundle the result equals `LocalContent`'s for the vendored
-copy of the same policy file: same name, parsed manifest, source digest and
-scope. Only `Bundle.Name` and `Bundle.Digest` differ, so profile and binding
-governance (rendered names derived from the revision, owner labels and
-references, exception settings, mode, namespace selector, untouched rules) is
-unchanged; the revision moves only with the manifest digest.
+For the official bundle, the result equals the `LocalContent` result for the
+vendored copy of the same policy file. The name, the parsed manifest, the source
+digest and the scope are the same. Only `Bundle.Name` and `Bundle.Digest`
+differ. Therefore profile and binding governance is unchanged. This governance
+covers rendered names derived from the revision, owner labels and references,
+exception settings, mode, namespace selector and untouched rules. The revision
+moves only with the manifest digest.
 
 ### What is data and what is a policy
 
 Only files that a descriptor `policies[]` entry names, and whose inventory role
 is `policy`, are read as policies. Everything else is data and is never
-returned, rendered or applied: upstream Kyverno and Chainsaw test fixtures
-(the official bundle carries Pods, RBAC and a PolicyException under
-`.chainsaw-test/` and `.kyverno-test*/`), `tests/`, OSCAL documents, schemas,
-licenses, and a `policy`-role file that no `policies[]` entry names. A profile
-naming such a file gets `UnknownPolicy`.
+returned, rendered or applied. This includes these items:
 
-Scope is reported per policy, so one unsupported policy does not reject the
-bundle's others: `Namespaced` for a `policies.kyverno.io/v1` ValidatingPolicy
-whose every matched resource is a known namespaced workload resource,
-`Cluster` for one that matches cluster-scoped or unknown resources, and
-`Unsupported` (`targeting.ScopeUnsupported`) for another API or kind. The
-targeting resolver and the profile reconciler report both non-namespaced scopes
-as `UnsupportedScope`, and the renderer refuses them.
+- Upstream Kyverno and Chainsaw test fixtures (the official bundle carries Pods,
+  RBAC and a PolicyException under `.chainsaw-test/` and `.kyverno-test*/`).
+- `tests/`.
+- OSCAL documents, schemas and licenses.
+- A `policy`-role file that no `policies[]` entry names.
+
+A profile that names a file of one of these kinds gets `UnknownPolicy`.
+
+Scope is reported per policy. Therefore one unsupported policy does not reject
+the other policies of the bundle. These are the scope values:
+
+- `Namespaced` for a `policies.kyverno.io/v1` ValidatingPolicy whose every
+  matched resource is a known namespaced workload resource.
+- `Cluster` for a ValidatingPolicy that matches cluster-scoped or unknown
+  resources.
+- `Unsupported` (`targeting.ScopeUnsupported`) for another API or kind.
+
+The targeting resolver and the profile reconciler report both non-namespaced
+scopes as `UnsupportedScope`. The renderer refuses policies with either of these
+scopes.
 
 ### Compatibility
 
 `content.Compatibility{Controller, Providers}` implements the resolver's
 `Compatible` check (`Check`) and its compatibility revision (`Revision`).
-All rules must hold; each failure is one reason in the verdict:
+All rules must hold. Each failure is one reason in the verdict. The rules are:
 
 - `compatibility.provider` is in the installed provider allowlist, by default
   exactly `konstapel-kyverno/v1`. A bundle names a provider contract, never an
   executable, and cannot add one.
 - `compatibility.konstapel`, a minimum release, is at most the running
   controller's version under SemVer 2.0.0 precedence, ignoring build metadata.
-  A pre-release precedes its release: controller `0.2.0-rc.1` accepts
+  A pre-release precedes its release. Therefore controller `0.2.0-rc.1` accepts
   minimums up to `0.2.0-rc.1` (and every `0.1.x`) but not `0.2.0`. A
   controller version that is not SemVer is a configuration error. A bundle
   whose minimum exceeds the controller's version is `ContentUnavailable` with
-  class `Incompatible` and delivers nothing; the repository's bundles declare
-  the minimums in [Minimum controller release](#minimum-controller-release).
+  class `Incompatible` and delivers nothing. The bundles of the repository
+  declare the minimums in [Minimum controller release](#minimum-controller-release).
 - every declared OSCAL version is supported: `1.1.3` (authored component
   definitions) and `1.2.3` (the NIST documents).
 - `scope.os` is exactly `linux`: Konstapel supports only namespaced Linux
-  workloads, so a bundle that also or only claims another OS is incompatible
-  (an empty, repeated or unrecognized scope is already an invalid descriptor;
-  see [Descriptor](#descriptor-bundlejson)).
+  workloads, so a bundle that also or only claims another OS is incompatible.
+  An empty, repeated or unrecognized scope is already an invalid descriptor (see
+  [Descriptor](#descriptor-bundlejson)).
 
 `Revision` hashes a rules version, the controller version, the sorted and
 deduplicated allowlist and the supported OSCAL versions and OS. It changes when
-the allowlist or controller version changes and not otherwise, which drops
-acceptances recorded under the old contract.
+the allowlist or controller version changes, and it does not change otherwise.
+A changed `Revision` drops acceptances recorded under the old contract.
 
 ### Parameters
 
 The renderer does not render profile parameters, so `BundlePolicy.Parameters`
-stays `false` for OCI content exactly as for `LocalContent`, and the targeting
-resolver keeps rejecting any non-empty parameters with `InvalidConfiguration`
-rather than dropping them. `content.ValidateParameters(src, policy, raw)`
-checks parameters against the declared contract with
-`bundle.ValidatePolicyParameters`, which has `bundle.ValidateParameters`'
-semantics: a policy without a schema accepts no parameters, otherwise they must
-be a JSON object valid against the schema (duplicate keys are rejected; the
-schema decides whether unknown properties are allowed). It returns `nil` for a
-source with `ParametersValidated == false` (`LocalContent`), whose parameters
-stay governed by the resolver's gate alone. The explicit flag, rather than a
-`nil` schema, keeps "declares no parameters" distinct from "declares no
-contract". The controller uses it to give the rejection a precise reason.
+stays `false` for OCI content exactly as for `LocalContent`. The targeting
+resolver keeps rejecting any non-empty parameters with `InvalidConfiguration`.
+It does not drop them.
+
+`content.ValidateParameters(src, policy, raw)` checks parameters against the
+declared contract with `bundle.ValidatePolicyParameters`. This function has the
+semantics of `bundle.ValidateParameters`. A policy without a schema accepts no
+parameters. Otherwise the parameters must be a JSON object that is valid against
+the schema. Duplicate keys are rejected. The schema decides whether unknown
+properties are allowed.
+
+`content.ValidateParameters` returns `nil` for a source with
+`ParametersValidated == false` (`LocalContent`). The parameters of such a source
+stay governed by the resolver's gate alone. The code uses the explicit flag and
+not a `nil` schema. The flag keeps "declares no parameters" distinct from
+"declares no contract". The controller uses `content.ValidateParameters` to give
+the rejection a precise reason.
 
 ### Errors
 
@@ -3309,101 +3428,134 @@ class for detailed status:
 | `DigestMismatch` | a handle or entry that is not exactly the pinned name and digest |
 | `Malformed` | a policy path that is not an inventoried `policy` file, or a policy that is not YAML |
 
-`Detail` is bounded (512 bytes) and credential-free by construction: it holds
+`Detail` is bounded (512 bytes) and credential-free by construction. It holds
 the reference, the class sentinel's fixed text and the fixed texts of known
-registry, verification and cache sentinels found in the cause, never a raw
-cause message. `Unwrap` returns only the class sentinel (for example
-`resolve.ErrUntrusted`). A cancelled or expired caller context is returned as
-such and is not `ErrContentUnavailable`; a registry's own timeout is an outage
+registry, verification and cache sentinels found in the cause. It never holds a
+raw cause message. `Unwrap` returns only the class sentinel (for example
+`resolve.ErrUntrusted`).
+
+A cancelled or expired caller context is returned as such and is not
+`ErrContentUnavailable`. A registry's own timeout is an outage
 (`ContentUnavailable`). Errors that are not resolution outcomes, such as a
-closed cache, are returned unclassified so the reconcile fails and retries.
+closed cache, are returned unclassified, so the reconcile fails and retries.
 
 ### Leases and pins
 
-`Content` takes a short-lived `profile` lease (owner `content-read/<n>`),
-reads and parses the files, and releases the lease before returning, on every
+`Content` takes a short-lived `profile` lease (owner `content-read/<n>`) and
+reads and parses the files. It releases the lease before returning, on every
 path including errors, cancellation and a panic. The result is a deep copy that
-references no cache file, so callers hold nothing. Content that must stay
-available across reconciles is pinned with `Pin(ctx, ref, holder, owner)` for
-`bundle.HolderProfile` (a desired profile), `HolderApplied` (the last applied
-contribution) or `HolderAssessment` (an active assessment). A pin is resolved
-exactly as `Content` is and fails the same way; `Pin.Handle` is the resolved
-handle with its receipt, and `Pin.Release` is idempotent. Pins live in memory
-only: after a restart none exists and each owner re-establishes its pins from
-its own state. A pin keeps bytes; it never authorizes later use, which every
-`Content` call re-decides.
+references no cache file, so callers hold nothing.
+
+Content that must stay available across reconciles is pinned with
+`Pin(ctx, ref, holder, owner)` for `bundle.HolderProfile` (a desired profile),
+`HolderApplied` (the last applied contribution) or `HolderAssessment` (an active
+assessment). A pin is resolved exactly as `Content` is and fails the same way.
+`Pin.Handle` is the resolved handle with its receipt. `Pin.Release` is
+idempotent.
+
+Pins live in memory only. After a restart none exists, and each owner
+re-establishes its pins from its own state. A pin keeps bytes. It never
+authorizes later use. Every `Content` call re-decides that use.
 
 Each `Content` call re-verifies the cache entry twice (once in the resolver,
-once to read the files), which costs a full layer scan. The controller's router
+once to read the files). This costs a full layer scan. The controller's router
 memoizes results guarded by `Resolver.Confirm` (see
 [Memo](#memo-and-the-adoption-guard)).
 
 ### What is wired next
 
-Done: `internal/bundle/sources.Watcher` implements `Revisions` from the central
-ConfigMap and the referenced objects, the profile and binding reconcilers map
-`ContentError` classes to detailed conditions and requeues and accept
-`content.ValidateParameters`, and the controller builds the whole stack behind
-a flag (see [Controller wiring](#controller-wiring)), and the runtime chart
-enables it with live acceptance (see
-[Helm installation and live acceptance](#helm-installation-and-live-acceptance)).
+These parts are done:
+
+- `internal/bundle/sources.Watcher` implements `Revisions` from the central
+  ConfigMap and the referenced objects.
+- The profile and binding reconcilers map `ContentError` classes to detailed
+  conditions and requeues, and they accept `content.ValidateParameters`.
+- The controller builds the whole stack behind a flag (see
+  [Controller wiring](#controller-wiring)).
+- The runtime chart enables the stack with live acceptance (see
+  [Helm installation and live acceptance](#helm-installation-and-live-acceptance)).
 
 ### What has and has not been verified
 
-Unit tests in `internal/bundle/content` (`-race`, repeated, also with
-`-cpu 1`) use the real Cosign organization-key fixtures of the official bundle,
-the real resolver and cache on temporary directories and a fake registry that
-can be taken down. They cover the equality with `LocalContent`, the targeting
-resolver and renderer path (governance unchanged, revision from the manifest
-digest, unchanged by a mirror and credential change and advanced by another
-manifest digest), per-policy scopes, unknown policies, fixtures and unnamed
-`policy`-role files never served, every compatibility rule and the revision,
-incompatibility through the resolver and its recovery, parameters, offline
-reuse after a restart, a wiped cache with the registry down and its recovery,
-a rotated-out key and its restoration, a removed source, every error class
-(planted credentials never appear), context cancellation before and during
-resolution, zero leases after success, failure, cancellation, a panic and
-concurrent calls, and pins for each holder. Crafted bundles (unsupported
-scopes, fixtures, parameter schemas, a second digest) cannot carry real
-signatures, so they are stored in a real cache and served by a stand-in
-resolver that takes real leases. Ten safeguards were removed one at a time to
-confirm a test fails for each. Nothing here runs in a cluster or in the
-controller yet.
+Unit tests in `internal/bundle/content` (`-race`, repeated, also with `-cpu 1`)
+use these things:
+
+- The real Cosign organization-key fixtures of the official bundle.
+- The real resolver and cache on temporary directories.
+- A fake registry that can be taken down.
+
+The tests cover these items:
+
+- The equality with `LocalContent`.
+- The targeting resolver and renderer path:
+  - The governance is unchanged.
+  - The revision comes from the manifest digest.
+  - A mirror and credential change leaves the revision unchanged.
+  - Another manifest digest advances the revision.
+- Per-policy scopes.
+- Unknown policies.
+- Fixtures and unnamed `policy`-role files never served.
+- Every compatibility rule and the revision.
+- Incompatibility through the resolver and its recovery.
+- Parameters.
+- Offline reuse after a restart.
+- A wiped cache with the registry down, and its recovery.
+- A rotated-out key and its restoration.
+- A removed source.
+- Every error class (planted credentials never appear).
+- Context cancellation before and during resolution.
+- Zero leases after success, failure, cancellation, a panic and concurrent
+  calls.
+- Pins for each holder.
+
+Crafted bundles (unsupported scopes, fixtures, parameter schemas, a second
+digest) cannot carry real signatures. Therefore they are stored in a real cache
+and served by a stand-in resolver that takes real leases. Ten safeguards were
+removed one at a time to check that a test fails for each. Nothing here runs in
+a cluster or in the controller yet.
 
 ### Linking into the controller image
 
 Linking this package into `cmd/konstapel` adds 44 Go modules to the shipped
 image (sigstore-go, rekor, go-tuf, certificate-transparency-go, go-openapi,
-oras-go, go-containerregistry, OpenTelemetry and others) and about 7.3 MiB
-(+8.9%) to the unstripped linux/amd64 controller binary (85,478,075 to
-93,120,541 bytes with the resolver, verifier, registry client, cache and
-adapter reachable), measured with a throwaway command that was not committed.
+oras-go, go-containerregistry, OpenTelemetry and others). It also adds about
+7.3 MiB (+8.9%) to the unstripped linux/amd64 controller binary. The binary
+grows from 85,478,075 to 93,120,541 bytes with the resolver, verifier, registry
+client, cache and adapter reachable. A throwaway command that was not committed measured these values.
 
-`scripts/image/go-notices.py` would then fail: `go-licenses save` aborts with
-an unknown license for `github.com/in-toto/in-toto-golang` v0.11.0,
+`scripts/image/go-notices.py` would then fail. `go-licenses save` aborts with an
+unknown license for `github.com/in-toto/in-toto-golang` v0.11.0,
 `github.com/in-toto/attestation` v1.2.0 and
 `github.com/cyberphone/json-canonicalization`
-v0.0.0-20241213102144-19d51d7fe467. Each module ships a root `LICENSE`, but
-that file is the Apache-2.0 standard notice ("Licensed under the Apache
-License, Version 2.0 ...", 559 to 600 bytes), not the license text, and the
+v0.0.0-20241213102144-19d51d7fe467. Each module ships a root `LICENSE`. That
+file is the Apache-2.0 standard notice ("Licensed under the Apache License,
+Version 2.0 ...", 559 to 600 bytes), and it is not the license text. The
 classifier does not identify the notice. It is a classification problem, not a
-missing license. Every other added module is identified (Apache-2.0, MIT,
-BSD-2-Clause or BSD-3-Clause).
+missing license.
+
+Every other added module is identified (Apache-2.0, MIT, BSD-2-Clause or
+BSD-3-Clause).
 
 This is now implemented in `scripts/image/go-notices.py` (see
 [Container images](images.md#published-evidence) for how to review a version
-bump): an override table keyed by exact module path and version gives the SPDX
-identifier (`Apache-2.0`), the sha256 of the module's own `LICENSE` and the
-reason. Exactly those modules are passed to `go-licenses` with `--ignore`; their
-`LICENSE` is copied from the module archive after the archive's `h1:` hash is
-recomputed and compared with `go.sum`, it must match the recorded sha256, the
-full Apache-2.0 text (`scripts/image/licenses/Apache-2.0.txt`, itself pinned)
-is shipped beside it as `LICENSE-Apache-2.0.txt`, and the bundled-sources
-entry records the override (`licenseOverride`). A version bump or a changed
-file fails the build until the entry is reviewed, a module that only shares an
-override's path prefix fails too (`--ignore` matches prefixes), and the script
-itself fails on any other module whose license `go-licenses report` lists as
-unknown or not at all (`go-licenses report` exits 0 in that case).
+bump). The implementation has these parts:
+
+- An override table keyed by exact module path and version gives the SPDX
+  identifier (`Apache-2.0`), the sha256 of the module's own `LICENSE` and the
+  reason.
+- Exactly those modules are passed to `go-licenses` with `--ignore`.
+- Their `LICENSE` is copied from the module archive after the `h1:` hash of the
+  archive is recomputed and compared with `go.sum`.
+- The copied `LICENSE` must match the recorded sha256.
+- The full Apache-2.0 text (`scripts/image/licenses/Apache-2.0.txt`, itself
+  pinned) is shipped beside the `LICENSE` as `LICENSE-Apache-2.0.txt`.
+- The bundled-sources entry records the override (`licenseOverride`).
+
+A version bump or a changed file fails the build until the entry is reviewed. A
+module that only shares an override's path prefix fails too (`--ignore` matches
+prefixes). The script itself fails on any other module whose license
+`go-licenses report` lists as unknown or not at all. In that case,
+`go-licenses report` exits 0.
 
 The reviewed `LICENSE` hashes (each `h1:` matched `go.sum`):
 
@@ -3413,15 +3565,16 @@ The reviewed `LICENSE` hashes (each `h1:` matched `go.sum`):
 | `github.com/in-toto/attestation` | v1.2.0 | `b3a6ac899861c2c28a1abd5c7ea8733fefaed6938d730e099c42671386032aeb` |
 | `github.com/cyberphone/json-canonicalization` | v0.0.0-20241213102144-19d51d7fe467 | `6821faaddedf2d78c95bb6d98b127e9e616097afd2f6bcc34389f000d13ab12d` |
 
-With the controller wiring linked, the unstripped linux/amd64 `konstapel`
-binary grew from 85,312,889 to 93,263,248 bytes (+7.6 MiB, +9.3%; 114 to 158
-module dependencies), and the local `task image:build` image archive from
-69,913,088 to 73,686,528 bytes (+3.6 MiB compressed, +5.4%). The local image
-build and `task image:test` pass; the notices list the three modules as
-`Apache-2.0` with both files, and the Syft SBOM concludes `Apache-2.0` for the
-in-toto modules (it adds a `LicenseRef` for json-canonicalization from its own
-scan, and declares `NOASSERTION` for all three, as for other modules it finds
-no declared license for).
+With the controller wiring linked, the unstripped linux/amd64 `konstapel` binary
+grew from 85,312,889 to 93,263,248 bytes (+7.6 MiB, +9.3%). The module
+dependencies grew from 114 to 158. The local `task image:build` image archive
+grew from 69,913,088 to 73,686,528 bytes (+3.6 MiB compressed, +5.4%).
+
+The local image build and `task image:test` pass. The notices list the three
+modules as `Apache-2.0` with both files. The Syft SBOM concludes `Apache-2.0`
+for the in-toto modules. It adds a `LicenseRef` for json-canonicalization from
+its own scan. It declares `NOASSERTION` for all three modules, as for other
+modules that it finds no declared license for.
 
 ## Controller wiring
 
