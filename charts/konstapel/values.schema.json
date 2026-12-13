@@ -823,6 +823,12 @@
           "pattern": "^[a-zA-Z0-9_-]*$",
           "description": "Dashboard UID prefix; empty means the release name."
         },
+        "cluster": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^([a-zA-Z_][a-zA-Z0-9_]*)?$",
+          "description": "Prometheus label that tells clusters apart in an aggregated datasource; empty keeps the canonical form without cluster selection."
+        },
         "configMap": {
           "type": "object",
           "additionalProperties": false,
