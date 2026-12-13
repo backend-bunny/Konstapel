@@ -152,6 +152,40 @@ Recorded on main 46bb7b7 with `python3 scripts/docs-lint/docs_lint.py` in the De
 | `vision.md` | 614 | 8 | 3 | 2 | 0 | 0 | 5 | 0 | 0 | 1 | 3 | 0 |
 | **Total** | 173817 | 3293 | 2190 | 1095 | 157 | 56 | 1704 | 156 | 1 | 124 | 2131 | 59 |
 
+## Pilot findings (task 2.1)
+
+Pilot on main faf939e: `README.md`, `vision.md` and `docs/README.md` (2,133 words before, 2,335 after). Conclusion: the method protects meaning for these three documents, so the change continues. The conclusion rests on one author and one reviewer pass and on no dictionary check.
+
+**Lint result.** Hard findings went from 27 to 1 (`vision.md`, `synonym-rotation` for "validate" and "check"). Advisory findings went from 17 to 7. Dictionary check: not performed (`STE_WORDLIST` unset), so no word was checked against an approved-word list. The author chose plain words by judgment only.
+
+**Remaining findings and reasons.**
+- `vision.md` `synonym-rotation` ("validate" next to "check"): the two words name different actions. "Integrations must validate their evidence semantics" means confirm that the semantics are correct, and "check" in "assessment checks" is a noun. The lint does not tell a noun from a verb. Not changed, to keep the strength of the statement. Whether the official dictionary approves "validate" is not verified.
+- Advisory `passive-voice`: "is planned" and "is deferred" (status wording, kept), "is pinned" (the image is pinned by digest, the actor is not stated in the source), "is published" (status of the first official bundle, kept), "is admitted" (the Pod is admitted in the walkthrough, the actor is Kyverno, kept to keep the order of events as in the source), "is read" in `README.md` is a false positive: it is "read-only" in "The command is read-only".
+- One more false positive was found and fixed in the text: "It has read-only scanner evidence" was reported as present perfect ("has read"). The text now says "provides".
+
+**Checks.** An extraction diff (script in `/tmp`, not committed) compared old and new text for code spans, fenced blocks, `<!-- -->` blocks, link targets, autolinks, headings, bold terms, HTML tags, numbers and status words (implemented, partial, planned, deferred, not implemented). Result: no difference. The three files contain no generated block. No heading changed. `scripts/ci/test_docs_lint.py` passes after that fix. One test read the content of `vision.md`: `test_write_baseline_and_ratchet_round_trip` in `scripts/ci/test_docs_lint.py` lowered the `semicolon` count of `vision.md` and so failed when the rewrite removed the semicolons. The pilot changed that test to use its own sample file, so the test no longer depends on the text of a document. Later batches must expect the same kind of dependence in the tests of the wrapper. No Go test reads the three files. Other readers: `scripts/ci/scope-rules.json`, `scripts/ci/test_acceptance.py` (fixtures with file names), `site/publish-allowlist.txt` and `.github/workflows/docs.yml` name them, as paths. The site build and link check are recorded in the pull request.
+
+**Effort.** About 2,300 words took one author pass for the rewrite, two lint passes and one pass to write the extraction script. The script is reusable for the batches. The longest work was the long table cells in `docs/README.md`, because a cell cannot have a list and the lint limits each sentence to 25 words. Estimate for 170,000 words: the pilot suggests that table-heavy and list-heavy documents cost more than plain prose, and that review of meaning, not the rewrite, is the larger share.
+
+**Glossary gaps and conflicts.**
+- The glossary lists "installed provider" under "Do not write" for the built-in provider and the external provider. `docs/README.md` and `docs/assessment-providers.md` use "installed-provider descriptor and registry" for the built-in provider. The pilot kept the source wording, because the heading and the guide use it. The batch for `docs/assessment-providers.md` must decide one term.
+- The glossary writes "download service" and the old `README.md` wrote "download-server" in prose. The pilot used "download service". No glossary change was needed.
+- Terms without a glossary entry that the pilot kept: "OpenSpec change", "slice", "walkthrough", "quickstart", "readiness". The glossary does not list them. They were not added, to keep the change minimal.
+- Table cells in `docs/README.md` use the words "guide", "item" and "row" for a document. The glossary has no term for it.
+
+**Meaning review (old against new, sentence by sentence).** No change in a name, number, condition or order of steps was found. Judgment points, all kept as the closest STE form:
+- `README.md` first sentence: "being built in Go ... targeting" became "is in development. The project writes it in Go. It targets". The progressive form is lost. The status sentence "Konstapel is in active development" follows, so the meaning stays.
+- `README.md` charts paragraph: "digest-pinned controller image" became "The image is pinned by digest". The source does not say who pins it, and the new text does not either.
+- `README.md` list of controller functions: a prose list became a bullet list. The items are the same.
+- `docs/README.md` "until it lands" (vulnerability risk governance proposal) became "until the follow-up is available". The source word "lands" is an idiom. The new wording is the closest approved meaning, and a reviewer must confirm it.
+- `docs/README.md` "native grants and withdrawal remain blocked on an upstream Kyverno release" became "stay blocked until an upstream Kyverno release". The source meaning is a dependency, and the new text keeps it.
+- `docs/README.md` external provider item: the source sentence is ambiguous about what "its reference provider chart" belongs to. `docs/integration/external-provider-chart.md` shows that the chart belongs to the quickstart, so the new text puts it with the quickstart. The nested list is a structure change inside one item.
+- `docs/README.md` evidence signing row: the status word "Implemented:" covered the whole cell in the source. The new text keeps one "Implemented." and then says "It covers" for each topic, so the status still covers all topics. The same method was used for the control coverage row.
+- `vision.md`: "Trivy remains separately installed" is unchanged in meaning, but "remains" is not a simple verb form issue. It was kept.
+No place needed the original wording to stay, except the "validate" word above.
+
+**Method assessment.** The extraction diff caught one real problem in the author text: a status word added by mistake (the control coverage row had "Implemented" twice). The lint caught two long paragraphs and one false present perfect. The lint did not catch the loss of a progressive meaning or an idiom ("lands"), so the human meaning review is necessary and it was useful. The extraction diff does not check status words that are not in its list, and it does not check the meaning of prose. Recommendation for the batches: keep the extraction diff script (move it to `scripts/docs-lint` if the maintainer agrees), and keep the meaning review.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.

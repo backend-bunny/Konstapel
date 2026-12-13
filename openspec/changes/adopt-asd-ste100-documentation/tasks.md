@@ -14,8 +14,9 @@
 
 ## 2. Pilot
 
-- [ ] 2.1 Rewrite `README.md`, `vision.md` and `docs/README.md` with the method in design decision 5; verify with the checks listed for every batch, record the findings in the design section "Pilot findings" (effort, false positives of the lint, glossary gaps, meaning problems found in review), and stop the change if the method does not protect meaning.; verify that the diff changes no command, code, identifier, number, default, status notice or generated block, that tests and scripts which read the document still pass, that the site build and link check pass, and that the lint shows zero warnings or a recorded reason for each remaining warning
+- [x] 2.1 Rewrite `README.md`, `vision.md` and `docs/README.md` with the method in design decision 5; verify with the checks listed for every batch, record the findings in the design section "Pilot findings" (effort, false positives of the lint, glossary gaps, meaning problems found in review), and stop the change if the method does not protect meaning.; verify that the diff changes no command, code, identifier, number, default, status notice or generated block, that tests and scripts which read the document still pass, that the site build and link check pass, and that the lint shows zero warnings or a recorded reason for each remaining warning
   <!-- agent: tier=standard risk=medium -->
+  Evidence: design.md "Pilot findings (task 2.1)". Extraction diff shows no change in code, links, numbers, headings or status words. Lint: hard findings 27 to 1 (one reasoned false positive), advisory 17 to 7. Site build passes. The dictionary check was not performed.
 
 ## 3. Rewrite the published documents
 

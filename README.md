@@ -7,22 +7,23 @@
   </picture>
 </p>
 
-Konstapel is a compliance controller being built in Go for Kubernetes, targeting
-**NIST SP 800-53 Revision 5**. It builds on OSCAL Compass's
+Konstapel is a compliance controller for Kubernetes. It is in development.
+The project writes it in Go. It targets **NIST SP 800-53 Revision 5**. It builds on
 [compliance-to-policy-go v2](https://github.com/oscal-compass/compliance-to-policy-go)
-to connect compliance requirements, technical policies, and assessment evidence.
+of OSCAL Compass. It connects compliance requirements, technical policies, and
+assessment evidence.
 
 > [!NOTE]
-> Konstapel is developed using [OpenSpec](openspec/) for requirements, design,
-> and implementation planning. All original project code is written by large
-> language models (LLMs) under human direction. Vendored upstream content and
-> dependencies retain their original authorship and licenses.
+> The project uses [OpenSpec](openspec/) for requirements, design, and
+> implementation planning. Large language models (LLMs) write all original
+> project code. A human directs them. Vendored upstream content and
+> dependencies keep their original authorship and licenses.
 
 The name **Konstapel** is Swedish for **constable**, a traditional title for a
-police officer. It reflects the project's role in coordinating policy enforcement
-and collecting traceable compliance evidence.
+police officer. The name shows the role of the project. The project coordinates
+policy enforcement and collects traceable compliance evidence.
 
-The intended workflow is to:
+The intended workflow has these steps:
 
 1. Define the applicable controls through OSCAL content and authored
    control-to-check mappings.
@@ -32,39 +33,48 @@ The intended workflow is to:
 
 ## Project status
 
-Konstapel is under active development with an alpha Kubernetes API under
-`compliance.erenius.io/v1alpha1`. The controller supports centrally managed
-profiles/bindings, namespace targeting, Kyverno policy delivery from vendored
-or verified OCI policy bundles, continuous and on-demand assessments, scoped
-OSCAL evidence with per-control coverage reports, S3-compatible publishing,
-signed evidence packages, authorized downloads and retention, platform-registered
-supporting documents, authenticated Prometheus metrics, and a read-only
-`konstapel preview` for proposed policy changes. The initial framework is NIST
-SP 800-53 Rev. 5 Moderate; technical checks provide partial control evidence.
+Konstapel is in active development. It has an alpha Kubernetes API under
+`compliance.erenius.io/v1alpha1`. The controller supports these functions:
 
-Kyverno is installed separately and performs Audit/Deny enforcement through
-`policies.kyverno.io/v1`. The Linux hardening bundle extends the original
-privileged-container check. Native self-service exceptions remain disabled
-pending the documented
+- Centrally managed profiles and bindings.
+- Namespace targeting.
+- Kyverno policy delivery from vendored or verified OCI policy bundles.
+- Continuous and on-demand assessments.
+- Scoped OSCAL evidence with per-control coverage reports.
+- S3-compatible publishing.
+- Signed evidence packages, authorized downloads and retention.
+- Platform-registered supporting documents.
+- Authenticated Prometheus metrics.
+- A read-only `konstapel preview` for proposed policy changes.
+
+The initial framework is NIST SP 800-53 Rev. 5 Moderate. Technical checks provide
+partial control evidence.
+
+You install Kyverno separately. Kyverno enforces policies in Audit or Deny mode
+through `policies.kyverno.io/v1`. The Linux hardening bundle extends the original
+privileged-container check. Native self-service exceptions stay disabled. They
+wait for the documented
 [engine compatibility gates](docs/integration/policy-exceptions.md).
 
-Konstapel installs with two Helm charts, distributed as signed OCI artifacts
-alongside a signed, digest-pinned controller image. The CRD chart is installed
-first and keeps its CRDs on uninstall. The runtime chart runs two controller
-and two download-server replicas. See [Helm charts](docs/charts.md) and, for
-exactly what release 0.6.0 ships, is tested against, and leaves out, the
-[v0.6.0 readiness](docs/release-readiness.md) checklist.
+Konstapel has two Helm charts. The project distributes them as signed OCI
+artifacts, together with a signed controller image. The image is pinned by digest.
+
+You install the CRD chart first. The CRD chart keeps its CRDs on uninstall. The
+runtime chart runs two replicas of the controller and two replicas of the download
+service. See [Helm charts](docs/charts.md). The
+[v0.6.0 readiness](docs/release-readiness.md) checklist lists exactly what release
+0.6.0 ships, what the project tests it against, and what it leaves out.
 
 [Trivy vulnerability assessment](openspec/changes/add-trivy-vulnerability-assessment/proposal.md)
-is planned: read-only scanner evidence through C2P, dedicated Audit bindings, and
-separate scan-coverage and vulnerability-exposure checks. Vulnerability admission
-blocking is deferred. Remaining work is tracked in
-[active OpenSpec changes](openspec/changes).
+is planned. It provides read-only scanner evidence through C2P, dedicated Audit
+bindings, and separate scan-coverage and vulnerability-exposure checks.
+Vulnerability admission blocking is deferred. The
+[active OpenSpec changes](openspec/changes) track the remaining work.
 
 ## Documentation
 
-Start with the [documentation index](docs/README.md) for implemented workflows,
-in-progress capabilities, and historical validation records.
+Start with the [documentation index](docs/README.md). It lists implemented
+workflows, in-progress capabilities, and historical validation records.
 
 The documentation is also on the [documentation site](https://backend-bunny.github.io/Konstapel/).
 It has four interactive
@@ -92,7 +102,7 @@ site works and how to preview it.
   publication, retention, retirement, and orphaning.
 - [Policy change preview](docs/policy-preview.md): `konstapel preview` shows
   how rendered profiles and bindings would change namespace scope and
-  enforcement before GitOps applies them, read-only, with
+  enforcement before GitOps applies them. The command is read-only. See the
   [local and CI examples](docs/policy-preview.md#local-and-ci-use).
 
 ## Assessment-loop prototype
@@ -110,9 +120,10 @@ direnv allow
 task check
 ```
 
-With direnv's shell hook installed, `.envrc` activates the pinned Devbox tools.
-Alternatively run `devbox run -- task check` without direnv. Use `task --list`
-to discover the build, test, policy, and disposable-cluster acceptance commands.
+When the shell hook of direnv is active, `.envrc` activates the pinned Devbox
+tools. Alternatively, run `devbox run -- task check` without direnv. Use
+`task --list` to find the build, test, policy, and disposable-cluster acceptance
+commands.
 
-Konstapel's own code is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE)
-for attribution; bundled content and dependencies retain their own licenses.
+The license of Konstapel's own code is [Apache-2.0](LICENSE). See [NOTICE](NOTICE)
+for attribution. Bundled content and dependencies keep their own licenses.
