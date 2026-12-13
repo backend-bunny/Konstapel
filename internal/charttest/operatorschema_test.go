@@ -32,7 +32,13 @@ type operatorSchema struct {
 
 func loadOperatorSchema(t *testing.T, file, kind string) operatorSchema {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(operatorCRDDir, file))
+	return loadCRDSchema(t, operatorCRDDir, file, "monitoring.coreos.com", kind, "v1")
+}
+
+// loadCRDSchema loads the schema of one served version of a CRD file.
+func loadCRDSchema(t *testing.T, dir, file, group, kind, version string) operatorSchema {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, file))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +46,11 @@ func loadOperatorSchema(t *testing.T, file, kind string) operatorSchema {
 	if err := yaml.UnmarshalStrict(raw, &crd); err != nil {
 		t.Fatal(err)
 	}
-	if crd.Spec.Names.Kind != kind || crd.Spec.Group != "monitoring.coreos.com" {
+	if crd.Spec.Names.Kind != kind || crd.Spec.Group != group {
 		t.Fatalf("%s defines %s.%s", file, crd.Spec.Group, crd.Spec.Names.Kind)
 	}
 	for _, v := range crd.Spec.Versions {
-		if v.Name != "v1" {
+		if v.Name != version {
 			continue
 		}
 		var internal apiextensions.JSONSchemaProps
@@ -61,7 +67,7 @@ func loadOperatorSchema(t *testing.T, file, kind string) operatorSchema {
 		}
 		return operatorSchema{kind: kind, validator: validator, structural: structural}
 	}
-	t.Fatalf("%s has no v1 schema", file)
+	t.Fatalf("%s has no %s schema", file, version)
 	return operatorSchema{}
 }
 

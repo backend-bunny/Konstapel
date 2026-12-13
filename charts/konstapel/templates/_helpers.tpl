@@ -43,6 +43,7 @@ app.kubernetes.io/component: controller
 {{- include "konstapel.validateAttachments" . -}}
 {{- include "konstapel.validateBundles" . -}}
 {{- include "konstapel.validateMetrics" . -}}
+{{- include "konstapel.validateDashboards" . -}}
 {{- include "konstapel.validateExceptions" . -}}
 {{- include "konstapel.validateExternalProviders" . -}}
 {{- end }}
@@ -324,4 +325,96 @@ enabling it grants the controller nothing.
 {{- if and (not $e.enabled) $e.clientCertSecretName -}}
 {{- fail "externalProviders.clientCertSecretName is used only with externalProviders.enabled: set externalProviders.enabled, or leave it empty" -}}
 {{- end -}}
+{{- end }}
+
+{{/*
+Optional Grafana dashboard delivery (docs/charts.md, "Grafana dashboards").
+The ConfigMap and GrafanaDashboard deliveries are off by default and
+exclusive.
+*/}}
+{{- define "konstapel.validateDashboards" -}}
+{{- $d := .Values.dashboards -}}
+{{- $cm := $d.configMap -}}
+{{- $go := $d.grafanaOperator -}}
+{{- if and $cm.enabled $go.enabled -}}
+{{- fail "dashboards.configMap.enabled and dashboards.grafanaOperator.enabled are mutually exclusive: enable one delivery, or two provisioners would own the same dashboards" -}}
+{{- end -}}
+{{- if or $cm.enabled $go.enabled -}}
+{{- if not $d.datasource.uid -}}
+{{- fail "dashboards.datasource.uid is required with a dashboard delivery: the UID of the Prometheus datasource in Grafana" -}}
+{{- end -}}
+{{- end -}}
+{{- if $cm.enabled -}}
+{{- if not $cm.labels -}}
+{{- fail "dashboards.configMap.labels is required: the sidecar finds the ConfigMaps by these labels, for example grafana_dashboard: \"1\"" -}}
+{{- end -}}
+{{- range $k, $_ := $cm.labels -}}
+{{- if hasPrefix "app.kubernetes.io/" $k -}}
+{{- fail (printf "dashboards.configMap.labels must not set %s: the chart owns the app.kubernetes.io labels that scope this release" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $cm.folder (not $cm.folderAnnotation) -}}
+{{- fail "dashboards.configMap.folder needs dashboards.configMap.folderAnnotation, the annotation the sidecar reads the folder from" -}}
+{{- end -}}
+{{- end -}}
+{{- if $go.enabled -}}
+{{- if not (.Capabilities.APIVersions.Has "grafana.integreatly.org/v1beta1/GrafanaDashboard") -}}
+{{- fail "dashboards.grafanaOperator.enabled needs the grafana.integreatly.org/v1beta1 GrafanaDashboard API, which this cluster does not serve: install the Grafana Operator (the chart never does), or disable it; offline helm template needs --api-versions grafana.integreatly.org/v1beta1/GrafanaDashboard" -}}
+{{- end -}}
+{{- $sel := $go.instanceSelector | default dict -}}
+{{- if not (or $sel.matchLabels $sel.matchExpressions) -}}
+{{- fail "dashboards.grafanaOperator.instanceSelector is required: set matchLabels or matchExpressions that select your Grafana instances (the chart never defaults to all Grafanas)" -}}
+{{- end -}}
+{{- range $e := ($sel.matchExpressions | default list) -}}
+{{- if and (has $e.operator (list "In" "NotIn")) (not $e.values) -}}
+{{- fail (printf "dashboards.grafanaOperator.instanceSelector.matchExpressions: operator %s on %s needs values" $e.operator $e.key) -}}
+{{- end -}}
+{{- if and (has $e.operator (list "Exists" "DoesNotExist")) $e.values -}}
+{{- fail (printf "dashboards.grafanaOperator.instanceSelector.matchExpressions: operator %s on %s takes no values" $e.operator $e.key) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $go.folder $go.folderUID -}}
+{{- fail "dashboards.grafanaOperator.folder and dashboards.grafanaOperator.folderUID are mutually exclusive: set one" -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+UID prefix of this release's dashboards. An explicit dashboards.uidPrefix is
+used as it is (the schema limits it to 20 characters, so every UID fits the
+40 of the GrafanaDashboard API). The default is the release name. A name
+that is longer than 20 characters or has characters a UID cannot hold is cut
+to 11 characters plus a hash of the whole name, so that two releases do not
+collide on a shared prefix.
+*/}}
+{{- define "konstapel.dashboardUIDPrefix" -}}
+{{- if .Values.dashboards.uidPrefix -}}
+{{- .Values.dashboards.uidPrefix -}}
+{{- else -}}
+{{- $n := .Release.Name -}}
+{{- $clean := regexReplaceAll "[^a-zA-Z0-9_-]" $n "-" -}}
+{{- if or (ne $clean $n) (gt (len $n) 20) -}}
+{{- printf "%s-%s" (trunc 11 $clean | trimSuffix "-") (trunc 8 (sha256sum $n)) -}}
+{{- else -}}
+{{- $n -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The canonical dashboard JSON for one dashboard (argument: dict "root" . "name"
+<file base name>), with this release's UID and the explicit datasource UID as
+the current value of the datasource variable. Minimal render of task 2.1: it
+changes nothing else; source equivalence and size checks are task 2.2.
+*/}}
+{{- define "konstapel.dashboardJSON" -}}
+{{- $doc := .root.Files.Get (printf "dashboards/%s.json" .name) | fromJson -}}
+{{- $ds := .root.Values.dashboards.datasource.uid -}}
+{{- $_ := set $doc "uid" (printf "%s-%s" (include "konstapel.dashboardUIDPrefix" .root) .name) -}}
+{{- range $v := $doc.templating.list -}}
+{{- if eq $v.name "datasource" -}}
+{{- $_ := set $v "current" (dict "selected" true "text" $ds "value" $ds) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $doc -}}
 {{- end }}

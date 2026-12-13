@@ -403,3 +403,44 @@ metrics:
                 storage refuses deletion, or deletion is unconfirmed more than
                 an hour after the oldest expiry. Records outlive deleted
                 bindings, so check every AssessmentRun.
+
+# Optional Grafana dashboards (docs/charts.md, "Grafana dashboards"). The
+# ConfigMap (sidecar) and GrafanaDashboard (Grafana Operator) deliveries are
+# off by default and exclusive: enable at most one. The chart installs no
+# Grafana, sidecar, Grafana Operator or CRDs, and adds no RBAC.
+dashboards:
+  # The Prometheus datasource of the dashboards, by UID (Settings, Data
+  # sources, or the uid of your provisioned datasource). Required with either
+  # delivery. If no datasource has this UID, Grafana may fall back to a
+  # default Prometheus datasource.
+  datasource:
+    uid: ""
+  # Prefix of the dashboard UIDs: "<uidPrefix>-assessment-overview" and
+  # "<uidPrefix>-operational-health". Grafana UIDs are unique in a whole
+  # Grafana, so give every release in a shared Grafana its own prefix. Empty
+  # means the release name (shortened with a hash when it is longer than 20
+  # characters or has characters a UID cannot hold). Up to 20 characters of
+  # [a-zA-Z0-9_-]. An explicit prefix is never changed by the chart.
+  uidPrefix: ""
+  configMap:
+    enabled: false
+    # Labels the Grafana dashboard sidecar selects ConfigMaps by (its LABEL
+    # and LABEL_VALUE). The sidecar must watch the release namespace.
+    labels:
+      grafana_dashboard: "1"
+    # Optional Grafana folder title, written to the annotation named by
+    # folderAnnotation (the sidecar's FOLDER_ANNOTATION).
+    folder: ""
+    folderAnnotation: grafana_folder
+  grafanaOperator:
+    enabled: false
+    # Which Grafana instances the operator fills (labels of the Grafana
+    # resources). Required and never empty: the chart does not default to all
+    # Grafanas. Immutable on the operator side: see docs/charts.md for what
+    # a change does.
+    instanceSelector:
+      matchLabels: {}
+      matchExpressions: []
+    # Optional folder: a title or a UID, not both.
+    folder: ""
+    folderUID: ""

@@ -794,6 +794,144 @@
           }
         }
       }
+    },
+    "dashboards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "datasource",
+        "uidPrefix",
+        "configMap",
+        "grafanaOperator"
+      ],
+      "properties": {
+        "datasource": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "uid": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^[a-zA-Z0-9_-]*$",
+              "description": "Grafana datasource UID of the Prometheus datasource."
+            }
+          }
+        },
+        "uidPrefix": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_-]*$",
+          "description": "Dashboard UID prefix; empty means the release name."
+        },
+        "configMap": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "labels"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?)?$"
+              },
+              "propertyNames": {
+                "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$",
+                "maxLength": 253
+              }
+            },
+            "folder": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "folderAnnotation": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
+            }
+          }
+        },
+        "grafanaOperator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "instanceSelector"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "instanceSelector": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "matchLabels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 63,
+                    "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?)?$"
+                  },
+                  "propertyNames": {
+                    "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$",
+                    "maxLength": 253
+                  }
+                },
+                "matchExpressions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "key",
+                      "operator"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 317
+                      },
+                      "operator": {
+                        "enum": [
+                          "In",
+                          "NotIn",
+                          "Exists",
+                          "DoesNotExist"
+                        ]
+                      },
+                      "values": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 63
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "folder": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "folderUID": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^[a-zA-Z0-9_-]*$"
+            }
+          }
+        }
+      }
     }
   }
 }
