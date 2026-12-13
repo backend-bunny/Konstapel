@@ -305,6 +305,30 @@ Batch on main 561eb4b: `docs/integration/assessment-loop.md`, `bundle-audit-walk
 
 **Effort.** About 7,700 words. The chart document (Install steps, Tests list) cost the most.
 
+## Batch 3.5 findings (task 3.5)
+
+Batch on main 738d97d: `docs/integration/targeting-api.md` (4,750 words before and 5,051 after, as the lint counts them; the task estimate was 5,100). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 81 to 6. Advisory findings went from 80 to 30.
+
+**Remaining hard findings and reasons.** All six are `synonym-rotation`. Each pair names a different action or a fixed name: "validate" the parameters that a provider selection checks and "check" a value; "delete" a policy (the Kubernetes verb and the `Delivery.Withdraw` operation) and "remove" a policy from the desired set (the `Removal` step and the `Retained` list); "fetch" a source and "get" a standard selector (`AsSelector()`); "display" and "show" of the text of a diagnostic; "fix" a profile and "repair" drift (the term of the drift-repair function); "verify" a command and "check" a value.
+
+**Advisory findings.** Passive voice remains where the actor is unknown, or where the sentence states a status ("is scoped to", "is pinned", "are sorted").
+
+**Which tests read this document.** `internal/targeting/fixtures_test.go` (`TestDocsCiteEveryResolverFixture`) requires that the guide cites every `testdata/targeting/resolver/*.yaml` fixture, and no other. `internal/observability/guides_test.go` (`TestOwningGuidesDocumentSignals`) requires, in the section `## Metrics`, the link `metrics.md`, the text `domain="targeting"`, every targeting metric name and existing `Test...` names. `internal/controller/live_test.go` (`docCommands`, `live` tag) runs the commands of the first `sh` block after `### Troubleshooting`. `scripts/ci/test_acceptance.py` and `scripts/ci/test_scope.py` use the path as a path-filter sample, and several other tests and comments name it. The two Go tests, the Python tests and a `go vet -tags live` build pass. The live tests were not run, because no fenced block changed and CI runs the acceptance groups.
+
+**Checks.** The extraction diff (script in `/tmp`, not committed) shows no change in fenced blocks (six, byte-identical, including the indented block in the diagnostics list), headings, links, URLs, comments, status words and code spans. Expected differences: one more "UID" ("the old UID"), counts of "not", "no", "never", "cannot", "must" and "only" (contractions and split sentences, "Therefore" sentences, list items that lost their semicolons). The site build passes.
+
+**Meaning review (judgment points).**
+- The "Readiness recheck" bullet keeps its single bullet, with sentences split. The list of cases in which Delivery never writes became four sentences with the same members. "being deleted" became "marked for deletion".
+- The "Conflicts" bullet keeps the ambiguity of "a resource without Konstapel's labels and a controller reference to this binding".
+- "can't withdraw a newer revision" became "cannot withdraw a newer revision". "can also be run ... given an explicit kubeconfig, context and output directory" became "You must give an explicit kubeconfig". The strength of the requirement is the same, because the script needs those three inputs.
+- The list of the check revision inputs became a bulleted list with the same seven members.
+- The sentence "A projection older than 2 minutes, or withdrawn ..., exposes no binding series and ..." became two sentences with the same conditions and the same result.
+- Semicolons in lists became sentence breaks or plain list items.
+
+**Effort.** About 5,000 words. The Rendering and Readiness recheck lists cost the most.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
