@@ -1551,6 +1551,44 @@
           "store_path": "/nix/store/grk077k371v1y00xmrbawccxdl3b14hj-syft-1.57.2"
         }
       }
+    },
+    "yq-go@4.54.1": {
+      "last_modified": "2026-12-11T21:24:11Z",
+      "resolved": "github:NixOS/nixpkgs/5845f98838c97f955775009bea141c8e442b692c#yq-go",
+      "source": "devbox-search",
+      "version": "4.54.1",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/q8zq69fd2i373szj0k3zksprgsxlnc07-yq-go-4.54.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/q8zq69fd2i373szj0k3zksprgsxlnc07-yq-go-4.54.1"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/ag69vcdd2237zikjjglkdry81bi5zfhg-yq-go-4.54.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/ag69vcdd2237zikjjglkdry81bi5zfhg-yq-go-4.54.1"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/d85m0f9bizhgn2cp3smldfg516wdiink-yq-go-4.54.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/d85m0f9bizhgn2cp3smldfg516wdiink-yq-go-4.54.1"
+        }
+      }
     }
   }
 }

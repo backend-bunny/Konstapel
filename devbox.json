@@ -30,7 +30,8 @@
     "protobuf@36.2",
     "protoc-gen-go@1.36.12",
     "protoc-gen-go-grpc@1.6.2",
-    "nodejs@26.14.0"
+    "nodejs@26.14.0",
+    "yq-go@4.54.1"
   ],
   "env": {
     "GOTOOLCHAIN": "local"

@@ -1302,7 +1302,7 @@ Every datasource reference in the JSON is the `datasource` variable. The JSON ha
 3. Create a `Grafana` resource with labels that match `instanceSelector`. Create it in the release namespace. The chart does not set `allowCrossNamespaceImport`, so the operator ignores a `Grafana` resource in another namespace.
 4. Check that a datasource with the UID of `dashboards.datasource.uid` exists in that Grafana.
 
-**Manual import.** You can import the dashboards without the chart. The project did not yet run these steps against a Grafana (planned in the installed checks).
+**Manual import.** You can import the dashboards without the chart. The `monitoring` acceptance group runs these steps against the pinned Grafana.
 - For a datasource with one cluster, import the files of `charts/konstapel/dashboards/` in the Grafana user interface (Dashboards, New, Import). Select the Prometheus datasource in the `datasource` variable. The UIDs are `konstapel-assessment-overview` and `konstapel-operational-health`.
 - For an aggregated datasource, render the cluster form with `helm template` and extract the JSON. The chart ships no pre-generated cluster files. Use these commands:
 
@@ -1324,7 +1324,7 @@ Import the two files in the Grafana user interface. Imported dashboards have the
 - The equivalence of the cluster form with the reference renderer in `internal/observability`, with and without a cluster.
 - The validation of each `GrafanaDashboard` against the CRD schema of the pinned Grafana Operator version.
 
-The project plans the installed checks against Grafana, the sidecar and the Grafana Operator.
+The `monitoring` acceptance group tests the ConfigMap mode against the pinned Grafana and the pinned sidecar. The project plans the installed check of the Grafana Operator.
 
 ### OCI policy bundles
 
