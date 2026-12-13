@@ -1,31 +1,35 @@
 # Policy bundles
 
 A policy bundle is the versioned, signed unit in which Konstapel distributes
-policy content: Kyverno policies, their tests, and the OSCAL/C2P mappings to
-NIST controls. A profile references a bundle by name and digest; the controller
-resolves it centrally and verifies it before use.
+policy content. The content is Kyverno policies, their tests, and the OSCAL/C2P
+mappings to NIST controls. A profile references a bundle by name and digest.
+The controller resolves the bundle centrally and verifies it before use.
 
 > **Status.** Two official bundles are released, signed and verifiable:
 > [`konstapel-privileged-containers` 0.1.0](#first-official-release-konstapel-privileged-containers-010)
-> and `konstapel-linux-hardening` 0.1.0 (requires Konstapel 0.2.0 or later;
-> see [Second bundle](#second-bundle-konstapel-linux-hardening)). Its next
-> version, 0.2.0, reports each hardening validation independently; it is
-> prepared but not published ([Next version 0.2.0](#next-version-020-independently-reported-checks)).
-> The controller resolves, verifies and
-> caches bundles by digest and serves them to profiles when central bundle
-> sources are enabled (off by default; see [charts](charts.md)); assessment
-> runs export from the frozen content of the bundles their policies were
-> applied from, and record the desired bundle and any difference. A
-> reproducible end-to-end example is the
-> [Audit walkthrough](integration/bundle-audit-walkthrough.md). Remaining work
-> is tracked in the `add-policy-bundle-distribution` OpenSpec change; live
-> acceptance of the official and organization matrix is the `bundles`
-> acceptance group ([bundle acceptance](#bundle-acceptance)).
+> and `konstapel-linux-hardening` 0.1.0. The second bundle requires Konstapel
+> 0.2.0 or later (see [Second bundle](#second-bundle-konstapel-linux-hardening)).
+> The next version of `konstapel-linux-hardening`, 0.2.0, reports each
+> hardening validation independently. It is prepared but not published
+> ([Next version 0.2.0](#next-version-020-independently-reported-checks)).
+>
+> The controller resolves, verifies and caches bundles by digest. It serves
+> them to profiles when central bundle sources are enabled. Central bundle
+> sources are off by default (see [charts](charts.md)). Assessment runs export
+> from the frozen content of the bundles that their policies were applied from.
+> The runs also record the desired bundle and any difference.
+>
+> A reproducible end-to-end example is the
+> [Audit walkthrough](integration/bundle-audit-walkthrough.md). The
+> `add-policy-bundle-distribution` OpenSpec change tracks the remaining work.
+> The `bundles` acceptance group covers live acceptance of the official and
+> organization matrix ([bundle acceptance](#bundle-acceptance)).
 
-> **Kyverno prerequisite.** On Kyverno chart 3.9.2, both official bundles'
-> policies need a `get`/`list`/`watch` grant on `pods/ephemeralcontainers`
-> for Kyverno's reports controller, in `Audit` as well as `Deny`. Konstapel
-> never grants it; the Kyverno administrator applies it. See
+> **Kyverno prerequisite.** On Kyverno chart 3.9.2, the policies of both
+> official bundles need a `get`/`list`/`watch` grant on
+> `pods/ephemeralcontainers` for the reports controller of Kyverno, in `Audit`
+> as well as `Deny`. Konstapel never grants it. The Kyverno administrator
+> applies it. See
 > [Kyverno permissions for official bundles](integration/kyverno-rbac.md).
 
 ## OCI layout
@@ -38,9 +42,9 @@ A bundle is one OCI 1.1 **image manifest** (never an index):
 | `config` | the OCI empty descriptor (`application/vnd.oci.empty.v1+json`, `sha256:44136f…aff8a`, size 2) |
 | `layers` | exactly one layer, `application/vnd.oci.image.layer.v1.tar+gzip` |
 
-Any other manifest shape, extra layer or different layer type is rejected in
-format v1. Signatures and attestations are separate OCI referrers on the
-manifest digest, never layers.
+Format v1 rejects any other manifest shape, extra layer or different layer
+type. Signatures and attestations are separate OCI referrers on the manifest
+digest. They are never layers.
 
 ## Archive layout
 
@@ -60,8 +64,8 @@ licenses/                    # third-party terms and notices
 ```
 
 Only `content/`, `tests/`, `licenses/`, `LICENSE` and `NOTICE` are valid payload
-locations. Paths are clean and relative; the policy paths are recorded in the
-descriptor, never inferred from filenames.
+locations. Paths are clean and relative. The descriptor records the policy
+paths. They are never inferred from filenames.
 
 ## Descriptor (`bundle.json`)
 
@@ -86,60 +90,67 @@ descriptor, never inferred from filenames.
 }
 ```
 
-- `name` is a DNS label and `version` is SemVer; the release is immutable.
+- `name` is a DNS label and `version` is SemVer. The release is immutable.
 - `source.revision` is the full commit the content was built from.
 - `scope.os` is a non-empty list of distinct names. Konstapel supports Linux
-  workloads only: `["linux"]` is the only compatible scope. `windows` is
-  recognized only so that content naming it, alone or with `linux`, is
-  reported Incompatible and never adopted (see [Compatibility](#compatibility));
-  an empty, repeated or other value is an invalid descriptor.
+  workloads only: `["linux"]` is the only compatible scope. Konstapel
+  recognizes `windows` only for this reason: content that names it, alone or
+  with `linux`, is then reported Incompatible and never adopted (see
+  [Compatibility](#compatibility)). An empty, repeated or other value is an
+  invalid descriptor.
 - `policies[].checks` carry the C2P `Rule_Id`/`Check_Id` pairs unchanged. Rule
   and check IDs are unique across the bundle.
 - `files` inventories **every** regular payload file except `bundle.json` with
   role, size and SHA-256. Roles: `component-definition`, `upstream`, `policy`,
   `schema`, `provenance`, `checksums`, `test`, `license`. Exactly one
   `provenance` and one `checksums` file and a `LICENSE` are required.
-- The descriptor has no checksum of itself: the OCI digest authenticates it.
+- The descriptor has no checksum of itself, because the OCI digest
+  authenticates it.
 - Policy, schema and OSCAL entry-point paths must appear in `files` with the
   matching role, and the payload must match the inventory exactly. Unknown
   fields, unsupported formats, duplicate identities or keys, missing or extra
   files and digest mismatches are all rejected.
 
 An organization bundle uses the same format and the same verifier as an
-official one; it differs only in who publishes and signs it.
+official one. It differs only in who publishes and signs it.
 
 ## Deterministic builds
 
-`bundle.Build` turns a definition (descriptor fields plus a list of
-`from`/`to`/`role` includes read from a source tree) into the archive layer and
-OCI manifest. Building is reproducible: identical definition, source bytes and
-source-commit time give byte-identical output and therefore identical digests.
-Entries are sorted, owned by uid/gid 0 with mode `0644`, stamped with the source
-commit time, and gzip headers carry no name or time. Nothing is downloaded at
-build time, and the descriptor never records the layer or manifest digest.
-Before returning, the builder re-reads its own output and verifies the manifest
-shape, the descriptor and every inventoried file.
+`bundle.Build` turns a definition into the archive layer and OCI manifest. A
+definition is descriptor fields plus a list of `from`/`to`/`role` includes. The
+includes are read from a source tree. Building is reproducible. An identical
+definition, identical source bytes and an identical source-commit time give
+byte-identical output and therefore identical digests.
 
-`bundle.Unpack` is the matching reader for untrusted archives: it accepts only
-regular files in valid payload locations, rejects duplicates, and enforces file
-count and size limits before the descriptor and inventory are verified.
+The builder sorts the entries. They are owned by uid/gid 0 with mode `0644` and
+stamped with the source commit time. Gzip headers carry no name or time.
+Nothing is downloaded at build time. The descriptor never records the layer or
+manifest digest. Before it returns, the builder re-reads its own output and
+verifies the manifest shape, the descriptor and every inventoried file.
 
-`bundles:package` (below) drives this; the release workflow freezes and publishes the result (see [Release a bundle](#release-a-bundle)).
+`bundle.Unpack` is the matching reader for untrusted archives. It accepts only
+regular files in valid payload locations. It rejects duplicates. It enforces
+file count and size limits before the descriptor and inventory are verified.
+
+`bundles:package` (below) drives this. The release workflow freezes and
+publishes the result (see [Release a bundle](#release-a-bundle)).
 
 ## Bundle definitions
 
 A bundle is defined by a small JSON file at `bundles/<name>/definition.json`.
-It holds the descriptor fields (name, version, source repository, policy and
-check inventory, scope, compatibility, OSCAL entry points) and an `include` list
-that selects existing repository files into archive paths:
+It holds the descriptor fields and an `include` list. The descriptor fields are
+name, version, source repository, policy and check inventory, scope,
+compatibility and OSCAL entry points. The `include` list selects existing
+repository files into archive paths:
 
 ```json
 {"from": "content/component-definition.json", "to": "content/component-definition.json", "role": "component-definition"}
 ```
 
-The definition selects content that other owners maintain; it does not copy or
-replace it, and it does not rename any C2P `Rule_Id`/`Check_Id`. It cannot name
-its own commit: the build supplies `source.revision` and the commit time.
+The definition selects content that other owners maintain. It does not copy or
+replace that content. It does not rename any C2P `Rule_Id`/`Check_Id`. It
+cannot name its own commit, because the build supplies `source.revision` and
+the commit time.
 `{"generate": "sha256sums", "to": "content/SHA256SUMS", "role": "checksums"}`
 makes the builder write a `sha256sum -c` compatible list of every `content/`
 file. Upstream test fixtures stay beside the policy they exercise, so their
@@ -149,50 +160,68 @@ relative paths keep working when the archive is unpacked and tested.
 
 `bundles/konstapel-privileged-containers/definition.json` packages the existing
 Kyverno `disallow-privileged-containers` policy with its upstream tests,
-licenses, provenance, the pinned NIST catalog and Moderate profile, the OSCAL
-1.1.3 and 1.2.3 schemas, and the existing bounded AC-6 component definition
-(partial technical evidence only; it does not claim AC-6 or Moderate
-satisfaction). Tests build it from this repository and check, on the unpacked
-payload: the packaged checksums verify and agree with `content/SHA256SUMS`, the
-AC-6 mapping and descriptor inventory correspond, and the upstream Kyverno
-fixtures pass. The bundle is published as [0.1.0](#first-official-release-konstapel-privileged-containers-010).
+licenses and provenance. It also packages the pinned NIST catalog and Moderate
+profile, the OSCAL 1.1.3 and 1.2.3 schemas, and the existing bounded AC-6
+component definition. The component definition is partial technical evidence
+only. The component definition does not claim AC-6 or Moderate satisfaction.
+
+Tests build the bundle from this repository. On the unpacked payload, the tests
+check these points:
+
+- The packaged checksums verify and agree with `content/SHA256SUMS`.
+- The AC-6 mapping and descriptor inventory correspond.
+- The upstream Kyverno fixtures pass.
+
+The bundle is published as [0.1.0](#first-official-release-konstapel-privileged-containers-010).
 
 ### Second bundle: `konstapel-linux-hardening`
 
-The released 0.1.0 definition, kept byte-identical to the
-`bundle/konstapel-linux-hardening/v0.1.0` tag at
-`bundles/konstapel-linux-hardening/released/0.1.0.json`, assembles
-the Linux workload hardening bundle by build-time reference to sources other
-changes own; it adds no policy and copies nothing into `bundles/`. It ships five
-logical checks, each with one rule and check ID equal to its policy name:
-`disallow-privileged-containers` (the first loop's vendored upstream policy),
-and the owned local variants under `content/linux-hardening/variants/` of
-`disallow-privilege-escalation`, `disallow-capabilities-strict`,
-`require-run-as-nonroot` and `restrict-seccomp-strict`. The unmodified upstream
-originals, `variants.json`, `sources.json`, licenses and notices ship as
-provenance (role `upstream`, never `policy`). Scope is `os: ["linux"]` only: the
-variants exclude an explicit `spec.os.name: windows` and treat a missing OS with
-the Linux rules, a configuration convention that does not attest the node OS.
+The released 0.1.0 definition is kept at
+`bundles/konstapel-linux-hardening/released/0.1.0.json`, byte-identical to the
+`bundle/konstapel-linux-hardening/v0.1.0` tag. It assembles the Linux workload
+hardening bundle by build-time reference to sources that other changes own. It
+adds no policy and copies nothing into `bundles/`.
 
-Tests ship beside what they exercise: the retained upstream CLI suites under
-`content/upstream/kyverno/` and the variant suites from `testdata/linux-hardening/`
-at `tests/linux-hardening/` (same depth, so their `../../../content/...` policy
-references resolve unchanged; the rendered-binding suite stays with targeting).
-Two Component Definitions ship: the first loop's AC-6 mapping and the
-hardening change's bounded AC-6/CM-6/CM-7 mappings (partial technical evidence
-only), over the same pinned NIST catalog and Moderate profile.
+The bundle ships five logical checks. Each check has one rule ID and one check
+ID, and both are equal to its policy name. The five checks are these:
 
-`internal/bundle/hardening_test.go` builds it, and its next version, twice (identical digests), runs
-`ValidateContent`, and compares the policy inventory, rule and check IDs, variant
-sources and digests, scope, mappings and shipped suites against the hardening
-change's accepted inputs written out in the test, so an omitted or extra policy,
-a Windows scope or a mistyped check ID fails. The pinned Kyverno CLI runs every
-shipped suite on the unpacked payload. `bundles/official-sources.yaml` carries
-its own publisher rule, as the release workflow requires one per name.
+- `disallow-privileged-containers` (the first loop's vendored upstream policy).
+- The owned local variants of `disallow-privilege-escalation`,
+  `disallow-capabilities-strict`, `require-run-as-nonroot` and
+  `restrict-seccomp-strict`. They are under `content/linux-hardening/variants/`.
+
+The unmodified upstream originals, `variants.json`, `sources.json`, licenses and
+notices ship as provenance (role `upstream`, never `policy`). Scope is
+`os: ["linux"]` only. The reason is that the variants exclude an explicit
+`spec.os.name: windows`. They also treat a missing OS with the Linux rules.
+This treatment is a configuration convention that does not attest the node OS.
+
+Tests ship beside what they exercise. The retained upstream CLI suites ship
+under `content/upstream/kyverno/`. The variant suites from
+`testdata/linux-hardening/` ship at `tests/linux-hardening/`. The variant suites
+stay at the same depth, so their `../../../content/...` policy references
+resolve unchanged. The rendered-binding suite stays with targeting.
+
+Two Component Definitions ship. One is the AC-6 mapping of the first loop. The
+other holds the bounded AC-6/CM-6/CM-7 mappings of the hardening change
+(partial technical evidence only). Both use the same pinned NIST catalog and
+Moderate profile.
+
+`internal/bundle/hardening_test.go` builds the bundle, and its next version,
+twice. It checks that the digests are identical. The test runs
+`ValidateContent`. The test writes out the accepted inputs of the hardening
+change. It compares the policy inventory, rule and check IDs, variant sources
+and digests, scope, mappings and shipped suites with these inputs. Therefore the
+test fails for an omitted or extra policy, a Windows scope or a mistyped check
+ID.
+
+The pinned Kyverno CLI runs every shipped suite on the unpacked payload.
+`bundles/official-sources.yaml` carries its own publisher rule, because the
+release workflow requires one for each name.
 
 Build and inspect locally from a clean checkout (nothing is published). This
-builds the current definition, which is now the next version
-([0.2.0](#next-version-020-independently-reported-checks)); 0.1.0 is built
+builds the current definition. The current definition is now the next version
+([0.2.0](#next-version-020-independently-reported-checks)). 0.1.0 is built
 from its tag:
 
 ```sh
@@ -202,18 +231,25 @@ jq . /tmp/hardening-bundle/package.json
 
 #### Next version 0.2.0: independently reported checks
 
-`bundles/konstapel-linux-hardening/definition.json` is now version `0.2.0`, the
-single-validation revision from the `split-hardening-policy-validations` change.
-Kyverno stops at the first failing validation of a policy, so 0.1.0 reports
-nothing for the second validation of `disallow-capabilities-strict` or
-`restrict-seccomp-strict` once the first one fails. 0.2.0 ships seven
-policies with one validation each instead of five:
-`disallow-privileged-containers`, `disallow-privilege-escalation`,
-`require-drop-all-capabilities`, `restrict-added-capabilities`,
-`require-run-as-nonroot`, `restrict-pod-seccomp-profile` and
-`require-container-seccomp-profile`. The validations themselves are
-unchanged. The [identity mapping](integration/linux-hardening.md#independently-reported-revision-oci-020)
-lists the old ID behind each new check ID; its machine-readable source is
+`bundles/konstapel-linux-hardening/definition.json` is now version `0.2.0`. This
+version is the single-validation revision from the
+`split-hardening-policy-validations` change. Kyverno stops at the first failing
+validation of a policy. Therefore 0.1.0 reports nothing for the second
+validation of `disallow-capabilities-strict` or `restrict-seccomp-strict` when
+the first one fails. 0.2.0 ships seven policies with one validation each,
+instead of five policies. The seven policies are these:
+
+- `disallow-privileged-containers`
+- `disallow-privilege-escalation`
+- `require-drop-all-capabilities`
+- `restrict-added-capabilities`
+- `require-run-as-nonroot`
+- `restrict-pod-seccomp-profile`
+- `require-container-seccomp-profile`
+
+The validations themselves are unchanged. The
+[identity mapping](integration/linux-hardening.md#independently-reported-revision-oci-020)
+lists the old ID behind each new check ID. Its machine-readable source is
 `content/linux-hardening/split/variants.json`.
 
 What ships:
@@ -236,14 +272,14 @@ What ships:
 ship the split only through this separately versioned OCI bundle. The
 vendored content, `content/SHA256SUMS` and the vendored digest
 (`sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71`)
-stay byte-unchanged. Saved captures and rendered fixtures pin that digest,
-and the revision's files have their own `content/linux-hardening/split/SHA256SUMS`.
-To get independent outcomes, users must explicitly pin a profile to the
-0.2.0 digest; see the example
-`docs/examples/bundles/linux-hardening-0.2.0.yaml`. A vendored or 0.1.0 pin
-keeps the original identities and their missing sibling results. Retained
-runs replay only against their own frozen content, never against current
-content.
+stay byte-unchanged. Saved captures and rendered fixtures pin that digest. The
+revision's files have their own `content/linux-hardening/split/SHA256SUMS`.
+
+To get independent outcomes, users must explicitly pin a profile to the 0.2.0
+digest. See the example `docs/examples/bundles/linux-hardening-0.2.0.yaml`. A
+vendored or 0.1.0 pin keeps the original identities and their missing sibling
+results. Retained runs replay only against their own frozen content, never
+against current content.
 
 **0.1.0 stays readable.** 0.1.0 is immutable and is not rebuilt or
 republished. The retained definition still builds from this tree to the
@@ -259,8 +295,8 @@ Test coverage:
   `TestLiveBundlesHardening` use the released 0.1.0 definition.
 
 **Staged migration (change task 2.1).** Move an enforcing vendored or 0.1.0
-pin to 0.2.0 with a second binding beside the old one, never by editing the
-enforcing profile; see
+pin to 0.2.0 with a second binding beside the old one. Never edit the enforcing
+profile to do this. See
 [Migrating to 0.2.0](integration/linux-hardening.md#migrating-to-020).
 `TestLiveBundlesHardeningMigration` (bundles acceptance) builds both
 revisions, signs them with a per-run key and runs the procedure against
@@ -277,9 +313,9 @@ Deployments and CronJobs:
   and the rejection names exactly the failing policies.
 - In `Audit`, every case is admitted. Background reports on pre-existing
   Pods, Deployments and ReplicaSets give one attributable outcome per check
-  and subject, each with its own policy, binding UID, revision, check index 0
-  and report result. No check is missing, so the first-failure gap of the original
-  two-validation policies does not apply to 0.2.0.
+  and subject. Each outcome has its own policy, binding UID, revision, check
+  index 0 and report result. No check is missing, so the first-failure gap of
+  the original two-validation policies does not apply to 0.2.0.
 
 **C2P export (change task 3.2).** `TestExportSplitHardeningMixedOutcomes`
 and `TestExportSplitHardeningIncompleteEvidence` (`internal/collector`)
@@ -295,11 +331,11 @@ The real release must report this content digest. Change it only together
 with a reviewed change to the files 0.2.0 ships.
 
 **Exception reacceptance (change task 2.2).** Acceptances and exception
-settings never carry over to renamed check IDs; see
+settings never carry over to renamed check IDs. See
 [Exceptions across the split](integration/linux-hardening.md#exceptions-across-the-split).
-Existing `Forbidden` settings on old check IDs do not protect the new IDs, so
-the migration stages the 0.2.0 restrictions before any permissive 0.2.0
-binding and retires the old restrictions last.
+Existing `Forbidden` settings on old check IDs do not protect the new IDs.
+Therefore the migration stages the 0.2.0 restrictions before any permissive
+0.2.0 binding. It retires the old restrictions last.
 
 **Not yet verified for 0.2.0, and therefore not releasable:**
 
@@ -312,29 +348,30 @@ then creates the `bundle/konstapel-linux-hardening/v0.2.0` tag.
 #### Minimum controller release
 
 The definition declares `compatibility.konstapel: "0.2.0"`. Konstapel v0.1.0
-(2026-11-09) predates OCI bundle consumption, which landed on `main` on
-2026-11-12, so no 0.1.x controller can consume any bundle. 0.2.0 is the first
-controller release that will contain it; a lower minimum would claim a
-compatibility that no released controller has.
+(2026-11-09) came before OCI bundle consumption. OCI bundle consumption was
+added to `main` on 2026-11-12. Therefore no 0.1.x controller can consume any
+bundle. 0.2.0 is the first controller release that will contain it. A lower
+minimum would claim a compatibility that no released controller has.
 
 The released `konstapel-privileged-containers` 0.1.0
 (`sha256:1a2ca25a4856868170fc0059e0e1c8721c6543d9c28c5f07520ba8cdd91f88f8`)
-declares minimum `0.1.0`. That is inaccurate in the same way: no 0.1.x
-controller can consume it. The release is immutable and is not changed; its
+declares minimum `0.1.0`. That is inaccurate in the same way, because no 0.1.x
+controller can consume it. The release is immutable and is not changed. Its
 low minimum is harmless, because every controller that can read bundles at
 all (0.2.0 and later) also satisfies it.
 
 A controller reports a bundle whose minimum exceeds its own version as
 `ContentUnavailable` with class `Incompatible` ("requires Konstapel 0.2.0 or
-later; this controller is 0.1.0") and delivers nothing from it
-([Compatibility](#compatibility)). The controller's version comes from
-`VERSION` through `-ldflags -X main.version` (`scripts/build.sh`); a plain
-`go build` keeps `dev`, which rejects every OCI bundle as a configuration
-error. Until release-please releases 0.2.0, `VERSION` on `main` is `0.1.0`, so
-a build of `main` judges this bundle `Incompatible` while it still resolves the
-privileged bundle. `TestRepositoryBundleMinimums`
-(`internal/bundle/content`) pins both outcomes for 0.1.0, 0.2.0-rc.1, 0.2.0
-and a later patch.
+later; this controller is 0.1.0"). The controller delivers nothing from that
+bundle ([Compatibility](#compatibility)).
+
+The controller's version comes from `VERSION` through `-ldflags -X main.version`
+(`scripts/build.sh`). A controller with version `dev`, which a plain `go build`
+keeps, rejects every OCI bundle as a configuration error. Until release-please
+releases 0.2.0, `VERSION` on `main` is `0.1.0`. Therefore a build of `main`
+judges this bundle `Incompatible`. The same build still resolves the privileged
+bundle. `TestRepositoryBundleMinimums` (`internal/bundle/content`) pins both
+outcomes for 0.1.0, 0.2.0-rc.1, 0.2.0 and a later patch.
 
 #### Release readiness
 
@@ -343,29 +380,30 @@ Verified for this definition:
 - Build, reproducibility, content validation, inventory, variant digests,
   mappings and every shipped Kyverno CLI suite (above), and a cache round trip.
 - `TestLiveBundlesHardening` in the [bundles acceptance](#bundle-acceptance)
-  group: the bundle built from the checkout, signed with a per-run test key
-  and served from a disposable TLS registry, through the production verifier,
-  the in-process controller and the pinned Kyverno. A controller at 0.1.0
-  reports it `Incompatible` and delivers nothing; at 0.2.0 all five policies
-  are delivered in `Deny` and `Audit` and real admission requests are decided
-  for the privileged check and all four hardening checks.
+  group. It uses the bundle that the test builds from the checkout. The test
+  signs the bundle with a per-run test key and serves it from a disposable TLS
+  registry. The bundle goes through the production verifier, the in-process
+  controller and the pinned Kyverno. A controller at 0.1.0 reports it
+  `Incompatible` and delivers nothing. At 0.2.0, all five policies are
+  delivered in `Deny` and `Audit`. Real admission requests are decided for the
+  privileged check and all four hardening checks.
 
 The released bundle (keyless-signed by the `bundle-release` workflow) with
 the released 0.2.0 image and charts is covered in
 [Verified against the released 0.2.0 controller](#verified-against-the-released-020-controller).
 
-Not verified: the hardening change's exception lifecycle (its tasks 5.x) and
-the combined expanded-assessment acceptance (6.x) remain open, for the
-vendored and 0.1.0 family and for OCI 0.2.0 alike (blocked upstream on
-Kyverno). The released-controller verification below used the 0.1.0 family
-only. Old IDs on a 0.2.0 pin fail with `UnknownPolicy` instead of resolving
-to part of the split (`TestHardeningPinEditInPlace`).
+Not verified: the exception lifecycle of the hardening change (its tasks 5.x)
+and the combined expanded-assessment acceptance (6.x). Both remain open, for
+the vendored and 0.1.0 family and for OCI 0.2.0 alike. Both are blocked upstream on
+Kyverno. The released-controller verification below used the 0.1.0 family only.
+Old IDs on a 0.2.0 pin fail with `UnknownPolicy` instead of resolving to part
+of the split (`TestHardeningPinEditInPlace`).
 
 #### Verified against the released 0.2.0 controller
 
 On 2026-11-13 the released artifacts were run together by hand on a
 disposable kind cluster (`scripts/environment.sh`, kind node `v1.37.0`,
-Kyverno chart 3.9.2), following the
+Kyverno chart 3.9.2). The run followed the
 [Audit walkthrough](integration/bundle-audit-walkthrough.md) with the
 released image and charts in place of a local build. No CI workflow repeats
 this run.
@@ -404,7 +442,7 @@ Passed:
   only. Under `Audit`, every violation was admitted, and a privileged Pod and
   a Pod violating all five checks ran.
 - **Assessment.** This used the hardening `Audit` binding. The run reached
-  `Completed`, and its publication `Committed`; the package matched the
+  `Completed`, and its publication reached `Committed`. The package matched the
   receipt checksum. All five checks recorded `fail` for the violating Pod.
   The descriptor's `applied` and `desired` bundle, the packaged
   `manifest.json` and the OSCAL `bundle-name`, `bundle-digest` and
@@ -418,8 +456,8 @@ Passed:
     [Background assessment and rollout](integration/linux-hardening.md#background-assessment-and-rollout-tasks-4446),
     not a defect.
 - **Controller.** The controller restarted 0 times. Its log has no version
-  line; the version is shown by the image label and by the hardening
-  bundle's `0.2.0` minimum passing.
+  line. The version is shown by the image label and by the fact that the
+  hardening bundle's `0.2.0` minimum passes.
 
 Not tested:
 
@@ -440,8 +478,8 @@ Not tested:
 reads only the payload (no network or registry access), never applies or runs
 anything in it, and runs during `bundles:package` and `task check`. It checks:
 
-- Only the installed provider contract (`konstapel-kyverno/v1`) carries Kyverno
-  policies; other contracts carry [reporting-only check
+- Only the built-in provider contract (`konstapel-kyverno/v1`) carries Kyverno
+  policies. Other contracts carry [reporting-only check
   definitions](#reporting-only-check-content). Bundle data cannot name an
   executable.
 - Every declared OSCAL entry point exists, validates against the pinned schema
@@ -453,16 +491,17 @@ anything in it, and runs during `bundles:package` and `task check`. It checks:
 - Every import and control `source` resolves inside the archive. Informational
   `links`/`rlinks` URLs are allowed and never fetched.
 - No JSON key (descriptor, OSCAL, parameter schemas) and no YAML key repeats.
-- The existing prototype validation runs on the payload unchanged: schema
-  validity, catalog and Moderate-profile consistency, controls restricted to
-  the Moderate baseline, statements that belong to their controls, every rule
-  described, mapped and given a matching `Check_Id`, and every rule backed by a
-  policy in the bundle. A bundle must therefore carry the NIST catalog and
-  profile and the schemas at their `content/` paths.
-- The descriptor's logical checks equal the rules the component definitions map
-  (`checkID` equals `ruleID`, the C2P convention the provider matches on), and
-  each policy is a `policies.kyverno.io/v1` `ValidatingPolicy` whose
-  `metadata.name` is the name the descriptor gives it.
+- The existing prototype validation runs on the payload unchanged. It checks
+  schema validity, catalog and Moderate-profile consistency, and controls
+  restricted to the Moderate baseline. It also checks that statements belong to
+  their controls. It checks that every rule is described, mapped and given a
+  matching `Check_Id`. It also checks that a policy in the bundle backs every
+  rule. A bundle must therefore carry the NIST catalog and profile and the
+  schemas at their `content/` paths.
+- The descriptor's logical checks equal the rules that the component
+  definitions map (`checkID` equals `ruleID`, the C2P convention the provider
+  matches on). Each policy is a `policies.kyverno.io/v1` `ValidatingPolicy`.
+  Its `metadata.name` is the name the descriptor gives it.
 
 `bundle.ValidateParameters` validates a profile's parameters for one policy
 against its declared parameter schema. The schema must describe an object and
@@ -477,10 +516,11 @@ differences are the document shape and which contract judges it.
 
 Each `policies[]` entry points at one YAML document with exactly four
 top-level fields. The kind is `<group>/<version>/<kind>` taken from the
-document's `apiVersion` and `kind`; it must be a check kind the provider's
-descriptor declares. `metadata.name` equals the `policies[].name`, and
-`spec.resources` lists the resources (`group`, `version`, `resource`; the core
-group is the empty string) the host derives the run's frozen inventory from.
+document's `apiVersion` and `kind`. It must be a check kind that the provider's
+descriptor declares. `metadata.name` equals the `policies[].name`.
+`spec.resources` lists the resources (`group`, `version`, `resource`) from
+which the host derives the run's frozen inventory. The core group is the empty
+string.
 
 <!-- verified: reporting-check-definition -->
 ```yaml
@@ -509,60 +549,81 @@ spec:
 
 Both blocks are checked against `bundletest.Reporting` and
 `bundle.ValidateContent` by `TestDocumentedReportingExampleValidates`, so
-they cannot drift. The provider name is a test-only contract; production
+they cannot drift. The provider name is a test-only contract. Production
 registers none yet.
 
-`bundle.ValidateContent` is strict. Definitions are data: unknown fields
-(`image`, `command`, `endpoint`, `permissions`, `parameters`, annotations), a
-second document, a repeated key or resource, an empty `spec.resources`, a
-Kyverno group or engine policy kind, and a `metadata.name` that differs from
-the descriptor are all rejected, so content can never select an executable,
-endpoint, permission or engine resource. Parameters follow the parameter
-schema of the descriptor's check kind; a check kind that declares none
-accepts none. Mappings, the OSCAL closure and the validation component
-(titled with the contract's provider name) follow the same rules as for
-Kyverno bundles. A definition under `konstapel-kyverno/v1` is rejected: only
-ValidatingPolicy is supported there.
+`bundle.ValidateContent` is strict, because definitions are data. It rejects
+all of these:
+
+- Unknown fields (`image`, `command`, `endpoint`, `permissions`,
+  `parameters`, annotations).
+- A second document.
+- A repeated key or resource.
+- An empty `spec.resources`.
+- A Kyverno group or engine policy kind.
+- A `metadata.name` that differs from the descriptor.
+
+Therefore content can never select an executable, endpoint, permission or
+engine resource. Parameters follow the parameter schema of the descriptor's
+check kind. A check kind that declares none accepts none. Mappings, the OSCAL
+closure and the validation component (titled with the contract's provider
+name) follow the same rules as for Kyverno bundles. A definition under
+`konstapel-kyverno/v1` is rejected. Only ValidatingPolicy is supported there.
 
 ### Trivy check bundle (unreleased)
 
 `bundles/konstapel-trivy-image-checks/definition.unreleased.json` is the source
-definition of the first Trivy check bundle, version `0.1.0`, versioned independently of the controller,
-chart and image like every other bundle. **It is unreleased and Trivy is not
-supported.** Nothing has been published, tagged or signed for it, no rule in
-`bundles/official-sources.yaml` names it, and `konstapel-trivy/v1` is not in
-`installed.Registry()`, so a controller refuses the bundle as incompatible
-even if it were published and correctly signed. The file is deliberately not
-named `definition.json`: the repository's guards treat every
-`bundles/*/definition.json` as a distributable bundle (an official-sources rule,
-an installed production provider, a Kyverno permission-matrix entry), and the
-packaging script and the `bundle-release` workflow read only that name, so this
-bundle cannot be packaged or released by accident. Releasing renames it
-together with the registration, the rule and the freeze support below.
+definition of the first Trivy check bundle, version `0.1.0`. Like every other
+bundle, it is versioned independently of the controller, chart and image.
+**It is unreleased and Trivy is not supported.**
+
+Nothing is published, tagged or signed for it. No rule in
+`bundles/official-sources.yaml` names it. `konstapel-trivy/v1` is not in
+`installed.Registry()`. Therefore a controller refuses the bundle as
+incompatible. This is true even if the bundle is published and correctly
+signed.
+
+The file is deliberately not named `definition.json`. The repository's guards
+treat every `bundles/*/definition.json` as a distributable bundle (an
+official-sources rule, a built-in production provider, a Kyverno
+permission-matrix entry). The packaging script and the `bundle-release`
+workflow read only that name, so this bundle cannot be packaged or released by
+accident. Releasing renames it together with the registration, the rule and
+the freeze support below.
+
 Treat the definition as reviewable source only. Releasing it is also blocked
-upstream: the pinned Trivy Operator gives no verifiable link from a report to
-its scan and that scan's configuration, so `konstapel-trivy/v1` stays
-unregistered for supported production use (see the change design's
+upstream. The reason is that the pinned Trivy Operator gives no verifiable link
+from a report to its scan and to the configuration of that scan. Therefore
+`konstapel-trivy/v1` stays unregistered for supported production use (see the
+change design's
 [scan attribution investigation](../openspec/changes/add-trivy-vulnerability-assessment/design.md#scan-attribution-investigation-owner-2026-12-11)).
 
-It uses the shared reporting-only format described above and nothing else: two
-check definitions (`trivy-image-scan-coverage`, kind `ImageScanCoverage`, no
-parameters; `trivy-image-vulnerability-exposure`, kind
-`ImageVulnerabilityExposure`, whose `minimumSeverity` is validated against the
-descriptor `trivy.Descriptor()` declares, never against content), a component
-definition, the pinned NIST catalog and Moderate profile with their OSCAL
-schemas, `provenance.json`, generated `SHA256SUMS`, and the license texts
-(`LICENSE`, `NOTICE`, NIST's `LICENSE.md`). It carries no scanner, Trivy rule,
-database, image or executable; Trivy Operator stays operator-owned software
-that Konstapel only reads reports from. Evaluation semantics belong to
-`trivy.Evaluate`, which does not exist yet.
+It uses the shared reporting-only format described above and nothing else. It
+contains these items:
+
+- Two check definitions:
+  - `trivy-image-scan-coverage`, kind `ImageScanCoverage`, with no parameters.
+  - `trivy-image-vulnerability-exposure`, kind `ImageVulnerabilityExposure`.
+    Its `minimumSeverity` is validated against the descriptor that
+    `trivy.Descriptor()` declares, never against content.
+- A component definition.
+- The pinned NIST catalog and Moderate profile with their OSCAL schemas.
+- `provenance.json`.
+- Generated `SHA256SUMS`.
+- The license texts (`LICENSE`, `NOTICE`, NIST's `LICENSE.md`).
+
+The bundle carries no scanner, Trivy rule, database, image or executable. Trivy
+Operator stays operator-owned software. Konstapel only reads reports from it.
+Evaluation semantics belong to `trivy.Evaluate`, which does not exist yet.
 
 **Mappings are partial and deliberately few.** Both checks map to the single
-statement `ra-5_smt.a` of control `ra-5` in the repository's pinned NIST SP
-800-53 Rev 5 catalog (catalog version 5.2.0, OSCAL 1.2.3, from
-`usnistgov/oscal-content` revision `f0de6d8d8c059d374f15e0ae07508d82e370fc1d`,
-the same bytes the Kyverno bundles ship and `content/SHA256SUMS` pins). The
-catalog's exact statement text is: "Monitor and scan for vulnerabilities in the
+statement `ra-5_smt.a` of control `ra-5`. The statement is in the repository's
+pinned NIST SP 800-53 Rev 5 catalog (catalog version 5.2.0, OSCAL 1.2.3, from
+`usnistgov/oscal-content` revision `f0de6d8d8c059d374f15e0ae07508d82e370fc1d`).
+These are the same bytes that the Kyverno bundles ship and `content/SHA256SUMS`
+pins.
+
+The catalog's exact statement text is: "Monitor and scan for vulnerabilities in the
 system and hosted applications {{ insert: param, ra-5_prm_1 }} and when new
 vulnerabilities potentially affecting the system are identified and reported;".
 `ra-5` is in the Moderate baseline. The two checks give different
@@ -609,28 +670,32 @@ Signed publication needs separate explicit owner authorization. A rehearsal
 that publishes artifacts needs it too. Neither is granted. Local release
 preparation and validation may continue.
 
-Same shared pipeline, with one recorded gap. The bundle is built by
-`bundle.Build` (`bundle_test.go` builds and content-checks it, as
-`TestAllDefinitionsBuildAndVerify` does every released definition), reproducibly, and verified under a
-disposable test key through the production stack (signature, provenance,
-compatibility, expected resources and scope) by
-`TestTrivyBundleThroughTheStack`. It does **not** yet pass `bundlerelease
-freeze`. That step now tests reporting-only content through the evaluator
-supported for its pinned contract
+Same shared pipeline, with one recorded gap. `bundle.Build` builds the bundle
+reproducibly. `bundle_test.go` builds and content-checks it, as
+`TestAllDefinitionsBuildAndVerify` does every released definition.
+`TestTrivyBundleThroughTheStack` verifies it under a disposable test key
+through the production stack (signature, provenance, compatibility, expected
+resources and scope).
+
+The bundle does **not** yet pass `bundlerelease freeze`. That step now tests
+reporting-only content through the evaluator supported for its pinned contract
 ([Reporting-only content](#reporting-only-content-pinned-evaluator-fixtures)).
 `konstapel-trivy/v1` has no evaluator yet, because `trivy.Evaluate` (task 4.1)
 is blocked on scan attribution. The bundle also has no reporting fixtures.
 `TestTrivyBundleCannotBeFrozenWithoutItsEvaluatorAndFixtures` pins this
-behavior. Releasing the bundle needs that evaluator, meaningful fixtures that
+behavior.
+
+Releasing the bundle needs the missing evaluator, meaningful fixtures that
 pass, and the `bundles/official-sources.yaml` rule. Each of these is a separate
-owner decision, plus the release authorization. The release rehearsal of
+owner decision, plus the release authorization. The project did not repeat the
+release rehearsal of
 [`konstapel-linux-hardening`](#release-rehearsal-konstapel-linux-hardening-010-and-020)
-has not been repeated for it.
+for this bundle.
 
 ### Selection and readiness
 
 Provider contracts are **not** part of bundle verification. Registrations
-(the installed registry, plus `AssessmentProvider` registrations when the
+(the built-in registry, plus `AssessmentProvider` registrations when the
 external-provider extension is enabled) are judged when a binding selects the
 bundle, by `Registry.Select` through the targeting resolver:
 
@@ -654,7 +719,7 @@ bundle. Affected bindings become unavailable and recover when the
 that provider).
 
 Toggling the external-provider extension changes the acceptance revision
-once, which causes one re-acceptance of bundles; later registration changes
+once. This causes one re-acceptance of bundles. Later registration changes
 do not.
 
 **External providers in runs.** Assessment runs evaluate a registered external
@@ -685,26 +750,31 @@ Rendered engine-policy hashes are recorded per policy by the renderer
 (`policies[].rendered`), separately from all four.
 
 - **Targeting compatibility.** `BundleDigest()` is the OCI digest and fills
-  `targeting.Contribution.BundleDigest`; the handle's name and policy names fill
+  `targeting.Contribution.BundleDigest`. The handle's name and policy names fill
   `BundleName` and `Policy`. `targeting.EnforcementRevision` is unchanged and a
   test pins its value. A mirror, re-verification, credential rotation, lease
-  change, engine state or rendered hash cannot change it; a new manifest digest
+  change, engine state or rendered hash cannot change it. A new manifest digest
   does.
 - **Content versus engine.** `compatibility.content` is the verdict on the
-  content alone; `compatibility.engine` (`unknown`, `ready`, `unavailable`) is
-  reported separately, starts `unknown`, and neither implies the other.
-- **Receipt.** Records the verified subject (name, version, manifest digest),
-  where it was retrieved from (a location, not publisher identity), the source
-  rule and trust input revisions, the signer (keyless issuer and identity, or a
-  public-key fingerprint), the SLSA provenance v1 claims checked against the
-  descriptor (build type, source repository and revision, builder, content
-  digest, workflow revision), and the manifest, bundle and statement digests of
-  the retained signature and attestation. It is evidence that verification
-  happened under named trust inputs, not a standing authorization: a change to
-  those inputs invalidates it, and it is only ever compared against a fresh
-  verification ([receipts and recheck](#receipts-and-recheck)). Version 2 of
-  the handle and receipt introduced the per-proof digests and the full
-  provenance claims; version 1 was never persisted and is not accepted.
+  content alone. `compatibility.engine` (`unknown`, `ready`, `unavailable`) is
+  reported separately and starts `unknown`. Neither implies the other.
+- **Receipt.** Records these items:
+  - The verified subject (name, version, manifest digest).
+  - Where the subject was retrieved from (a location, not publisher identity).
+  - The source rule and trust input revisions.
+  - The signer (keyless issuer and identity, or a public-key fingerprint).
+  - The SLSA provenance v1 claims checked against the descriptor (build type,
+    source repository and revision, builder, content digest, workflow
+    revision).
+  - The manifest, bundle and statement digests of the retained signature and
+    attestation.
+
+  The receipt is evidence that verification happened under named trust inputs.
+  It is not a standing authorization, because a change to those inputs
+  invalidates the receipt. The receipt is only ever compared against a fresh
+  verification ([receipts and recheck](#receipts-and-recheck)). Version 2 of the
+  handle and receipt introduced the per-proof digests and the full provenance claims.
+  Version 1 was never persisted and is not accepted.
 - **Lease.** An explicit pin on the cache entry by a holder (`profile`,
   `applied` or `assessment`), released when that holder finishes or advances
   ([leases and eviction](#leases-and-eviction)).
@@ -713,16 +783,19 @@ Rendered engine-policy hashes are recorded per policy by the renderer
 ## Central source configuration
 
 A `ComplianceProfile` keeps its existing `spec.bundle` of `name` and `digest`.
-Where a name's bytes come from, and whom to trust for them, is configured once,
-centrally, in a versioned document (`bundle.Sources`) stored under the
-`sources.yaml` key of a ConfigMap in the controller's namespace. Only platform
-administrators write it. The official configuration is checked in as
-[`bundles/official-sources.yaml`](../bundles/official-sources.yaml): the rules for
-every bundle this repository releases, which the release workflow signs for and
-verifies against (see [Release a bundle](#release-a-bundle)) and which an
-operator stores as `sources.yaml` to consume official bundles. An organization
-example that the tests parse, a mirror with a registry credential, custom CA and
-public key, is in `testdata/bundles/sources/organization.yaml`.
+A versioned document (`bundle.Sources`) configures, once and centrally, where
+the bytes of a name come from and whom to trust for them. The document is stored
+under the `sources.yaml` key of a ConfigMap in the controller's namespace. Only
+platform administrators write it.
+
+The official configuration is checked in as
+[`bundles/official-sources.yaml`](../bundles/official-sources.yaml). It holds
+the rules for every bundle that this repository releases. The release workflow
+signs for and verifies against these rules (see
+[Release a bundle](#release-a-bundle)). An operator stores the file as
+`sources.yaml` to consume official bundles. An organization example that the
+tests parse is in `testdata/bundles/sources/organization.yaml`. It is a mirror
+with a registry credential, custom CA and public key.
 
 ```yaml
 version: 1
@@ -741,40 +814,44 @@ sources:
         builder: https://github.com/<org>/<repo>/.github/workflows/bundle-release.yml@refs/heads/main
 ```
 
-- **One entry per name, exact selection.** Duplicate names are rejected; there
+- **One entry per name, exact selection.** Duplicate names are rejected. There
   is no prefix matching and no default registry, so an unconfigured name is
   unresolved. Several registries and bundle families are separate entries.
 - **`repository` is `host[:port]/path`** in lowercase OCI form. A scheme, tag or
-  embedded digest is rejected: the profile's digest alone selects the content,
-  and TLS is always verified. A mirror replaces `repository` and nothing else;
-  the pinned digest and the publisher rule are unchanged.
+  embedded digest is rejected. The reason is that the profile's digest alone
+  selects the content, and TLS is always verified. A mirror replaces
+  `repository` and nothing else. The pinned digest and the publisher rule are
+  unchanged.
 - **`tokenRealms` lists exact https origins** of bearer token services on
-  another origin than the registry that may receive the source's credential,
-  as token requests for this repository only; see
+  another origin than the registry. These services may receive the source's
+  credential, as token requests for this repository only. See
   [Token realms on another origin](#token-realms-on-another-origin).
 - **References, not secrets.** Credentials, the CA, trust roots and public keys
-  are references to objects in the controller's namespace; a reference has no
+  are references to objects in the controller's namespace. A reference has no
   namespace field. Inline key material or credentials are rejected.
-- **Publisher rule.** Keyless fixes the exact OIDC issuer and signing identity
-  (an optional `trustRoot` reference replaces the built-in Sigstore public-good
-  root); public-key fixes a referenced key and its SHA-256 fingerprint.
-  Provenance is required for every publisher and fixes the exact source
-  repository and builder either way; the builder also decides which build
-  record the provenance carries (see [Bundle provenance v1](#bundle-provenance-v1)).
-  A keyless rule's issuer and identity are required, non-empty exact values,
-  and a keyless rule with the GitHub Actions issuer must name a GitHub Actions
-  workflow builder. No wildcards or patterns are accepted (and there is no
-  pattern field), and nothing the bundle itself carries can change the rule.
+- **Publisher rule.**
+  - Keyless fixes the exact OIDC issuer and signing identity (an optional
+    `trustRoot` reference replaces the built-in Sigstore public-good root).
+  - Public-key fixes a referenced key and its SHA-256 fingerprint.
+  - Provenance is required for every publisher. In both cases, provenance fixes
+    the exact source repository and builder. The builder also decides which
+    build record the provenance carries (see
+    [Bundle provenance v1](#bundle-provenance-v1)).
+  - The issuer and identity of a keyless rule are required, non-empty exact
+    values. A keyless rule with the GitHub Actions issuer must name a GitHub
+    Actions workflow builder.
+  - No wildcards or patterns are accepted (and there is no pattern field).
+    Nothing that the bundle itself carries can change the rule.
 - **Strict and atomic.** Unknown fields, repeated keys, unsupported versions and
-  any invalid entry reject the whole revision; nothing is partially accepted.
+  any invalid entry reject the whole revision. Nothing is partially accepted.
   `BundleSource.CheckPayload` requires the fetched payload's name to equal the
   requested name.
 
 This is the configuration contract and its validation. The registry adapter
 and the signature verifier below use it as libraries.
 [Central configuration and watches](#central-configuration-and-watches)
-describes the component that reads the ConfigMap at run time; the controller
-uses it when bundle sources are enabled (see
+describes the component that reads the ConfigMap at run time. The controller
+uses this component when bundle sources are enabled (see
 [Controller wiring](#controller-wiring)).
 
 ## Registry retrieval
@@ -783,58 +860,62 @@ uses it when bundle sources are enabled (see
 bundle and the proofs attached to it, using ORAS Go (`oras.land/oras-go/v2`
 v2.7.0) for the OCI distribution protocol and its standard registry
 challenge/token handling. The controller uses it when bundle sources are enabled
-(see [Controller wiring](#controller-wiring)); it is linked into the controller
+(see [Controller wiring](#controller-wiring)). It is linked into the controller
 image since that change. Its unit
-tests use an in-process fake registry serving real `bundle.Build` bytes; the
-compatibility suite (`scripts/registry-compat.sh`, see
+tests use an in-process fake registry that serves real `bundle.Build` bytes.
+The compatibility suite (`scripts/registry-compat.sh`, see
 [Real-registry compatibility](#real-registry-compatibility)) runs it against
-two pinned real registries over TLS, one per way of listing referrers.
+two pinned real registries over TLS, one for each way of listing referrers.
 
 `Client.Fetch(ctx, source, digest)` takes a configured `BundleSource` and the
 profile's pinned manifest digest and returns the manifest, the layer and the
 proofs, or a typed error. Its contract:
 
 - **By digest only.** The manifest is requested as
-  `/v2/<path>/manifests/sha256:<hex>`; no tag is ever resolved to select
+  `/v2/<path>/manifests/sha256:<hex>`. No tag is ever resolved to select
   content, so a moved tag has no effect. (The only tag read is the referrers
-  tag schema index below, as an untrusted listing.) The manifest bytes' SHA-256 must equal the pinned digest (a
-  `Docker-Content-Digest` header is not trusted), and every blob and referrer is
-  checked against its descriptor's digest *and* size.
+  tag schema index below, as an untrusted listing.) The manifest bytes' SHA-256
+  must equal the pinned digest (a `Docker-Content-Digest` header is not
+  trusted). Every blob and referrer is checked against its descriptor's digest
+  *and* size.
 - **Bundle shape.** Indexes, non-OCI manifests and any manifest rejected by
   `bundle.ValidateManifest` (artifact type, empty config, exactly one tar+gzip
   layer) fail with `ErrUnexpectedDescriptor`. The empty config is not
   downloaded.
 - **Referrers API, then the referrers tag schema.** Proofs are listed with
-  `GET /v2/<path>/referrers/<digest>`. When the registry does not serve it (404
-  other than `NAME_UNKNOWN`, 405, 501, or a body that is not an image index),
-  the OCI referrers tag schema index is read instead:
-  `GET /v2/<path>/manifests/sha256-<hex>`, where `<hex>` is the pinned
-  digest's hex. A 404 there means the subject has no referrers.
-  `Result.ReferrersSource` records `api`, `tag-schema` or `none`. Cosign's
-  legacy `.sig`/`.att` tags and separate signature repositories are never
-  read. There is no `ErrReferrersUnsupported`: an unserved API is not an error,
-  and a subject with no listing simply has no proofs.
+  `GET /v2/<path>/referrers/<digest>`. The registry does not serve the API in
+  these cases: 404 other than `NAME_UNKNOWN`, 405, 501, or a body that is not an
+  image index. In these cases, the OCI referrers tag schema index is read
+  instead. The request is `GET /v2/<path>/manifests/sha256-<hex>`, where
+  `<hex>` is the pinned digest's hex. A 404 there means the subject has no
+  referrers. `Result.ReferrersSource` records `api`, `tag-schema` or `none`.
+  Cosign's legacy `.sig`/`.att` tags and separate signature repositories are
+  never read. There is no `ErrReferrersUnsupported`, because an unserved API is
+  not an error. A subject with no listing simply has no proofs.
 - **The tag index is untrusted.** Anyone who can push to the repository can
   move the tag, so the index is only a hint. It must be served as an image
-  index of at most 4 MiB; its body is charged to the metadata budget, must
-  match the size and digest the registry declares for it, and must parse as
-  JSON with `schemaVersion` 2, the image index `mediaType` and a `manifests`
-  list. Violations fail the retrieval (`ErrUnexpectedDescriptor`,
+  index of at most 4 MiB. Its body is charged to the metadata budget. Its body
+  must match the size and digest the registry declares for it. Its body must
+  parse as JSON with `schemaVersion` 2, the image index `mediaType` and a
+  `manifests` list. Violations fail the retrieval (`ErrUnexpectedDescriptor`,
   `ErrIntegrity`, `ErrLimitExceeded`). Its entries then go through exactly
   the checks of an API listing below.
 - **Exact subject.** Every listed entry counts toward the 64-referrer limit
-  (duplicates included). A listed referrer becomes a proof only if its downloaded,
-  digest-checked manifest names the pinned digest (and its size) as `subject`,
-  repeats the listed artifact type, carries a recognized predicate type and has
-  exactly one Sigstore bundle layer. Anything else (another subject, an
-  unrelated artifact or predicate type, a non-manifest entry, a duplicate entry,
-  an unexpected layout) is not an error:
-  it is reported in `Result.Skipped` with a reason and never used. Integrity and
+  (duplicates included). A listed referrer becomes a proof only if its
+  downloaded, digest-checked manifest meets all of these conditions:
+  - It names the pinned digest (and its size) as `subject`.
+  - It repeats the listed artifact type.
+  - It carries a recognized predicate type.
+  - It has exactly one Sigstore bundle layer.
+
+  Anything else (another subject, an unrelated artifact or predicate type, a
+  non-manifest entry, a duplicate entry, an unexpected layout) is not an error.
+  It is reported in `Result.Skipped` with a reason and never used. Integrity and
   limit failures, by contrast, fail the whole retrieval.
 - **Proofs are reported, not trusted.** `Result.Missing` and
   `Result.RequireProofs(RequiredProofs...)` name the required kinds
   (`signature`, `provenance`) that were not found (`ErrMissingProofs`).
-  Signature and provenance verification are the later verifier's job; the
+  Signature and provenance verification are the later verifier's job. The
   predicate-type annotation used for classification is unauthenticated, so the
   verifier must check the signed statement itself.
 
@@ -842,9 +923,10 @@ proofs, or a typed error. Its contract:
 
 The recognized layout is what the pinned Cosign (v3.1.6, `devbox.json`) writes
 by default ("new bundle format", OCI referrers). It was determined from the
-Cosign v3.1.3 source (`pkg/oci/remote/write.go`: `WriteReferrer`,
-`WriteAttestationNewBundleFormat`; `cmd/cosign/cli/sign/sign.go`;
-`pkg/types/predicate.go`) and sigstore-go v1.2.2 `bundle.MediaTypeString("0.3")`.
+Cosign v3.1.3 source (the file `pkg/oci/remote/write.go` with `WriteReferrer`
+and `WriteAttestationNewBundleFormat`, the file `cmd/cosign/cli/sign/sign.go`
+and the file `pkg/types/predicate.go`) and sigstore-go v1.2.2
+`bundle.MediaTypeString("0.3")`.
 `cosign sign` and `cosign attest --type slsaprovenance1` each push one image
 manifest to the bundle's own repository:
 
@@ -858,18 +940,18 @@ manifest to the bundle's own repository:
 | annotation `dev.sigstore.bundle.predicateType` | `https://sigstore.dev/cosign/sign/v1` → signature; `https://slsa.dev/provenance/v1` → provenance |
 
 Cosign also sets `dev.sigstore.bundle.content: dsse-envelope` and
-`org.opencontainers.image.created`; they are not used for selection. On a
+`org.opencontainers.image.created`. They are not used for selection. On a
 registry without the referrers API, the referrers are listed in the
-`sha256-<hex>` tag schema index that the pushing client maintains (Cosign and
-ORAS Go both do); GitHub Container Registry, for example, answers the referrers
+`sha256-<hex>` tag schema index. The pushing client maintains this index
+(Cosign and ORAS Go both do). For example, GitHub Container Registry answers the referrers
 API with `404 MANIFEST_UNKNOWN` and serves this index. Legacy
 `.sig`/`.att` tags, the older bundle media type spellings and other predicate
 types (for example SLSA v0.2) are not recognized.
 
 ### Limits and defaults
 
-`registry.DefaultLimits()`; every field is configurable, and exceeding a size or
-count limit is an error, never a truncation:
+The table shows `registry.DefaultLimits()`. Every field is configurable.
+Exceeding a size or count limit is an error, never a truncation:
 
 | Limit | Default |
 | --- | --- |
@@ -885,69 +967,80 @@ count limit is an error, never a truncation:
 Declared sizes are checked before a download starts, and reads stop one byte
 past the declared size whatever `Content-Length` says. `RetryPolicy.Delay`
 draws uniformly from `[ceiling/2, ceiling]` where the ceiling doubles from
-10 s per attempt up to 5 min, never below 5 s; the random source is injected.
-The retry loop belongs to the resolver. `Classify` sorts errors into
-*canceled* (the caller left), *permanent* for this configuration and digest
-(`ErrIntegrity`, `ErrUnexpectedDescriptor`, `ErrLimitExceeded`,
-`ErrInvalidRequest`) and *retryable* (timeouts,
-transport errors, `ErrNotFound`, `ErrUnauthorized`, `ErrUnavailable`,
-`ErrCredentials`, `ErrTrustConfig`, `ErrCredentialScope`: a Secret, CA object
-or registry configuration can be fixed).
+10 s per attempt up to 5 min, never below 5 s. The random source is injected.
+The retry loop belongs to the resolver. `Classify` sorts errors into three
+classes. An error is *canceled* when the caller left. These errors are
+*permanent* for this configuration and digest: `ErrIntegrity`,
+`ErrUnexpectedDescriptor`, `ErrLimitExceeded` and `ErrInvalidRequest`. These
+errors are *retryable*: timeouts, transport errors, `ErrNotFound`,
+`ErrUnauthorized`, `ErrUnavailable`, `ErrCredentials`, `ErrTrustConfig` and
+`ErrCredentialScope`: a Secret, CA object or registry configuration can be
+fixed.
 
 ### Concurrency and cancellation
 
 Concurrent `Fetch` calls for the same source, credential reference and digest
-share one retrieval; different digests or credentials never do. A finished
-retrieval is not cached (caching is a later group). The work runs on its own
-goroutine, so a reconciler or health handler bounds only its own wait with
-`ctx`. A caller that cancels gets its context error immediately while the
-shared work continues for the remaining callers; the work is canceled when its
-last caller leaves.
+share one retrieval. Different digests or credentials never do. A finished
+retrieval is not cached (caching is a later group).
+
+The retrieval work runs on its own goroutine, so a reconciler or health handler
+bounds only its own wait with `ctx`. A caller that cancels gets its context
+error immediately. The shared work continues for the remaining callers. The work
+is canceled when its last caller leaves.
 
 ### Transport and credentials seam
 
-`Options.Transport` (an `http.RoundTripper`, defaulting to a clone of
-`http.DefaultTransport` with system roots) or, instead, `Options.Transports`
-(a `TransportProvider` asked for one transport per source and attempt, so a
-custom CA is trusted only for its own source) carries the TLS trust; a
-transport with `InsecureSkipVerify` is rejected, and a `TransportProvider`
-error fails the attempt with `ErrTrustConfig` before any request. Plain HTTP is
-possible only with `Options.TestOnlyPlainHTTP`, used by in-process fixtures.
-Redirects are limited to five and may not leave HTTPS (`ErrInsecureRedirect`).
+`Options.Transport` carries the TLS trust. It is an `http.RoundTripper`, and it
+defaults to a clone of `http.DefaultTransport` with system roots.
+Alternatively, `Options.Transports` carries the TLS trust. It is a
+`TransportProvider` that is asked for one transport per source and attempt, so a
+custom CA is trusted only for its own source. A transport with
+`InsecureSkipVerify` is rejected. A `TransportProvider` error fails the attempt
+with `ErrTrustConfig` before any request.
+
+Plain HTTP is possible only with `Options.TestOnlyPlainHTTP`. In-process
+fixtures use it. Redirects are limited to five and may not leave HTTPS
+(`ErrInsecureRedirect`).
+
 Credential material is confined to the source's registry origin
 (scheme, host and port) and the token realm origins listed in the source's
-`tokenRealms`: a request that would carry an `Authorization` header or a body
-(an OAuth2 token request) to any other origin, such as an unlisted bearer
-token `realm` on another host or port, is not sent and fails with
-`ErrCredentialScope`; an anonymous token request to such a realm is allowed.
-A listed realm receives the credential only as an unredirected token request
-for the source's repository (see
+`tokenRealms`. A request that would carry an `Authorization` header or a body
+(an OAuth2 token request) to any other origin is not sent, and it fails with
+`ErrCredentialScope`. An example of another origin is an unlisted bearer token
+`realm` on another host or port. An anonymous token request to such a realm is
+allowed. A listed realm receives the credential only as an unredirected token
+request for the source's repository (see
 [Token realms on another origin](#token-realms-on-another-origin)).
+
 On a redirect the `Authorization` header is dropped unless the target is the
-registry's origin *and* a path of the source's repository (`/v2/<path>/...`
-without dot segments or escapes), so neither another host nor another
-repository on the same registry receives it. Registries whose token service
-lives on another host (Docker Hub's `auth.docker.io`, GitLab.com's
-`gitlab.com/jwt/auth`) need that origin in `tokenRealms`.
+registry's origin *and* a path of the source's repository. Such a path is
+`/v2/<path>/...` without dot segments or escapes. Therefore neither another host
+nor another repository on the same registry receives the header. Registries
+whose token service lives on another host (Docker Hub's `auth.docker.io`,
+GitLab.com's `gitlab.com/jwt/auth`) need that origin in `tokenRealms`.
+
 `Options.Credentials` is a `CredentialProvider` that is asked only for the
 source's own registry host, never for a token realm or another origin. When a
 source references a credential Secret, the credential is obtained before any
-request and an error or empty credential fails with `ErrCredentials`, so a
-public registry is never read anonymously instead. Token caches are kept per
-source and credential reference; `Client.ResetTokens` discards one after a
-rotation. Credential values never appear in returned errors: values the
-attempt sent, including any echoed back by the registry, are replaced with
-`[REDACTED]`, and `Credential` formats as redacted. A registry that challenges
-for authentication when no usable credential is available (none for an
-anonymous source, or a username without a password) fails with
-`ErrUnauthorized`, like a refused credential.
+request. An error or empty credential fails with `ErrCredentials`. Therefore a
+public registry is never read anonymously instead.
+
+Token caches are kept per source and credential reference.
+`Client.ResetTokens` discards one after a rotation. Credential values never
+appear in returned errors: values the attempt sent, including any echoed back by
+the registry, are replaced with `[REDACTED]`, and `Credential` formats as
+redacted. A registry that challenges for authentication when no usable
+credential is available fails with `ErrUnauthorized`, like a refused
+credential. No usable credential means none for an anonymous source, or a
+username without a password.
 
 ### Real-registry compatibility
 
-`scripts/registry-compat.sh OUTPUT_DIR` (through Devbox; `OUTPUT_DIR` must not
-exist) runs `TestRegistryCompat` (build tag `registrycompat`) against
+`scripts/registry-compat.sh OUTPUT_DIR` (through Devbox, and
+`OUTPUT_DIR` must not exist) runs `TestRegistryCompat` (build tag `registrycompat`) against
 disposable, test-owned containers of two digest-pinned registries from
-`scripts/runtime.env`, all over TLS with a throwaway CA and loopback ports:
+`scripts/runtime.env`. All registries use TLS with a throwaway CA and loopback
+ports:
 
 | Instance | Image | Referrers listing |
 | --- | --- | --- |
@@ -955,84 +1048,96 @@ disposable, test-owned containers of two digest-pinned registries from
 | anonymous, and one requiring htpasswd credentials to write but allowing anonymous reads (a public `ghcr.io` package's access model) | `KONSTAPEL_REGISTRY_API_IMAGE` (Zot v2.1.23) | OCI 1.1 referrers API |
 
 Random credentials are generated per run. The Go test starts and removes its
-containers (with their anonymous volumes) and networks itself; the script also
-removes anything still carrying the run's label and fails if a container or
-network remains or if a Docker volume appeared during the run. Evidence, in
-`OUTPUT_DIR/registry-compat.json` and `registry-images.json`, records both
-registries' versions and image digests, the Docker, ORAS Go and Go versions, and
-every case. It verifies:
+containers (with their anonymous volumes) and networks itself. The script also
+removes anything still carrying the run's label. The script fails if a container
+or network remains or if a Docker volume appeared during the run. Evidence, in
+`OUTPUT_DIR/registry-compat.json` and `registry-images.json`, records the
+versions and image digests of both registries, the Docker, ORAS Go and Go
+versions, and every case. The suite verifies:
 
-- each registry really behaves as claimed before retrieval is judged: the
+- Each registry really behaves as claimed before retrieval is judged. The
   distribution registry answers `/referrers/` with 404 and holds a
-  `sha256-<hex>` index listing the referrers that ORAS Go's pushes created,
-  while Zot answers `/referrers/` with an image index listing them;
-- retrieval reports `ReferrersSource` `tag-schema` against the distribution
-  registry and `api` against Zot, finds the signature and the provenance, and
-  skips the unrelated SBOM-style referrer;
-- anonymous retrieval with the custom CA, and authenticated retrieval with
-  credentials;
-- a wrong password is `ErrUnauthorized` and never echoed; no credential against
-  the protected registry is `ErrUnauthorized`; a configured but empty
-  credential is `ErrCredentials` without any anonymous request;
-- an untrusted CA fails TLS verification;
-- a moved tag does not change what the digest returns;
-- a bundle with no referrers reports `none`, zero proofs and
-  `ErrMissingProofs` from `RequireProofs`;
-- an unknown digest is `ErrNotFound`;
-- write-once publication (`internal/bundle/publish`, see
-  [Release a bundle](#release-a-bundle)) to the anonymous distribution
-  registry (the publisher maintains the tag schema index) and to the
-  write-authenticated Zot: the first run creates with the version tag as the
-  last write and no deletes, reads back anonymously and reports both proofs
-  missing; a rerun writes nothing; other bytes under the version are refused
-  without a write; a proof step adds the signature and provenance without any
-  write to the subject, after which the consumer adapter finds both proofs and
-  skips the record; through a fault-injecting TLS proxy in front of each, a
-  failed manifest push and then a failed tag push are each completed by the
-  next run with only the missing pieces; against the htpasswd distribution
-  registry the anonymous read-back fails with `ErrReadBack` (as a private
-  package does) while an authenticated read-back succeeds; a wrong password is
-  `ErrUnauthorized` and never echoed;
-- release signing with the pinned Cosign CLI in key mode (`internal/bundle/sign`
-  through `publish.Completer`, offline, a fresh test key, outbound HTTP(S) to a
-  closed port) on both the distribution registry, where Cosign maintains the
-  tag schema index itself as on `ghcr.io`, and Zot: publication followed by a
-  signature and a SLSA provenance attestation of the digest; the consumer
-  adapter lists both referrers; `release.VerifyRelease` (what `bundlerelease
-  verify-release` runs) accepts the release anonymously under a test
-  public-key rule with the source and workflow commits recorded apart, and
-  refuses a rule naming another builder; a rerun signs and writes nothing; with
-  only the signature present only the attestation is made; another subject
-  than the record's is refused; and a signed release that anonymous consumers
-  cannot read is not accepted;
-- through `kubeaccess` with an in-memory object reader: anonymous retrieval
-  with a ConfigMap CA added to the real system roots; a wrong password in the
-  dockerconfigjson Secret is `ErrUnauthorized` and never echoed, and the same
-  `Client` succeeds after the Secret is rotated and invalidated; a missing
-  Secret is `ErrCredentials` although the registry is anonymous; an invalid
-  CA object is `ErrTrustConfig`; and the CA ConfigMap of one registry does not
-  trust a third registry instance with its own unrelated CA, which succeeds
-  with its own CA object;
-- with `KONSTAPEL_NETWORK_INTEROP=1` (otherwise recorded as `skip`): the
-  official keyless release read anonymously from `ghcr.io` and its private
-  mirror through the production verifier, the mirror refusals and the
-  organization commands; see
-  [Official release and its private mirror](#official-release-and-its-private-mirror);
-- with `KONSTAPEL_SIGSTORE_STACK=1` (otherwise recorded as `skip`): real Cosign
-  keyless signing through a disposable Sigstore instance and its verification
-  under an isolated test root; see
+  `sha256-<hex>` index that lists the referrers that ORAS Go's pushes created.
+  In contrast, Zot answers `/referrers/` with an image index that lists them.
+- Retrieval reports `ReferrersSource` `tag-schema` against the distribution
+  registry and `api` against Zot. Retrieval also finds the signature and the
+  provenance. It skips the unrelated SBOM-style referrer.
+- Anonymous retrieval with the custom CA, and authenticated retrieval with
+  credentials.
+- A wrong password is `ErrUnauthorized` and never echoed. No credential against
+  the protected registry is `ErrUnauthorized`. A configured but empty
+  credential is `ErrCredentials` without any anonymous request.
+- An untrusted CA fails TLS verification.
+- A moved tag does not change what the digest returns.
+- A bundle with no referrers reports `none`, zero proofs and
+  `ErrMissingProofs` from `RequireProofs`.
+- An unknown digest is `ErrNotFound`.
+- Write-once publication (`internal/bundle/publish`, see
+  [Release a bundle](#release-a-bundle)) to two registries. The first is the
+  anonymous distribution registry (the publisher maintains the tag schema
+  index). The second is the write-authenticated Zot. The cases are these:
+  - The first run creates the bundle with the version tag as the last write and
+    no deletes. It reads back anonymously and reports both proofs missing.
+  - A rerun writes nothing.
+  - Other bytes under the version are refused without a write.
+  - A proof step adds the signature and provenance without any write to the
+    subject. After that, the consumer adapter finds both proofs and skips the
+    record.
+  - Traffic goes through a fault-injecting TLS proxy in front of each registry.
+    The next run completes each of two failures with only the missing pieces: a
+    failed manifest push and then a failed tag push.
+  - Against the htpasswd distribution registry, the anonymous read-back fails
+    with `ErrReadBack` (as a private package does) while an authenticated
+    read-back succeeds.
+  - A wrong password is `ErrUnauthorized` and never echoed.
+- Release signing with the pinned Cosign CLI in key mode runs on both the
+  distribution registry and Zot. The setup is `internal/bundle/sign` through
+  `publish.Completer`, offline, a fresh test key and outbound HTTP(S) to a closed
+  port. On the distribution registry, Cosign maintains the tag schema index
+  itself, as on `ghcr.io`. The cases are these:
+  - Publication is followed by a signature and a SLSA provenance attestation of
+    the digest.
+  - The consumer adapter lists both referrers.
+  - `release.VerifyRelease` (what `bundlerelease verify-release` runs) accepts
+    the release anonymously under a test public-key rule with the source and
+    workflow commits recorded apart. It refuses a rule that names another
+    builder.
+  - A rerun signs and writes nothing.
+  - With only the signature present, only the attestation is made.
+  - Another subject than the record's is refused.
+  - A signed release that anonymous consumers cannot read is not accepted.
+- Through `kubeaccess` with an in-memory object reader. The cases are these:
+  - Anonymous retrieval with a ConfigMap CA added to the real system roots.
+  - A wrong password in the dockerconfigjson Secret is `ErrUnauthorized` and
+    never echoed. The same `Client` succeeds after the Secret is rotated and
+    invalidated.
+  - A missing Secret is `ErrCredentials`, although the registry is anonymous.
+  - An invalid CA object is `ErrTrustConfig`.
+  - The CA ConfigMap of one registry does not trust a third registry instance
+    with its own unrelated CA. That instance succeeds with its own CA object.
+- With `KONSTAPEL_NETWORK_INTEROP=1` (otherwise recorded as `skip`). The cases
+  are these:
+  - The official keyless release, read anonymously from `ghcr.io`, and its
+    private mirror, through the production verifier.
+  - The mirror refusals.
+  - The organization commands.
+
+  See [Official release and its private mirror](#official-release-and-its-private-mirror).
+- With `KONSTAPEL_SIGSTORE_STACK=1` (otherwise recorded as `skip`), the suite
+  runs real Cosign keyless signing through a disposable Sigstore instance. It
+  then verifies the signature under an isolated test root. See
   [Isolated keyless Sigstore stack](#isolated-keyless-sigstore-stack).
 
 Why two registries: the first run of this suite found that neither the
 reference registry nor `ghcr.io` (the planned official registry) serves the
-referrers API, although `ghcr.io` stores referrers under the tag-schema tag
+referrers API. However, `ghcr.io` stores referrers under the tag-schema tag
 (`cosign tree` reads them that way). The fallback exists because of that
-finding, and Zot keeps the API path covered by a real server.
+finding. Zot keeps the API path covered by a real server.
 
 Not covered: bearer-token (token service) authentication, which neither image
 offers without a separate token server. `ghcr.io` is only read, anonymously,
 and only by the network-gated official mirror cases. The suite is run on
-demand; it is not part of `task check` or CI, and `task bundles:acceptance`
+demand. It is not part of `task check` or CI. `task bundles:acceptance`
 (task 8.1) will compose it. It is deliberately not a Taskfile task.
 
 ## Registry credentials and custom CAs
@@ -1053,13 +1158,13 @@ The provider reads through a narrow `ObjectReader`: `Get(kind, name)` of one
 `Secret` or `ConfigMap` in the controller's own namespace, fixed when the reader
 is built. References have no namespace field, so no other namespace can be
 named. There is no list, watch or cluster-wide access. `NewClientReader` adapts
-a controller-runtime `client.Reader`; use the manager's uncached `APIReader`,
-because a cached client would need `list`/`watch` on every Secret in the
-namespace. `MemoryReader` is the in-memory reader for tests and fixtures.
+a controller-runtime `client.Reader`. Use the manager's uncached `APIReader`.
+The reason is that a cached client would need `list`/`watch` on every Secret in
+the namespace. `MemoryReader` is the in-memory reader for tests and fixtures.
 
-The runtime chart grants this access in a namespaced `Role`, `get` by name on
-exactly the objects listed in its `bundles.referencedSecrets` and
-`bundles.referencedConfigMaps` values (see
+The runtime chart grants this access in a namespaced `Role`. The `Role` allows
+`get` by name on exactly the objects listed in its `bundles.referencedSecrets`
+and `bundles.referencedConfigMaps` values (see
 [RBAC and informers](#rbac-and-informers) and
 [Helm charts](charts.md#oci-policy-bundles)). `resourceNames` is possible because every object is fetched by name.
 Referenced objects are never listed or watched: changes are noticed by
@@ -1068,40 +1173,47 @@ re-reading them by name (see
 
 ### Credential Secret
 
-The Secret must have type `kubernetes.io/dockerconfigjson`; its data key is
+The Secret must have type `kubernetes.io/dockerconfigjson`. Its data key is
 `.dockerconfigjson` unless the reference names another key. The document is
-parsed strictly, and every failure is a non-secret error wrapping
+parsed strictly, and every failure is a non-secret error that wraps
 `registry.ErrCredentials` (`kubeaccess.ErrMalformedCredentials` or
 `kubeaccess.ErrNoCredentialForHost`):
 
 - At most 1 MiB, valid UTF-8, one JSON object, at most 8 levels deep, and no
-  repeated key anywhere (a duplicate could hide a credential from review).
+  repeated key anywhere. A duplicate key could hide a credential from review.
 - The only top-level field is `auths`. `credsStore` and `credHelpers` are
-  rejected and their programs are never executed; `HttpHeaders` and `proxies`
+  rejected and their programs are never executed. `HttpHeaders` and `proxies`
   are rejected too, as is any other field (a Secret created by
   `kubectl create secret docker-registry` has only `auths`).
 - Every entry is validated, not only the one used. Entry fields are `auth`,
   `username`, `password`, `identitytoken`, `registrytoken`, and the ignored
-  legacy `email` and `serveraddress`; values are strings without control
-  characters. An entry holds exactly one credential form: `username` with
-  `password`; `auth` (strict, padded base64 of `user:password`, non-empty user
-  and password), which must agree with `username`/`password` if both are
-  present; `identitytoken` (optionally with the account name Docker stores
-  next to it, but no password); or `registrytoken`.
+  legacy `email` and `serveraddress`. Values are strings without control
+  characters. An entry holds exactly one credential form. The forms are these:
+  - `username` with `password`.
+  - `auth` (strict, padded base64 of `user:password`, non-empty user and
+    password). It must agree with `username`/`password` if both are present.
+  - `identitytoken` (optionally with the account name Docker stores next to it,
+    but no password).
+  - `registrytoken`.
 
 **Host matching.** The entry is chosen by exact equality with the registry
 host of the source's `repository` (`host[:port]`). An `auths` key may be written
 as `host`, `host:port`, `https://host[:port]`, `https://host[:port]/` or
-`https://host[:port]/v1/`; nothing else is normalized. Comparison is exact:
-no case folding (repository hosts are lowercase, so `GHCR.IO` does not match
-`ghcr.io`), no wildcard, prefix or suffix matching (`evil-ghcr.io` and
-`sub.ghcr.io` do not match `ghcr.io`), and the port is part of the host: an
-entry for `registry.example` does not match a repository on
-`registry.example:5000`, and `registry.example:443` does not match
-`registry.example`. Two keys that name the same host are rejected as
-ambiguous; no matching entry is an error, never a fallback to another entry
-or to anonymous access. The provider only answers for the source's own
-registry host; the adapter never asks it for a token realm or another origin.
+`https://host[:port]/v1/`. Nothing else is normalized. Comparison is exact.
+These rules apply:
+
+- No case folding (repository hosts are lowercase, so `GHCR.IO` does not match
+  `ghcr.io`).
+- No wildcard, prefix or suffix matching (`evil-ghcr.io` and `sub.ghcr.io` do
+  not match `ghcr.io`).
+- The port is part of the host. An entry for `registry.example` does not match
+  a repository on `registry.example:5000`. `registry.example:443` does not match
+  `registry.example`.
+
+Two keys that name the same host are rejected as ambiguous. No matching entry
+is an error, never a fallback to another entry or to anonymous access. The
+provider only answers for the source's own registry host. The adapter never
+asks it for a token realm or another origin.
 
 A source without `credentialSecret` is anonymous. A configured but missing
 Secret, a missing key, a wrong type, a malformed document or a missing entry
@@ -1110,58 +1222,64 @@ fails before any request is sent.
 ### Rotation and invalidation
 
 An object read is reused for at most `Options.CacheFor` (30 seconds by
-default, at most 5 minutes; negative disables reuse). The source watcher
-(`internal/bundle/sources`) calls `Provider.Invalidate(kind, name)` on every
-change or deletion of a referenced object it observes (or `InvalidateAll` after a watch restarts), so
-the next retrieval re-reads at once; an invalidation that races with a read
-forces another read. Resolution is serialized per source, so a slower, older
-read can never replace a newer credential.
+default, at most 5 minutes). A negative value disables reuse.
 
-The provider remembers a SHA-256 fingerprint of the credential each source
-last resolved to (never logged or returned). When it changes, or the Secret
-becomes unusable, it calls `Client.ResetTokens(source)` *before* returning, so
-bearer tokens and cached Basic state obtained with the old credential are
-discarded and the next requests authenticate with the current credential. The
-adapter asks for the credential at the start of every retrieval, before it
-takes the token cache, so a retrieval that starts after a rotation is observed
-never uses a token of the old credential (one already in flight finishes with
-what it had). A removed or emptied Secret is a recoverable `ErrCredentials`:
-never the old credential, never anonymous. A provider that is not bound to a
-client (`Bind`, done by `kubeaccess.NewClient`) refuses to release
-credentials, because it could not reset tokens.
+The source watcher (`internal/bundle/sources`) calls
+`Provider.Invalidate(kind, name)` on every change or deletion of a referenced
+object that it observes. It calls `InvalidateAll` after a watch restarts.
+Therefore the next retrieval re-reads at once. An invalidation that races with a
+read forces another read. Resolution is serialized per source, so a slower,
+older read can never replace a newer credential.
+
+The provider remembers a SHA-256 fingerprint of the credential that each source
+last resolved to (never logged or returned). When the credential changes, or the
+Secret becomes unusable, the provider calls `Client.ResetTokens(source)`
+*before* returning. Therefore bearer tokens and cached Basic state obtained
+with the old credential are discarded. The next requests authenticate with the
+current credential.
+
+The adapter asks for the credential at the start of every retrieval, before it
+takes the token cache. Therefore a retrieval that starts after a rotation is
+observed never uses a token of the old credential. A retrieval that is already
+in flight finishes with what it had. A removed or emptied Secret is a
+recoverable `ErrCredentials`: never the old credential, never anonymous. A
+provider that is not bound to a client (`Bind`, done by `kubeaccess.NewClient`)
+refuses to release credentials, because it could not reset tokens.
 
 ### Custom CA
 
 `ca` references a ConfigMap (`data` or `binaryData`) or Secret key, default
-`ca.crt`, holding PEM certificates. The bundle is parsed strictly
-(`kubeaccess.ErrMalformedCA`, wrapping `registry.ErrTrustConfig`): only
-`CERTIFICATE` blocks without PEM headers and whitespace between them, at least
-one and at most 512 certificates, at most 1 MiB; a private key, any other block
-type, text outside blocks or a malformed block is rejected. The certificates are
-trust anchors and need not be CA certificates.
+`ca.crt`, that holds PEM certificates. The bundle is parsed strictly
+(`kubeaccess.ErrMalformedCA`, which wraps `registry.ErrTrustConfig`). Only
+`CERTIFICATE` blocks without PEM headers and whitespace between them are
+accepted, with at least one and at most 512 certificates and at most 1 MiB. A
+private key, any other block type, text outside blocks or a malformed block is
+rejected. The certificates are trust anchors and need not be CA certificates.
 
-Each source with a CA gets its own transport whose roots are the **system
-roots plus** the referenced certificates; extra roots are never used alone,
-and if the system roots cannot be loaded the source is unavailable. Another
-source never shares that pool, so one source's CA does not vouch for another
-source's registry. The transport requires TLS 1.2 or later, never skips
-verification, and keeps `http.DefaultTransport`'s other settings, including
-`HTTPS_PROXY`/`NO_PROXY` from the environment (a CONNECT proxy sees no
-credentials: TLS is end to end). When the bundle's content changes the
-transport is rebuilt and the old one's idle connections are closed. A missing,
-emptied or invalid CA object makes the source unavailable
-(`ErrTrustConfig`), never a silent fall back to system roots only. Sources
-without `ca` share one transport with the system roots.
+Each source with a CA gets its own transport. The roots of the transport are
+the **system roots plus** the referenced certificates. Extra roots are never
+used alone. If the system roots cannot be loaded, the source is unavailable.
+Another source never shares that pool, so one source's CA does not vouch for
+another source's registry.
+
+The transport requires TLS 1.2 or later and never skips verification. It keeps
+`http.DefaultTransport`'s other settings, including `HTTPS_PROXY`/`NO_PROXY`
+from the environment (a CONNECT proxy sees no credentials: TLS is end to end).
+When the bundle's content changes, the transport is rebuilt and the idle
+connections of the old transport are closed. A missing, emptied or invalid CA
+object makes the source unavailable (`ErrTrustConfig`), never a silent fall back
+to system roots only. Sources without `ca` share one transport with the system
+roots.
 
 ### Token realms on another origin
 
 Many registries hand out bearer tokens from a service on another origin than
 the registry API: the registry answers `401` with
 `WWW-Authenticate: Bearer realm="https://<token service>/...",service=...,scope=...`.
-By default a source's credential goes only to its registry's own origin, so
-such a realm gets an anonymous token request at most, and a source with a
-credential fails with `ErrCredentialScope`. `tokenRealms` names, per source,
-the token service origins that may receive the credential:
+By default a source's credential goes only to its registry's own origin.
+Therefore such a realm gets an anonymous token request at most. A source with a
+credential then fails with `ErrCredentialScope`. `tokenRealms` names, per
+source, the token service origins that may receive the credential:
 
 ```yaml
   - name: acme-dockerhub
@@ -1176,38 +1294,42 @@ the token service origins that may receive the credential:
   wildcard, IP address or `localhost`, port 1-65535 (`:443` is the same as no
   port). At most 4 per source, no duplicates, and not the registry's own
   origin (a same-origin realm needs no entry and behaves as before). An
-  invalid entry rejects the whole configuration revision; the adapter checks
+  invalid entry rejects the whole configuration revision. The adapter checks
   the list again and fails with `ErrInvalidRequest` before any request.
-- **Exact match at run time.** The realm the registry names is compared with
-  the list by scheme, host and port only; `x.auth.example`, `auth.example.`,
-  another port, `http://` or a realm with userinfo do not match and get no
-  credential (`ErrCredentialScope`, nothing is sent to them). ORAS's own realm
-  checks (no `http` realm for an `https` registry, no loopback, link-local or
-  similar realm addresses) still apply first.
+- **Exact match at run time.** The realm that the registry names is compared
+  with the list by scheme, host and port only. `x.auth.example`,
+  `auth.example.`, another port, `http://` or a realm with userinfo do not
+  match. They get no credential (`ErrCredentialScope`, nothing is sent to
+  them). ORAS's own realm checks (no `http` realm for an `https` registry, no
+  loopback, link-local or similar realm addresses) still apply first.
 - **Token requests for this repository only.** A request to a listed realm
-  carries the credential only as a token request: `GET` with Basic credentials
-  (distribution token) or a form `POST` with the refresh token or password
-  (OAuth2). Every `scope` it asks for, in the URL query or the form, must be
-  `repository:<the source's repository path>:<actions>` with `pull` only when
-  retrieving (`pull` and `push` for the publisher's write session), and at
-  least one is required. A challenge or realm URL that asks for another
-  repository, a prefix or parent of it, `*` actions, `push` while reading or
-  `registry:catalog:*` makes the attempt fail with `ErrCredentialScope`
-  before anything is sent.
+  carries the credential only as a token request. This is a `GET` with Basic
+  credentials (distribution token) or a form `POST` with the refresh token or
+  password (OAuth2). Every `scope` that the request asks for, in the URL query
+  or the form, must be `repository:<the source's repository path>:<actions>`.
+  The actions are `pull` only when retrieving (`pull` and `push` for the
+  publisher's write session). At least one `scope` is required. A challenge or
+  realm URL that asks for any of these items makes the attempt fail with
+  `ErrCredentialScope` before anything is sent:
+  - Another repository.
+  - A prefix or parent of the source's repository path.
+  - `*` actions.
+  - `push` while reading.
+  - `registry:catalog:*`.
 - **No redirects of credentialed token requests.** A listed realm that
   redirects such a request, to any URL including its own origin, fails the
-  attempt with `ErrCredentialScope`; the redirect is not followed, so the
-  credential and the token request never reach a third party and are never
-  replayed as an anonymous request. Registry redirects are unchanged: the
+  attempt with `ErrCredentialScope`. The redirect is not followed. Therefore
+  the credential and the token request never reach a third party. They are
+  never replayed as an anonymous request. Registry redirects are unchanged. The
   `Authorization` header (the registry token) is dropped unless the target is
-  the registry's origin and the source's repository, so a token service or
-  blob store reached by a redirect never receives it.
+  the registry's origin and the source's repository. Therefore a token service
+  or blob store reached by a redirect never receives the header.
 - **No weaker fallback.** A realm that refuses the credential, times out or
   fails makes the retrieval fail (`ErrUnauthorized`, a timeout or
-  `ErrCredentialScope`); it is never retried anonymously, and with a
-  configured credential the registry is never read anonymously instead. The
+  `ErrCredentialScope`). The retrieval is never retried anonymously. With a
+  configured credential, the registry is never read anonymously instead. The
   credential provider is still asked only for the registry host, never for a
-  realm, and every value sent, including to a realm, is redacted from errors.
+  realm. Every value sent, including to a realm, is redacted from errors.
 
 **Observed challenges.** On 2026-11-12 an unauthenticated, read-only `GET`
 (no credentials) of each registry's `/v2/` and of one public repository's
@@ -1218,51 +1340,69 @@ manifest answered:
 | Docker Hub | `registry-1.docker.io` | `Bearer realm="https://auth.docker.io/token",service="registry.docker.io"` (manifest: plus `scope="repository:library/alpine:pull"`) | `https://auth.docker.io` |
 | GitLab.com | `registry.gitlab.com` | `Bearer realm="https://gitlab.com/jwt/auth",service="container_registry"` (manifest: plus `scope="repository:gitlab-org/gitlab-runner:pull"`) | `https://gitlab.com` |
 
-`internal/bundle/registry/realm_test.go` records these headers verbatim and
+`internal/bundle/registry/realm_test.go` records these headers verbatim. It
 replays them against local stand-ins named like the real hosts (nothing leaves
-the machine): without the entry the credential stays home, with it the
+the machine). Without the entry, the credential stays home. With the entry, the
 retrieval succeeds and the credential reaches only the realm.
 `testdata/bundles/sources/token-realms.yaml` is a parsed example of both
-sources. For Docker Hub, write `repository` as
-`registry-1.docker.io/<namespace>/<repository>` (the API host) and give the
+sources.
+
+For Docker Hub, write `repository` as
+`registry-1.docker.io/<namespace>/<repository>` (the API host). Give the
 credential Secret an `auths` entry for `registry-1.docker.io` (the
 `https://index.docker.io/v1/` key Docker writes does not match). Docker Hub
 aliases (`docker.io`, `index.docker.io`, `registry.hub.docker.com` and similar)
-are rejected when the configuration loads, with or without a credential, so
-registry identities and credential lookups stay unambiguous and nothing is
-silently rewritten; alias support may follow as an explicit, tested
-compatibility feature. A self-managed GitLab uses its own registry host and realm
-origin; read them from its `/v2/` challenge.
+are rejected when the configuration loads, with or without a credential.
+Therefore registry identities and credential lookups stay unambiguous, and
+nothing is silently rewritten. Alias support may follow as an explicit, tested
+compatibility feature.
 
-**Not validated.** No Docker Hub or GitLab credentials were available: no
-authenticated token exchange or pull against either service was performed,
-so it is not shown that their token services accept the request forms above
-(Basic `GET`, or OAuth2 `POST` for an identity token) for every credential
-type, nor that their tokens then work for referrers or the referrers tag
-schema there. Only the challenge text was observed; the realm path and
-service value may change without notice, but only the origin is configured.
+A self-managed GitLab uses its own registry host and realm origin. Read them
+from its `/v2/` challenge.
+
+**Not validated.** No Docker Hub or GitLab credentials were available, so no
+authenticated token exchange or pull against either service was performed.
+Therefore it is not shown that their token services accept the request forms
+above (Basic `GET`, or OAuth2 `POST` for an identity token) for every credential
+type. It is also not shown that their tokens then work for referrers or the
+referrers tag schema there. Only the challenge text was observed. The realm path
+and service value may change without notice, but only the origin is configured.
 
 ### Verification
 
 Unit tests use an in-process TLS registry with Basic and bearer-token
-authentication and throwaway CAs: strict parsing and every rejection above,
-exact host matching and its near misses, missing Secret/key/entry with no
-request reaching the registry, rotation (the old credential until the change
-is observed, then the new; `ResetTokens` exactly when the credential changes
-or is removed), a cached bearer token dropped after rotation although the
-registry would still accept it, a realm on another port, a redirect to another
-host and a redirect to another repository receiving no credential, redaction
-in every `fmt` verb, `slog` and JSON, CA rejections, CA rotation closing idle
-connections, per-source trust, and concurrent rotation under `-race`. Token
-realms are tested over real TLS between named in-process hosts
-(`realm_test.go`): listed and unlisted realms, the near misses above,
-malformed and multiple challenges, scope tampering, token-service and registry
-redirects (also with a transport that does not record the redirect chain),
-refusal and timeout without an anonymous retry, and, on every recorded
-request, that the credential reached only the listed realm and the registry
-token only the registry. The
-[real-registry suite](#real-registry-compatibility) repeats the essential cases
-against real registries.
+authentication and throwaway CAs. They test these cases:
+
+- Strict parsing and every rejection above.
+- Exact host matching and its near misses.
+- A missing Secret, key or entry, with no request reaching the registry.
+- Rotation: the old credential until the change is observed, then the new
+  credential.
+- `ResetTokens` exactly when the credential changes or is removed.
+- A cached bearer token dropped after rotation, although the registry would
+  still accept it.
+- A realm on another port, a redirect to another host and a redirect to another
+  repository: none of them receives a credential.
+- Redaction in every `fmt` verb, `slog` and JSON.
+- CA rejections.
+- CA rotation, which closes idle connections.
+- Per-source trust.
+- Concurrent rotation under `-race`.
+
+Token realms are tested over real TLS between named in-process hosts
+(`realm_test.go`). The cases are these:
+
+- Listed and unlisted realms, and the near misses above.
+- Malformed and multiple challenges.
+- Scope tampering.
+- Token-service and registry redirects (also with a transport that does not
+  record the redirect chain).
+- Refusal and timeout without an anonymous retry.
+- On every recorded request, that the credential reached only the listed realm
+  and the registry token only the registry.
+
+The [real-registry suite](#real-registry-compatibility) repeats the essential
+cases against real registries.
 
 ## Private registry setup
 
