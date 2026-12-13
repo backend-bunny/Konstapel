@@ -1,13 +1,14 @@
 # Assessment workflows
 
-How platform operators and application teams run assessments, read results,
-and hand off namespace evidence. The contract and its rules are in the
-[assessment contract](assessment-contract.md). Storage, retention and the
-download service are in [S3 evidence](s3-evidence.md).
+This page explains how platform operators and application teams run
+assessments, read results and hand off namespace evidence. The
+[assessment contract](assessment-contract.md) has the contract and its rules.
+[S3 evidence](s3-evidence.md) describes storage, retention and the download
+service.
 
 Every YAML example on this page is a file in
 `testdata/assessments/examples/valid/`. `TestWorkflowExamplesArePublishedFiles`
-keeps them identical, and `TestAssessmentExamplesAreAccepted` validates them
+keeps them identical. `TestAssessmentExamplesAreAccepted` validates them
 against the CRDs. `scripts/check-assessment-access.sh` applies them as the
 identities named here on a disposable cluster.
 
@@ -17,15 +18,15 @@ identities named here on a disposable cluster.
 | --- | --- | --- |
 | Configure schedule and retention | platform administrator | writes `ComplianceBinding` (central, cluster-scoped) |
 | Request a full-binding run, read and download any run | platform operator | `konstapel-assessment-operator` (ClusterRoleBinding) |
-| Request an assessment of one's own namespace, read and download it | application team | `konstapel-assessment-requester` (RoleBinding in that namespace only) |
+| Request an assessment of the own namespace, read and download it | application team | `konstapel-assessment-requester` (RoleBinding in that namespace only) |
 | Create scheduled and team runs, write all status | controller | `konstapel-controller-assessments` |
 
-Teams never see `AssessmentRun` objects, other namespaces' requests, or
+Teams never see `AssessmentRun` objects, requests of other namespaces or
 full-binding packages.
 
 ## Scheduled assessments
 
-The binding's `spec.assessment` sets the cadence
+The `spec.assessment` field of the binding sets the cadence
 (`testdata/assessments/examples/valid/binding-assessment.yaml`):
 
 ```yaml
@@ -46,21 +47,25 @@ spec:
     retention: 720h
 ```
 
-Every `interval` the controller freezes the binding's scope, collects
-evidence until it is complete or `collectionTimeout` passes, exports the
-package, and publishes it with the binding's current `retention`. Only one run
-per binding is active at a time. Missed due times coalesce into one run, and
-the skipped times are recorded as `gaps`, never claimed as assessed. Check
-progress with:
+Every `interval` the controller freezes the scope of the binding. It collects
+evidence until the evidence is complete or `collectionTimeout` passes. Then it
+exports the package and publishes it with the current `retention` of the
+binding. Only one run for each binding is active at a time.
+
+Missed due times coalesce into one run. The controller records the skipped
+times as `gaps`. It never claims them as assessed.
+
+To check progress, run:
 
 ```sh
 kubectl get compliancebinding baseline-audit -o jsonpath='{.status.assessment.schedule}'
 kubectl get compliancebinding baseline-audit -o jsonpath='{.status.assessment.current}'
 ```
 
-`current` is the live evidence view: completeness, outcome counts, next
-expiry. It is not a published snapshot. Scheduling is explicitly disabled (a
-limitation on `current`) when no evidence backend is configured or ready.
+`current` is the live evidence view. It shows completeness, outcome counts
+and the next expiry. It is not a published snapshot. When no evidence backend
+is configured or ready, scheduling is explicitly disabled (a limitation on
+`current`).
 
 ## On-demand runs
 
@@ -92,51 +97,52 @@ spec:
   bindingRef: {name: baseline-audit}
 ```
 
-The requester is set from the authenticated user at admission. A value
-written by the client is overwritten. The request is queued behind the
-binding's active run, then resolved to a `Namespace`-scope run that the
-controller creates. The run's scope is frozen to that namespace's UID. Follow
-it with:
+Admission sets the requester from the authenticated user. It overwrites a
+value that the client writes. The request waits in a queue behind the active
+run of the binding. Then it resolves to a `Namespace`-scope run that the
+controller creates. The scope of the run is frozen to the UID of that
+namespace. To follow the request, run:
 
 ```sh
 kubectl -n team-a get assessmentrequest nightly-check -o jsonpath='{.status.phase} {.status.artifactRef}{"\n"}'
 ```
 
-`Completed` with an `artifactRef` means the package is published. `Rejected`
-(binding missing or the namespace not selected) and `Failed` give the reason
-in the status conditions.
+`Completed` with an `artifactRef` means that the package is published.
+`Rejected` (binding missing or the namespace not selected) and `Failed` give
+the reason in the status conditions.
 
 ## Reading results
 
-A run's `status.summary` and the request's `status.summary` report what the
-package means:
+The `status.summary` of a run and the `status.summary` of the request report
+what the package means:
 
 | `summary.export` | `summary.evidence.completeness` | Meaning |
 | --- | --- | --- |
-| `Assessment` | `Complete` | Every expected check was attributable. Outcomes cover the frozen technical-check scope; completeness does not establish a pass or whole-control compliance. |
-| `Assessment` | `Incomplete` | A valid, published assessment that records what it could not establish: missing, rejected or stale evidence, and limitations. It is never upgraded later. |
-| `Assessment` | `NoTargets` | Nothing was in scope. Not a pass. |
-| `Diagnostic` | any | Valid OSCAL could not be produced, for example because the engine policy did not match pinned content. The package holds `diagnostic.json` with the reason and evidence counts, and no OSCAL. |
-| `CaptureLost` | any | The frozen bytes were lost before durable storage. Nothing is published under that run's identity, and a new run is needed. |
+| `Assessment` | `Complete` | Every expected check was attributable. Outcomes cover the frozen technical-check scope. Completeness does not establish a pass or whole-control compliance. |
+| `Assessment` | `Incomplete` | A valid, published assessment. It records what it could not establish: missing, rejected or stale evidence, and limitations. The controller never upgrades it later. |
+| `Assessment` | `NoTargets` | Nothing was in scope. This is not a pass. |
+| `Diagnostic` | any | The system could not produce valid OSCAL, for example because the engine policy did not match pinned content. The package holds `diagnostic.json` with the reason and evidence counts. It holds no OSCAL. |
+| `CaptureLost` | any | The system lost the frozen bytes before durable storage. Nothing is published under the identity of that run. A new run is necessary. |
 
-The engine's readiness (`EngineReady` on the binding) is never a compliance
-result. Mapped checks provide bounded technical evidence, not whole-control or
-baseline compliance.
+The readiness of the engine (`EngineReady` on the binding) is never a
+compliance result. Mapped checks provide bounded technical evidence. They do
+not show whole-control or baseline compliance.
 
 ## Namespace download handoff
 
-1. **The platform grants the team access, once per namespace:**
+1. **The platform gives the team access, once for each namespace:**
 
    ```sh
    kubectl -n team-a create rolebinding assessment-requester \
      --clusterrole=konstapel-assessment-requester --group=team-a-developers
    ```
 
-2. **The team requests an assessment** with the example above and waits for
-   `Completed`.
+2. **The team requests an assessment** with the example above. The team
+   waits for `Completed`.
 
-3. **The team downloads its package** from the download service with a token
-   issued for the `konstapel-download` audience:
+3. **The team downloads its package** from the download service. It uses a
+   token that the identity provider issues for the `konstapel-download`
+   audience:
 
    ```sh
    REQUEST_UID=$(kubectl -n team-a get assessmentrequest nightly-check -o jsonpath='{.metadata.uid}')
@@ -146,22 +152,24 @@ baseline compliance.
    ```
 
    Here `ci-reader` is any service account in `team-a` whose subject the
-   RoleBinding covers. People use a token from their identity provider with
-   that audience.
+   RoleBinding covers. People use a token with that audience from their
+   identity provider.
 
 4. **The team checks the bytes.** `headers.txt` carries
-   `Repr-Digest: sha-256=:…:`, which equals the request's published package
-   digest, plus `X-Konstapel-Published-At` and `X-Konstapel-Expires-At`. The
-   archive unpacks to `descriptor.json` (scope `Namespace`, the namespace UID,
-   completeness and outcomes) and the OSCAL documents and evidence it
-   inventories.
+   `Repr-Digest: sha-256=:…:`. This value equals the published package digest
+   of the request. `headers.txt` also carries `X-Konstapel-Published-At` and
+   `X-Konstapel-Expires-At`. The archive unpacks to `descriptor.json` (scope
+   `Namespace`, the namespace UID, completeness and outcomes). It also unpacks
+   to the OSCAL documents and the evidence that `descriptor.json` inventories.
 
-The same token cannot fetch another namespace's request, the full-binding run,
-or a run by UID. Platform operators download any run with
-`GET /v1/assessmentruns/<run uid>/download`; a run whose package carries
-supporting documents also needs the document-read grant (see
+The same token cannot fetch the request of another namespace, the
+full-binding run or a run by UID. Platform operators download any run with
+`GET /v1/assessmentruns/<run uid>/download`.
+If the package of a run carries
+supporting documents, the operator also needs the document-read grant (see
 [supporting evidence](../supporting-evidence.md#downloading-a-protected-package)).
-A namespace package never carries them. Removing the RoleBinding stops new
-downloads. A package is served until its `expiresAt`. After that the run keeps
-a cleanup record until storage is deleted (see
-[Retention](s3-evidence.md#retention)).
+
+A namespace package never carries supporting documents. If you remove the
+RoleBinding, new downloads stop. The service serves a package until its
+`expiresAt`. After that the run keeps a cleanup record until storage is
+deleted (see [Retention](s3-evidence.md#retention)).
