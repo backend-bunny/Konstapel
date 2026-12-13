@@ -2,13 +2,13 @@
 
 This guide documents the implemented shared request, run, and package contract.
 Application teams create namespaced
-`AssessmentRequest` resources; the controller and platform operators create
+`AssessmentRequest` resources. The controller and platform operators create
 protected, cluster-scoped `AssessmentRun` resources. Each run freezes a scope
 and produces one package, which a storage backend publishes.
 
 This is an alpha API. The scheduler, collector, scoped export, and binding
 `spec.assessment` settings are implemented. Scheduling requires the running
-controller, admission setup, and a usable evidence destination; installing CRDs
+controller, admission setup, and a usable evidence destination. Installing CRDs
 alone does not start assessments. The capability spec is
 [continuous-assessments](../../openspec/specs/continuous-assessments/spec.md).
 
@@ -27,10 +27,10 @@ namespace download handoff), see [assessment workflows](assessment-workflows.md)
 | `internal/publication/fake/` | continuous assessments | In-memory publisher for scheduler/collector tests |
 | `testdata/publication/` | continuous assessments | Frozen package fixtures |
 | `testdata/assessments/examples/` | continuous assessments | Valid request/run examples |
-| S3 adapter, archive/commit logic, download service, retention execution | `add-s3-evidence-publishing` | Implements `publication.Publisher`; does not edit the files above |
+| S3 adapter, archive/commit logic, download service, retention execution | `add-s3-evidence-publishing` | Implements `publication.Publisher`. Does not edit the files above. |
 
-API changes the S3 work needs go through this change after rebasing; there is no
-second schema generator. Regenerate after editing `api/`:
+API changes that the S3 work needs go through this change after a rebase. There
+is no second schema generator. Regenerate after you edit `api/`:
 
 ```sh
 devbox run -- scripts/generate.sh
@@ -48,19 +48,21 @@ spec:
   bindingRef: {name: baseline-audit}
 ```
 
-- The request's namespace is its maximum scope. The spec is immutable.
+- The namespace of the request is its maximum scope. The spec is immutable.
 - `spec.requester` is set at admission from the authenticated user (see
-  [Admission](#admission)). Any value the creator supplies is overwritten.
-- The controller resolves the binding UID and namespace UID, rechecks that the
-  binding selects the namespace when execution starts, and otherwise sets
-  `Rejected` with reason `NamespaceNotInScope`. It never substitutes a
+  [Admission](#admission)). The admission policy overwrites any value that the
+  creator supplies.
+- The controller resolves the binding UID and namespace UID. When execution
+  starts, it checks again that the binding selects the namespace. Otherwise, it
+  sets `Rejected` with reason `NamespaceNotInScope`. It never substitutes a
   full-binding run.
-- Status holds only a sanitized summary (evidence completeness, outcome counts,
-  export state, and the bounded summary of the package's control coverage
-  report), the internal run reference, and an opaque `artifactRef`. It holds
-  no inventory, storage location, credential, or download token.
-- Deleting a request stops future team downloads through it. It does not delete
-  the run record or cancel retention cleanup.
+- Status holds only a sanitized summary, the internal run reference, and an
+  opaque `artifactRef`. The summary has evidence completeness, outcome counts,
+  export state, and the bounded summary of the control coverage report of the
+  package. Status holds no inventory, storage location, credential, or download
+  token.
+- Deleting a request stops future team downloads through it. It does not
+  delete the run record or cancel retention cleanup.
 
 ### AssessmentRun (cluster-scoped, protected)
 
@@ -72,23 +74,30 @@ spec:
 | `spec.trigger.type` | absent or `Manual` | `Manual`, `Scheduled` (with `scheduledTime`), `Request` |
 | `status` | read | read/write |
 
-CRD rules enforce that the spec is immutable, that `request` is present exactly
-for `Namespace` scope, that `Namespace` scope pairs with a `Request` trigger, and
-that `scheduledTime` appears only on `Scheduled` triggers. Admission policy
-enforces the operator/controller column split.
+CRD rules enforce four conditions. The spec is immutable. A `request` is
+present exactly for `Namespace` scope. `Namespace` scope pairs with a `Request`
+trigger. A `scheduledTime` appears only on `Scheduled` triggers. Admission
+policy enforces the operator/controller column split.
 
-A run has no owner reference to its binding or request: a cluster-scoped run
-cannot be owned by a namespaced request, and retained runs must outlive both.
-The publisher's retention finalizer owns run finalization.
+A run has no owner reference to its binding or request. A namespaced request
+cannot own a cluster-scoped run, and retained runs must outlive both. The
+retention finalizer of the publisher owns run finalization.
 
-Run status records the frozen scope summary (cluster ID, namespace UID for
-namespace runs, namespace count, scope revision and SHA-256), binding
-configuration and enforcement revisions, the capture window, the summary, the
-package descriptor digest, and the publication record. The full inventory lives
-in the package, never in status. The summary's `coverage` is the bounded
-summary of the package's `coverage.json` (counts by automation state, the
-report's sha256, an inputs digest and `validUntil`); it is set at closure only
-when the package carries that exact report and is never changed afterwards
+Run status records these items:
+
+- the frozen scope summary (cluster ID, namespace UID for namespace runs,
+  namespace count, scope revision and SHA-256)
+- the binding configuration and enforcement revisions
+- the capture window
+- the summary
+- the package descriptor digest
+- the publication record
+
+The full inventory is in the package, never in status. The `coverage` of the
+summary is the bounded summary of the `coverage.json` of the package. It has
+counts by automation state, the sha256 of the report, an inputs digest and
+`validUntil`. It is set at closure only when the package carries that exact
+report, and it is never changed afterwards
 ([inspecting coverage](../control-coverage.md#inspecting-coverage)).
 
 ## Access control
@@ -100,23 +109,23 @@ when the package carries that exact report and is never changed afterwards
 | `konstapel-controller-assessments` | ClusterRoleBinding to the controller service account (the one configured for admission) | Create and manage runs; the only writer of request and run status; read bindings, profiles, namespaces |
 
 None of these roles aggregates into the built-in `admin`, `edit`, or `view`
-roles. Teams have no access to `AssessmentRun` objects. Recovering a run that
-ended `SigningFailed` needs the separate
+roles. Teams have no access to `AssessmentRun` objects. To recover a run that
+ended `SigningFailed`, you need the separate
 `konstapel-evidence-signing-recoverer` role
 ([signing recovery](evidence-signing.md#signing-recovery)).
 
 ### Download authorization attributes
 
 `assessmentrequests/download` and `assessmentruns/download` are authorization
-attributes checked by the evidence download service with SubjectAccessReview,
+attributes. The evidence download service checks them with SubjectAccessReview,
 together with read permission on the object. They are not CRD subresources.
 
 - Namespace downloads are addressed by request namespace, name, and UID. The
-  service verifies the request UID and the namespace UID recorded at resolution,
-  so a recreated namespace or request with the same name cannot reach earlier
-  evidence.
-- Platform downloads are addressed by run UID and stay platform-scoped even when
-  a run happened to select one namespace.
+  service verifies the request UID and the namespace UID recorded at resolution.
+  A recreated namespace or request with the same name therefore cannot reach
+  earlier evidence.
+- Platform downloads are addressed by run UID. They stay platform-scoped even
+  when a run selected only one namespace.
 
 ### Admission
 
@@ -134,12 +143,12 @@ together with read permission on the object. They are not CRD subresources.
   default `konstapel-system`/`konstapel-controller`). To run the controller
   under another service account, edit the ConfigMap, not the policy. Anyone who
   can write that ConfigMap can grant controller rights, so only platform
-  administrators should have write access. Missing configuration fails closed:
-  without the ConfigMap, every AssessmentRun create is denied, and with an empty
-  key no identity counts as the controller.
+  administrators should have write access. Missing configuration fails closed.
+  Without the ConfigMap, every AssessmentRun create is denied. With an empty
+  key, no identity counts as the controller.
 
 Both use `admissionregistration.k8s.io/v1`. MutatingAdmissionPolicy at v1 needs
-Kubernetes 1.36 or later; the current acceptance node image is pinned in
+Kubernetes 1.36 or later. The pinned acceptance node image is in
 [`scripts/runtime.env`](../../scripts/runtime.env).
 
 ## Package and publication contract
@@ -153,21 +162,22 @@ Kubernetes 1.36 or later; the current acceptance node image is pinned in
 - the package kind: `Assessment` or `Diagnostic`
 - the frozen scope and its SHA-256
 - the binding configuration, enforcement, and mapping revisions, and, unless
-  the run's content was only the image's vendored bundle (applied and
+  the content of the run was only the vendored bundle of the image (applied and
   desired), `revisions.content`:
-  - `applied`: every bundle a contribution assessed by the run was applied
+  - `applied`: every bundle that a contribution assessed by the run was applied
     from (the bundle and bundle-digest annotations of its engine policies),
     sorted by manifest digest. Each entry has the bundle name and manifest
     digest (for the vendored bundle the sha256 of its `content/SHA256SUMS`,
-    with `vendored: true`), whether its content is packaged (`frozen`, with
-    its package `path` `bundles/<hex digest>`; required for every applied
-    bundle of an assessment package), and for frozen OCI content its version,
-    content and archive digests, source revision, and the source rule and
-    trust revisions and time of the verification it was resolved under;
-  - `desired`: the bundle the binding's profile selected when the run
-    started. It is packaged only when nothing was applied (the bundle the
-    plan names);
-  - `differences`: `DesiredNotApplied` for a desired bundle no assessed
+    with `vendored: true`). It also states whether its content is packaged
+    (`frozen`, with its package `path` `bundles/<hex digest>`). Packaged
+    content is required for every applied bundle of an assessment package. For
+    frozen OCI content, the entry has its version, content and archive digests,
+    and source revision. It also has the source rule and trust revisions and the
+    time of the verification that resolved it.
+  - `desired`: the bundle that the profile of the binding selected when the run
+    started. It is packaged only when nothing was applied (the bundle that the
+    plan names).
+  - `differences`: `DesiredNotApplied` for a desired bundle that no assessed
     contribution was applied from, and `AppliedNotDesired` for every applied
     bundle that is not the desired one. They are derived from `applied` and
     `desired`, and `Validate` rejects any other value.
@@ -180,8 +190,8 @@ Kubernetes 1.36 or later; the current acceptance node image is pinned in
 
 `Descriptor.Validate` and `VerifyDir` enforce these rules:
 
-- A namespace scope contains exactly its request's namespace UID. A binding
-  scope carries no request.
+- A namespace scope contains exactly the namespace UID of its request. A
+  binding scope carries no request.
 - Paths are clean and relative, with no symlinks, special files, or
   uninventoried files.
 - `Complete` requires every expected check to be attributable. `NoTargets` means
@@ -194,15 +204,17 @@ Kubernetes 1.36 or later; the current acceptance node image is pinned in
   `coverage-summary` and `coverage-summary-text` are valid only for
   `coverage.json` and `coverage.txt`, in either package kind, and only
   together. A reader that does not know a role rejects the descriptor
-  (fail closed), so packages with coverage are refused by verifiers that
-  predate it; packages without coverage are unchanged.
+  (fail closed). Verifiers that predate the coverage roles therefore refuse
+  packages with coverage. Packages without coverage are unchanged.
 
 **Scope projection.** The producer, not the publisher, projects evidence to the
 frozen scope before export. A namespace package contains only safely
 attributable content for its namespace. Extracts from mixed-scope reports keep
 their source report UID and digest, the original result index, and a named
 transformation. Content whose scope cannot be established is excluded and
-counted as unresolved. A source digest is provenance, not a download capability
+counted as unresolved.
+
+A source digest is provenance, not a download capability
 for the original report. The publisher independently validates descriptor scope
 and file inventory, and it never re-labels a binding package as a namespace
 package.
@@ -211,8 +223,8 @@ package.
 
 | Method | Contract |
 | --- | --- |
-| `Stage` | Verify the directory against its descriptor and stage it durably. Identical bytes for the same run return the existing staging; different bytes return `ErrConflict`. |
-| `Recover` | Return the durable staging, or `ErrCaptureLost` if the bytes were lost before durable staging. The run then records `CaptureLost`; a newer assessment gets a new run identity. |
+| `Stage` | Verify the directory against its descriptor and stage it durably. Identical bytes for the same run return the existing staging. Different bytes return `ErrConflict`. |
+| `Recover` | Return the durable staging, or `ErrCaptureLost` if the bytes were lost before durable staging. The run then records `CaptureLost`. A newer assessment gets a new run identity. |
 | `Publish` | Commit once. A retry after a lost response returns the original receipt, including its original retention and dates. |
 | `Inspect` | Report `Status`. Only `Committed` is published output. |
 | `Delete` | Remove owned objects after expiry, or return `ErrRetentionActive`. |
@@ -222,9 +234,9 @@ on one identity. `Receipt.ExpiresAt` must equal `PublishedAt` plus the retention
 recorded at the first commit. `Status` holds only bounded references (at most
 32 owned objects and 512-byte messages), and a Secret reference rather than
 credentials. `ToAPI`/`FromAPI` convert it losslessly to
-`AssessmentRun.status.publication`, and a test keeps the two field sets
-identical. Storage errors are publication state only and never change evidence
-or outcomes.
+`AssessmentRun.status.publication`. A test keeps the two field sets identical.
+Storage errors are publication state only, and they never change evidence or
+outcomes.
 
 ## Fixtures
 
@@ -235,17 +247,17 @@ or outcomes.
 | `binding-diagnostic` | Binding, 2 namespaces | Diagnostic (`ExportFailed`) | Incomplete: 2 unresolved | pass, fail |
 | `binding-no-targets` | Binding | Assessment | NoTargets | none |
 
-After changing fixture files, regenerate their descriptors with
+After you change fixture files, regenerate their descriptors with
 `devbox run -- go test ./internal/publication -run TestFixturesRoundTrip -update`.
 
 These static fixtures are contract fixtures. Their assessment results are
-schema-valid OSCAL 1.1.3, but their `import-ap` is a `urn:` reference, so they
-do not pass full package validation (reference closure).
+schema-valid OSCAL 1.1.3, but their `import-ap` is a `urn:` reference. They
+therefore do not pass full package validation (reference closure).
 
 For a complete package, call
 `publicationtest.FullAssessmentPackage(root, dir, run)` from
 `internal/publication/publicationtest`. It exports the saved prototype capture
-(`testdata/capture.json`) through the prototype's own export path, with no
+(`testdata/capture.json`) through the export path of the prototype, with no
 plugin or cluster, and writes a descriptor. The result passes
 `assessment.ValidatePackage`:
 
@@ -254,9 +266,9 @@ plugin or cluster, and writes a descriptor. The result passes
 - reference closure through the plan, SSP, and NIST catalog
 
 It is a complete Binding-scope package with failing outcomes. Every reference
-chain ends at the pinned NIST catalog (about 10 MB), so the package is generated
-on demand rather than committed as a second copy. OSCAL UUIDs differ on every
-call, so compare these packages by descriptor, not bytes.
+chain ends at the pinned NIST catalog (about 10 MB). The package is therefore
+generated on demand and not committed as a second copy. OSCAL UUIDs differ on
+every call, so compare these packages by descriptor, not bytes.
 
 ## Binding assessment settings and the enforcement epoch
 
@@ -272,21 +284,22 @@ call, so compare these packages by descriptor, not bytes.
 Values are positive Kubernetes/Go duration strings with the units `h`, `m`,
 `s`, `ms`, `us` or `ns`, for example `90m`, `1h30m` or `8760h`. The API server
 rejects days (`90d`), cron expressions, signs, zero, and values that overflow a
-duration. Omitted settings default. An explicit `null` behaves like omission:
-the API server prunes it and applies the default, so a null is never stored.
-Short intervals do not make Kyverno re-evaluate unchanged resources faster; with
-the starting chart's hourly background scan, a `maxEvidenceAge` below about an
-hour repeatedly yields stale evidence.
+duration. Omitted settings default. An explicit `null` behaves like omission.
+The API server prunes it and applies the default, so a null is never stored.
 
-Changing `spec.assessment` is a reporting-only edit. It advances
+Short intervals do not make Kyverno re-evaluate unchanged resources faster.
+With the hourly background scan of the starting chart, a `maxEvidenceAge` below
+about an hour repeatedly yields stale evidence.
+
+A change to `spec.assessment` is a reporting-only edit. It advances
 `metadata.generation` and `status.observedGeneration`, but not
 `spec.enforcementEpoch`. Engine policy names, specs, and the contribution
 revisions that exceptions bind to stay the same, so enforcement and accepted
 exceptions are unaffected. The controller may still update provenance
 annotations on the engine policies.
 
-`spec.enforcementEpoch` is maintained by the MutatingAdmissionPolicy in
-`config/admission/binding-enforcement-epoch.yaml`:
+The MutatingAdmissionPolicy in `config/admission/binding-enforcement-epoch.yaml`
+maintains `spec.enforcementEpoch`:
 
 | Write | Epoch |
 | --- | --- |
@@ -294,22 +307,22 @@ annotations on the engine policies.
 | update without a change to `profileRef`, `namespaceSelector` or `mode` | unchanged (carried forward even when the request omits it, as server-side apply and GitOps tools do) |
 | update that changes any of them, including a rollback to earlier values | previous + 1 |
 
-User-supplied values are overwritten. A CRD transition rule independently
+The policy overwrites user-supplied values. A CRD transition rule independently
 rejects an epoch that disappears, decreases, or does not follow these rules.
-`targeting.BindingEpoch` feeds the epoch into `EnforcementRevision`. Because
-the epoch, not the generation, identifies enforcement, an A→B→A change gets a
+`targeting.BindingEpoch` feeds the epoch into `EnforcementRevision`. The epoch,
+not the generation, identifies enforcement. An A→B→A change therefore gets a
 new revision even if the controller missed the intermediate state.
 
 **Migration.** Bindings created before the policy existed have no epoch.
-`BindingEpoch` falls back to `metadata.generation`, which is the value their
-current revisions were computed with. On their next write, the policy
+`BindingEpoch` falls back to `metadata.generation`, which is the value that
+computed their current revisions. On their next write, the policy
 initializes the epoch from the old generation (+1 if enforcement changed).
 Unchanged bindings therefore keep their engine policies, and a later rollback
 cannot reuse an old revision.
 
 **Prerequisite.** The policy needs MutatingAdmissionPolicy at
-`admissionregistration.k8s.io/v1`, which requires Kubernetes 1.36 or later. It
-is served and enabled by default on the pinned 1.36.1 kind node. Install it
+`admissionregistration.k8s.io/v1`, which requires Kubernetes 1.36 or later. The
+pinned 1.36.1 kind node serves it and enables it by default. Install it
 before the controller:
 
 ```sh
@@ -321,24 +334,29 @@ Without the policy:
 - Updates to bindings that already have an epoch fail with
   `enforcementEpoch is maintained by admission`. They fail closed instead of
   silently rotating policies.
-- Bindings created without it keep the generation fallback, and every edit,
+- Bindings created without it keep the generation fallback. Every edit,
   including reporting-only edits, rotates their policies, as before this
   change. The assessment controller will surface this as a run limitation when
   it is wired into the manager.
 
 Verification: `scripts/targeting-live.sh` runs `TestLiveEnforcementEpoch` on a
-disposable cluster with Kyverno. It checks migration, creation, a
-reporting-only server-side apply that omits the epoch, a scan-only apply, a
-forged epoch, an A→B→A change while the manager is stopped, and the fail-closed
-behavior without the policy.
+disposable cluster with Kyverno. It checks these cases:
+
+- migration
+- creation
+- a reporting-only server-side apply that omits the epoch
+- a scan-only apply
+- a forged epoch
+- an A→B→A change while the manager is stopped
+- the fail-closed behavior without the policy
 
 ### Scan authorization
 
 `spec.assessment.scan` authorizes scans for fresh evidence through a
 registered external provider
 ([design 4A-4I](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#4-optional-scans-and-distributed-ownership)).
-An `AssessmentProvider` that lists `Scan` makes scans available; only this
-block authorizes one, within the binding's targets.
+An `AssessmentProvider` that lists `Scan` makes scans available. Only this
+block authorizes one, within the targets of the binding.
 
 > **Status.** The controller has no scan dispatch gate (owner decision
 > 2026-12-08). An `Enabled` block alone authorizes a scan, and a controller
@@ -375,32 +393,40 @@ spec:
 | `limits.maxAttempts` | `3` | Provider attempts of one operation, 1 to 5. |
 | `acknowledgedUnconfirmedScan` | omitted | `runUID` (1 to 128 characters) and `operationID` (an operation identity). It names one previous scan whose termination is `Unconfirmed`. See [unconfirmed termination](#unconfirmed-termination). |
 
-`contract`, `targets` and `limits` are required when `mode` is `Enabled`; a
+`contract`, `targets` and `limits` are required when `mode` is `Enabled`. A
 `Disabled` block may keep its settings for later. Durations use the same
-grammar as the settings above. Each violation is reported on its own field,
-for example `spec.assessment.scan.contract: Required value: contract is
+grammar as the settings above. The API server reports each violation on its own
+field, for example `spec.assessment.scan.contract: Required value: contract is
 required when mode is Enabled`.
 
 The block holds no execution configuration: no images, commands, arguments,
 environment, credentials, role ARNs, service accounts, cloud accounts,
 regions, provider parameters or free-form maps. Such a field is an unknown
-field. Strict field validation, the default of `kubectl` and of every
-documented command, rejects the request (`unknown field
-"spec.assessment.scan.image"`). Under `Warn` or `Ignore` the API server
-prunes it, so it is never stored or honored. Provider operational settings
-belong in the provider's own deployment configuration, and
-outcome-determining settings, such as a severity threshold, in versioned
-content. `AssessmentRequest` has no scan field, and neither has the
-`AssessmentRun` spec: a submitted `spec.scan` is rejected or pruned the same
-way, so a namespace user can neither enable nor broaden a scan.
+field. Strict field validation rejects the request (`unknown field
+"spec.assessment.scan.image"`). Strict field validation is the default of
+`kubectl` and of every documented command. Under `Warn` or `Ignore`, the API
+server prunes the field, so it is never stored or honored.
+
+Provider
+operational settings belong in the own deployment configuration of the
+provider. Outcome-determining settings, such as a severity threshold, belong in
+versioned content. `AssessmentRequest` has no scan field, and the
+`AssessmentRun` spec has none. The API server rejects or prunes a submitted
+`spec.scan` in the same way, so a namespace user can neither enable nor broaden
+a scan.
 
 Only `konstapel-compliance-admin` writes bindings, so only compliance
-administrators set the block. The assessment requester, the provider
-administrator and viewer, the assessment operator, the exception editor, the
-compliance viewer and the built-in namespace `admin`, `edit` and `view` roles
-are denied create, update and patch. A scan edit is reporting-only: it keeps
-`spec.enforcementEpoch`, the engine policies and the revisions that accepted
-exceptions bind to.
+administrators set the block. These roles are denied create, update and patch:
+
+- the assessment requester
+- the provider administrator and viewer
+- the assessment operator
+- the exception editor
+- the compliance viewer
+- the built-in namespace `admin`, `edit` and `view` roles
+
+A scan edit is reporting-only. It keeps `spec.enforcementEpoch`, the engine
+policies and the revisions that accepted exceptions bind to.
 
 The binding status has two controller-owned scan fields. The first is
 `status.assessment.scanReservation`, the reservation that enforces
@@ -409,43 +435,57 @@ The binding status has two controller-owned scan fields. The first is
 ([unconfirmed termination](#unconfirmed-termination)). The second is the
 `ScanReady` condition.
 
-`ScanReady` is `False` with `PreviousScanUnterminated` while the previous
-scan is not known to have stopped. It is `False` with a reason
-(`ContractMismatch`, `ProviderUnavailable`, `ScanNotAvailable`,
-`UnknownCheck`, `NoTargets` or `LimitExceeded`) when an enabled
-authorization cannot be honored. `ScanReady` is `True`
+`ScanReady` is `False` with `PreviousScanUnterminated` while it is not known
+that the previous scan stopped. It is `False` with a reason when the controller
+cannot honor an enabled authorization. The reason is `ContractMismatch`,
+`ProviderUnavailable`, `ScanNotAvailable`, `UnknownCheck`, `NoTargets` or
+`LimitExceeded`. `ScanReady` is `True`
 (`Ready`) when the controller can honor the authorization without
-contacting the provider; each run's freeze also checks the endpoint's check
-kinds and bounds. It is absent while the block is missing or `Disabled`.
+contacting the provider. The freeze of each run also checks the check kinds
+and bounds of the endpoint. `ScanReady` is absent while the block is missing or
+`Disabled`.
 
 Only the controller holds `compliancebindings/status` and
-`assessmentruns/status` write access. Status sent through the main resource
-is ignored.
+`assessmentruns/status` write access. The controller ignores status that
+someone sends through the main resource.
 
 #### Freeze and dispatch
 
 When a run of a binding with a scan block freezes its content and inventory,
 it writes `status.scan` in the same step. Its settings are written once (CRD
-transition rules): `authorization` (`Authorized`, `NotAuthorized` with
-`ScanDisabled`, `TriggerNotAuthorized` or `NamespaceNotAuthorized`, or
-`Refused` with a `ScanReady` reason), `bindingGeneration`, `trigger`,
-`contract`, the exact `registration` the pin resolved to (name, UID,
-revision, release digest, protocol revision), `checks`, `limits`, `scope`
-(namespace and workload counts and the SHA-256 of the input's subjects) and
-`inputDigest`. The canonical
+transition rules):
+
+- `authorization` (`Authorized`, `NotAuthorized` with `ScanDisabled`,
+  `TriggerNotAuthorized` or `NamespaceNotAuthorized`, or `Refused` with a
+  `ScanReady` reason)
+- `bindingGeneration`
+- `trigger`
+- `contract`
+- the exact `registration` the pin resolved to (name, UID, revision, release
+  digest, protocol revision)
+- `checks`
+- `limits`
+- `scope` (namespace and workload counts and the SHA-256 of the input's
+  subjects)
+- `inputDigest`
+
+The canonical
 [scan input version 1](external-provider-protocol.md#scan-input-version-1)
-is staged with the run. The effective scope is the binding's targets that the
-scan selector selects on their live labels, only the request's namespace for
-a request run, and the listed workloads in them that the scan checks expect.
-`NotAuthorized` and `Refused` scans add nothing to the evidence: the run
-collects and assesses existing evidence exactly as without a block, because
-a scan that is not performed never makes attributable, fresh evidence
-incomplete (owner decision 2026-12-04). The package records what became of
+is staged with the run. The effective scope has three parts. The first is the
+targets of the binding that the scan selector selects on their live labels.
+The second is only the namespace of the request for a request run. The third
+is the listed workloads in them that the scan checks expect.
+
+`NotAuthorized` and `Refused` scans add nothing to the evidence. The
+run collects and assesses existing evidence exactly as without a block.
+This is because a scan that is not performed never makes attributable, fresh
+evidence incomplete (owner decision 2026-12-04). The package records what became of
 the scan instead ([scan disposition](#scan-disposition)). A binding without
-a block writes no `status.scan`. A built-in (Kyverno) provider serves no
-scans, so its runs record `Refused` (`ContractMismatch`, or
-`ScanNotAvailable` when the pin names the built-in contract) or
-`NotAuthorized`, and its packages say the scan was not performed.
+a block writes no `status.scan`.
+
+A built-in (Kyverno) provider serves no scans. Its runs record `Refused`
+(`ContractMismatch`, or `ScanNotAvailable` when the pin names the built-in
+contract) or `NotAuthorized`. Its packages say the scan was not performed.
 
 The controller dispatches an `Authorized` scan before collection. No
 controller setting turns dispatch on or off. Before each `Start`, the
@@ -465,37 +505,45 @@ namespaces do not revoke and never widen the frozen scope.
 
 `minInterval` is measured between persisted reservations on the controller's
 clock, the same way for every trigger (owner decision 2026-12-04). Before the
-provider is contacted the controller writes
+controller contacts the provider, it writes
 `status.assessment.scanReservation` with a resourceVersion precondition, so
-of two replicas only one reserves, and records `status.scan.dispatch`
-(`reservedAt`, `deadline = reservedAt + timeout`). A run that is too early is
-not refused: its scan stays `Pending` with `status.scan.nextEligibleAt` and
-`ScanDispatched=Unknown` (`MinIntervalNotElapsed`), and is dispatched then,
-within the run's collection deadline, which waiting never extends. If the
+of two replicas only one reserves. It also records `status.scan.dispatch`
+(`reservedAt`, `deadline = reservedAt + timeout`).
+
+The controller does not refuse a run that is too early. Its scan stays
+`Pending` with `status.scan.nextEligibleAt` and `ScanDispatched=Unknown`
+(`MinIntervalNotElapsed`). The controller dispatches the scan then, within
+the collection deadline of the run, which waiting never extends. If the
 scan would become eligible only after that deadline, it is `NotPerformed`
 (`MinIntervalNotElapsed`) and the run assesses existing evidence under the
-normal freshness rules. Missed scheduled times coalesce into one run, so a
-long outage never causes a burst of scans. With `interval` and `minInterval`
-both `24h`, a scheduled run that starts earlier after its due time than the
-previous scan's run waits the difference; choose a `minInterval` below
-`interval` to avoid that.
+normal freshness rules.
 
-`Start` carries the run's one key (run UID, registration UID and revision,
-`inputDigest`), the staged bytes, the input's namespaces as the scope and the
-scan deadline. After a lost response or an unreachable provider, the
-controller sends `Start` again with the same key, input and deadline. It
-stops at the scan deadline (`TimedOut`). A refusal such as
-`OPERATION_CONFLICT` ends the scan `Failed`. The controller records the
-operation ID in `status.scan.operation` when `Start` returns
-(`Dispatched`). An operation above the frozen `maxAttempts` is a protocol
-violation, and the controller cancels it. A successor without the staged
-input never sends `Start` (`Lost`).
+Missed scheduled times coalesce into one run, so a long outage never causes a
+burst of scans. With `interval` and `minInterval` both `24h`, a scheduled run
+that starts earlier after its due time than the run of the previous scan waits
+the difference. Choose a `minInterval` below `interval` to avoid that.
+
+`Start` carries these items:
+
+- the one key of the run (run UID, registration UID and revision,
+  `inputDigest`)
+- the staged bytes
+- the namespaces of the input as the scope
+- the scan deadline
+
+After a lost response or an unreachable provider, the controller sends `Start`
+again with the same key, input and deadline. It stops at the scan deadline
+(`TimedOut`). A refusal such as `OPERATION_CONFLICT` ends the scan `Failed`.
+The controller records the operation ID in `status.scan.operation` when `Start`
+returns (`Dispatched`). An operation above the frozen `maxAttempts` is a
+protocol violation, and the controller cancels it. A successor without the
+staged input never sends `Start` (`Lost`).
 
 The reservation also records the scan deadline on the binding
 (`scanReservation.deadline`). The deadline does not
 prove that the scan stopped. The next scan of the binding starts after
-`reservedAt + minInterval`, and only when the previous scan's termination is
-known ([unconfirmed termination](#unconfirmed-termination)). Thus two scans
+`reservedAt + minInterval`, and only when the termination of the previous scan
+is known ([unconfirmed termination](#unconfirmed-termination)). Thus two scans
 of one binding never run at the same time.
 
 #### Scan phases and deadlines
@@ -520,17 +568,17 @@ after `maximum`. A later binding edit changes no deadline of a running run.
 - **Eligibility.** The run waits for the minimum interval until the
   eligibility deadline. If the scan cannot become eligible before it, the
   scan is `NotPerformed`.
-- **Scan.** Dispatch, `Start` retries, the provider's execution, polling
+- **Scan.** Dispatch, `Start` retries, the execution of the provider, polling
   and result retrieval use one budget, the scan deadline. Retries,
   restarts and a new leader do not reset it. The controller sends `Get` at
   most every 15 seconds. When the operation reports `SUCCEEDED`, the
   controller reads the result through the durable transfer and verifies
   its size, digest and format. Only then is the scan `Retrieved`. A
   result that expired or does not verify ends the scan `Failed`
-  (`ResultLost`). A result that is not read by the deadline ends it
-  `TimedOut`.
+  (`ResultLost`). A result that the controller does not read by the deadline
+  ends the scan `TimedOut`.
 - **Collection.** The run gets one `collectionTimeout` window after the
-  scan phase. A `Retrieved` result is the run's collection result: the
+  scan phase. A `Retrieved` result is the collection result of the run. The
   controller sends no `Collect`. Every other run sends `Collect` and
   assesses the existing evidence under the normal freshness rules. That
   evidence is never attributed to the scan.
@@ -544,7 +592,7 @@ the timeout at 12:03. A collection window that ended while the controller
 was away closes the run at once, with incomplete evidence.
 
 A scan is complete only when its result is retrieved and captured in the
-published package. The provider's report of success alone does not
+published package. The report of success from the provider alone does not
 complete it. When the package is published, `status.scan.state` becomes
 `Completed` and the controller acknowledges the result.
 
@@ -556,19 +604,21 @@ retrieval, and `False` with the reason otherwise
 `ProtocolViolation`, or `DispatchUnavailable` from an earlier build).
 `ScanCanceled` is described below.
 
-**A scan narrower than the run.** The scan's scope is the binding's targets
-that the scan selector selects, with the scan checks. The run's inventory
-has every target and every check. When the scan is narrower, its result
+**A scan narrower than the run.** The scope of the scan is the targets of the
+binding that the scan selector selects, with the scan checks. The inventory of
+the run has every target and every check. When the scan is narrower, its result
 has no evidence for the other expectations.
 
 The interim rule (owner decision 2026-12-04) is: the retrieved result is
-the run's only capture, and the inventory stays the denominator. The
-result counts only for the expectations the scan was authorized for. The
-host withholds anything the provider reports for another expectation:
+the only capture of the run, and the inventory stays the denominator. The
+result counts only for the expectations that the scan was authorized for. The
+host withholds anything that the provider reports for another expectation:
 evidence items, limitations, and supplements of workloads outside the
 scan. Each one gets the diagnostic `OutsideScanScope`, and the package
-keeps only the host's projection of the result (so the result is not
-acknowledged). The other expectations stay missing, and the run is
+keeps only the projection of the result by the host (so the result is not
+acknowledged).
+
+The other expectations stay missing, and the run is
 incomplete. The run records the limitation `ScanScopeNarrower` in its
 evidence message and in its package (a stale scope, and the disposition
 reason). To get complete evidence, use
@@ -583,52 +633,58 @@ and earlier readers refuse.
 **Combined packages.** Releases from 0.6.0 read combined packages. The
 controller writes them only with `--combined-scan-evidence`, which is off
 by default and is not a chart value. Without it, narrower scans keep the
-interim rule above. With it, a run whose retrieved scan is narrower than
-the run sends `Collect` for the other expectations within the scan's
-collection window and publishes one combined package. The scan is
-`Completed` with the reason `ResultAssessedWithExistingEvidence`. When
-that `Collect` stops or the window ends first, the other expectations are
-missing and the run names `ScanScopeNarrower`. Readers ship first, so a
-rollback to 0.6.0 still reads these packages. The contract they follow
-(owner decision 2026-12-08):
+interim rule above.
 
-- **Partition.** The run's frozen inventory is divided before collection.
-  The scan's partition is the expectations the frozen scan input
-  authorized, by target and by check: a workload can have scanned checks
-  and other checks. The existing evidence's partition is the rest. Each
+With the flag, a run whose retrieved scan is narrower than the run sends
+`Collect` for the other expectations within the collection window of the scan.
+It then publishes one combined package. The scan is `Completed` with the reason
+`ResultAssessedWithExistingEvidence`. When that `Collect` stops or the window
+ends first, the other expectations are missing and the run names
+`ScanScopeNarrower`. Readers ship first, so a rollback to 0.6.0 still reads
+these packages. The contract that they follow (owner decision 2026-12-08):
+
+- **Partition.** The frozen inventory of the run is divided before collection.
+  The partition of the scan is the expectations that the frozen scan input
+  authorized, by target and by check. A workload can have scanned checks
+  and other checks. The partition of the existing evidence is the rest. Each
   expectation has exactly one source, and the whole inventory stays the
   denominator.
-- **No fallback.** An expectation in the scan's partition uses the scan
+- **No fallback.** An expectation in the partition of the scan uses the scan
   result only. When that evidence is missing, stale, rejected or not
   accepted, the expectation stays incomplete, also when fresh existing
   evidence for it exists. A revoked scan contributes nothing, and the run
   keeps the explicit `ScanRevoked` limitation.
-- **No double count.** Each source's result is attributed against its own
-  partition. The host withholds, whole, an item for the other source's
-  expectations and an item whose attributions cross both partitions, with
-  a diagnostic: `OutsideScanScope` in the scan result, `InsideScanScope`
-  in the existing evidence and `CrossesSourcePartition` for an item of
-  both partitions. The provider protocol does not define how to split an
+- **No double count.** The result of each source is attributed against its own
+  partition. The host withholds, whole, two kinds of item, each with a
+  diagnostic. The first kind is an item for the expectations of the other
+  source. The second kind is an item whose attributions cross both partitions.
+  The diagnostic is `OutsideScanScope` in the scan result, `InsideScanScope` in
+  the existing evidence, and `CrossesSourcePartition` for an item of both
+  partitions. The provider protocol does not define how to split an
   item without changing its meaning, so the host never splits one. The
   affected expectations stay in the denominator. They are never out of
   scope.
 - **Provenance.** `capture.json` retains the scan result and
   `existing-capture.json` the existing evidence. Provider record version 2
-  records each source's partition, result identity, attribution
-  diagnostics, evaluator answer and assessment, and names the source of
-  each result. A binding package records the scan's operation identity. A
-  namespace package and the existing evidence never record one. The record
-  holds every input of both evaluations, so replay never reads live
-  configuration. Each OSCAL subject names its source
-  (`evidence-source`: `Scan` or `Existing`) with the result digest, and in
-  a binding package the scan's operation identity.
-- **Readers refuse ambiguity.** Storage validation and replay refuse
-  overlapping or incomplete partitions, a capture that retains anything its
-  partition does not accept, a result assessed from the wrong source or
-  twice, a stored evaluation that is not the combination, and a second
-  capture beside a version 1 record. They never choose a source by order or
-  freshness. The checks are listed in the
-  [protocol reference](external-provider-protocol.md#combined-packages-provider-record-version-2).
+  records the partition, result identity, attribution diagnostics, evaluator
+  answer and assessment of each source, and names the source of each result.
+  A binding package records the operation identity of the scan. A namespace
+  package and the existing evidence never record one. The record holds every
+  input of both evaluations, so replay never reads live configuration. Each
+  OSCAL subject names its source (`evidence-source`: `Scan` or `Existing`) with
+  the result digest. In a binding package, it also names the operation identity
+  of the scan.
+- **Readers refuse ambiguity.** Storage validation and replay refuse these
+  cases:
+  - overlapping or incomplete partitions
+  - a capture that retains anything its partition does not accept
+  - a result assessed from the wrong source or twice
+  - a stored evaluation that is not the combination
+  - a second capture beside a version 1 record
+
+  They never choose a source by order or freshness. The
+  [protocol reference](external-provider-protocol.md#combined-packages-provider-record-version-2)
+  lists the checks.
 - **Older releases.** 0.5.0 and earlier refuse combined packages
   explicitly: their record reader reads version 1 only. They never read
   one as the scan result alone.
@@ -795,7 +851,7 @@ bindings, so they cannot release a block.
 
 The run's package records, informationally, what became of its scan, as the
 `scan` member of `summary.json`
-([package export](#package-export); `publication.ScanDisposition`):
+([package export](#package-export), `publication.ScanDisposition`):
 
 ```json
 "scan": {
@@ -814,109 +870,121 @@ The run's package records, informationally, what became of its scan, as the
 | `Completed` | The scan's result was retrieved and is the package's capture, assessed in it. `reason` is `ResultAssessed`, `ResultAssessedWithExistingEvidence` (combined package, flag `--combined-scan-evidence` on), or `ScanScopeNarrower` when the scan covered only part of the run's expectations and no existing evidence covers the rest. |
 
 `reservedAt` and `deadline` record the reservation taken before the first
-`Start`, and `operationID` the provider's operation, when they exist. A
-namespace package never carries `operationID`: it is a provider-supplied
-identifier, which namespace users do not otherwise see. The disposition has
+`Start`, and `operationID` the operation of the provider, when they exist. A
+namespace package never carries `operationID`. It is a provider-supplied
+identifier, which namespace users do not otherwise see.
+
+The disposition has
 stable codes and times only, no free text. It is frozen with the closure,
 so a re-export after a crash writes the same bytes. The package does not
 record the cancellation state, because it can change after the package is
 frozen. Run status records it.
 
 The disposition never changes evidence completeness, outcomes or the
-package kind, which follow the assessment contract alone; missing or stale
+package kind, which follow the assessment contract alone. Missing or stale
 evidence stays in the evidence summary beside it. Built-in (Kyverno) and
 registered provider packages use the same semantics. A binding without a
 scan block writes no `scan` member, as every earlier package.
 
-Readers before writers: no release before this one parses `summary.json`;
-the descriptor's inventory and checksums cover it, and the descriptor,
-capture, evaluation, OSCAL, verification and replay are unchanged by the
-member, so earlier readers read these packages with the same meaning. The
-storage backend's `ValidatePackage` reads the member and refuses an unknown
-version, an unknown member or disposition, a reservation or operation where
-none can exist, or an operation identity in a namespace package (fail
-closed); a package without the member has none.
+Readers before writers: no release before this one parses `summary.json`.
+The inventory and checksums of the descriptor cover it. The member does not
+change the descriptor, capture, evaluation, OSCAL, verification or replay, so
+earlier readers read these packages with the same meaning. The `ValidatePackage`
+of the storage backend reads the member. It refuses these cases (fail closed):
 
-Downgrading the CRD to a release without the block prunes it from responses,
-but the API server keeps it in etcd until the binding is rewritten, so it
-can reappear after a later upgrade. A controller without scan support ignores
-it and collects existing evidence only.
+- an unknown version
+- an unknown member or disposition
+- a reservation or operation where none can exist
+- an operation identity in a namespace package
 
-Verification: `TestScanAuthorizationDefaults`,
-`TestScanAuthorizationRejectsInvalidBlocks`,
-`TestScanAuthorizationHoldsNoExecutionConfiguration`,
-`TestRequestsAndRunsCannotCarryScans`, `TestScanEditsKeepTheEnforcementEpoch`,
-`TestOnlyComplianceAdministratorsAuthorizeScans` and
-`TestRunScanStatusIsWrittenOnce` (`api/v1alpha1`, against the generated CRDs,
-the shipped epoch policy and roles), and `TestLiveBindingScanAPI` (acceptance
-group `admission`) against a real API server, with real requests and
-SubjectAccessReviews. Freeze and dispatch: the `TestScan*`,
-`TestFrozenScanIgnoresLaterWideningAndUnrelatedEdits`,
-`TestRequestRunScanScope`, `TestConcurrentReplicasDispatchOneScan`,
-`TestBuiltInRunsRefuseScans` and `TestBindingScanReady` tests of
-`internal/controller` (`assessment_scan_test.go`), with
-`TestScanNeedsTheBindingsAuthorization`, `TestScanRecordsOfEarlierGateOffBuilds`
-and `TestScanDispositionOfEachRunScan` for binding-only authorization, the
-records of earlier builds and the package disposition;
-`TestScanDispositionValidation`, `TestParseScanDisposition` and
-`TestScanDispositionAbsentFromEarlierPackages` (`internal/publication`) and
-`TestScanDispositionReadersBeforeWriters` (`internal/collector`, storage
-validation and replay of the same capture with and without the member).
-Scan phases and cancellation (task 4.3): `TestScanPhaseBoundaries`,
-`TestScanCollectionDeadlineIsCapped`, `TestScanDelayedReconciliation`,
-`TestScanControllerRestart`, `TestScanResultRetrieval`,
-`TestScanProviderOutcomes`, `TestScanRevocationCancelsTheRunningOperation`,
-`TestScanCancellationStates`, `TestScanNarrowerThanTheRunIsAnExplicitLimitation`,
-`TestScanNoDispatchKeepsTheOriginalDeadline`,
-`TestLongScanRunsNeitherOverlapNorBurst` and
-`TestScanRunEndsWhileTheOperationRuns` (`internal/controller`,
-`assessment_scan_phase_test.go`), `TestRunScanDeadlinesAndCancellation`
-(`api/v1alpha1`),
-`TestUnconfirmedScanTerminationBlocksTheBinding`,
-`TestConfirmedScanTerminationReleasesTheBinding`,
-`TestScanWaitsForTheCancellationInProgress`,
-`TestRefusedStartLeavesTerminationUnconfirmed`,
-`TestDeletedReservingRunsLeaveTheirTermination`,
-`TestScanTerminationRecordRaceBetweenReplicas`,
-`TestRunScanTerminationOfEachStatus`,
-`TestBindingScanReadyReportsAnUnconfirmedPreviousScan`,
-`TestScanBudgetsSurviveRestarts` and
-`TestLeaderLossKeepsTheOperationAndBlocksOverlap` (`internal/controller`,
-`assessment_scan_termination_test.go`),
-`TestScanReservationRecordsTerminationOnce` (`api/v1alpha1`), and `TestRetrieveScanResult*`,
-`TestScanCollectionAttributesAgainstTheInventory` and `TestRevokesScan`
-(`internal/provider/external`).
-Live: `TestLiveReferenceProviderScans` (acceptance group `providers`) and
-`TestLiveHelmExternalProviders` (acceptance group `external-providers`).
+A package without the member has none.
+
+If you downgrade the CRD to a release without the block, the CRD prunes the
+block from responses. The API server keeps it in etcd until the binding is
+rewritten, so it can reappear after a later upgrade. A controller without scan
+support ignores it and collects existing evidence only.
+
+Verification:
+
+- `TestScanAuthorizationDefaults`,
+  `TestScanAuthorizationRejectsInvalidBlocks`,
+  `TestScanAuthorizationHoldsNoExecutionConfiguration`,
+  `TestRequestsAndRunsCannotCarryScans`, `TestScanEditsKeepTheEnforcementEpoch`,
+  `TestOnlyComplianceAdministratorsAuthorizeScans` and
+  `TestRunScanStatusIsWrittenOnce` (`api/v1alpha1`, against the generated CRDs,
+  the shipped epoch policy and roles).
+- `TestLiveBindingScanAPI` (acceptance group `admission`) runs against a real
+  API server, with real requests and SubjectAccessReviews.
+- Freeze and dispatch: the `TestScan*`,
+  `TestFrozenScanIgnoresLaterWideningAndUnrelatedEdits`,
+  `TestRequestRunScanScope`, `TestConcurrentReplicasDispatchOneScan`,
+  `TestBuiltInRunsRefuseScans` and `TestBindingScanReady` tests of
+  `internal/controller` (`assessment_scan_test.go`), with
+  `TestScanNeedsTheBindingsAuthorization`,
+  `TestScanRecordsOfEarlierGateOffBuilds` and
+  `TestScanDispositionOfEachRunScan` for binding-only authorization, the
+  records of earlier builds and the package disposition.
+- `TestScanDispositionValidation`, `TestParseScanDisposition` and
+  `TestScanDispositionAbsentFromEarlierPackages` (`internal/publication`).
+- `TestScanDispositionReadersBeforeWriters` (`internal/collector`, storage
+  validation and replay of the same capture with and without the member).
+- Scan phases and cancellation (task 4.3): `TestScanPhaseBoundaries`,
+  `TestScanCollectionDeadlineIsCapped`, `TestScanDelayedReconciliation`,
+  `TestScanControllerRestart`, `TestScanResultRetrieval`,
+  `TestScanProviderOutcomes`, `TestScanRevocationCancelsTheRunningOperation`,
+  `TestScanCancellationStates`,
+  `TestScanNarrowerThanTheRunIsAnExplicitLimitation`,
+  `TestScanNoDispatchKeepsTheOriginalDeadline`,
+  `TestLongScanRunsNeitherOverlapNorBurst` and
+  `TestScanRunEndsWhileTheOperationRuns` (`internal/controller`,
+  `assessment_scan_phase_test.go`), `TestRunScanDeadlinesAndCancellation`
+  (`api/v1alpha1`),
+  `TestUnconfirmedScanTerminationBlocksTheBinding`,
+  `TestConfirmedScanTerminationReleasesTheBinding`,
+  `TestScanWaitsForTheCancellationInProgress`,
+  `TestRefusedStartLeavesTerminationUnconfirmed`,
+  `TestDeletedReservingRunsLeaveTheirTermination`,
+  `TestScanTerminationRecordRaceBetweenReplicas`,
+  `TestRunScanTerminationOfEachStatus`,
+  `TestBindingScanReadyReportsAnUnconfirmedPreviousScan`,
+  `TestScanBudgetsSurviveRestarts` and
+  `TestLeaderLossKeepsTheOperationAndBlocksOverlap` (`internal/controller`,
+  `assessment_scan_termination_test.go`),
+  `TestScanReservationRecordsTerminationOnce` (`api/v1alpha1`), and
+  `TestRetrieveScanResult*`,
+  `TestScanCollectionAttributesAgainstTheInventory` and `TestRevokesScan`
+  (`internal/provider/external`).
+- Live: `TestLiveReferenceProviderScans` (acceptance group `providers`) and
+  `TestLiveHelmExternalProviders` (acceptance group `external-providers`).
 
 ## Scheduling and run execution
 
-**Prerequisite.** Scheduling runs only when an evidence publisher, a staging
-directory, and a content root are configured through
+**Prerequisite.** Scheduling runs only when you configure an evidence
+publisher, a staging directory, and a content root through
 `controller.ConfigureAssessments`. `add-s3-evidence-publishing` supplies the
-production publisher. Until one is configured, every binding's
-`status.assessment.current.limitations` says
+production publisher. Until you configure one, the
+`status.assessment.current.limitations` of every binding says
 `scheduled snapshots are disabled: no evidence publisher is configured`, and no
 runs are created. Current evidence status (above) works without a publisher.
 
 **Planning.** On every reconcile, the assessment controller runs
-`schedule.Plan` for the binding and persists the result in
+`schedule.Plan` for the binding. It persists the result in
 `status.assessment.schedule` and `latestRun`, applied together with `current`:
 
 - The first plan starts an initial scheduled run. Later runs are due at
-  `anchor + k × interval`. Changing the interval re-anchors at the last
-  scheduled time.
-- Runs are created only from the binding's current version, re-read without
-  the cache. A plan from a stale cached binding conflicts and replans, so
-  a scheduled run (named from its due time) is never created twice.
+  `anchor + k × interval`. If you change the interval, the controller
+  re-anchors at the last scheduled time.
+- Runs are created only from the current version of the binding, read again
+  without the cache. A plan from a stale cached binding conflicts and replans,
+  so a scheduled run (named from its due time) is never created twice.
 - Missed due times coalesce into one run at the latest due time. The skipped
   times are recorded in `gaps` and `missedTotal` and never claimed as
   assessed.
 - `schedule.outstandingSince` is the earliest scheduled time, including missed
   times, that no scheduled run has yet met. A scheduled run meets it when it
   closes with an assessment export, complete or incomplete, even if
-  publication fails afterwards. It clears every earlier obligation it caught
-  up on. Diagnostic exports, lost captures, deleted runs, manual runs and
+  publication fails afterwards. It clears every earlier obligation that it
+  caught up on. Diagnostic exports, lost captures, deleted runs, manual runs and
   namespace requests do not meet it, and an interval edit keeps it. The field
   only records obligations: no scheduling decision reads it. It is absent when
   nothing is outstanding.
@@ -924,14 +992,14 @@ runs are created. Current evidence status (above) works without a publisher.
   is the source evaluation time of the oldest attributable observation. It is
   never a collection or report-update time. `current.nextExpiry` is that time
   plus the evidence-age limit used at evaluation. A closed run records it at
-  closure and keeps it after publication; the frozen package descriptor does
+  closure and keeps it after publication. The frozen package descriptor does
   not carry it. It is absent without attributable evidence and on summaries
   recorded by earlier controllers.
 - `current.coverage` names the newest committed full-binding run and copies
-  its summary's `coverage`, with a `state` of `Current`, `ScopeChanged`,
+  the `coverage` of its summary, with a `state` of `Current`, `ScopeChanged`,
   `Expired` or `NoReport`. The controller judges it on every reconcile
-  against the binding's current namespaces and profile selection and the
-  summary's `validUntil`, and requeues the binding at `validUntil`, like
+  against the current namespaces and profile selection of the binding and the
+  `validUntil` of the summary. It requeues the binding at `validUntil`, like
   `nextExpiry`. It never changes the run, its package, or the evidence and
   outcomes of `current`
   ([inspecting coverage](../control-coverage.md#inspecting-coverage)).
@@ -942,16 +1010,16 @@ runs are created. Current evidence status (above) works without a publisher.
 - Scheduled runs are named `<binding>-s-<hash(binding UID, scheduled time)>`.
   A retry or a new leader finds the existing run instead of creating a
   duplicate snapshot.
-- The first anchor is the planning clock. If the status write of the first
-  plan is lost after its run was created (another writer changed the
-  binding), the next plan reads the binding's runs without the cache and
-  adopts the earliest unfinished scheduled run of the same binding UID as the
-  anchor and active run, however much later it replans. It never creates a
-  second first run. Bindings hit by the earlier behavior already have a
-  persisted anchor, so adoption does not apply to them: a `Pending` scheduled
-  run that is not `status.assessment.schedule.activeRun` is that orphan. It
-  is safe to delete, because the run controller releases the finalizer of a
-  run deleted before `Publishing`.
+- The first anchor is the planning clock. Assume that the status write of the
+  first plan is lost after its run was created (another writer changed the
+  binding). In this case, the next plan reads the runs of the binding without
+  the cache. It adopts the earliest unfinished scheduled run of the same
+  binding UID as the anchor and active run, however much later it replans. It
+  never creates a second first run. Bindings hit by the earlier behavior already have
+  a persisted anchor, so adoption does not apply to them. A `Pending`
+  scheduled run that is not `status.assessment.schedule.activeRun` is that
+  orphan. It is safe to delete, because the run controller releases the
+  finalizer of a run deleted before `Publishing`.
 
 **Execution.** The run controller (bounded concurrency, default 4) executes
 only the run its binding's schedule admitted:
@@ -961,7 +1029,7 @@ only the run its binding's schedule admitted:
 | `Pending` | Not yet admitted, or admitted with nothing frozen yet. Starting waits while a current engine policy of the binding is not delivered (or not yet seen by the controller's cache) and nothing of that policy is applied in its namespace. This happens right after a binding is created or a policy is added. An update whose previous revision is still applied does not wait: the applied revision is assessed. The wait ends once they are delivered, or at the binding's `collectionTimeout` after the run's creation (or scheduled time, if later). After that bound the run freezes what is delivered and records the rest as stale scope (`EngineNotDelivered`), so a policy that never arrives still produces an honest incomplete snapshot. |
 | `Collecting` | Scope frozen into `<staging>/<run UID>/capture.json`. Each poll records workload, namespace, and configuration changes against the frozen scope and attaches the current reports. Collection closes at `collectionTimeout`, or earlier once evidence is `Complete`. |
 | `Publishing` | The capture is evaluated and exported (Assessment or Diagnostic package). The summary, descriptor digest, and `EvidenceComplete` condition are recorded, then the frozen package is staged and published with the binding's retention. Failures retry until `PublishTimeout` after closure. |
-| `Completed` | `status.publication` holds the commit receipt; staging is removed. |
+| `Completed` | `status.publication` holds the commit receipt. Staging is removed. |
 | `Failed` | An explicit condition reason, then the slot is released. Recorded evidence is kept. |
 
 Failure reasons:
@@ -978,12 +1046,12 @@ Failure reasons:
 
 **Recovery and frozen snapshots.** A run's staging directory holds:
 
-- `capture.json`: the frozen scope plus the observations so far;
-- `closed.json`: written at closure, before export, holding the closed
-  capture, its evaluation and the evaluation inputs that evaluation was
-  given (the binding's effective `maxEvidenceAge` and the continuity
+- `capture.json`: the frozen scope plus the observations so far
+- `closed.json`: written at closure, before export. It holds the closed
+  capture and its evaluation. It also holds the evaluation inputs that were
+  given to that evaluation (the binding's effective `maxEvidenceAge` and the continuity
   boundaries at closure). A retried export uses these, never the binding,
-  the continuity tracker or the clock again;
+  the continuity tracker or the clock again.
 - `package/`: the exported package.
 
 Recovery follows from these:
@@ -1017,23 +1085,24 @@ state.
    broader run is substituted.
 2. In-scope requests queue behind the binding's single slot, in creation
    order, after any overdue scheduled run. Each binding queues at most
-   `AssessmentRuntime.MaxQueue` (default 100) pending requests; newer ones are
+   `AssessmentRuntime.MaxQueue` (default 100) pending requests. Newer ones are
    `Rejected` with reason `QueueFull`. Bound each team with a ResourceQuota on
    `count/assessmentrequests.compliance.erenius.io` in its namespace.
 3. An admitted request gets a namespace run named
    `<binding>-r-<hash(binding UID, request UID)>`, and the request becomes
-   `Running` with a reference to it. When the run starts, it rechecks that the
-   request and namespace UIDs are unchanged and that the binding still
-   selects the namespace. Its capture is projected to the namespace at freeze
-   and on every poll, and the package is exported with namespace scope.
+   `Running` with a reference to it. When the run starts, it checks again that
+   the request and namespace UIDs are unchanged. It also checks that the
+   binding still selects the namespace. The run projects its capture to the
+   namespace at freeze and on every poll. It exports the package with
+   namespace scope.
 4. When the run ends, the request becomes `Completed`, `Failed`, or
-   `Rejected`, with a sanitized status: evidence and outcome counts, the run
-   reference, and `artifactRef` (the opaque publication ID). Condition
+   `Rejected`. Its status is sanitized. It holds evidence and outcome counts,
+   the run reference, and `artifactRef` (the opaque publication ID). Condition
    messages are fixed, team-safe texts. Operator detail such as storage
    errors stays on the platform-scoped run.
 
-Deleting a request does not cancel a run that has started; its publication
-record is retained. A recreated request or namespace is never adopted.
+Deleting a request does not cancel a run that started. The controller retains
+its publication record. A recreated request or namespace is never adopted.
 Requests never change the binding's schedule, settings, or enforcement.
 
 ## Collector evidence rules
@@ -1042,7 +1111,7 @@ Requests never change the binding's schedule, settings, or enforcement.
 captures stay in `internal/assessment`).
 
 - **Expected inventory.** `FreezeScope` builds the frozen inventory when a run
-  starts, from three inputs: `targeting.ExpectedEvidence` subjects, one check
+  starts. It uses three inputs: `targeting.ExpectedEvidence` subjects, one check
   per CEL sub-validation of each rendered engine policy, and the listed
   workloads. Reports are never an input, so a missing report stays missing.
   Overlapping bindings remain separate contributions. An observation's
@@ -1054,16 +1123,16 @@ captures stay in `internal/assessment`).
   - binding and revision
   - source and mapping digests
 - **Scope changes.** The `Tracker` records changes during collection without
-  altering the frozen scope:
+  changing the frozen scope:
   - workloads updated, removed, replaced, or added
   - namespaces joined, left, or recreated
   - revision changes and stale scope
   - watch discontinuities
 - **Attributable evidence.** `CaptureV2.Evaluate` counts an expected
   observation as attributable only if a report result meets all of these:
-  - it names the observation's engine policy (whose name binds the binding,
-    policy, and revision) and workload UID, and either the observation's
-    sub-validation index or no index at all. Kyverno reports a policy whose
+  - it names the engine policy of the observation (whose name binds the
+    binding, policy, and revision) and the workload UID. It also names either
+    the sub-validation index of the observation or no index at all. Kyverno reports a policy whose
     validations all pass as one `pass` without `cel.validationIndex`. That
     result attests every validation of the policy for that workload. An
     unindexed result with another outcome cannot name its validation, so it
@@ -1095,7 +1164,7 @@ captures stay in `internal/assessment`).
   waiting for an event.
 
 Engine-provided state correlation remains unsupported for the tested Kyverno
-contract; the [engine-correlation findings](#capture-revisions-correlation-and-engine-limits)
+contract. The [engine-correlation findings](#capture-revisions-correlation-and-engine-limits)
 below explain why the conservative continuity boundary is required.
 
 **Engine policy verification.** Every capture records its subjects'
@@ -1104,10 +1173,10 @@ annotations, spec). `collector.VerifyEnginePolicies` re-renders each policy
 with targeting's `Render`, from the contribution and the source manifest
 named by the subject's source digest. It then requires:
 
-- the same name, which binds binding, policy, and revision;
-- an identical spec;
-- the rendered labels and annotations;
-- checks enumerated from that spec.
+- the same name, which binds binding, policy, and revision
+- an identical spec
+- the rendered labels and annotations
+- checks enumerated from that spec
 
 This is the comparison delivery uses to decide a policy is current.
 
@@ -1115,21 +1184,25 @@ This is the comparison delivery uses to decide a policy is current.
   verified content (drift, for example a hand edit) yields no evidence. It
   counts as stale scope `EnginePolicyDrift` until delivery repairs it.
 - **Applied contributions.** Subjects are the desired contributions whose
-  engine policies are delivered and verify, plus every other engine policy
-  of the binding that is still applied (a previous revision enforcing while
-  an update rolls out, or after a failed update or revocation).
-  `targeting.AppliedEvidence` reads such a policy's contribution from its
-  labels, annotations and namespace selector (binding generation and
-  exception settings are not recorded on engine policies and stay empty),
-  and its subjects are the namespaces its own selector matches now. It is
-  verified like any other policy against the content of the bundle it names;
-  one that does not verify, or does not identify its contribution, is
-  `EnginePolicyDrift`. When that bundle does not resolve under current trust,
-  its subjects stay unverified with a limitation, and a run cannot freeze
-  the bundle, so its package is a `ContentUnavailable` diagnostic. The
-  existing attribution rules are unchanged: any stale scope of the binding
-  observed during collection (for example a desired policy not yet
-  delivered) still records a configuration change, so its observations are
+  engine policies are delivered and verify. They also include every other
+  engine policy of the binding that is still applied. This covers a previous
+  revision that enforces while an update rolls out, or after a failed update or
+  revocation.
+  `targeting.AppliedEvidence` reads the contribution of such a policy from its
+  labels, annotations and namespace selector. The binding generation and the
+  exception settings are not recorded on engine policies and stay empty. The
+  subjects of such a policy are the namespaces that its own selector matches
+  now.
+
+  The collector verifies it like any other policy against the content of the
+  bundle that it names. A policy that does not verify, or does not identify its
+  contribution, is `EnginePolicyDrift`. When that bundle does not resolve under
+  current trust, its subjects stay unverified with a limitation. A run cannot
+  freeze the bundle, so its package is a `ContentUnavailable` diagnostic.
+
+  The existing attribution rules are unchanged. Any stale scope of the binding
+  observed during collection (for example a desired policy not yet delivered)
+  still records a configuration change. Its observations are therefore
   `Unresolved` rather than attributed.
 - In packages, `collector.VerifyPackage` rebuilds the sources from the
   packaged `content/`: `content/SHA256SUMS` must hash to every contribution's
@@ -1139,17 +1212,18 @@ This is the comparison delivery uses to decide a policy is current.
   therefore cannot be legitimized by recomputing the capture's or the
   descriptor's own hashes.
 - A package with a content set carries one directory per bundle instead,
-  `bundles/<hex of the manifest digest>/`: an OCI bundle's frozen copy
-  (`bundle/manifest.json` must hash to the directory's digest, and the layer
-  it names must unpack to exactly the packaged `content/` files,
-  `bundle.ReadFrozen`), or the vendored `content/` tree, whose `SHA256SUMS`
-  must hash to the directory's digest. Every subject and contribution must
-  name a packaged bundle and every packaged bundle must be named by one
-  (except the desired bundle alone when nothing was applied); the policy
-  sources come from those bundles. `collector.VerifyContent` (run by export
-  and by `s3store.ValidatePackage`) checks that exactly the descriptor's
-  packaged entries are present and that each frozen identity is the recorded
-  one.
+  `bundles/<hex of the manifest digest>/`. The directory holds one of two
+  things. The first is the frozen copy of an OCI bundle. Its
+  `bundle/manifest.json` must hash to the digest of the directory. The layer
+  that it names must unpack to exactly the packaged `content/` files
+  (`bundle.ReadFrozen`). The
+  second is the vendored `content/` tree, whose `SHA256SUMS` must hash to the
+  digest of the directory. Every subject and contribution must name a packaged
+  bundle. One of them must name every packaged bundle (except the desired
+  bundle alone when nothing was applied). The policy sources come from those
+  bundles. `collector.VerifyContent` (run by export and by
+  `s3store.ValidatePackage`) checks that exactly the packaged entries of the
+  descriptor are present and that each frozen identity is the recorded one.
 - Limitation: a verifier cannot recompute `EnforcementRevision` from a
   recorded contribution, because the contribution does not carry the binding
   enforcement epoch. The revision is bound through the engine policy name and
@@ -1161,8 +1235,8 @@ This is the comparison delivery uses to decide a policy is current.
 `collector.Export` packages one frozen, evaluated capture.
 
 - **Assessment package.** When the mapping and content allow it, the package
-  holds the OSCAL 1.1.3 assessment plan, results, and a generated context SSP,
-  plus the content they reference. Schemas and reference closure are checked
+  holds the OSCAL 1.1.3 assessment plan, results, and a generated context SSP.
+  It also holds the content that they reference. Schemas and reference closure are checked
   before the package is accepted. This applies to incomplete evidence too.
   - Each logical policy is one C2P check, with one subject per expected
     observation. Overlapping binding contributions are therefore distinct
@@ -1179,61 +1253,77 @@ This is the comparison delivery uses to decide a policy is current.
   Evidence completeness and outcome counts are recorded unchanged: export
   state is separate from evidence.
 - **Runs with a content set.** The run's content is the set of bundles its
-  contributions were applied from, keyed by manifest digest; the desired
+  contributions were applied from, keyed by manifest digest. The desired
   bundle is recorded beside it and is the content only when nothing was
-  applied. Each OCI bundle of the set is frozen when the run starts (retried
-  once at closure) and export (and any replay) uses only those copies. Each
-  bundle yields its own OSCAL result, derived from that bundle's component
-  definitions, policies, catalog and profile for the observations of the
-  contributions applied from it, and named by its `bundle-name`,
-  `bundle-digest` (and for OCI content `bundle-version`,
-  `bundle-content-digest`) and `mapping-sha256` result properties; the plan
-  joins the bundles' plans, and the context SSP imports the first bundle's
-  profile. Overlapping old and new revisions of a policy therefore stay
-  attributed to their own bundles and are never collapsed. Within a bundle,
-  overlapping contributions keep the rule above. With one bundle the results'
-  metadata also names it, as before. Every document is validated against the
-  controller's own OSCAL schemas, which every frozen bundle must carry
-  byte-identical, and the package carries those schemas at
-  `content/schemas/`. Each bundle's content (and `bundle/` proofs with
-  `identity.json` and the verification receipt) is packaged under its
-  directory, so a package grows by one copy of content per applied bundle.
-  Content that could not be frozen, a lost or altered frozen copy, vendored
-  content of another image, a capture naming a bundle the run did not freeze,
-  and an incompatible bundle produce a `Diagnostic` with reason
-  `ContentUnavailable`, `ContentLost`, `ContentMismatch`, or
-  `ContentIncompatible`; one unavailable applied bundle makes the whole
-  package a Diagnostic. Desired or vendored content is never substituted for
-  applied content. See
+  applied. The run freezes each OCI bundle of the set when it starts (and
+  retries once at closure). Export (and any replay) uses only those copies.
+  Each bundle yields its own OSCAL result. The result derives from the
+  component definitions, policies, catalog and profile of that bundle, for the
+  observations of the contributions applied from it. The result properties
+  `bundle-name`, `bundle-digest` (and for OCI content `bundle-version`,
+  `bundle-content-digest`) and `mapping-sha256` name the bundle.
+
+  The plan joins the plans of the bundles, and the context SSP imports the
+  profile of the first bundle. Overlapping old and new revisions of a policy
+  therefore stay attributed to their own bundles and are never collapsed.
+  Within a bundle, overlapping contributions keep the rule above. With one
+  bundle the metadata of the results also names it, as before. The controller
+  validates every document against its own OSCAL schemas. Every frozen bundle
+  must carry these schemas byte-identical, and the package carries them at
+  `content/schemas/`.
+
+  The package holds the content of each bundle (and `bundle/` proofs with
+  `identity.json` and the verification receipt) under its directory. A package
+  therefore grows by one copy of content per applied bundle. These cases produce a `Diagnostic`
+  with reason `ContentUnavailable`, `ContentLost`, `ContentMismatch`, or
+  `ContentIncompatible`:
+  - content that could not be frozen
+  - a lost or changed frozen copy
+  - vendored content of another image
+  - a capture naming a bundle that the run did not freeze
+  - an incompatible bundle
+
+  One unavailable applied bundle makes the whole package a Diagnostic. Desired
+  or vendored content is never substituted for applied content. See
   [policy bundles](../policy-bundles.md#assessment-runs-freeze-their-bundle).
 - **Always present:** `capture.json`, `evaluation.json` (per-observation states
   and reasons), `summary.json` (scope, evidence, outcomes and export state,
   and for a binding with a scan block the informational
   [scan disposition](#scan-disposition)), and `descriptor.json`. The descriptor is
   verified against the directory before `Export` returns. `evaluation.json`
-  is the evaluation made at closure. A package whose capture is a Kyverno payload 3 (every new run from this release; the controller writes it, and it needs 0.4.0 or later to read) records
-  the host's continuity boundaries and the binding's `maxEvidenceAge`, as frozen in `closed.json`. A package written earlier (payload 2) does not, so replay retrieves and validates its evaluation and reports re-evaluation as unavailable. Replay replay also re-evaluates it from its
-  files alone (`konstapel replay`;
+  is the evaluation made at closure.
+
+  A package whose capture is a Kyverno payload 3 records the continuity
+  boundaries of the host and the `maxEvidenceAge` of the binding, as frozen in
+  `closed.json`. Every new run from this release has a payload 3 capture. The
+  controller writes it, and a reader needs 0.4.0 or later to read it. A package
+  written earlier (payload 2) does not,
+  so replay retrieves and validates its evaluation and reports re-evaluation as
+  unavailable. Replay of a payload 3 package also re-evaluates it from its
+  files alone (`konstapel replay`, see
   [replay: retrieval and re-evaluation](../assessment-providers.md#replay-retrieval-and-re-evaluation)).
 - **Control coverage summary.** With an `ExportRequest.Coverage` producer
   (the assessment controller always sets one), the package also carries
-  `coverage.json` and `coverage.txt` with the roles above, and the producer
-  checks list `coverage-references`. Export calls the producer once the
-  package kind and its packaged content are known, so coverage is built from
-  the package's own frozen content, never from other content
+  `coverage.json` and `coverage.txt` with the roles above. The producer checks
+  list `coverage-references`. Export calls the producer once the package kind
+  and its packaged content are known. Coverage is therefore built from the
+  own frozen content of the package, never from other content
   ([control coverage](../control-coverage.md#reports-in-assessment-packages)).
-  `collector.VerifyCoverage` requires a known report version
-  (`konstapel.io/coverage/v1`), a text that names the JSON's sha256, and
-  `sources` that are clean relative paths to inventoried, non-coverage files
-  with matching checksums, including `capture.json` and `evaluation.json`;
-  `s3store.ValidatePackage` also requires the text to be exactly the JSON's
-  rendering (`coverage.VerifyFiles`). Coverage is a summary: it adds no
-  OSCAL finding, never changes the package kind, evidence or outcome counts,
-  and a producer that fails or returns files that do not verify leaves the
-  package without coverage (`ExportRequest.CoverageOmitted` is told why)
-  instead of failing the export. A Diagnostic package carries a coverage
-  diagnostic (no controls). Without a producer, the package and descriptor
-  are exactly as before.
+
+  `collector.VerifyCoverage` requires these items:
+  - a known report version (`konstapel.io/coverage/v1`)
+  - a text that names the sha256 of the JSON
+  - `sources` that are clean relative paths to inventoried, non-coverage files
+    with matching checksums, including `capture.json` and `evaluation.json`
+
+  `s3store.ValidatePackage` also requires the text to be exactly the rendering
+  of the JSON (`coverage.VerifyFiles`). Coverage is a summary. It adds no OSCAL
+  finding, and it never changes the package kind, evidence or outcome counts.
+  A producer that fails, or returns files that do not verify, leaves the
+  package without coverage instead of failing the export.
+  `ExportRequest.CoverageOmitted` receives the reason. A Diagnostic package
+  carries a coverage diagnostic (no controls). Without a producer, the package
+  and descriptor are exactly as before.
 
 **Namespace packages.** A namespace package is exported only from
 `collector.Project(capture, namespaceUID)`, and `Export` re-checks the
@@ -1242,23 +1332,26 @@ namespace scope, and a projection relabelled as a binding package. The
 projection:
 
 - keeps only the namespace's subjects, checks, workloads, expected
-  observations, and scope changes;
+  observations, and scope changes.
 - keeps stale-scope reasons and policies, but drops their messages and
-  configuration-change details, which may name other namespaces;
+  configuration-change details, which may name other namespaces.
 - rebuilds every report result from allowlisted fields (policy, outcome,
   rule, validation index, timestamp, in-scope resource references).
   Report-level labels, summaries, annotations, and any other fields are
-  dropped;
-- attributes every result on its own, by its resource references, against
-  the namespace's frozen name, UID and workloads, never by the report's
-  namespace or a live lookup;
+  dropped.
+- attributes every result on its own. It uses the resource references of the
+  result against the frozen name, UID and workloads of the namespace. It never
+  uses the namespace of the report or a live lookup.
 - copies a result's message only when all of its resources are the
   namespace's (`exact`). A mixed-scope result keeps only the namespace's
-  references and loses its message (`resource-filtered/v1`);
-- leaves out, in every namespace view, a result with a reference that lacks
-  a namespace or UID, names the namespace with an identity it never froze,
-  or names a frozen workload under another name. Nothing about it is
-  recorded, and the projection counts no source reports;
+  references and loses its message (`resource-filtered/v1`).
+- leaves out, in every namespace view, a result that has one of these
+  references:
+  - a reference that lacks a namespace or UID
+  - a reference that names the namespace with an identity it never froze
+  - a reference that names a frozen workload under another name
+
+  The projection records nothing about it and counts no source reports.
 - records provenance under `konstapelSource` that names only what the
   namespace may see. An extract of a report in the namespace keeps its UID,
   SHA-256 and original result index, which evaluation and OSCAL subjects
@@ -1275,23 +1368,23 @@ unchanged). Controller captures are version 2 (`internal/collector`).
 other's format. A v2 capture records:
 
 - its frozen scope: subjects, stale scopes, checks, workloads, and the derived
-  expected inventory;
-- the contributions and engine policies needed to re-verify;
-- reports, scope changes, and the observing controller instance;
-- for namespace packages, the projection.
+  expected inventory
+- the contributions and engine policies needed to re-verify
+- reports, scope changes, and the observing controller instance
+- for namespace packages, the projection
 
 **Supported correlation.** Evidence from the pinned engine (Kyverno 1.19.2,
 see [versions.json](versions.json)) cannot be attributed to a workload state by
 the engine's own data. `TestLiveEngineCorrelation` recorded a pod before and
-after an in-place label update; the raw reports are in
+after an in-place label update. The raw reports are in
 [engine-correlation.json](engine-correlation.json):
 
 - A PolicyReport's `scope` names the resource by apiVersion, kind, namespace,
   name, and UID only. It has no `resourceVersion`, generation, or state
   digest.
 - Results carry outcome, timestamp, and `properties` (`process: background
-  scan`, and `cel.validationIndex` on failing validations only; an all-pass
-  policy is one unindexed `pass`). Report metadata has only a `managed-by` label.
+  scan`, and `cel.validationIndex` on failing validations only). An all-pass
+  policy is one unindexed `pass`. Report metadata has only a `managed-by` label.
 - An in-place label change keeps the pod's `metadata.generation` at 1.
 - The background scan (15s in the test environment) rewrites the report with a
   new timestamp whether or not anything changed.
@@ -1300,9 +1393,9 @@ Engine-provided correlation is therefore unsupported, and Konstapel uses only
 the conservative rule:
 
 - a result counts for a workload state only if it was evaluated strictly after
-  the controller observed that state;
-- no watch discontinuity may lie between that observation and the evaluation;
-- the state must be unchanged at closure.
+  the controller observed that state
+- no watch discontinuity may lie between that observation and the evaluation
+- the state must be unchanged at closure
 
 In the recorded run, current evidence went `Incomplete` within a second of the
 update. It became `Complete` again only with the first background evaluation
@@ -1319,9 +1412,9 @@ scope and never broaden or shrink it.
 
 - Kyverno's background scan evaluates from its own informer cache. A result
   stamped after the controller's observation could, in principle, describe a
-  cached object older than the one the controller observed. No report field
-  can rule this out, so the rule above bounds the risk by ordering and the
-  state recheck; it does not prove it absent.
+  cached object older than the object that the controller observed. No report
+  field can rule this out. The rule above therefore bounds the risk by ordering
+  and the state recheck. It does not prove it absent.
 - After a controller start, restart, or leader change, earlier evaluations no
   longer count. Evidence becomes attributable again only after the next
   engine evaluation (one background scan interval).
@@ -1364,10 +1457,10 @@ Producer tests: `TestOwnerRecordsOldestSourceEvaluation`,
 ## Integration sequence
 
 1. This contract merges first. It needs no scheduler.
-2. `add-s3-evidence-publishing` implements `publication.Publisher` against the
-   fixtures and the fake's behavior. It can merge its adapter before the
+2. `add-s3-evidence-publishing` implements `publication.Publisher`. It uses the
+   fixtures and the behavior of the fake. It can merge its adapter before the
    scheduler is complete. `internal/publication/fake` already consumes this
-   contract through exported API only, which is the same position as the S3
+   contract through exported API only. This is the same position as the S3
    adapter.
 3. The scheduler and collector (groups 3–5) use the fake publisher until the
    S3 adapter lands. They then write `publication.ToAPI(status)` into run
@@ -1380,8 +1473,8 @@ Producer tests: `TestOwnerRecordsOldestSourceEvaluation`,
 [assessment-acceptance.json](assessment-acceptance.json) records the final
 `task acceptance` run from clean state. It includes the prototype regressions,
 Chainsaw, offline replay, every live assessment, targeting and storage test,
-and exception admission, with versions, results, per-test evidence steps and
-package digests. `scripts/check-assessment-access.sh` was run on its own
+and exception admission. It also has versions, results, per-test evidence steps
+and package digests. `scripts/check-assessment-access.sh` was run on its own
 disposable cluster. All task-owned clusters and containers were removed
 afterwards.
 
