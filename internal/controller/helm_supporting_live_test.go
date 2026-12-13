@@ -19,7 +19,7 @@ package controller
 //   - once the readers are this build again, the next platform run's
 //     package carries the verified copy, is protected, and is served only
 //     with the shipped document-read role.
-// Run through scripts/targeting-live.sh (charts acceptance group).
+// Run through scripts/targeting-live.sh (chart-integrations acceptance group).
 
 import (
 	"bytes"

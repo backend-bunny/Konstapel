@@ -28,7 +28,7 @@ package controller
 //  8. both on in one upgrade, then both off in one: the order Helm applies
 //     them in (etcd revisions) and that nothing is recorded before the
 //     webhooks are registered.
-// Run through scripts/targeting-live.sh (charts acceptance group).
+// Run through scripts/targeting-live.sh (chart-integrations acceptance group).
 
 import (
 	"context"
@@ -244,7 +244,7 @@ func (l *live) readyz(ns, pod string) string {
 func TestLiveHelmExceptionWebhooks(t *testing.T) {
 	_, repo, imageDigest := liveImage(t)
 	if os.Getenv("KONSTAPEL_LIVE_CERT_MANAGER") != "true" {
-		t.Fatal("the exception webhook test needs cert-manager (charts acceptance group)")
+		t.Fatal("the exception webhook test needs cert-manager (chart-integrations acceptance group)")
 	}
 	l := newLive(t)
 	// Seven Helm operations with rollouts take longer than newLive's

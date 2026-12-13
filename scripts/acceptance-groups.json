@@ -43,14 +43,8 @@
     "core": false,
     "exceptionAdmission": false,
     "release": false,
-    "timeoutMinutes": 45,
+    "timeoutMinutes": 30,
     "goTests": [
-      "TestLiveDestinationPins",
-      "TestLiveEvidenceDownload",
-      "TestLiveRetentionLifecycle",
-      "TestLiveOrphanFence",
-      "TestLiveDestinationAPI",
-      "TestLiveLegacyMigration",
       "TestLiveDestinationSigning",
       "TestLiveSignedEvidenceDownload",
       "TestLiveSignedPublicationWorkflow",
@@ -59,6 +53,20 @@
       "TestLiveAttachmentTransfer",
       "TestLiveAttachmentLifecycle",
       "TestLiveSupportingEvidencePackages"
+    ]
+  },
+  "destinations": {
+    "core": false,
+    "exceptionAdmission": false,
+    "release": false,
+    "timeoutMinutes": 25,
+    "goTests": [
+      "TestLiveDestinationPins",
+      "TestLiveEvidenceDownload",
+      "TestLiveRetentionLifecycle",
+      "TestLiveOrphanFence",
+      "TestLiveDestinationAPI",
+      "TestLiveLegacyMigration"
     ]
   },
   "capabilities": {
@@ -77,13 +85,23 @@
     "image": true,
     "certManager": true,
     "release": true,
-    "timeoutMinutes": 50,
+    "timeoutMinutes": 30,
     "goTests": [
       "TestLiveCRDChartLifecycle",
       "TestLiveHelmInstall",
       "TestLiveHelmImageUpgrade",
       "TestLiveHelmLateKyverno",
-      "TestLiveHelmBundles",
+      "TestLiveHelmBundles"
+    ]
+  },
+  "chart-integrations": {
+    "core": false,
+    "exceptionAdmission": false,
+    "image": true,
+    "certManager": true,
+    "release": true,
+    "timeoutMinutes": 25,
+    "goTests": [
       "TestLiveHelmMetrics",
       "TestLiveHelmSupportingEvidence",
       "TestLiveHelmExceptionWebhooks"
@@ -96,26 +114,46 @@
     "certManager": true,
     "prometheusOperator": true,
     "release": true,
-    "timeoutMinutes": 55,
+    "timeoutMinutes": 35,
     "goTests": [
       "TestLiveHelmMonitoring"
+    ]
+  },
+  "monitoring-failover": {
+    "core": false,
+    "exceptionAdmission": false,
+    "image": true,
+    "certManager": true,
+    "prometheusOperator": true,
+    "release": true,
+    "timeoutMinutes": 40,
+    "goTests": [
+      "TestLiveHelmMonitoringFailover"
     ]
   },
   "recovery": {
     "core": false,
     "exceptionAdmission": false,
     "release": false,
-    "timeoutMinutes": 45,
+    "timeoutMinutes": 30,
     "goTests": [
-      "TestLiveTargetingFailures",
-      "TestLiveAssessmentFaults",
       "TestLiveEvidenceRecovery",
       "TestLiveLeaderHandoverRecovery",
       "TestLiveLeaderHandoverLoss",
-      "TestLiveSupportingEvidenceRecovery",
       "TestLivePublicationFaults",
       "TestLiveSigningRecoveryClaim",
       "TestLiveSigningRecoveryFaults"
+    ]
+  },
+  "assessment-faults": {
+    "core": false,
+    "exceptionAdmission": false,
+    "release": false,
+    "timeoutMinutes": 25,
+    "goTests": [
+      "TestLiveTargetingFailures",
+      "TestLiveAssessmentFaults",
+      "TestLiveSupportingEvidenceRecovery"
     ]
   },
   "availability": {
@@ -124,10 +162,20 @@
     "image": true,
     "workers": 2,
     "release": true,
-    "timeoutMinutes": 45,
+    "timeoutMinutes": 30,
     "goTests": [
       "TestLiveHelmDurableRecovery",
-      "TestLiveHelmAvailability",
+      "TestLiveHelmAvailability"
+    ]
+  },
+  "failover": {
+    "core": false,
+    "exceptionAdmission": false,
+    "image": true,
+    "workers": 2,
+    "release": true,
+    "timeoutMinutes": 30,
+    "goTests": [
       "TestLiveHelmFailoverTraffic"
     ]
   },

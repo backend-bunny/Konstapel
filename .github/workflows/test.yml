@@ -85,6 +85,9 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/setup-tools
+        with:
+          # Only the full checks of a main commit refresh the shared Go cache.
+          go-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'save' || 'restore' }}
       # Runs `task check`'s steps in the same order, skipping those the classifier
       # did not select when SCOPE_ENFORCE is "true"; otherwise (shadow) everything.
       - name: Run the selected checks

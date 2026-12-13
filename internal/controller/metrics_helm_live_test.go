@@ -45,7 +45,7 @@ func TestLiveHelmMetrics(t *testing.T) {
 		t.Fatalf("KONSTAPEL_LIVE_IMAGE=%q is not repository@digest", image)
 	}
 	if os.Getenv("KONSTAPEL_LIVE_CERT_MANAGER") != "true" {
-		t.Fatal("the metrics test needs cert-manager (charts acceptance group)")
+		t.Fatal("the metrics test needs cert-manager (chart-integrations acceptance group)")
 	}
 	l := newLive(t)
 	const ns = "konstapel-system"

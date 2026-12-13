@@ -187,7 +187,7 @@ sample do both Hubs expose owner projections. The successor never exposes a
 ready domain without that domain's binding or backlog series. Its binding
 series are equal to the former leader's, rebuilt from the API. Its Hub
 clears again when it stops. Through Prometheus on the Helm-installed chart,
-`TestLiveHelmMonitoring` covers a killed leader and a release with no
+`TestLiveHelmMonitoringFailover` covers a killed leader and a release with no
 leader ([integrated acceptance](metrics.md#integrated-acceptance)).
 
 ### Inspecting the Lease
@@ -251,11 +251,11 @@ add to both.
 | --- | --- | --- |
 | Lease stolen from a running leader (`TestLiveLeaderObservability`, 6s test Lease) | in-process, two managers | in two runs, the former leader cleared and exited about 4.2s after the Lease was taken (its 4s renew deadline); the successor was elected 7.6–8.8s after, and all its domains were ready about 8.6s after its election |
 | Graceful leader stop (`TestLiveLeaderElection`, 15s Lease) | in-process | follower took over after about 20s |
-| Leader pod killed (`TestLiveHelmMonitoring`) | Helm, Prometheus scrape every 15s | Lease taken after 14s, successor the only owner after 20s |
+| Leader pod killed (`TestLiveHelmMonitoringFailover`) | Helm, Prometheus scrape every 15s | Lease taken after 14s, successor the only owner after 20s |
 | Leader pod or worker node lost (`TestLiveHelmAvailability`) | Helm, two workers | Lease taken by the other pod 18.0–18.4s after the leader pod was force-deleted or its worker node lost, in two CI runs |
 | Graceful leader removal, abrupt leader kill, node loss under traffic (`TestLiveHelmFailoverTraffic`) | Helm, two workers | Lease taken 17–23s after the graceful removal or kill and 18–21s after node loss; the gracefully removed leader exited in 1–13s ([Failover under traffic](#failover-under-traffic)) |
 | Leader cut off from the API server under traffic (`TestLiveHelmFailoverTraffic`) | Helm, two workers | Lease taken 18.1s after the cut (one CI run); the cut-off process had exited by then; ready again as a follower 10.0s after the API returned |
-| Lease access removed, then restored (`TestLiveHelmMonitoring`) | Helm | leader restarted 12s after losing access; `KonstapelObservationUnavailable` firing 90s after (1m hold); one owner 9s after access returned |
+| Lease access removed, then restored (`TestLiveHelmMonitoringFailover`) | Helm | leader restarted 12s after losing access; `KonstapelObservationUnavailable` firing 90s after (1m hold); one owner 9s after access returned |
 
 Alerts that need an owner domain can't fire while no replica owns it, and
 one that was firing resolves without recovering. A condition that persists
@@ -500,8 +500,8 @@ also check every pod.
 
 ## Deployed availability (multi-node acceptance)
 
-The `availability` acceptance group runs on a kind cluster with one control
-plane and two workers (`KONSTAPEL_CLUSTER_WORKERS=2`). The workers are
+The `availability` and `failover` acceptance groups run on a kind cluster
+with one control plane and two workers (`KONSTAPEL_CLUSTER_WORKERS=2`). The workers are
 labelled `konstapel.dev/pool=workload`, and Kyverno is pinned to the control
 plane, so losing a worker removes Konstapel replicas but not the engine.
 `TestLiveHelmAvailability` installs both charts with the packaged image
@@ -618,13 +618,13 @@ moves, and is checked by what clients, stored objects and metrics show:
 
 | During a handover | Test (group) | What must hold |
 | --- | --- | --- |
-| The leader loses the API server | `TestLiveHelmFailoverTraffic` leader API loss (availability) | see [Failover under traffic](#failover-under-traffic): the cut-off leader stops, commits nothing, is unready and serves no metrics; Kyverno keeps enforcing; the successor recovers the run with its staged bytes; nothing is fabricated |
-| No replica can use the Lease | `TestLiveHelmMonitoring` no leader (monitoring) | the leader restarts; no owner series and no ready domain anywhere; `KonstapelObservationUnavailable` fires; one owner after access returns ([integrated acceptance](metrics.md#integrated-acceptance)) |
-| S3 unreachable or held | `TestLiveHelmDurableRecovery`, `TestLiveHelmAvailability` S3 outage, `TestLiveHelmFailoverTraffic` held commits (availability); `TestLiveLeaderHandoverRecovery` (recovery) | the run stays `Publishing`, never `CaptureLost`, while access is uncertain; the successor commits the staged bytes once or records the original commit and expiry |
+| The leader loses the API server | `TestLiveHelmFailoverTraffic` leader API loss (failover) | see [Failover under traffic](#failover-under-traffic): the cut-off leader stops, commits nothing, is unready and serves no metrics; Kyverno keeps enforcing; the successor recovers the run with its staged bytes; nothing is fabricated |
+| No replica can use the Lease | `TestLiveHelmMonitoringFailover` no leader (monitoring-failover) | the leader restarts; no owner series and no ready domain anywhere; `KonstapelObservationUnavailable` fires; one owner after access returns ([integrated acceptance](metrics.md#integrated-acceptance)) |
+| S3 unreachable or held | `TestLiveHelmDurableRecovery`, `TestLiveHelmAvailability` S3 outage (availability); `TestLiveHelmFailoverTraffic` held commits (failover); `TestLiveLeaderHandoverRecovery` (recovery) | the run stays `Publishing`, never `CaptureLost`, while access is uncertain; the successor commits the staged bytes once or records the original commit and expiry |
 | Registry down | `TestLiveHelmBundles` follower pins and rollback (charts) | a successor with a verified cache delivers from it; replicas with an empty cache report `ContentUnavailable` and keep the applied policies |
 | Bundle trust rotated to a key that did not sign the content, registry down | `TestLiveHelmBundles` follower pins (charts) | the successor holds the bytes and their proofs but delivers nothing for a new binding (unresolved, `ContentUnavailable`); the applied policy keeps its UID and digest; rotated back, the same successor delivers from its cache |
 | Signing key deleted while the leader is lost | `TestLiveHelmDurableRecovery` signing (availability) | the successor recovers the stored signature without any private key and commits it; the signature is uploaded once and both artifacts verify offline |
-| A download grant revoked | `TestLiveHelmFailoverTraffic` leader API loss (availability) | every download replica refuses the revoked operator at once; others keep access |
+| A download grant revoked | `TestLiveHelmFailoverTraffic` leader API loss (failover) | every download replica refuses the revoked operator at once; others keep access |
 | A central exception restriction while no replica leads | `TestLiveReplicaAdmission` (assessments) | the surviving replica denies at once; earlier acceptances, revisions and snapshots are unchanged by failover |
 | An exception revoked while no replica leads, or a leader stopped between persisting its revocation record and releasing the finalizer | `TestLiveReplicaAdmission`, `TestLiveRevocationHistory` (assessments) | with [revocation processing](policy-exceptions.md#revocation-processing) on (off by default), the next leader writes the [revocation record](policy-exceptions.md#revocation-records) exactly as admitted, or verifies the one already written without rewriting it, and only then releases the finalizer; nothing is renewed or reactivated |
 
@@ -639,14 +639,14 @@ untested, not known to fail. Inputs live in `scripts/runtime.env`,
 | Component | Tested | Source |
 | --- | --- | --- |
 | Kubernetes | 1.37.0 (`kindest/node`); the runtime chart requires `kubeVersion >=1.36.0-0` (MutatingAdmissionPolicy) | `KONSTAPEL_NODE_IMAGE`, `charts/konstapel/Chart.yaml` |
-| Cluster shape | `availability` group: one control plane and two workers (Kyverno pinned to the control plane); other groups: one node | `KONSTAPEL_CLUSTER_WORKERS` |
+| Cluster shape | `availability` and `failover` groups: one control plane and two workers (Kyverno pinned to the control plane); other groups: one node | `KONSTAPEL_CLUSTER_WORKERS` |
 | kind / kubectl | 0.33.0 / 1.37.2 | `devbox.json` |
 | Helm | 4.3.1 | `devbox.json` |
 | Kyverno | chart 3.9.2 (`policies.kyverno.io/v1`, `wgpolicyk8s.io/v1alpha2`); CLI 1.19.2 | `runtime.env`, `devbox.json` |
 | cert-manager (optional TLS mode) | v1.21.3 | `runtime.env` |
 | S3-compatible backend | RustFS 1.0.3. Other services, including AWS S3, are untested | `KONSTAPEL_S3_IMAGE` |
 | OCI registry for bundles | registry 3.1.2 (tag-schema fallback) and zot v2.1.23 (referrers API) | `runtime.env` |
-| Prometheus Operator / promtool | v0.95.2 / v3.16.0 (monitoring group) | `runtime.env` |
+| Prometheus Operator / promtool | v0.95.2 / v3.16.0 (monitoring and monitoring-failover groups) | `runtime.env` |
 
 - **Replicas.** Two controller and two download replicas is the tested default
   (`replicaCount: 2`, PodDisruptionBudget `minAvailable: 1`, rolling update
@@ -774,7 +774,7 @@ normal takeover.
 
 ### Shared hosts
 
-The three-node `availability` group needs an otherwise idle host. On a shared
+The three-node `availability` and `failover` groups need an otherwise idle host. On a shared
 4-CPU, 7 GiB development host it starved (I/O wait above 50%, swap in use): the
 kind API server restarted and the leader lost its Lease before any fault was
 injected. A local failure there is not evidence of a defect, and a passing CI

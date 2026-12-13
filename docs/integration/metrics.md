@@ -376,22 +376,28 @@ count by (job, binding) (konstapel_binding_assessment_status{view="current"} == 
 
 ## Integrated acceptance
 
-`TestLiveHelmMonitoring` (the `monitoring` acceptance group, see [Verified
-Operator setup](../charts.md#verified-operator-setup)) checks these semantics
-end to end. A real Prometheus scrapes the Helm-installed controller over
-verified TLS. Real failures, replica changes and credential changes then go
+`TestLiveHelmMonitoring` and `TestLiveHelmMonitoringFailover` (the
+`monitoring` and `monitoring-failover` acceptance groups, see [Verified
+Operator setup](../charts.md#verified-operator-setup)) check these semantics
+end to end, each on its own cluster. A real Prometheus scrapes the
+Helm-installed controller over verified TLS. Real failures, replica changes and credential changes then go
 through that scrape. They also go through the evaluation by Prometheus of the
-starter alerts that the chart renders. The test reads alert states from the
-alerts API of Prometheus and series from its query API. It never evaluates a
-rule itself.
+starter alerts that the chart renders. Each test reads alert states from the
+alerts API of Prometheus and series from its query API. A test never evaluates
+a rule itself.
 
-The test first checks that the defaults are loaded (holds 5m, 5m, 10m, 10m,
-5m, 2m and 15m, all `warning`). Then it tunes them with `helm upgrade`, as an
+Each test first checks that Prometheus loads the defaults (holds 5m, 5m, 10m,
+10m, 5m, 2m and 15m, all `warning`). Then it tunes them with `helm upgrade`, as an
 operator does. The tuned values are 1-minute holds, overdue grace 30s,
 cleanup lateness 120s, `KonstapelBindingUnresolved` at `critical`, and
-`KonstapelCleanupBlocked` disabled and later enabled again. The test does not
+`KonstapelCleanupBlocked` disabled and later enabled again. The tests do not
 touch the controller Deployment. `KonstapelPublicationFailing` keeps its
 default 2-minute hold.
+
+Both tests check the baseline. `TestLiveHelmMonitoringFailover` checks the
+five scenarios from "Leader killed" to "Revocation". It also creates the
+unresolved binding that the "No leader" scenario needs.
+`TestLiveHelmMonitoring` checks the other scenarios.
 
 | Scenario | Real cause | Checked through Prometheus |
 | --- | --- | --- |
@@ -409,7 +415,8 @@ default 2-minute hold.
 | Revocation | The `konstapel-metrics-reader` binding is deleted and a replica is replaced. | Every target is refused with `403` within the 5-minute allow cache (the new replica at once). `KonstapelMetricsUnavailable` fires. A run still publishes. After the binding is restored, scrapes return within the 30-second denial cache and the alert resolves. |
 
 The group evidence records each measured time and the full alert timeline in
-`TestLiveHelmMonitoring.json`. One CI run measured these values (GitHub
+`TestLiveHelmMonitoring.json` and `TestLiveHelmMonitoringFailover.json`. The
+values below are from one CI run of the earlier single test (GitHub
 runner, 15s scrape and evaluation interval, the tuned holds above):
 
 | Scenario | Measured |

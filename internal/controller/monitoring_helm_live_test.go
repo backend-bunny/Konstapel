@@ -9,7 +9,7 @@ package controller
 // own ServiceMonitor and evaluate its PrometheusRule, while real producer
 // failures, replica changes and credential changes are exercised
 // (monitoring_alerts_live_test.go). Run through scripts/targeting-live.sh
-// (monitoring group).
+// (monitoring and monitoring-failover groups).
 
 import (
 	"context"
@@ -25,6 +25,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -110,7 +111,16 @@ func monitoringObject(kind, ns, name string, labels map[string]any, spec map[str
 	return o
 }
 
-// TestLiveHelmMonitoring installs the runtime chart with the ServiceMonitor
+// helmMonitoring is the release, the Prometheus and the reader token that
+// setUpHelmMonitoring prepares for each monitoring test.
+type helmMonitoring struct {
+	obs          *obsRun
+	monNS        string
+	readerAnchor *corev1.Secret
+	readerToken  string
+}
+
+// setUpHelmMonitoring installs the runtime chart with the ServiceMonitor
 // and PrometheusRule enabled and lets a real Prometheus Operator and a
 // Prometheus (in another namespace, running as the listed reader) do the
 // scraping: discovery by the chart's ServiceMonitor, a successful verified-TLS
@@ -118,20 +128,17 @@ func monitoringObject(kind, ns, name string, labels map[string]any, spec map[str
 // loaded, denial for an identity without the reader binding, a wrong server
 // name and an undiscovered ServiceMonitor, the Operator's policy against file
 // access from ServiceMonitors with the chart's documented Secret fallback,
-// and teardown. It then runs the integrated phases of
-// monitoring_alerts_live_test.go on the same release and Prometheus: rule
-// overrides, producer failures and recoveries through the real rule
-// evaluator, binding recreation, leader loss and restart, certificate and
-// token rotation, and revocation seen by the scraper within the pinned
-// cache bound.
-func TestLiveHelmMonitoring(t *testing.T) {
+// and teardown. Both monitoring tests start from this state, each on its own
+// cluster in CI (the monitoring and monitoring-failover groups).
+func setUpHelmMonitoring(t *testing.T) *helmMonitoring {
+	t.Helper()
 	image := os.Getenv("KONSTAPEL_LIVE_IMAGE")
 	repo, digest, ok := strings.Cut(image, "@")
 	if !ok {
 		t.Fatalf("KONSTAPEL_LIVE_IMAGE=%q is not repository@digest", image)
 	}
 	if os.Getenv("KONSTAPEL_LIVE_CERT_MANAGER") != "true" || os.Getenv("KONSTAPEL_LIVE_PROMETHEUS_OPERATOR") != "true" {
-		t.Fatal("the monitoring test needs cert-manager and the Prometheus Operator (charts acceptance group)")
+		t.Fatal("the monitoring tests need cert-manager and the Prometheus Operator (monitoring groups)")
 	}
 	promImage, operatorImage, reloaderImage := os.Getenv("KONSTAPEL_PROMETHEUS_IMAGE"), os.Getenv("KONSTAPEL_PROMETHEUS_OPERATOR_IMAGE"), os.Getenv("KONSTAPEL_PROMETHEUS_CONFIG_RELOADER_IMAGE")
 	promRef, _, _ := strings.Cut(promImage, "@")
@@ -146,6 +153,16 @@ func TestLiveHelmMonitoring(t *testing.T) {
 	t.Cleanup(cancel)
 	l.ctx = ctx
 	const ns, monNS, teamNS = "konstapel-system", "obs-monitoring", "obs-team"
+	// GROUP=all runs both monitoring tests on one cluster: the previous one's
+	// namespaces must be gone before they are created again.
+	l.waitFor("namespaces of a previous monitoring test gone", 5*time.Minute, func() (bool, string) {
+		for _, n := range []string{monNS, teamNS, "obs-audit-ns", "obs-sched-ns", "obs-expiry-ns"} {
+			if err := l.c.Get(l.ctx, client.ObjectKey{Name: n}, &corev1.Namespace{}); !apierrors.IsNotFound(err) {
+				return false, n + ": " + fmt.Sprint(err)
+			}
+		}
+		return true, ""
+	})
 	for _, n := range []string{monNS, teamNS} {
 		_ = l.c.Create(l.ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: n}})
 	}
@@ -407,15 +424,46 @@ func TestLiveHelmMonitoring(t *testing.T) {
 	})
 	l.record("credentialPolicy", map[string]any{"arbitraryFSAccessThroughSMs.deny": true, "fileModeRejectedAfterSeconds": denied.Seconds(), "secretModeUpAfterSeconds": fallback.Seconds()})
 
-	// 6.2 and 6.3, on this release and this Prometheus.
+	return &helmMonitoring{obs: obs, monNS: monNS, readerAnchor: readerAnchor, readerToken: readerToken}
+}
+
+// TestLiveHelmMonitoring runs, on the release and the Prometheus of
+// setUpHelmMonitoring, the integrated 6.2 phases of
+// monitoring_alerts_live_test.go: rule overrides, producer failures and
+// recoveries through the real rule evaluator, and binding recreation.
+func TestLiveHelmMonitoring(t *testing.T) {
+	m := setUpHelmMonitoring(t)
+	m.obs.overrides()
+	m.obs.baseline()
+	m.obs.failures()
+	m.obs.engine()
+	m.obs.cleanupRecovered()
+}
+
+// TestLiveHelmMonitoringFailover runs, on its own release and Prometheus,
+// the 6.3 phases of monitoring_alerts_live_test.go after the same rule
+// overrides and baseline: leader loss and restart, certificate and token
+// rotation, and revocation seen by the scraper within the pinned cache
+// bound. It is separate from TestLiveHelmMonitoring so that the two run in
+// parallel on separate clusters.
+func TestLiveHelmMonitoringFailover(t *testing.T) {
+	m := setUpHelmMonitoring(t)
+	obs := m.obs
 	obs.overrides()
 	obs.baseline()
-	obs.failures()
-	obs.engine()
-	obs.cleanupRecovered()
+	// noLeader needs KonstapelBindingUnresolved firing for obs-unresolved;
+	// in TestLiveHelmMonitoring, failures() creates that binding.
+	obs.createBinding(obsUnresolved, nil)
+	// leaderKilled compares every binding's series before and after the
+	// handover, so the new binding must be in the scrape first. Its series
+	// all come from the same scrape.
+	obs.wait("obs-unresolved series scraped", 2*time.Minute, func() (bool, string) {
+		_, ok, d := obs.one(`konstapel_binding_created_timestamp_seconds` + sel(`,binding="`+obsUnresolved+`"`))
+		return ok, d
+	})
 	obs.leaderKilled()
 	obs.noLeader()
-	obs.tokenRotation(monNS, readerAnchor, readerToken)
+	obs.tokenRotation(m.monNS, m.readerAnchor, m.readerToken)
 	obs.revocation()
 }
 
