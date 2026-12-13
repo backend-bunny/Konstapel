@@ -66,7 +66,7 @@ Full acceptance requires a fresh output directory. It selects its own explicit k
 
 GitHub Actions installs the same Devbox lock. In the `checks` job, on every PR, main push and manual test run, `scripts/ci/run-checks.sh` runs the steps of `task check` in the same order. A test keeps the two lists identical. The same job then builds the documentation site with `devbox run -- scripts/docs-site.sh build` (model validation, strict link and anchor checks, and the site build). It sets `DOCS_SOURCE_REF` to the PR head, so that links to unpublished repository content point at a commit that exists on GitHub. The job fails if the build changed `site/package-lock.json`.
 
-Contributors run the same command locally, or `task docs:preview` to serve the result. See the [architecture guide](architecture/README.md). The site build is not part of `task check` on purpose. The publish workflow runs `task check` in the job that builds and signs the release image. That job must not install the npm dependencies of the site.
+Contributors run the same command locally, or `task docs:preview` to serve the result. See the [architecture guide](architecture/README.md). The site build is not part of `task check` on purpose. The job that builds and signs the release image must not install the npm dependencies of the site. That job does not run `task check` again. It requires the successful `checks` job of the main `test` run for the same commit, and that job runs all of `task check`.
 
 ### PR test scoping
 
