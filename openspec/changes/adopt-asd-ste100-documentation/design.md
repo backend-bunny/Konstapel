@@ -386,6 +386,28 @@ Batch on main 195b902: `docs/integration/metrics.md` (4,309 words before and 4,5
 
 **Effort.** About 3,600 words outside the generated table. The scenario tables cost the most, because a cell cannot hold a list and each sentence must stay at 25 words or fewer.
 
+## Batch 3.8 findings (task 3.8)
+
+Batch on main e4c9e4e: `docs/control-coverage.md` (4,854 words before and 5,408 after, as the lint counts them; the task estimate was 6,300). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 57 to 3. Advisory findings went from 70 to 36.
+
+**Remaining hard findings and reasons.** The Status blockquote has nine sentences. It is the implementation-status notice, so its content stays as it is. A blank `>` line now splits it into two paragraphs. "begin" is the generated-block marker (for example `coverage-inventory:begin`), a false positive, as in batch 3.7. "verify" and "check" name different actions (a signature or digest verification, and a test or a reader check).
+
+**Which files read this document.** `internal/coverage/doc_test.go` (`TestControlCoverageDocExamples`) requires the seven generated blocks byte for byte, the golden text excerpt, and two prose sentences. The rewrite split the sentence about `policyParameters` into two sentences, so the test pin now holds the new wording. The pin still checks the same claim: policy parameters never hold values of the OSCAL parameters of the control. The "not additive" sentence did not change. `README.md`, `docs/supporting-evidence.md`, `docs/release-readiness.md`, `docs/integration/assessment-contract.md` and `docs/integration/linux-hardening.md` link to this page and its anchors. No heading changed. `go test ./internal/coverage`, `scripts/ci/test_docs_lint.py` and `scripts/ci/test_scope.py` pass.
+
+**Checks.** The extraction diff (script in `/tmp`, not committed) shows no change in the 13 fenced blocks, the generated markers, headings, links, URLs, comments, numbers and status words. The set of control IDs is identical. Expected differences: one more `EvidenceScopeMismatch` and two more `s3store.ValidatePackage` code spans, one more `set-parameter`, and modal-word counts from split sentences and a contraction written in full. The site build passes.
+
+**Meaning review (judgment points).**
+- "If the profile selects the same control more than once, the control counts once" became "The profile can select the same control more than once ... The control then counts once". "then" keeps the condition.
+- "A report built for another time is refused (`EvidenceScopeMismatch`)" became "The reader refuses a report that is built for another time". The reader is the actor in the surrounding text.
+- "Coverage is bounded by each rule's and statement's authored description" became "The authored description of each rule and statement bounds the coverage".
+- "In either case neither `none` nor `partial` can be claimed" became "In both cases, you cannot claim `none` or `partial`". The strength is the same.
+- The condition list for attribution ("attributed only when ...") became a list of simple sentences under "all of these are true", so no "must" was added.
+- The "can break the contract" paragraph and the `integration` table cell became short sentences.
+
+**Effort.** About 4,900 words. The Limitations code table is unchanged. The sentences that a test pins cost the most, because each one needs the test and the text to agree.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
