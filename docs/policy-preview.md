@@ -4,16 +4,18 @@
 > statuses are implemented, including evidence context, but without
 > exception-acceptance consequences.** Those depend on the exception owner
 > (`add-policy-change-preview` 5.1). Until then the exceptions part states
-> `not-available`, and a preview whose proposal changes the namespace and
-> policy of an observed ComplianceException is **incomplete** (exit status 1)
-> rather than claiming that no acceptance is affected. See
+> `not-available`. A preview whose proposal changes the namespace and
+> policy of an observed ComplianceException is **incomplete** (exit status 1).
+> It does not claim that no acceptance is affected. See
 > [Command line](#command-line), [Report](#report-json-v1),
-> [Exit status](#exit-status) and [Local and CI use](#local-and-ci-use). The
-> rest of this page describes the parts underneath: how rendered manifests are
-> read and validated, how the candidate configuration is formed, the read-only
-> cluster observation with its access contract and limits, the semantic
-> comparison with its impact categories, and verified bundle content under the
-> caller's access.
+> [Exit status](#exit-status) and [Local and CI use](#local-and-ci-use).
+>
+> The rest of this page describes the parts underneath. It explains how the
+> preview reads and validates rendered manifests and how it forms the
+> candidate configuration. It describes the read-only cluster observation with
+> its access contract and limits. It describes the semantic comparison with its
+> impact categories. It also describes verified bundle content under the
+> access of the caller.
 
 The preview is meant to show how proposed compliance configuration would change
 namespace coverage, enforcement and accepted risks before GitOps applies it. It
@@ -26,9 +28,9 @@ admission, or promise that existing workloads pass a new policy.
 konstapel preview -f FILE [-f FILE ...] [--before FILE ...] [flags]
 ```
 
-`preview` is dispatched before every other `konstapel` command and shares none
-of their startup: it starts no controller manager, C2P provider, policy
-delivery, metrics server or leader election, and it never writes to the
+`konstapel` dispatches `preview` before every other command, and `preview`
+shares none of their startup. It starts no controller manager, C2P provider,
+policy delivery, metrics server or leader election. It never writes to the
 cluster (see [Cluster access](#cluster-access)). `konstapel preview -h` prints
 the flags.
 
@@ -51,9 +53,9 @@ the flags.
 Invalid flags print a message on standard error and exit 1 without
 contacting the cluster. Once the flags are valid, every later problem
 (invalid manifests, kubeconfig, observation, content, comparison) is a coded
-error of an incomplete report, written in the requested format. Standard
-output carries only the report; progress and diagnostics go to standard
-error.
+error of an incomplete report. The preview writes the report in the requested
+format. Standard output carries only the report. Progress and diagnostics go
+to standard error.
 
 ## Report (JSON v1)
 
@@ -61,8 +63,8 @@ error.
 `schemaVersion: 1`, independent of the consumed contract versions, which are
 recorded in `observation.contracts`. The text format renders the same model:
 a report decoded from saved JSON renders to the same text. The report contains
-capture times only, no rendering time and no random identifiers, and every list
-has a stable order, so the same captured inputs give the same bytes.
+capture times only, no rendering time and no random identifiers. Every list
+has a stable order. The same captured inputs therefore give the same bytes.
 
 <!-- report-fields -->
 | Field | Meaning |
@@ -82,37 +84,40 @@ has a stable order, so the same captured inputs give the same bytes.
 
 A CI job can therefore tell policy impacts (`impactCount`, `changes`),
 informational bounds (`limitations`) and fatal problems (`complete: false`,
-`errors`) apart without reading prose. Fields may be added within version 1;
-a change of meaning or a removal needs a new `schemaVersion`.
+`errors`) apart without reading prose. Fields may be added within version 1.
+A change of meaning or a removal needs a new `schemaVersion`.
 
-Rows whose configuration is semantically equivalent but whose enforcement
-revision is still replaced (`semanticallyEquivalent: true` with
-`revisionEffect: replacement-required`, for example reordered selector
-expressions or profile policies) count as impacts: the engine policies are
-really replaced and any acceptance bound to their revisions no longer matches.
-`summary.equivalentReplacements` counts them, and the text marks each one.
+A row can have a semantically equivalent configuration and still replace the
+enforcement revision (`semanticallyEquivalent: true` with
+`revisionEffect: replacement-required`). Reordered selector expressions or
+profile policies are an example. Such a row counts as an impact. The engine
+policies are really replaced, and any acceptance bound to their revisions no
+longer matches. `summary.equivalentReplacements` counts them, and the text
+marks each one.
 
 ### Exceptions and evidence
 
-The acceptance comparison of the exception owner is not integrated yet, so
-the exceptions part reports `analysis: not-available` with a reason, and its
-`consequences` are always empty. That emptiness never means "nothing
+The acceptance comparison of the exception owner is not integrated yet. The
+exceptions part therefore reports `analysis: not-available` with a reason.
+Its `consequences` are always empty. That emptiness never means "nothing
 affected":
 
 - `exceptions.observed` is the number of ComplianceExceptions in the complete
-  observation. Each one in a namespace and policy that a changed contribution
-  or namespace row touches is listed under `potentiallyAffected` with the
-  responsible contribution keys, and adds the error
-  `exception-impact-undetermined`: the report is incomplete, because whether it
-  needs renewal, becomes forbidden or loses scope is not known. An exception
-  elsewhere cannot be affected by the proposal, because acceptance depends only
-  on the contributions of its own namespace and policy. Every compared report
-  also carries the `exception-analysis-unavailable` limitation.
+  observation. The preview lists under `potentiallyAffected`, with the
+  responsible contribution keys, each one in a namespace and policy that a
+  changed contribution or namespace row touches. Each such exception adds the
+  error `exception-impact-undetermined`. The report is then incomplete,
+  because it is not known whether the exception needs renewal, becomes
+  forbidden or loses scope. An exception elsewhere cannot be affected by the
+  proposal, because acceptance depends only on the contributions of its own
+  namespace and policy. Every compared report also carries the
+  `exception-analysis-unavailable` limitation.
 
-Evidence is context, never an impact: it never makes a report incomplete,
+Evidence is context, never an impact. It never makes a report incomplete,
 never counts in `impactCount`, and never changes the exit status. A compared
 report has `evidence.analysis: available` (without a comparison it stays
-`not-available` and empty). It is built from two contracts of their owners:
+`not-available` and empty). The preview builds it from two contracts of their
+owners:
 
 - The subjects are `targeting.ExpectedEvidence` of the observed
   configuration: one per contribution and namespace instance (by UID), with
@@ -121,21 +126,22 @@ report has `evidence.analysis: available` (without a comparison it stays
   binding whose observed configuration does not resolve, or that the
   controller cannot render, is a stale scope instead.
 - The evidence is the assessment owner's current evidence,
-  `status.assessment.current` of each ComplianceBinding, read with the binding
-  in the final capture (no extra request and no extra permission). The owner
-  writes it after its own attribution rules (results that name the engine
-  policy, its revision and the workload, evaluated after the workload's
-  continuity boundary and within `maxEvidenceAge`) and its freshness rules.
-  The preview does not re-run attribution: it reads no engine report and no
-  workload. Because the owner rewrites this status whenever evidence changes,
-  it is not part of the rechecked projections (see
+  `status.assessment.current` of each ComplianceBinding. The preview reads it
+  with the binding in the final capture (no extra request and no extra
+  permission). The owner writes it after its own attribution rules and its
+  freshness rules. The attribution rules cover results that name the engine policy, its revision
+  and the workload, evaluated after the workload's continuity boundary and
+  within `maxEvidenceAge`. The preview does not re-run attribution. It reads no
+  engine report and no workload. Because the owner rewrites this status
+  whenever evidence changes, it is not part of the rechecked projections (see
   [Consistency and limits](#consistency-and-limits)).
 
-`evidence.bindings` lists every observed binding the proposal involves (it has
-a contribution row, or the proposal restates or removes it) with the owner's
-counts and times as recorded (`evaluatedAt`, `oldestEvaluation`,
-`nextExpiry`, and the number of the owner's limitation messages, which are not
-copied), its `expectedSubjects` and `staleScopes`, and a `state` judged at the
+`evidence.bindings` lists every observed binding the proposal involves. A
+binding is involved when it has a contribution row, or when the proposal
+restates or removes it. Each entry has the owner's counts and times as recorded
+(`evaluatedAt`, `oldestEvaluation`, `nextExpiry`, and the number of the
+owner's limitation messages, which are not copied). It also has its
+`expectedSubjects` and `staleScopes`. The preview judges its `state` at the
 end of the observation, in this order:
 
 | `state` | Meaning |
@@ -159,18 +165,20 @@ namespace):
 | `evaluatedAt` | Only for `current`: the binding's oldest source evaluation, so this subject was evaluated at or after it |
 | `proposed` | `unchanged` (the proposal keeps the revision, so the evidence describes it too), `not-evaluated` (a new or replaced revision: nothing has evaluated it), or `withdrawn` (the subject leaves the proposal) |
 
-Existing results are never attached to a proposed revision: an entry whose
+Existing results are never attached to a proposed revision. An entry whose
 `proposed` is `not-evaluated` describes evidence of its observed revision
-only, as historical context, and the `evidence-not-evaluated` limitation
-counts those subjects. The owner records current evidence per binding, not
-per revision or namespace, so every subject carries its binding's state, and
-an owner evaluation still pending right after a binding change is not visible
-(`evidence-per-binding`). Each binding in another state than `current` or
-`no-targets` adds the limitation `evidence-missing`, `evidence-stale`,
-`evidence-unattributable` or `evidence-incomplete`. None of them is an error.
-By contrast, an exception input the preview needs but cannot obtain (a denied
-or unserved exception or snapshot read, or an exception whose consequence is
-undetermined, above) makes the report incomplete.
+only, as historical context. The `evidence-not-evaluated` limitation counts
+those subjects. The owner records current evidence per binding, not per
+revision or namespace. Every subject therefore carries the state of its
+binding. An owner evaluation that is still pending right after a binding change
+is not visible (`evidence-per-binding`).
+
+Each binding in another state than `current` or `no-targets` adds the
+limitation `evidence-missing`, `evidence-stale`, `evidence-unattributable` or
+`evidence-incomplete`. None of them is an error. By contrast, the report is
+incomplete when the preview needs an exception input and cannot obtain it.
+This covers a denied or unserved exception or snapshot read, and an exception
+whose consequence is undetermined (above).
 
 ## Exit status
 
@@ -188,11 +196,11 @@ exit status of every other `konstapel` command is unchanged.
 ## Local and CI use
 
 The examples below run against a cluster with the namespaces `prod`
-(`env: production`) and `staging` (`env: staging`), one profile `baseline`
-with two vendored policies, and two bindings that use it: `audit-all`
-(Audit, every namespace) and `deny-prod` (Deny, `env: production`). They
-use a binary built from a checkout (`devbox run -- task build`), hence
-`--content-root content`; the image's binary needs no `--content-root`.
+(`env: production`) and `staging` (`env: staging`). The cluster has one
+profile `baseline` with two vendored policies. Two bindings use it: `audit-all`
+(Audit, every namespace) and `deny-prod` (Deny, `env: production`). The
+examples use a binary built from a checkout (`devbox run -- task build`), hence
+`--content-root content`. The image's binary needs no `--content-root`.
 The reader permissions are in
 [`reader-rbac.yaml`](examples/policy-preview/reader-rbac.yaml).
 
@@ -245,7 +253,7 @@ Nothing says that a workload will be admitted, rejected or evicted.
 ### CI
 
 In CI, render the previous and the proposed configuration (for example the
-target branch and the pull request) into two files, and let the preview
+target branch and the pull request) into two files. Let the preview
 declare the removals between them. Here the previous set also had
 `audit-all`, which the proposal no longer contains:
 
@@ -274,7 +282,7 @@ spec:
   mode: Audit
 ```
 
-Start informational: save the JSON report as a job artifact and fail the job
+Start informational. Save the JSON report as a job artifact. Fail the job
 only when the preview is incomplete (exit 1):
 
 <!-- preview-run: exit=0 -->
@@ -287,7 +295,7 @@ jq '{impactCount, categories: .summary.categories, errors: [.errors[].code]}' pr
 ```
 
 Once the team reviews every impact, gate on it. Exit 2 means a complete
-preview with impacts, exit 1 an invalid, failed or incomplete one:
+preview with impacts. Exit 1 means an invalid, failed or incomplete preview:
 
 <!-- preview-run: exit=2 -->
 ```sh
@@ -302,15 +310,17 @@ server with exactly this cluster. In that test the context names reach it
 through `KUBECONFIG`.
 
 `TestLivePolicyPreviewCLI` (the `bundles` acceptance group) runs the built
-command on a disposable cluster, against engine policies that the targeting
-controller delivered, with a CI-style kubeconfig: a ServiceAccount token bound
-only to the [reader permissions](examples/policy-preview/reader-rbac.yaml),
-through a proxy that records every request. Selector, mode, shared-profile pin
-and `--before` removal impacts exit 0, or 2 with `--fail-on-impact`; a denied
-snapshot read, denied bundle Secrets, persistent drift, a changed publisher key
-and an exception in a changed namespace exit 1; stale applied policies and
+command on a disposable cluster. It runs against engine policies that the
+targeting controller delivered. It uses a CI-style kubeconfig: a ServiceAccount
+token bound only to the
+[reader permissions](examples/policy-preview/reader-rbac.yaml), through a proxy
+that records every request.
+
+Selector, mode, shared-profile pin and `--before` removal impacts exit 0, or 2
+with `--fail-on-impact`. A denied snapshot read, denied bundle Secrets, persistent drift, a changed publisher key
+and an exception in a changed namespace exit 1. Stale applied policies and
 missing or unattributable evidence stay complete and informational. Every
-request is a documented read, and no profile, binding, exception, engine
+request is a documented read. No profile, binding, exception, engine
 policy, or ConfigMap or Secret of the controller namespace changes.
 
 ## Rendered-input model
@@ -327,7 +337,8 @@ and names the files explicitly. Two roles exist:
 Each role accepts multi-document YAML or JSON. JSON is read as YAML, so separate
 several JSON documents with `---`. Standard input (`-`) may supply at most one
 stream across both roles, so two sets cannot consume the same input. All inputs
-share one budget of 16 MiB; exceeding it is an error, never a truncated read.
+share one budget of 16 MiB. Exceeding it is an error, never a truncated read.
+
 Empty and `null` documents are skipped. An empty stream is valid and, with a
 previous set, proposes removing exactly that set.
 
@@ -337,21 +348,21 @@ Only the cluster-scoped `compliance.erenius.io/v1alpha1` `ComplianceProfile` and
 `ComplianceBinding` are accepted, each with an explicit `metadata.name` and no
 `metadata.namespace`. Namespaces, Secrets, `ComplianceException`s, bundle-source
 configuration, other versions and arbitrary engine policies are errors, not
-skipped documents: the preview never silently filters a whole application's
+skipped documents. The preview never silently filters a whole application's
 manifests.
 
 An input is invalid, and the preview does not proceed, when it has:
 
 - duplicate mapping keys (at any depth) or two objects with the same identity
-  within one role;
-- unknown fields (the API server would prune them; the preview refuses),
-  `generateName`, an unsupported kind or version, or an invalid name;
-- a spec that the CRD schema or its rules reject, for example a missing
+  within one role,
+- unknown fields (the API server would prune them, but the preview refuses),
+  `generateName`, an unsupported kind or version, or an invalid name,
+- a spec that the CRD schema or its rules reject. Examples are a missing
   `namespaceSelector` (never read as the explicit `{}` that selects every
   namespace), a bad selector, `SelfService` without a positive `maxLifetime`,
-  or a duration written as `90d`;
+  or a duration written as `90d`,
 - YAML aliases, anchors, merge keys, non-string keys, non-standard tags, or
-  nesting deeper than 64 levels;
+  nesting deeper than 64 levels,
 - unquoted scalars that YAML 1.1 and YAML 1.2 parsers read differently
   (`y`, `yes`, `no`, `on`, `off` and sexagesimal numbers such as `1:30`).
   `kubectl` and GitOps appliers use a YAML 1.1 reader, so quote these values.
@@ -472,15 +483,17 @@ spec:
 ### Exported live objects
 
 Server-managed values never establish proposed identity, acceptance or
-readiness. `metadata` other than `name` and `namespace`, `status`, and the
-admission-maintained `spec.enforcementEpoch` are discarded and recorded as
-ignored. Defaults are applied before comparison, so an input that writes out a
-default, reorders policies or selector expressions, reorders parameter keys, or
-spells `24h` as `1440m` has the same fingerprint as one that does not. The
-fingerprint identifies normalized configuration only. It is a semantic
-equivalence aid, not an enforcement revision and not an acceptance token: some
-of these equivalent edits still replace enforcement revisions (see
-[Revision effects](#revision-effects-and-identities)).
+readiness. The preview discards `metadata` other than `name` and `namespace`,
+`status`, and the admission-maintained `spec.enforcementEpoch`, and records
+them as ignored. It applies defaults before comparison. An input can write
+out a default, reorder policies or selector expressions, reorder parameter
+keys, or spell `24h` as `1440m`. Such an input therefore has the same
+fingerprint as an input that does not.
+
+The fingerprint identifies normalized configuration only, and
+it is a semantic equivalence aid, not an enforcement revision and not an
+acceptance token. Some of these equivalent edits still replace enforcement
+revisions (see [Revision effects](#revision-effects-and-identities)).
 
 <!-- fixture: testdata/preview/examples/valid/exported.yaml -->
 ```yaml
@@ -504,19 +517,19 @@ status:
 
 ## Candidate configuration
 
-The candidate is built from the **observed live desired state** (supplied by the
-caller; this layer never reads a cluster), the proposed objects, and the
-declared removals:
+The caller supplies the **observed live desired state**, and this layer never
+reads a cluster. The candidate is built from that state, the proposed objects,
+and the declared removals:
 
 1. Each proposed object replaces the live object of the same group, kind and name
    as its complete specification. A proposal whose normalized configuration
    equals the live one keeps the observed object as a configuration no-op. It is
    a server no-op only if the API server would also store the same
-   specification; otherwise enforcement revisions can still rotate (see
+   specification. Otherwise enforcement revisions can still rotate (see
    [Revision effects](#revision-effects-and-identities)).
 2. Identities in the previous set but not in the proposed set are removed. If the
-   live cluster no longer has such an object, the removal is recorded as already
-   absent and creates no impact.
+   live cluster no longer has such an object, the preview records the removal as
+   already absent. The removal creates no impact.
 3. Every other live object is preserved, including objects that overlap the
    proposed ones or share a profile with them.
 
@@ -559,8 +572,8 @@ spec:
 
 Replaced and created objects carry only their name and candidate specification.
 Their server identity (UID, generation, enforcement epoch) is pending
-application and is never copied from the live object, so a changed object cannot
-be mistaken for the observed revision.
+application. The preview never copies it from the live object. A changed object
+therefore cannot be mistaken for the observed revision.
 
 A profile that the candidate removes while a surviving binding still references
 it is an invalid candidate. The error names the binding and the profile and notes
@@ -582,15 +595,15 @@ name (see [Command line](#command-line)).
 ### Cluster access
 
 The observation sends only `GET` requests: API discovery, `get` and `list`. A
-guard in the client refuses anything else before it is sent, including writes,
-server-side dry-run, `SelfSubjectAccessReview`-style authorization probes and
-watches (the `watch` parameter and the legacy `/watch/` paths). The only Secret
-request it lets through is a plain `get` of one named Secret in the controller
-namespace that the observed bundle-source configuration references; a Secret
-list (in a namespace or across all), a watch, a subresource, a query, another
-namespace and every unreferenced name are refused. Tests run the observation
-against a recording API server and a disposable cluster and check that no
-other request occurs.
+guard in the client refuses anything else before it is sent. This includes
+writes, server-side dry-run, `SelfSubjectAccessReview`-style authorization
+probes and watches (the `watch` parameter and the legacy `/watch/` paths). The
+only Secret request it lets through is a plain `get` of one named Secret in the controller
+namespace that the observed bundle-source configuration references. The guard
+refuses a Secret list (in a namespace or across all), a watch, a subresource,
+a query, another namespace and every unreferenced name. Tests run the
+observation against a recording API server and a disposable cluster and check
+that no other request occurs.
 
 | Resource | API group | Where | Verbs | Read for |
 | --- | --- | --- | --- | --- |
@@ -604,44 +617,46 @@ other request occurs.
 
 A bundle source's `credentialSecret` and its Secret-held trust references
 (`ca`, `publicKey` or `trustRoot` of kind `Secret`) are read by name with the
-caller's own identity, never listed. Their identity and access outcome
-(`read`, `missing` or `denied`) are reported; their values are held in memory
-for [bundle content](#bundle-content) only and never appear in a report,
-diagnostic, error or log. A Secret the caller may not read is the
+caller's own identity, never listed. The report gives their identity and
+access outcome (`read`, `missing` or `denied`). The preview holds their values
+in memory for [bundle content](#bundle-content) only, and they never appear in
+a report, diagnostic, error or log. A Secret the caller may not read is the
 `secret-not-read` limitation, and any content that needs it makes the
-comparison incomplete (`content-access-denied`). A ready-made ClusterRole and
-Role with exactly these permissions, plus the optional Role
-`konstapel-policy-preview-bundle-secrets` with `get` on the named Secrets of a
-private source, is in
-[`docs/examples/policy-preview/reader-rbac.yaml`](examples/policy-preview/reader-rbac.yaml).
-Overlap and shared-profile analysis needs cluster-wide reads, so a namespace
-service account of an application team is usually not enough.
+comparison incomplete (`content-access-denied`).
+
+The file
+[`docs/examples/policy-preview/reader-rbac.yaml`](examples/policy-preview/reader-rbac.yaml)
+has a ready-made ClusterRole and Role with exactly these permissions, plus the
+optional Role `konstapel-policy-preview-bundle-secrets` with `get` on the named
+Secrets of a private source. Overlap and shared-profile analysis needs
+cluster-wide reads, so a namespace service account of an application team is
+usually not enough.
 
 A label without a matching controller reference does not make an engine policy
-Konstapel's: the observation applies the delivery rule (ownership labels and a
+Konstapel's. The observation applies the delivery rule (ownership labels and a
 controller reference to the same binding UID). Such a policy is reported as
 unowned. A policy owned by a binding UID that no longer exists is reported as
 orphaned, because it may still enforce. A policy whose recorded contribution
 cannot be read is unknown applied state, never an absent one.
 
-Exception acceptance is observed from what the exception owner provides today:
-the admission-protected acceptance record, the controller's snapshot reference
-in `status.acceptance`, and the frozen snapshot ConfigMaps, each verified
-against its recorded digest. Reasons, actors and claims are not kept.
+Exception acceptance is observed from what the exception owner provides today.
+This is the admission-protected acceptance record, the controller's snapshot
+reference in `status.acceptance`, and the frozen snapshot ConfigMaps. Each one
+is verified against its recorded digest. Reasons, actors and claims are not kept.
 
 Revocation is observed from the same owner
-([policy exceptions](integration/policy-exceptions.md#revocation)):
-`spec.revoked`, the admission-protected revocation record
+([policy exceptions](integration/policy-exceptions.md#revocation)). The
+observed data are `spec.revoked`, the admission-protected revocation record
 (`compliance.erenius.io/revocation`) and its finalizer, the controller's
 `RevocationRecorded` condition, and the independent revocation record
 ConfigMaps (`revocation-<exception UID>-<revision>`, listed by the
-`app.kubernetes.io/component=revocation-record` label). Each record is
-verified with the owner's own checks; a record that does not verify is the
-`exception-revocation-record-invalid` limitation. If a revoked exception's
-record isn't listed, the record name is read with a `get`, because the
-controller would find an unlabelled object there too. Every exception whose
-current acceptance revision is revoked gets one limitation for the state
-the observation verified:
+`app.kubernetes.io/component=revocation-record` label). The observation
+verifies each record with the owner's own checks. A record that does not verify
+is the `exception-revocation-record-invalid` limitation. If a revoked
+exception's record is not listed, the record name is read with a `get`,
+because the controller would find an unlabelled object there too. Every
+exception whose current acceptance revision is revoked has one limitation for
+the state the observation verified:
 
 | Code | State |
 | --- | --- |
@@ -649,36 +664,44 @@ the observation verified:
 | `exception-revocation-pending` | Revoked, but no independent record exists yet: the revocation is recorded only on the resource. |
 | `exception-revocation-processing-disabled` | As pending, and the controller's current `RevocationRecorded` condition reports `RevocationProcessingDisabled` (`--exception-revocation-processing` is off, the default). |
 | `exception-revocation-conflict` | Revoked, but the object at the record's name does not hold this revocation. The controller never overwrites it. |
-| `exception-revocation-invalid` | `spec.revoked` and the protected revocation record don't form a recordable revocation of the current revision. |
+| `exception-revocation-invalid` | `spec.revoked` and the protected revocation record do not form a recordable revocation of the current revision. |
 
 Each message also gives the controller's `RevocationRecorded` status and
 reason as reported, or says that the condition is missing or describes an
 older generation. The preview reports the owner's condition as it finds it
-and doesn't infer one. The revoking actor and claim are not kept. These
-limitations are observation data only: whether a proposal affects a revoked
+and does not infer one. The revoking actor and claim are not kept. These
+limitations are observation data only. Whether a proposal affects a revoked
 acceptance is part of the exception analysis, which is not available yet.
 
 ### Consistency and limits
 
 Kubernetes has no transaction across these APIs. The observation reads every
-collection completely, following list continuations, records each list's
-`resourceVersion` and every object's UID, `resourceVersion` and generation, and
-then reads everything again as a recheck. It compares only relevant projections:
-specifications, generations, enforcement epochs, namespace UIDs and labels,
-ownership and provenance of engine policies and their derived readiness,
-acceptance records and snapshots, revocation state (`spec.revoked`, the
-protected revocation record, its finalizer, the owner's `RevocationRecorded`
-status and reason, and the revocation records), and source and trust data,
-including the referenced values of Secrets (compared as a digest keyed per run, so not even
-a digest of a credential leaves the process). Status timestamps,
-report times and unrelated annotations (including delivery's
-`compliance.erenius.io/readiness-recheck` marker) are ignored, so constantly changing
-status does not force retries. The bindings' recorded current evidence is
-informational and taken from the final capture without a recheck. If a
-relevant projection changed, or a list continuation expired, the whole capture
-is repeated, at most two recaptures.
-Two consecutive agreeing captures detect drift; they do not prove an atomic
-snapshot or describe the cluster at apply time.
+collection completely and follows list continuations. It records each list's
+`resourceVersion` and every object's UID, `resourceVersion` and generation. It
+then reads everything again as a recheck. It compares only these relevant
+projections:
+
+- specifications, generations, enforcement epochs, namespace UIDs and labels,
+- ownership and provenance of engine policies and their derived readiness,
+- acceptance records and snapshots,
+- revocation state (`spec.revoked`, the protected revocation record, its
+  finalizer, the owner's `RevocationRecorded` status and reason, and the
+  revocation records),
+- source and trust data, including the referenced values of Secrets. The
+  observation compares these values as a digest keyed per run, so not even a
+  digest of a credential leaves the process.
+
+The observation ignores status timestamps, report times and unrelated
+annotations (including delivery's `compliance.erenius.io/readiness-recheck`
+marker). Constantly changing status therefore does not force retries. The
+bindings' recorded current evidence is informational and taken from the final
+capture without a recheck.
+
+If a relevant projection changed, or a list
+continuation expired, the observation repeats the whole capture. It makes at
+most two recaptures. Two consecutive agreeing captures detect drift. They do
+not prove an atomic snapshot. They also do not prove that they describe the
+cluster at apply time.
 
 | Limit | Default |
 | --- | --- |
@@ -689,13 +712,21 @@ snapshot or describe the cluster at apply time.
 | Response bytes per capture | 512 MiB |
 | Manifest input (all files) | 16 MiB |
 
-Denied or unauthorized reads, an API that is not served, a missing cluster
-identity, an object that does not match the supported API contract, persistent
-drift, persistent pagination expiry, an exhausted limit, a timeout or a
-cancellation make the observation **incomplete**. An incomplete observation
-carries only provenance and coded diagnostics, never a partial object set, so a
-truncated or empty read can never pass for the cluster. A missing or invalid
-bundle-source ConfigMap is recorded as found, like the controller would find it.
+These cases make the observation **incomplete**:
+
+- denied or unauthorized reads,
+- an API that is not served,
+- a missing cluster identity,
+- an object that does not match the supported API contract,
+- persistent drift,
+- persistent pagination expiry,
+- an exhausted limit,
+- a timeout or a cancellation.
+
+An incomplete observation carries only provenance and coded diagnostics, never
+a partial object set. A truncated or empty read can therefore never pass for
+the cluster. A missing or invalid bundle-source ConfigMap is recorded as found,
+like the controller would find it.
 
 ## Semantic comparison
 
@@ -705,7 +736,7 @@ content source and an invalid candidate outright. Otherwise it resolves two
 configurations with the controller's own `targeting.Resolve`:
 
 - the **baseline**: the observed live profiles, bindings and namespace
-  instances; and
+  instances,
 - the **candidate**: the [candidate configuration](#candidate-configuration)
   against the same namespace instances.
 
@@ -727,17 +758,21 @@ cannot determine an affected contribution:
 | `content-access-denied` | The caller may not read a Secret that the bundle's source references. Raised for every pinned bundle of that source, whether or not the proposal touches the bindings that pin it. |
 | `content-unavailable` | A live binding that the proposal does not touch pins content the preview could not read for a reason that depends on where it runs (retrieval, missing proofs, the cache, or this installation's vendored tree). Whether the controller resolves it is not observed, so its overlap is unknown. |
 
-Unresolved contributions in the candidate are never reported as withdrawn, and
-an unresolved overlap keeps exception eligibility `Forbidden` rather than
-permitting exceptions. A live binding that does not resolve but that the
-proposal does not touch is the `baseline-unresolved` limitation of a complete
-comparison when the reason is the observed configuration itself: a missing
-profile, an unknown policy, an unsupported scope, or content that the
-observed sources and trust refuse (no configured source, untrusted,
-incompatible, a digest mismatch, malformed). The controller reaches the same
-verdict. A content failure that depends on the preview's own environment is
-`content-unavailable` instead. Every comparison also carries the `rendered-input-assumptions` and
-`no-workload-evaluation` limitations.
+Unresolved contributions in the candidate are never reported as withdrawn. An
+unresolved overlap keeps exception eligibility `Forbidden` rather than
+permitting exceptions.
+
+If a live binding does not resolve and the proposal does not touch it, the result is the `baseline-unresolved` limitation of a complete
+comparison. This is true when the reason is the observed configuration itself.
+Such a reason is a missing profile, an unknown policy or an unsupported scope.
+It can also be content that the observed sources and trust refuse (no
+configured source, untrusted, incompatible, a digest mismatch, malformed). For
+these reasons, the controller reaches the same verdict.
+
+A content failure that depends on the
+preview's own environment is `content-unavailable` instead. Every comparison
+also carries the `rendered-input-assumptions` and `no-workload-evaluation`
+limitations.
 
 ### What is compared
 
@@ -796,12 +831,12 @@ configuration only. Objects that the candidate creates or changes report
 `pendingIdentity: true`, because the API server assigns their UID, generation
 and enforcement epoch on application.
 
-To decide whether a revision changes, the candidate is resolved with private
-provisional values: the next generation for an object whose stored
-specification would change, the enforcement epoch that the
-`konstapel-binding-enforcement-epoch` admission policy would assign, and a
+To decide whether a revision changes, the preview resolves the candidate with
+private provisional values. These are the next generation for an object whose
+stored specification would change. They also include the enforcement epoch that
+the `konstapel-binding-enforcement-epoch` admission policy would assign, and a
 placeholder UID for a created object. Revisions come from the controller's own
-`EnforcementRevision`, unchanged. Only their equality with the observed
+`EnforcementRevision`, unchanged, and only their equality with the observed
 revision is used. Provisional UIDs, generations, revisions and engine policy
 names never appear in a comparison. Each contribution reports a
 `revisionEffect` instead:
@@ -821,9 +856,10 @@ hashes:
   values, reordered profile policies, and respelled durations (`60m` for `1h`)
   are stored as written. The generation advances. For a profile, this rotates
   the revisions of every binding that uses it. For a binding, a reordered
-  selector also advances the enforcement epoch, because the admission policy
-  compares the atomic selector lists in order, and `EnforcementRevision` hashes
-  the selector as written. These rows are `replacement-required` with
+  selector also advances the enforcement epoch. The reasons are that the
+  admission policy compares the atomic selector lists in order, and that
+  `EnforcementRevision` hashes the selector as written. These rows are
+  `replacement-required` with
   `semanticallyEquivalent: true`.
 - **Stored identically.** Written-out defaults, map key order and exported
   metadata or status are stored as the live object already is. The generation
@@ -833,9 +869,9 @@ hashes:
   exception accepted for them stays bound to them. The classification is the
   assessment owner's: the `enforcementChanged` expression of the
   `konstapel-binding-enforcement-epoch` admission policy, which the CRD's
-  transition rule enforces independently. The owner ships it as CEL only, so
-  the preview applies it through a Go equivalent that the tests evaluate
-  against both the policy's own expression and the CRD rule.
+  transition rule enforces independently. The owner ships it as CEL only. The
+  preview therefore applies it through a Go equivalent. The tests evaluate that
+  equivalent against both the policy's own expression and the CRD rule.
 - **No observed epoch.** A binding written before the epoch policy existed has no
   `enforcementEpoch`. The preview cannot see whether the admission policy is
   installed, so it assumes the generation fallback, where every stored change
@@ -903,12 +939,14 @@ spec:
   mode: Deny
 ```
 
-The comparison is complete with `impactCount` 2: one contribution row for each
-policy of `deny-prod`, each with `selector-changed` (`env=production` to
-`env=staging`), `namespace-added` (`staging` with its UID), `namespace-removed`
-(`prod` with its UID) and `revision-replaced`. The four namespace rows (`prod`
-and `staging` for each policy) show `deny-prod` removed from `prod` and added
-in `staging`. In each, `audit-all` stays in `remaining` with revision effect
+The comparison is complete with `impactCount` 2. It has one contribution row
+for each policy of `deny-prod`, each with `selector-changed` (`env=production`
+to `env=staging`), `namespace-added` (`staging` with its UID),
+`namespace-removed` (`prod` with its UID) and `revision-replaced`. The four
+namespace rows (`prod` and `staging` for each policy) show `deny-prod` removed
+from `prod` and added in `staging`.
+
+In each namespace row, `audit-all` stays in `remaining` with revision effect
 `unchanged`. The Deny contribution leaves `prod`, but Audit still applies
 there. Eligibility stays `Forbidden` everywhere, so the namespace rows carry no
 impact of their own. Nothing here says that a workload in `staging` will be
@@ -954,24 +992,24 @@ source, assembled without a manager, a provider subprocess or any watcher
 
 - The **vendored bundle** (the controller's `konstapel-vendored` name) is served
   by `targeting.LocalContent` from this installation's content tree. Every read
-  checks every file against `SHA256SUMS`; a changed or missing file fails, and
+  checks every file against `SHA256SUMS`. A changed or missing file fails, and
   nothing is served from a corrupted tree.
 - **Every other name** goes through the bundle owner's stack
-  (`internal/bundle/stack`), routed exactly as the controller routes it: the
-  central source mapping, the exact-digest resolver, the current-trust
-  verifier (signature and provenance under the source's publisher rule), the
-  content cache and the Secret-backed registry credential and CA provider.
-  There is no unsigned, unverified or substituted fallback. See
-  [Policy bundles](policy-bundles.md) for the trust model.
+  (`internal/bundle/stack`), routed exactly as the controller routes it. The
+  stack has the central source mapping, the exact-digest resolver and the
+  current-trust verifier (signature and provenance under the source's publisher
+  rule). It also has the content cache and the Secret-backed registry
+  credential and CA provider. There is no unsigned, unverified or substituted
+  fallback. See [Policy bundles](policy-bundles.md) for the trust model.
 
 ### Bundle-source selection
 
 Name the controller namespace and, when the controller runs with
 `--bundle-sources-configmap`, the same ConfigMap. The preview uses that
-configuration as observed; proposed manifests can never replace sources,
+configuration as observed. Proposed manifests can never replace sources,
 publisher rules, trust material or credentials. Without a selected ConfigMap
-only the vendored bundle resolves, like a controller without bundle sources,
-and an OCI pin is unavailable with error class `Config`. A missing or invalid
+only the vendored bundle resolves, like a controller without bundle sources.
+An OCI pin is then unavailable with error class `Config`. A missing or invalid
 ConfigMap makes every OCI bundle unavailable, as it would for the controller.
 
 The bundle stack is not given a Kubernetes client. It is served the values
@@ -1023,17 +1061,18 @@ response.
 
 The vendored digest the preview serves is that of its own installation. A
 profile pinned to the vendored digest of another release is unavailable to
-it, and the comparison is incomplete rather than assuming the controller's
-image serves it.
+the preview. The comparison is incomplete. It does not assume that the image
+of the controller serves that digest.
 
 ### Cache and trust
 
 `--bundle-cache-dir` (`ContentOptions.CacheDir`) keeps verified content between
-previews; without it a temporary directory is used and removed afterwards. The cache is owned by one process at a
-time. Cached content is reused only after it is verified again under the
-trust observed now, with its retained proofs, so a warm cache serves through a
-registry outage, while content cached under a key that the publisher rule no
-longer trusts is refused.
+previews. Without it, the preview uses a temporary directory and removes it
+afterwards. One process at a time owns the cache. The preview reuses cached
+content only after it verifies the content again under the trust observed now,
+with its retained proofs. A warm cache therefore serves through a registry
+outage. Content cached under a key that the publisher rule no longer trusts is
+refused.
 
 ### Trust and content errors
 
@@ -1054,9 +1093,9 @@ A denied referenced Secret adds `content-access-denied` to any of these.
 ### Private-source workflow
 
 1. Create the controller's private source as in
-   [Private registry setup](policy-bundles.md#private-registry-setup): the
-   sources ConfigMap, the registry credential Secret, the CA ConfigMap and the
-   publisher key Secret in the controller namespace.
+   [Private registry setup](policy-bundles.md#private-registry-setup). The
+   source has the sources ConfigMap, the registry credential Secret, the CA
+   ConfigMap and the publisher key Secret. They are in the controller namespace.
 2. Bind the reader ClusterRole and Role of
    [`reader-rbac.yaml`](examples/policy-preview/reader-rbac.yaml) to the
    identity that runs previews, and the
@@ -1067,19 +1106,20 @@ A denied referenced Secret adds `content-access-denied` to any of these.
    under its publisher rule and reported with `digestKind: oci-manifest`.
 
 `TestLivePolicyPreviewPrivateBundle` (the `bundles` acceptance group) runs
-this workflow on a disposable cluster against the bundle owner's
+this workflow on a disposable cluster. It uses the bundle owner's
 organization-key fixture in a disposable TLS and htpasswd registry, with
-exactly the documented names: complete with the Secret Role, and
-`content-access-denied` without it.
+exactly the documented names. The comparison is complete with the Secret Role,
+and it has `content-access-denied` without it.
 
 ## Not covered
 
 The preview does not emulate server-side apply, field ownership, admission
-mutation or admission validation beyond the schema rules above, and it cannot
+mutation or admission validation beyond the schema rules above. It also cannot
 express deleting and recreating one name in a single step. Applying the
-configuration stays a separate Kubernetes or GitOps action. Exception
-acceptance consequences are not analyzed yet; the report says so instead of
-describing them. Evidence is the assessment owner's recorded current evidence
-of the observed configuration; the preview evaluates no workload, reads no
-policy report, retrieves no archived evidence and schedules no assessment (see
-[Exceptions and evidence](#exceptions-and-evidence)).
+configuration stays a separate Kubernetes or GitOps action.
+
+Exception acceptance consequences are not analyzed yet. The report says so
+instead of describing them. Evidence is the assessment owner's recorded current
+evidence of the observed configuration. The preview evaluates no workload,
+reads no policy report, retrieves no archived evidence and schedules no
+assessment (see [Exceptions and evidence](#exceptions-and-evidence)).
