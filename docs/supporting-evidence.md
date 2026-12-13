@@ -1,7 +1,7 @@
 # Supporting evidence
 
 Some controls in the selected baseline, such as datacenter physical security
-(PE-3), can't be checked by workload policies. Platform operators can register
+(PE-3), cannot be checked by workload policies. Platform operators can register
 supporting documents for those controls as `EvidenceAttachment` records
 (`compliance.erenius.io/v1alpha1`, cluster-scoped). An attachment is
 supporting material. It has no verdict field, and it never changes technical
@@ -10,33 +10,33 @@ findings, expected checks, enforcement or risk acceptance.
 **Status.** This is the `add-supporting-evidence-attachments` change, task
 groups 1 to 7. The following are implemented:
 
-- the API;
-- authenticated registrant attribution;
-- association validation by the controller;
-- the retention finalizer;
-- the platform roles (group 1);
-- destination pinning;
-- the S3 storage and commit contract with its recorded commitment;
-- frozen source retention;
-- owned attempt cleanup;
-- retention-gated withdrawal (group 2);
-- authenticated upload and download routes on the download service;
-- the `konstapel evidence` CLI (group 3);
+- the API.
+- authenticated registrant attribution.
+- association validation by the controller.
+- the retention finalizer.
+- the platform roles (group 1).
+- destination pinning.
+- the S3 storage and commit contract with its recorded commitment.
+- frozen source retention.
+- owned attempt cleanup.
+- retention-gated withdrawal (group 2).
+- authenticated upload and download routes on the download service.
+- the `konstapel evidence` CLI (group 3).
 - separately reconciled validity, content, association and withdrawal
   states, expiry without an event, and bounded, recoverable cleanup
-  ([Lifecycle](#lifecycle), group 4);
+  ([Lifecycle](#lifecycle), group 4).
 - supporting context in coverage reports, verified document copies in
   platform assessment packages, protected package roles and the
   document-read check on package downloads
   ([Coverage and assessment packages](#coverage-and-assessment-packages),
-  group 5);
+  group 5).
 - the local RustFS workflow ([Local development](#local-development),
-  group 6);
+  group 6).
 - chart integration, and integrated acceptance and recovery
   ([Integrated acceptance](#integrated-acceptance), group 7).
 
-The runtime chart's download service serves the attachment routes; its
-limits and source retention are the `download.attachments` chart values
+The download service of the runtime chart serves the attachment routes.
+Its limits and source retention are the `download.attachments` chart values
 ([values contract](charts.md#values-contract)).
 
 Platform operators manage attachments. Application-team attachments are
@@ -93,8 +93,9 @@ konstapel evidence register -f attachment.yaml --document dc-north-2026.pdf
   the file you will upload.
 - **Binding identity.** `binding.uid` may be omitted. The command reads each
   named binding and fills in its current UID. A UID in the manifest that
-  differs from the binding's current UID is an error: the binding was
-  recreated, and an association never moves to a replacement.
+  differs from the current UID of the binding is an error. The reason is
+  that the binding was recreated. An association never moves to a
+  replacement.
 - **Refused input.** The command refuses `spec.registeredBy` (admission
   records the registrant), `status`, unknown fields, and other kinds. The
   create uses strict field validation.
@@ -102,7 +103,7 @@ konstapel evidence register -f attachment.yaml --document dc-north-2026.pdf
   and prints the completed record without creating it. The printed
   `registeredBy` is the registrant admission would record.
 
-The command prints the new record's UID; transfers address the record by it.
+The command prints the new record's UID. Transfers address the record by it.
 It needs `konstapel-evidence-attachment-registrar` and read access to the
 named bindings (for example `konstapel-compliance-viewer`). Without the
 command, collect the same identities by hand:
@@ -120,8 +121,8 @@ binding's profile pins, at
 For the vendored NIST SP 800-53 Rev 5 catalog it is
 `sha256:64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb`.
 If the binding resolves a different catalog, the record's status shows that
-catalog as `observedCatalogDigest`. Bindings don't publish their catalog
-digest, so `konstapel evidence register` doesn't fill it in: the manifest
+catalog as `observedCatalogDigest`. Bindings do not publish their catalog
+digest, so `konstapel evidence register` does not fill it in. The manifest
 always states it.
 
 | Field | Meaning | Checked |
@@ -132,10 +133,10 @@ always states it.
 | `validity.validFrom`, `validUntil` | The declared coverage window, `validFrom <= T < validUntil`. Upload time never changes it. | both required RFC 3339 timestamps; `validFrom < validUntil` |
 | `scope.description` | The platform's statement of the facility or system covered | non-blank |
 | `associations[]` | 1–32 associations, each naming an exact binding (name and UID), a catalog digest, and 1–64 controls with optional statement parts | structure at the API; meaning by the controller (below); a binding UID at most once |
-| `registeredBy` | Set by admission; don't supply it | see [Attribution](#attribution) |
+| `registeredBy` | Set by admission; do not supply it | see [Attribution](#attribution) |
 
 The CRD prunes unknown fields, and `kubectl create` (strict field validation)
-rejects them. The record can't carry document bytes, credentials, storage
+rejects them. The record cannot carry document bytes, credentials, storage
 locations or verdicts.
 
 ## Immutable records and replacement
@@ -149,13 +150,13 @@ spec: Invalid value: "object": spec is immutable; register a new EvidenceAttachm
 
 Each of these needs a new record and a new upload:
 
-- a corrected document;
-- a different validity period;
-- a different catalog mapping;
+- a corrected document.
+- a different validity period.
+- a different catalog mapping.
 - another binding.
 
 Delete the old record to withdraw it. A record never acquires a new evidence
-revision in place, and re-registering the same document can't make an expired
+revision in place. Re-registering the same document cannot make an expired
 period current.
 
 Labels, annotations and the controller's finalizer are not evidence. You can
@@ -167,8 +168,8 @@ The `konstapel-evidence-attachment-registrant` admission policies
 (`config/admission/evidence-attachment-registrant.yaml`) set
 `spec.registeredBy` from the API server's authenticated user (username and
 UID) on create. A submitted value is replaced as a whole, so another
-user's name or a UID the caller doesn't have never survives, and the
-validating policy fails closed if the stored value doesn't match the caller.
+user's name or a UID the caller does not have never survives. The
+validating policy fails closed if the stored value does not match the caller.
 Combined with spec immutability, nobody can later rewrite the registrant.
 The record's `metadata.creationTimestamp` is the API server's submission time.
 
@@ -182,8 +183,8 @@ Three identities stay distinct:
 
 The uploader can be a different authorized identity from the registrant, and
 neither is the declared issuer. Once a document is committed, a later upload
-of the same bytes by anyone returns the first commitment and its uploader;
-it is never re-attributed. A declared `source.url` is shown as informational
+of the same bytes by anyone returns the first commitment and its uploader.
+The first commitment is never re-attributed. A declared `source.url` is shown as informational
 provenance and is never fetched by the controller, the transfer service or
 the CLI.
 
@@ -196,24 +197,26 @@ condition:
 | State | Reason | When |
 | --- | --- | --- |
 | `Valid` | `Valid` | The binding exists with the registered UID and has resolved a profile revision. That revision's verified bundle has the registered catalog digest, and its baseline selects every control. Every statement is a `statement` or `item` part of its own control. |
-| `Pending` | `BindingUnresolved` | The binding hasn't resolved a profile, its resolution failed, or it is resolving a profile revision with other bundle content. Rechecked every minute and on binding changes. |
-| `Pending` | `BaselineUnavailable` | The bundle's catalog and baseline don't resolve. The controller reads vendored content of its own digest, or a frozen copy of verified OCI content, with the coverage reader. Other content is never substituted. |
+| `Pending` | `BindingUnresolved` | The binding has not resolved a profile, its resolution failed, or it is resolving a profile revision with other bundle content. Rechecked every minute and on binding changes. |
+| `Pending` | `BaselineUnavailable` | The bundle's catalog and baseline do not resolve. The controller reads vendored content of its own digest, or a frozen copy of verified OCI content, with the coverage reader. Other content is never substituted. |
 | `Mismatched` | `BindingNotFound` | No binding has that name. |
 | `Mismatched` | `BindingReplaced` | The binding was recreated, so its UID changed. The association is never inherited. |
 | `Mismatched` | `CatalogMismatch` | The binding now resolves a different catalog revision. |
-| `Mismatched` | `ControlNotInBaseline` | A control isn't in the binding's selected baseline, for example after new bundle content removed it. |
-| `Mismatched` | `StatementNotInControl` | A statement isn't one of its control's statement parts, for example `pe-2_smt.a` under `pe-3`, or a guidance part. |
+| `Mismatched` | `ControlNotInBaseline` | A control is not in the selected baseline of the binding, for example after new bundle content removed it. |
+| `Mismatched` | `StatementNotInControl` | A statement is not one of its control's statement parts, for example `pe-2_smt.a` under `pe-3`, or a guidance part. |
 
 The catalog and baseline are resolved by the same reader control coverage
 uses (`coverage.ReadBaseline`, see
 [supported profile resolution](control-coverage.md#supported-profile-resolution)).
-For OCI bundles that is the bundle's declared baseline profile; for the
+For OCI bundles that is the bundle's declared baseline profile. For the
 vendored content it is the Moderate profile. Every document is checked
 against the controller's own OSCAL schemas. The catalog digest is the SHA-256
-of the catalog file, the identity coverage qualifies controls with. A profile
-the reader can't resolve, for example one that selects controls with
-`matching`, keeps associations `Pending` (`BaselineUnavailable`); it is never
-read as a mismatch or as an empty baseline.
+of the catalog file, the identity coverage qualifies controls with.
+
+A profile that the reader cannot resolve, for example one that selects
+controls with `matching`, keeps associations `Pending`
+(`BaselineUnavailable`). This is never read as a mismatch or as an empty
+baseline.
 
 `AssociationsValid` is `True` when every association is Valid, `False` when
 any is Mismatched, and `Unknown` while any is Pending. A recreated binding
@@ -225,7 +228,7 @@ The binding's resolved profile revision is the content it enforces, so the
 controller validates against it. These edits keep an association `Valid`
 the whole time, including while the binding re-resolves:
 
-- reporting-only binding edits (`spec.assessment`);
+- reporting-only binding edits (`spec.assessment`).
 - policy-parameter and exception-setting edits of the profile: a newer
   revision with the same bundle digest.
 
@@ -234,7 +237,7 @@ A profile revision with other bundle content makes the association
 
 Associations can target physical or organizational controls that have no
 technical mapping. One record can support several explicitly named bindings
-in this cluster. Konstapel doesn't infer datacenter membership from labels,
+in this cluster. Konstapel does not infer datacenter membership from labels,
 and records are never imported across clusters.
 
 Associating a document with a binding covers that binding's namespace scope
@@ -256,11 +259,12 @@ for each record. Records never carry bytes, keys or credentials.
    `status.storage.destination`.
 
 The API rejects any change to a recorded pin. A later default never relocates
-a document; new records use the new default. Credentials and CA trust rotate
+a document. New records use the new default. Credentials and CA trust rotate
 through the pinned destination, and the controller rebuilds its client when
-the destination changes. A destination with pinned attachments doesn't retire
-while any of them still owns storage: committed documents count as retained
-packages until their expiry, and pinned uncommitted records count as cleanups.
+the destination changes. A destination with pinned attachments does not retire
+while any of them still owns storage. Here, committed documents count as
+retained packages until their expiry, and pinned uncommitted records count as
+cleanups.
 
 **Keys.** Everything an attachment owns is under
 `<prefix>/attachments/<cluster UID>/<attachment UID>/`:
@@ -275,22 +279,22 @@ packages until their expiry, and pinned uncommitted records count as cleanups.
 **Staging and commit.** Bytes are checked twice before they can be committed:
 
 - before upload, the transfer service hashes the bytes against the registered
-  size and SHA-256 and uploads nothing that differs;
+  size and SHA-256 and uploads nothing that differs.
 - after upload, it verifies the stored version from the server's SHA-256 or
   by reading it back. ETags are never treated as content hashes.
 
 The commit is the conditional creation of `commit.json`. The manifest binds:
 
-- the document digest, size and version;
+- the document digest, size and version.
 - the record's spec digest (the SHA-256 of its immutable spec, registrant
-  included);
-- the uploader recorded with the verified attempt;
-- the destination ID (the EvidenceDestination UID);
+  included).
+- the uploader recorded with the verified attempt.
+- the destination ID (the EvidenceDestination UID).
 - `validUntil` and the retention.
 
 The manifest's server time is `committedAt`. Every later commit for the
-record returns that first commitment, whether it's a retry, a concurrent
-writer on another replica, or a call after a lost response. A request for
+record returns that first commitment. This is true whether it is a retry, a
+concurrent writer on another replica, or a call after a lost response. A request for
 other bytes or another spec is a conflict and never replaces it. A request
 with another retention or validity is ignored in favor of the first values.
 Interrupted, unverified, or losing attempts never become the document.
@@ -298,17 +302,17 @@ Interrupted, unverified, or losing attempts never become the document.
 **Recording.** The controller reads the commitment from storage and records
 it in `status.storage.commitment`, with the `DocumentCommitted` condition. A
 lost upload response, or a status write lost to a restart or leader change,
-is recovered by reading the manifest again. A commitment that doesn't match
+is recovered by reading the manifest again. A commitment that does not match
 the record's spec digest, registered document or validity is never recorded
 (`StorageConflict`). Once recorded, the commitment is immutable at the API.
 `DocumentCommitted` attests storage and integrity only.
 
 | `DocumentCommitted` | Meaning |
 | --- | --- |
-| `False/NoDestination` | No default destination is configured, or it's replaced, retiring or not ready. Nothing is pinned or stored. |
+| `False/NoDestination` | No default destination is configured, or it is replaced, retiring or not ready. Nothing is pinned or stored. |
 | `False/AwaitingUpload` | Pinned; no commitment yet. Rechecked every minute. |
-| `False/StorageUnavailable` | The pinned destination can't be reached or was handed off to an operator. |
-| `False/StorageConflict` | Storage holds a commitment for this UID that doesn't match this record. |
+| `False/StorageUnavailable` | The pinned destination cannot be reached or was handed off to an operator. |
+| `False/StorageConflict` | Storage holds a commitment for this UID that does not match this record. |
 | `True/Committed` | The commitment is recorded. |
 
 The controller removes uncommitted attempts once they are 24 hours old, along
@@ -322,14 +326,14 @@ prefix, and other attachments' prefixes, are never touched.
 same pinned, test-owned RustFS service (`KONSTAPEL_S3_IMAGE`) in each
 versioning mode: unversioned, enabled and suspended. In each mode it checks:
 
-- mismatched bytes are rejected;
+- mismatched bytes are rejected.
 - three concurrent writers, one of which loses its commit response, converge
-  on one commitment;
+  on one commitment.
 - a retry with another retention returns the first commitment, and another
-  spec conflicts;
-- health checks pass;
-- owned attempt and multipart cleanup leaves the unrelated object;
-- deletion is refused before expiry;
+  spec conflicts.
+- health checks pass.
+- owned attempt and multipart cleanup leaves the unrelated object.
+- deletion is refused before expiry.
 - full owned deletion at expiry removes null versions and delete markers in
   a suspended bucket.
 
@@ -338,16 +342,17 @@ On 2026-11-17 it passed against RustFS 1.0.3
 in all three modes. The run records the image, the version the container
 reports (`s3-version.txt`) and the supported modes in `attachment-compat.json`,
 and fails if either result file is missing. Other services and the semantics
-this suite doesn't exercise are unsupported: a service that lacks conditional
+this suite does not exercise are unsupported. A service that lacks conditional
 create, server checksums or readback fails the destination probe and blocks
-readiness rather than weakening the commit protocol. This makes no claim about
+readiness. Konstapel does not weaken the commit protocol for such a service.
+This makes no claim about
 AWS S3 or Object Lock.
 
 ### Local development
 
 There is one S3 fixture: the digest-pinned RustFS service of
 `scripts/runtime.env` (`KONSTAPEL_S3_IMAGE`), driven by `scripts/s3-compat.sh`.
-The production chart doesn't ship it, and there is no second S3 image and no
+The production chart does not ship it, and there is no second S3 image and no
 filesystem attachment backend. Controller, download service and CLI use the
 production S3 adapter with an `EvidenceDestination` that sets
 `developmentFixture: true`, the only way plain http to a loopback endpoint is
@@ -383,7 +388,7 @@ The transfer service (below) writes documents only through this adapter
 Document bytes move through the evidence download service
 (`konstapel download-server`, see [Downloads](integration/s3-evidence.md#downloads)),
 the same TLS service and the same authentication as package downloads.
-Every ready replica serves transfers; no leader is involved. There are no
+Every ready replica serves transfers. No leader is involved. There are no
 presigned URLs and no direct bucket access for users.
 
 | Route | Caller needs (SubjectAccessReview, name of the record) |
@@ -392,7 +397,7 @@ presigned URLs and no direct bucket access for users.
 | `GET /v1/evidenceattachments/<uid>/download` | `get` on `evidenceattachments/download` and `get` on `evidenceattachments` (`konstapel-evidence-attachment-downloader`) |
 
 Records are addressed by UID only. A recreated record has a new address, and
-an unknown UID gets the same 403 as a denial. The bearer token goes to
+an unknown UID receives the same 403 as a denial. The bearer token goes to
 TokenReview with the service's audience (`konstapel-download` by default), and
 both attributes are checked with SubjectAccessReview against current RBAC.
 Forwarded or impersonation headers are ignored, and review failures fail
@@ -400,24 +405,24 @@ closed.
 
 **Upload.** Before reading any byte, the service requires:
 
-- a live record (not withdrawn);
-- a destination the controller has pinned (`status.storage.destination`);
-- a registered size within the upload limit;
+- a live record (not withdrawn).
+- a destination the controller has pinned (`status.storage.destination`).
+- a registered size within the upload limit.
 - no declared `Content-Length` other than the registered size.
 
-Then it holds one of the replica's transfer slots and:
+Then it holds one of the replica's transfer slots and does these steps:
 
-1. receives the bytes into bounded temporary storage within the transfer
-   deadline, hashing them, and refuses anything other than exactly the
-   registered size and SHA-256. Nothing has been stored at that point;
-2. checks the caller's authorization and the record again (same UID, not
-   withdrawn, same pin), so a revoked uploader or a withdrawn record never
-   reaches storage;
-3. answers a retry with the existing commitment if there is one;
-4. otherwise stages the bytes in the record's pinned destination, never
-   another one. Staging verifies the stored version (see above);
-5. checks once more that the record isn't withdrawn and that its destination
-   wasn't handed off to an operator, then commits.
+1. It receives the bytes into bounded temporary storage within the transfer
+   deadline. It hashes them. It refuses anything other than exactly the
+   registered size and SHA-256. Nothing is stored at that point.
+2. It checks the caller's authorization and the record again (same UID, not
+   withdrawn, same pin). So a revoked uploader or a withdrawn record never
+   reaches storage.
+3. It answers a retry with the existing commitment, if there is one.
+4. Otherwise, it stages the bytes in the record's pinned destination, never
+   another one. Staging verifies the stored version (see above).
+5. It checks once more that the record is not withdrawn. It also checks
+   that its destination was not handed off to an operator. Then it commits.
 
 The answer is the commitment: document digest and size, uploader,
 `committedAt`, retention and `expiresAt`. A retry after a lost response, or a
@@ -430,24 +435,24 @@ within about a minute.
 **Withdrawal during an upload.** An upload is refused once the record is
 withdrawn: before reading, before staging, and just before the commit.
 Withdrawal removes uncommitted attempts. If a commit still lands while the
-controller removes those attempts, the controller sees it, records it, and
-retains it until its expiry like any other commitment. The withdrawn record
-never becomes current evidence through it, and the upload's caller gets 409.
+controller removes those attempts, the controller sees it and records it.
+The controller retains it until its expiry like any other commitment. The withdrawn record
+never becomes current evidence through it, and the upload's caller receives 409.
 
 **Download.** The service serves only the commitment the controller recorded,
-and only before its `expiresAt`. It first reads the stored commit manifest,
-which must match the recorded commitment exactly: keys, versions, document,
-spec digest, uploader and times, for this record's UID. It fetches the bytes
+and only before its `expiresAt`. It first reads the stored commit manifest.
+The manifest must match the recorded commitment exactly: keys, versions,
+document, spec digest, uploader and times, for this record's UID. It fetches the bytes
 into bounded temporary storage and verifies them against the registered size
 and SHA-256 before sending anything. A withdrawn record's retained document
 stays downloadable until `expiresAt`, with `X-Konstapel-Withdrawn: true`.
 
 Downloads are passive attachments:
 
-- `Content-Type: application/octet-stream`, whatever the declared media type;
-- `X-Content-Type-Options: nosniff`;
-- `Content-Security-Policy: default-src 'none'; sandbox`;
-- `Content-Disposition: attachment; filename="<record name>"`;
+- `Content-Type: application/octet-stream`, whatever the declared media type.
+- `X-Content-Type-Options: nosniff`.
+- `Content-Security-Policy: default-src 'none'; sandbox`.
+- `Content-Disposition: attachment; filename="<record name>"`.
 - `Cache-Control: private, no-store`.
 
 The response also carries `Repr-Digest`, `X-Konstapel-Attachment-UID`,
@@ -468,7 +473,7 @@ bodies never contain storage locations or credentials.
 | 410 | the destination was handed off to an operator | the source document expired, or its destination was handed off |
 | 413 | the registered size exceeds the upload limit | |
 | 429 | all transfer slots of the replica are busy (`Retry-After`) | same |
-| 502 | storage did not verify the stored version; nothing was committed | the recorded or stored commitment, or the stored bytes, don't match the record |
+| 502 | storage did not verify the stored version; nothing was committed | the recorded or stored commitment, or the stored bytes, do not match the record |
 | 503 | TokenReview/SubjectAccessReview or storage unavailable, or temporary space full (`Retry-After`) | same, or the committed document is missing before its expiry |
 
 **Limits.** Each replica enforces these `konstapel download-server` flags:
@@ -486,7 +491,7 @@ runtime chart they are `download.attachments.maxBytes`, `timeout`,
 would refuse. Uploads and
 downloads also share the package downloads' temporary storage budget
 (`--max-temp-bytes`). A transfer cut off by a replica shutdown is retried by
-the client; a retried upload converges on the same commitment.
+the client. A retried upload converges on the same commitment.
 
 **The service account.** `konstapel-evidence-download`
 (`config/rbac/evidence-download.yaml`) lets the service read
@@ -497,12 +502,14 @@ destination and its credential Secret. It never writes records or status.
 
 `konstapel evidence` drives the whole platform workflow. It talks only to the
 Kubernetes API and the download service. It never starts the C2P provider,
-renders or delivers policies, or fetches a declared source URL. Kubeconfig
-handling follows kubectl: `--kubeconfig`, else `KUBECONFIG`, else
-`~/.kube/config`, with `--context` selecting a context. Transfers need
-`--server` (https only; the token is never sent unencrypted), `--token-file`
-with a token for the service's audience, and `--ca-file` unless the system
-roots trust the service. `upload` and `download` take the record's name and
+renders or delivers policies, or fetches a declared source URL.
+
+Kubeconfig handling follows kubectl. The order is `--kubeconfig`, else
+`KUBECONFIG`, else `~/.kube/config`, and `--context` selects a context.
+Transfers need
+`--server`, `--token-file` with a token for the service's audience, and
+`--ca-file` unless the system roots trust the service. The `--server` value is
+https only, and the token is never sent unencrypted. `upload` and `download` take the record's name and
 its exact `--uid`. A name that now has another UID is refused before anything
 is sent.
 
@@ -527,7 +534,7 @@ konstapel evidence download dc-north-physical-access-2026 --uid "$ATTACHMENT_UID
 need a token for the `konstapel-download` audience from their identity
 provider.
 
-- `upload` refuses a local file whose size or SHA-256 isn't the registered
+- `upload` refuses a local file whose size or SHA-256 is not the registered
   one, without sending it, and refuses a withdrawn record. It waits up to
   `--pin-wait` (default 1m) for the controller to pin a new record's
   destination, then reports the `DocumentCommitted` reason instead of
@@ -543,11 +550,11 @@ provider.
   validity for context, without opening the document.
 
 `TestLiveAttachmentTransfer` (acceptance group `storage`) runs these commands
-unchanged, apart from names, against a real API server, the cluster's own
-TokenReview and SubjectAccessReview, and the pinned RustFS service. It runs
-them as separate registrar, uploader, reader and downloader service accounts
-bound to the shipped roles, and also checks the denials, mismatches, limits,
-interruptions, revocation, withdrawal and expiry above.
+unchanged, apart from names. It runs them against a real API server, the
+cluster's own TokenReview and SubjectAccessReview, and the pinned RustFS
+service. It runs them as separate registrar, uploader, reader and downloader
+service accounts bound to the shipped roles. It also checks the denials,
+mismatches, limits, interruptions, revocation, withdrawal and expiry above.
 
 ## Retention
 
@@ -559,7 +566,7 @@ expiresAt = max(committedAt, validUntil) + retention      (retention: 2160h by d
 
 The retention is positive, central (not a record field), and recorded in the
 manifest. Later changes to the setting, a retry with another value, and
-withdrawal can't change an existing commitment.
+withdrawal cannot change an existing commitment.
 
 Source and assessment-copy retention are independent. Assessment packages
 keep their own copies under their own per-binding retention (task group 5).
@@ -573,7 +580,7 @@ For example, a document valid for 2026, committed on 2026-03-01:
 
 A document that has already expired (`validUntil` 2025-12-31) and is
 committed on 2026-03-01 is kept until 2026-05-30 (`committedAt` + 2160h).
-Re-registering an expired document doesn't make it current: validity is
+Re-registering an expired document does not make it current. Validity is
 declared in the immutable spec.
 
 ## Lifecycle
@@ -589,9 +596,11 @@ them is a verdict, and there is no combined "compliant" state:
 | Withdrawal | `status.withdrawal.withdrawnAt` | absent, or the deletion time | the record is deleted. It is never removed or changed afterwards. |
 
 `kubectl get evidenceattachments` shows each of them. Content is checked
-when the controller starts or a new leader takes over, then once a day while
-`Available` and every minute while `Unavailable`. The check reads object
-metadata only; downloads always verify the full bytes. At `expiresAt` the
+when the controller starts or a new leader takes over. Then it is checked once
+a day while `Available` and every minute while `Unavailable`. The check reads
+object metadata only. Downloads always verify the full bytes.
+
+At `expiresAt` the
 content becomes `Unavailable/SourceExpired` without contacting storage, and
 downloads answer 410. A live record's bytes stay in storage until the record
 is withdrawn. `DocumentCommitted` keeps attesting the recorded commitment
@@ -601,7 +610,7 @@ New coverage (task group 5) reads these states through
 `attachments.ForBinding` and maps them onto the coverage owner's
 [`SupportingEvidenceContext`](control-coverage.md#the-consumer-contract). It never selects a withdrawn record. It selects
 every other record associated with the binding's exact UID, with its
-validity computed at the report's own instant, so an expired, future,
+validity computed at the report's own instant. Therefore, an expired, future,
 unavailable or mismatched document is explained rather than omitted.
 
 ### Example timeline
@@ -630,7 +639,7 @@ against the controller with an injected clock.
 A re-upload never renews anything. Every upload of a committed record
 returns the first commitment, with its uploader, `committedAt` and
 `expiresAt`, and validity comes only from the immutable `spec.validity`.
-An expired document uploaded today stays `Expired`; its source is kept for
+An expired document uploaded today stays `Expired`. Its source is kept for
 the retention tail after the upload (see [Retention](#retention)).
 
 A corrected period, a corrected document, another catalog mapping or another
@@ -649,11 +658,13 @@ until its own `expiresAt`, and historical packages keep their copies.
 ## Withdrawal and cleanup
 
 Deleting a record withdraws it from new current evidence immediately and
-permanently: the controller records `status.withdrawal.withdrawnAt`, the
+permanently. The controller records `status.withdrawal.withdrawnAt`. The
 API rejects any later change to it, and new coverage never selects the
 record. Its associations stay as last resolved. (Controllers before task
-group 4 also set `AssociationsValid=False/Withdrawn`; that condition is now
-left alone.) The `compliance.erenius.io/evidence-attachment-retention`
+group 4 also set `AssociationsValid=False/Withdrawn`. That condition is now
+left alone.)
+
+The `compliance.erenius.io/evidence-attachment-retention`
 finalizer then keeps the record, and with it the storage ownership, until
 no owned storage remains:
 
@@ -672,19 +683,19 @@ touched. Package copies keep their own retention.
 
 ### Recovery
 
-All lifecycle state is durable on the API server or in storage; the
+All lifecycle state is durable on the API server or in storage. The
 controller keeps nothing in memory that a restart or a new leader needs.
 After a restart or a leader change, the controller reconciles every record
-again: it re-evaluates validity at once, re-checks content, and resumes a
+again. It re-evaluates validity at once, re-checks content, and resumes a
 withdrawal or cleanup where it stopped. Each step is repeatable:
 
-- a commitment whose status write was lost is read from storage again;
-- a withdrawal found before its status write is recorded on the next pass;
+- a commitment whose status write was lost is read from storage again.
+- a withdrawal found before its status write is recorded on the next pass.
 - a deletion that removed part of the owned objects keeps the attempt's
   ownership records and the commit manifest, so the next attempt finds the
-  rest;
+  rest.
 - a status write from a former leader that read the record before its
-  deletion is rejected by its resourceVersion precondition and can't undo
+  deletion is rejected by its resourceVersion precondition and cannot undo
   the withdrawal.
 
 `TestAttachmentRecoversFromACrashAtEveryDurableStep` stops the controller
@@ -699,7 +710,7 @@ finalizer and lists the record among its cleanup blockers.
 `status.storage.cleanup` shows `DeletionFailed` or `RetentionBlocked`, the
 number of failed `attempts`, the `lastAttempt` time and the storage message
 (at most 1024 characters), and `SourceRetained` says when the next attempt
-is due. Attempts back off; in between, the controller neither contacts
+is due. Attempts back off. In between, the controller neither contacts
 storage nor writes status:
 
 | Failed attempts | Next attempt after |
@@ -717,28 +728,31 @@ destination reachable again) the next attempt completes the cleanup. Nothing
 needs to be reset.
 
 `TestLiveAttachmentLifecycle` (acceptance group `storage`) checks this
-lifecycle against a real API server and the pinned RustFS service: validity
-changing at its boundaries with no other event, policy-preserving binding and
-profile edits that never change a valid association, a removed document
-version reported `Unavailable/ObjectMissing`, a withdrawal kept across a
-controller restart until its fixed expiry, and a cleanup refused while the
-destination rejects the controller's credentials, retried after its backoff
-and completed once access returns.
+lifecycle against a real API server and the pinned RustFS service. It checks
+these cases:
+
+- validity changing at its boundaries with no other event.
+- policy-preserving binding and profile edits that never change a valid
+  association.
+- a removed document version reported `Unavailable/ObjectMissing`.
+- a withdrawal kept across a controller restart until its fixed expiry.
+- a cleanup refused while the destination rejects the controller's
+  credentials, retried after its backoff and completed once access returns.
 
 ### A destination handed off to an operator
 
 A destination handed off with `deletionPolicy: Orphan` is never contacted
 again. Its attachments are not part of the orphan inventory yet (a tracked
-follow-up of this change), so the handoff fails safe:
+follow-up of this change). The handoff therefore fails safe:
 
 - transfers for its attachments answer 410. An upload already in progress
-  re-reads the destination just before it commits; only a commit already
+  re-reads the destination just before it commits. Only a commit already
   under way at that moment can still land, inside the attachment's own
-  prefix, which the administrator takes over below;
+  prefix, which the administrator takes over below.
 - each pinned attachment keeps its finalizer, its pin and its commitment.
-  Its content is `Unavailable/DestinationHandedOff`; cleanup reports
+  Its content is `Unavailable/DestinationHandedOff`. Cleanup reports
   `DeletionFailed` and is retried with the backoff above, without contacting
-  storage;
+  storage.
 - the destination keeps counting them (committed ones as packages, the rest
   as cleanups) and is not released while any remains.
 
@@ -765,7 +779,7 @@ Removing a finalizer never deletes or moves storage. Once no pinned
 attachment remains, the destination is released. Records still in use need a
 new registration and upload, which pins the current default destination.
 
-If the controller isn't running, deleted records wait for it. Attachments
+If the controller is not running, deleted records wait for it. Attachments
 have no owner references, so deleting a binding or namespace never deletes
 an attachment or its document.
 
@@ -775,18 +789,24 @@ Supporting documents reach assessments through the coverage owner's
 `SupportingEvidenceContext` contract
 (`konstapel.io/supporting-evidence-context/v1`, see
 [control coverage](control-coverage.md#supporting-evidence)). A document is
-supporting material: it never adds a check, an expected observation, a
-finding, an outcome or an automation state, and it changes no evidence
+supporting material. It never adds a check, an expected observation, a
+finding, an outcome or an automation state. It changes no evidence
 count, policy revision or risk acceptance.
 
 ### What a run freezes
 
 When a run starts, it freezes every record that names its binding's exact
-UID and isn't withdrawn, whatever its other states: the record UID and
-name, the immutable registration and its digest, the association, its last
-resolution, the content state and the recorded commitment. A record that is
-withdrawn before the run starts never enters it. A record registered later
-doesn't enter it either.
+UID and is not withdrawn, whatever its other states. It freezes these items
+of each record:
+
+- the record UID and name.
+- the immutable registration and its digest.
+- the association and its last resolution.
+- the content state.
+- the recorded commitment.
+
+A record that is withdrawn before the run starts never enters the run. A
+record registered later does not enter the run either.
 
 While the run collects, a platform run (scope `Binding`) copies each frozen
 document whose association is `Valid` and whose content is `Available`. It
@@ -797,17 +817,19 @@ stop when the collection window closes. A namespace run copies nothing.
 At closure the run reads the records again. A record that was deleted or
 withdrawn meanwhile is marked `withdrawn`. A record whose association or
 content state changed is marked `changed`. The states reported are the ones
-frozen at start, and coverage classifies the declared validity at the
-closure time, so an expired or not-yet-valid document is reported with that
-state, never as current. The context is frozen with the closure. A re-export
-after a crash uses the same context and the same staged copies. If a staged
-copy is lost or no longer matches, the run fails with `CaptureLost`: it never
-reads a newer document under the run's identity.
+frozen at start. Coverage classifies the declared validity at the closure
+time. An expired or not-yet-valid document is therefore reported with that
+state, never as current.
+
+The context is frozen with the closure. A re-export after a crash uses the
+same context and the same staged copies. If a staged copy is lost or no
+longer matches, the run fails with `CaptureLost`. The run never reads a newer
+document under its own identity.
 
 | Integration problem | Reported as |
 | --- | --- |
-| Records can't be read at start or at closure | `integration: unavailable`, reason `RecordsUnavailable` (a blocking coverage limitation, never an empty list) |
-| A platform run names documents but the download replicas aren't verified to enforce document read at closure ([protected-package readers](charts.md#protected-package-readers)) | `integration: unavailable`, reason `ProtectedReadersUnverified`; no context or copy is packaged. Permanent for that run: it is never rewritten after the readers are verified |
+| Records cannot be read at start or at closure | `integration: unavailable`, reason `RecordsUnavailable` (a blocking coverage limitation, never an empty list) |
+| A platform run names documents but the download replicas are not verified to enforce document read at closure ([protected-package readers](charts.md#protected-package-readers)) | `integration: unavailable`, reason `ProtectedReadersUnverified`; no context or copy is packaged. Permanent for that run: it is never rewritten after the readers are verified |
 | A run started by an earlier controller | `integration: disabled` (documents not considered) |
 | No record names the binding | `integration: available` with no entries; the package is unchanged |
 
@@ -832,8 +854,8 @@ records the protected roles it carries:
 ```
 
 The marker is derived from the inventoried roles and must match them
-exactly; a descriptor with protected roles and no marker, or a marker
-without them, doesn't validate. The producer adds the
+exactly. A descriptor with protected roles and no marker, or a marker
+without them, does not validate. The producer adds the
 `supporting-evidence` check. The OSCAL assessment results reference each
 copy from a back-matter resource, by its relative path and SHA-256. That
 resource is the only OSCAL change: there is no observation, finding or
@@ -845,25 +867,29 @@ Each entry's `access` says what the package holds:
 | `access` | When | `content` |
 | --- | --- | --- |
 | `included` | A `Valid`, `Available` document that was copied and verified. | `available` |
-| `notIncluded` | An association that isn't `Valid`, content that isn't `Available` at start, a source past its expiry, or one of the reasons below. | the frozen state, or `unavailable` with a reason |
+| `notIncluded` | An association that is not `Valid`, content that is not `Available` at start, a source past its expiry, or one of the reasons below. | the frozen state, or `unavailable` with a reason |
 
 | `contentReason` | Meaning |
 | --- | --- |
-| `NotRetrieved` | The document was available at start but wasn't retrieved and verified before the collection window closed (storage unavailable, damaged bytes, a fenced or handed-off destination). |
+| `NotRetrieved` | The document was available at start but was not retrieved and verified before the collection window closed (storage unavailable, damaged bytes, a fenced or handed-off destination). |
 | `PackageLimit` | The package already holds 64 copies or 256 MiB of copies. |
 
 A package copy belongs to its package. It follows the package's own
 retention and stays readable after the source record is withdrawn or its
 source bytes are deleted. Source cleanup never touches it. The package
-verifier (`s3store.ValidatePackage`, run before staging) checks that the
-context is the contract, valid at the closure, `available`, and only for the
-package's binding; that each included entry's copy is inventoried at
-`supporting-evidence/documents/<source>` with the registered SHA-256 and
-size; and that every copy is cited by exactly one included entry.
+verifier (`s3store.ValidatePackage`, run before staging) checks these
+points:
 
-A package whose context names no document carries neither file and isn't
-protected. A context that breaks the contract is never packaged: coverage
-reports it as `ContextInvalid` instead.
+- the context is the contract, valid at the closure, `available`, and only
+  for the package's binding.
+- each included entry's copy is inventoried at
+  `supporting-evidence/documents/<source>` with the registered SHA-256 and
+  size.
+- every copy is cited by exactly one included entry.
+
+A package whose context names no document carries neither file and is not
+protected. A context that breaks the contract is never packaged. Coverage
+reports such a context as `ContextInvalid` instead.
 
 ### Namespace packages
 
@@ -873,7 +899,7 @@ refuses them. Its coverage report lists the binding's entries as
 `restricted`: the opaque record UID, the associated controls, the declared
 validity and the content, association and withdrawal states. There is no
 title, issuer, scope description, registration digest, document digest,
-copy or link. The report doesn't claim to hold the restricted evidence.
+copy or link. The report does not claim to hold the restricted evidence.
 
 ### Downloading a protected package
 
@@ -883,20 +909,20 @@ to run access. `GET /v1/assessmentruns/<run uid>/download` (and
 served:
 
 1. `get assessmentruns/download` and `get assessmentruns` for the run, as
-   for every platform package;
+   for every platform package.
 2. for a protected package, `get evidenceattachments/download` and `get
    evidenceattachments` with no resource name: the
    `konstapel-evidence-attachment-downloader` role. A grant restricted to
-   some record names isn't enough. There are no per-document ACLs.
+   some record names is not enough. There are no per-document ACLs.
 
-Without the second grant the answer is `403`, and the package isn't
+Without the second grant the answer is `403`, and the package is not
 redacted on the fly. The check runs on every request, so removing the
 binding stops new downloads at once. Protection is read from the verified
 package's own descriptor, so downloading a historical package never
 depends on the attachment records still existing. A namespace request's
 route (`/v1/namespaces/<ns>/assessmentrequests/<name>/download`) never
 serves a protected package. A descriptor whose protection this service
-can't verify (an unknown protection version, protected files without the
+cannot verify (an unknown protection version, protected files without the
 marker) gets `502` and nothing is served.
 
 ```sh
@@ -927,14 +953,14 @@ Read them as follows:
 
 | Reader | Package without protected roles | Package with protected roles |
 | --- | --- | --- |
-| This version | Read as before. The download service only decodes the descriptor to find its protection; it doesn't re-validate packages produced under earlier rules. | Validated fully. An unknown protection version fails closed. |
+| This version | Read as before. The download service only decodes the descriptor to find its protection; it does not re-validate packages produced under earlier rules. | Validated fully. An unknown protection version fails closed. |
 | Earlier versions of `s3store.ValidatePackage` and `publication.LoadDescriptor` | Read as before. | Rejected: unknown roles and an unknown descriptor field. |
-| Earlier download services | Served. | **Served without the document-read check.** They don't read descriptors. |
+| Earlier download services | Served. | **Served without the document-read check.** They do not read descriptors. |
 
 The controller and the download service ship in the same image and chart.
 The controller writes a protected package only while every download replica
 runs its own image ([protected-package readers](charts.md#protected-package-readers)).
-While that isn't so, during an upgrade's download rollout for example, a
+While that is not so, during an upgrade's download rollout for example, a
 platform run's supporting evidence is reported unavailable
 (`ProtectedReadersUnverified`) and its package carries none.
 
@@ -942,20 +968,23 @@ platform run's supporting evidence is reported unavailable
 reader check is asked once, at closure, and the answer is frozen with the
 run. A run that closes during a rollout keeps `integration: unavailable`
 (reason `ProtectedReadersUnverified`) with no document copy and no protection
-marker in its package, even after every download replica runs the controller's
-image. Nothing re-evaluates, rewrites or republishes a closed run's report,
-package or status, and a document registered or withdrawn later does not
-change it. Only its supporting context is affected: its outcomes, evidence
+marker in its package. This is true even after every download replica runs
+the controller's image. Nothing re-evaluates, rewrites or republishes a closed run's report,
+package or status. A document registered or withdrawn later does not change
+the closed run.
+
+Only the supporting context of that run is affected. Its outcomes, evidence
 completeness (`EvidenceComplete`) and technical evidence in the coverage
 report are those of a run that closed with verified readers. The next run
 that closes after the rollout carries its supporting evidence normally. To
 have documents for the affected period, time upgrades so that no platform
-run with associated documents closes during the download rollout, or start a
-new run once it is complete. A run you must not lose its supporting context
-for is one to re-run, not one that is repaired in place.
+run with associated documents closes during the download rollout.
+Alternatively, start a new run once the rollout is complete. A run you must
+not lose its supporting context for is one to re-run, not one that is
+repaired in place.
 
-Don't roll the download service back below this version while protected
-packages are retained: an earlier one is not a supported downgrade.
+Do not roll the download service back below this version while protected
+packages are retained. An earlier one is not a supported downgrade.
 
 To roll back the feature, stop registering documents and withdraw the
 records whose copies new runs should not carry. Keep this version's
@@ -965,14 +994,14 @@ source documents, packages or the CRDs as rollback cleanup.
 
 ## Integrated acceptance
 
-Two live tests run the whole platform workflow together, against a real API
-server with its own TokenReview and SubjectAccessReview, the pinned RustFS
-service, and service accounts bound to the shipped roles.
+Two live tests run the whole platform workflow together. They run against a
+real API server with its own TokenReview and SubjectAccessReview, the pinned
+RustFS service, and service accounts bound to the shipped roles.
 
 `TestLiveSupportingEvidenceAcceptance` (acceptance group `assessments`):
 
 - `konstapel evidence register` registers one facility document for two
-  bindings, filling both binding UIDs; the uploader commits it through the
+  bindings and fills both binding UIDs. The uploader commits it through the
   transfer service. Expired, not-yet-valid and never-uploaded documents are
   registered beside it. Registration changes no binding and no engine
   policy.
@@ -983,7 +1012,8 @@ service, and service accounts bound to the shipped roles.
   technical evidence, outcomes, control rows and enforcement revisions are
   those of the run before any document existed.
 - Run access alone, document read alone and namespace credentials each get
-  `403` for the protected packages and source documents they may not read.
+  `403`. This is true for the protected packages and source documents that
+  they may not read.
   Both grants together download the package. Each team's package lists
   only its own binding's documents, as `restricted` entries without bytes,
   private metadata or links.
@@ -993,20 +1023,20 @@ service, and service accounts bound to the shipped roles.
   valid.
 
 `TestLiveSupportingEvidenceRecovery` (acceptance group `recovery`). The
-documents' storage is an object-lock bucket behind the test's fault proxy;
-controllers are leader-elected candidates, each with its own staging
+documents' storage is an object-lock bucket behind the test's fault proxy.
+Controllers are leader-elected candidates, each with its own staging
 directory:
 
 - A transfer replica lost after staging and before its commit leaves an
-  owned, uncommitted attempt, which attempt cleanup removes; the caller's
+  owned, uncommitted attempt, which attempt cleanup removes. The caller's
   retry on another replica commits once. A replica lost after its commit
-  landed loses the response; the retry is answered with the original
+  landed loses the response. The retry is answered with the original
   commitment and uploader. A replica with another retention setting changes
   neither. An interrupted upload stores nothing.
-- A platform run reports a pending upload as `pending`, and a document
-  whose storage refuses reads for the whole collection window as
-  `unavailable`/`NotRetrieved`; its source download answers `503`
-  meanwhile. A document withdrawn during the capture keeps its verified
+- A platform run reports a pending upload as `pending`. It reports a
+  document whose storage refuses reads for the whole collection window as
+  `unavailable`/`NotRetrieved`. The source download of that document answers
+  `503` meanwhile. A document withdrawn during the capture keeps its verified
   copy, marked withdrawn, and its retained source stays downloadable.
 - A leader lost before durable staging fails the run as `CaptureLost`, with
   nothing stored. A leader lost after durable staging is recovered by the
@@ -1035,7 +1065,7 @@ in the runtime chart. None is aggregated into the built-in `admin`, `edit` or
 
 `evidenceattachments/upload` and `/download` are authorization attributes
 that the transfer service checks with SubjectAccessReview. They are not
-CRD subresources, and the API server doesn't serve them. No other shipped role
+CRD subresources, and the API server does not serve them. No other shipped role
 grants anything on `evidenceattachments`. That includes the assessment
 requester and exception editor (namespace roles), the compliance admin and
 viewer, and the assessment operator. Only the controller writes status.
@@ -1054,9 +1084,9 @@ shipped role. `TestLiveEvidenceAttachmentAPI` (acceptance group `admission`)
 checks the same probes with SubjectAccessReview against a real API server.
 The live test also checks:
 
-- the published example's validation;
-- strict field validation and immutability;
-- forged-registrant replacement;
+- the published example's validation.
+- strict field validation and immutability.
+- forged-registrant replacement.
 - controller association states for shared, foreign-statement, wrong-catalog,
-  reporting-only-edit and recreated-binding cases;
+  reporting-only-edit and recreated-binding cases.
 - withdrawal.
