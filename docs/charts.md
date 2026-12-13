@@ -12,20 +12,22 @@ Install the CRD chart first, as its own release. The runtime chart does not
 depend on it, and neither chart depends on or installs Kyverno or
 cert-manager.
 
-**Status.** The CRD chart packages the generated definitions and has been
-lifecycle-tested in kind (groups 1–2). The runtime chart installs the
-controller and the download server from a digest-pinned image. It supports
-both TLS modes and is tested installed in kind (group 3). The
-ComplianceException admission webhooks and revocation processing are in the
-chart, off by default ([Exception admission webhooks](#exception-admission-webhooks));
-native exception grants are not, and nothing is published (groups 5–6). Every
-remaining piece is listed with its owner and prerequisite under Phases.
+**Status.** The CRD chart packages the generated definitions. Its lifecycle is
+tested in kind (groups 1–2). The runtime chart installs the controller and the
+download server from a digest-pinned image. It supports both TLS modes and is
+tested installed in kind (group 3).
+
+The ComplianceException admission webhooks and revocation processing are in
+the chart. They are off by default ([Exception admission webhooks](#exception-admission-webhooks)).
+Native exception grants are not in the chart. Nothing is published (groups
+5–6). Every remaining piece is listed with its owner and prerequisite under
+Phases.
 
 ## Feature availability
 
 What an installed runtime chart provides today. The `konstapel` CLI workflow
 in the [assessment-loop guide](integration/assessment-loop.md) is unchanged
-and doesn't need the charts.
+and does not need the charts.
 
 | Feature | In the chart | Needs |
 | --- | --- | --- |
@@ -48,7 +50,7 @@ and doesn't need the charts.
 
 Every runtime value the charts will use is traced to the change that owns it
 in merged code. An input marked **pending** has no merged owner yet. A
-release can't substitute a fixture or a guess for it.
+release cannot substitute a fixture or a guess for it.
 
 | Input | Source in merged code | Owner | Status |
 | --- | --- | --- | --- |
@@ -78,13 +80,13 @@ the `helm.sh/resource-policy: keep` annotation and the
 `scripts/generate.sh --check` (in `task lint`) fails if the chart is behind
 the API types. `internal/charttest` renders the chart with the pinned Helm and
 requires:
-- exactly the generated set of CRDs, so nothing placeholder or obsolete;
-- identical specs;
-- no other metadata;
-- no hooks, Jobs, owner references or finalizers in either chart.
+- Exactly the generated set of CRDs, so no CRD is a placeholder or obsolete.
+- Identical specs.
+- No other metadata.
+- No hooks, Jobs, owner references or finalizers in either chart.
 
 The templates are ordinary templates, not Helm's `crds/` directory, so an
-explicit `helm upgrade` applies schema changes. The chart has no values: no
+explicit `helm upgrade` applies schema changes. The chart has no values, so no
 setting can turn off retention, purge instances, or remove finalizers.
 
 **Install, upgrade, uninstall.** The CRD chart is one cluster-wide release.
@@ -101,13 +103,13 @@ helm upgrade konstapel-crds oci://ghcr.io/backend-bunny/charts/konstapel-crds \
 - **CRDs applied without Helm.** Clusters that applied `config/crd/bases`
   directly can hand the CRDs to the chart once. Only do this for definitions
   that no other release owns. Those definitions already have other field
-  managers, and Helm applies server-side by default, which would only *share*
-  their fields: the next schema change would fail with a conflict. So install
-  the adopting release with client-side apply. Later `helm upgrade` runs keep
-  using it, because `--server-side` defaults to `auto`, which follows the
-  previous release. Also pass `--server-side=false` if you ever reinstall this
-  release. A release installed fresh by Helm uses server-side apply
-  throughout.
+  managers. Helm applies server-side by default, which would only *share*
+  their fields, so the next schema change would fail with a conflict. So
+  install the adopting release with client-side apply. Later `helm upgrade`
+  runs continue to use it, because `--server-side` defaults to `auto`, which
+  follows the previous release. Also pass `--server-side=false` if you ever
+  reinstall this release. A release installed fresh by Helm uses server-side
+  apply throughout.
 
   ```sh
   helm install konstapel-crds oci://ghcr.io/backend-bunny/charts/konstapel-crds \
@@ -117,7 +119,7 @@ helm upgrade konstapel-crds oci://ghcr.io/backend-bunny/charts/konstapel-crds \
 - **Supported upgrades.** Only additive, compatible schema changes are
   supported: new optional fields, for example. Removing or narrowing a field,
   changing the storage version, or adding conversion webhooks needs its own
-  migration before such a release can ship. Don't use `helm rollback` of the
+  migration before such a release can ship. Do not use `helm rollback` of the
   CRD release as routine recovery. Releases ship the CRD and runtime charts
   at the same version, and only that pair is tested together. Upgrading
   from an earlier release, together with its rollback constraints, is covered in
@@ -138,23 +140,24 @@ helm upgrade konstapel-crds oci://ghcr.io/backend-bunny/charts/konstapel-crds \
   `--take-ownership`.
 
 `TestLiveCRDChartLifecycle` (`charts` acceptance group) checks this with the
-pinned Helm in kind. It installs the chart, adopting the CRDs with the
-documented client-side steps when earlier tests applied them directly, and creates an EvidenceDestination with spec,
-status and a finalizer. Through each of these steps, every CRD UID and the
-object's UID, spec, status and finalizers stay unchanged:
-1. an unchanged-schema version bump;
-2. an additive schema change, which is applied;
-3. uninstall;
-4. a refused install under another release name;
-5. a same-identity reinstall, which restores the chart's schema.
+pinned Helm in kind. It installs the chart. When earlier tests applied the
+CRDs directly, it adopts them with the documented client-side steps. It also
+creates an EvidenceDestination with spec, status and a finalizer. Through each
+of these steps, every CRD UID and the object's UID, spec, status and
+finalizers stay unchanged:
+1. An unchanged-schema version bump.
+2. An additive schema change, which is applied.
+3. Uninstall.
+4. A refused install under another release name.
+5. A same-identity reinstall, which restores the chart's schema.
 
 ## External engine capabilities
 
 Kyverno is installed and managed separately. The controller's capability
-monitor (`internal/capability`) checks, for each capability:
-- that the required API resources are served with the right group, version,
-  resource, kind, scope and discovery verbs;
-- that the controller's service account may perform the operations the
+monitor (`internal/capability`) checks these two points for each capability:
+- The required API resources are served with the right group, version,
+  resource, kind, scope and discovery verbs.
+- The controller's service account may perform the operations the
   implementation uses (SelfSubjectAccessReviews).
 
 Each request is bounded at 10 seconds, and results are reused for one poll
@@ -166,8 +169,8 @@ interval.
 | Assessment | `wgpolicyk8s.io/v1alpha2` `policyreports` (namespaced) and `clusterpolicyreports` (cluster-scoped) | get, list, watch on `policyreports` (the collector reads namespaced reports) |
 | Exceptions | `policies.kyverno.io/v1` `policyexceptions` (namespaced) | none yet: native exceptions are add-self-service-policy-exceptions's, which has its own expiry and governance gates |
 
-The assessment row is not a separate list. It is the installed Kyverno
-assessment provider's declared reads and prerequisites; see
+The assessment row is not a separate list. It is the declared reads and
+prerequisites of the built-in Kyverno assessment provider. See
 [assessment provider availability](assessment-providers.md#availability).
 
 The results are distinct. `APINotServed`, `ResourceMissing`,
@@ -185,23 +188,26 @@ never conflated. Results go into existing status, not a new resource:
 
 Each engine watch registers once its own capability is available. After that,
 its informer re-lists and re-watches by itself when the API is removed and
-restored, so the controller never restarts for a late or returning engine.
+restored. Therefore the controller never restarts for a late or returning
+engine.
 
 A Ready binding is otherwise not requeued, so a capability trigger rechecks
 every capability each poll interval. When any result changes, it
 re-reconciles every binding for delivery and assessment. This covers an
 engine that is installed, removed, or loses or regains permissions.
-`/healthz` and `/readyz` don't depend on Kyverno.
+`/healthz` and `/readyz` do not depend on Kyverno.
 
 **Kyverno's own permissions.** The policies of the official bundles need
-one grant on Kyverno's reports controller that the Kyverno chart doesn't
-include: `get`, `list` and `watch` on `pods/ephemeralcontainers`. Without it
-every delivered policy reports `RBACPermissionsGranted=False` and bindings
-stay `ReplacementPending`, in `Audit` as well as `Deny`. Neither Konstapel
-chart grants it: apply the operator example, after checking your
-installation's identities, as described in
+one grant on Kyverno's reports controller. The Kyverno chart does not include
+this grant. The grant is `get`, `list` and `watch` on
+`pods/ephemeralcontainers`. Without the grant every delivered policy reports
+`RBACPermissionsGranted=False` and bindings stay `ReplacementPending`, in
+`Audit` as well as `Deny`.
+
+Neither Konstapel chart grants the permission. Apply the operator example,
+after you check your installation's identities, as described in
 [Kyverno permissions for official bundles](integration/kyverno-rbac.md).
-Kyverno doesn't notice the grant by itself; the controller's bounded
+Kyverno does not notice the grant by itself. The controller's bounded
 readiness recheck makes the bindings ready without a restart, within 15
 minutes ([after applying the grant](integration/kyverno-rbac.md#after-applying-the-grant)).
 
@@ -222,24 +228,25 @@ order:
      (`config/rbac/controller/role.yaml`).
    - `EngineUnavailable`: check API server and aggregation health.
 
-   Each of these clears by itself once fixed. There's no restart.
+   Each of these clears by itself once fixed. There is no restart.
 2. **Is Konstapel serving?** `/healthz` and `/readyz` (probe port 8081) report
    the process. They stay healthy without Kyverno, so the endpoints for
    configuration admission and evidence downloads stay available.
 3. **Are the policies ready?** `EngineReady=True` (`Ready`) means every
-   desired policy is applied at the current revision and Kyverno reports it
-   ready. `ReplacementPending` means the engine has not accepted the policies
-   yet. Its message names the failing Kyverno readiness condition for each
-   policy, for example `RBACPermissionsGranted=False` (see
-   [readiness diagnostics](integration/targeting-api.md#readiness-diagnostics)
-   and, for missing `pods/ephemeralcontainers` verbs,
-   [Kyverno permissions](integration/kyverno-rbac.md)).
+   desired policy is applied at the current revision. It also means that
+   Kyverno reports each policy ready. `ReplacementPending` means the engine
+   has not accepted the policies yet. Its message names the failing Kyverno
+   readiness condition for each policy. An example is
+   `RBACPermissionsGranted=False`. For more information, see
+   [readiness diagnostics](integration/targeting-api.md#readiness-diagnostics).
+   For missing `pods/ephemeralcontainers` verbs, see
+   [Kyverno permissions](integration/kyverno-rbac.md).
    During an engine outage, already applied policies stay in place and keep
    enforcing.
-4. **Is the evidence complete?** That's `status.assessment.current`.
-   `policy reports unavailable: <reason>` means no evidence can be attributed:
-   completeness is never `Complete`, and scheduled snapshots stop until
-   reports are readable again.
+4. **Is the evidence complete?** That is `status.assessment.current`.
+   `policy reports unavailable: <reason>` means no evidence can be attributed.
+   In this case completeness is never `Complete`, and scheduled snapshots stop
+   until reports are readable again.
 
 ```sh
 kubectl get compliancebinding <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}'
@@ -253,17 +260,17 @@ these steps:
    (`EngineResourceMissing`), and recovers to delivery and enforcement when the
    API returns.
 2. It loses its engine and report permissions (`EngineAccessDenied`, with
-   reports unavailable) while the applied policy keeps enforcing, and recovers
-   when they're restored.
+   reports unavailable) while the applied policy keeps enforcing. It recovers
+   when the permissions are restored.
 3. A Kyverno rollout keeps the policy.
 4. The API is removed and restored while the controller runs, and the policy
    is re-delivered.
 
 None of these restarts the controller. The controller serves its probes and
-the admission webhook like a chart pod, and through every step `/readyz`
+the admission webhook like a chart pod. Through every step `/readyz`
 (informer sync and the webhook's verified certificate) passes and the webhook
-answers TLS: Kyverno is not a serving prerequisite, so its absence never
-removes the replica from its Service.
+answers TLS. This is because Kyverno is not a serving prerequisite. Its
+absence never removes the replica from its Service.
 
 Missing reports never establish compliance.
 `TestUnavailableReportsCannotEstablishCompliance` puts a passing,
@@ -274,14 +281,17 @@ evidence counts no pass, an active run keeps collecting and closes
 `Incomplete`, and delivery still reconciles without touching the applied
 policy. With reports readable again the same report counts.
 
-The exceptions capability gates nothing yet because there is nothing to gate:
-the native grant path of add-self-service-policy-exceptions isn't merged.
+The exceptions capability gates nothing yet because there is nothing to gate.
+The reason is that the native grant path of
+add-self-service-policy-exceptions is not merged.
 `TestRuntimeChartCannotActivateNativeExceptions` checks that no supported
 chart configuration, the exception webhooks and revocation processing
 included, grants any subject access to native `PolicyException` objects.
 Without `exceptions.webhooks.enabled` it also checks that no admission
-webhook is registered and the controller serves none; with it, only the two
-ComplianceException webhooks, which intercept `complianceexceptions` alone.
+webhook is registered and the controller serves none. When
+`exceptions.webhooks.enabled` is set, it checks that the only webhooks
+registered and served are the two ComplianceException webhooks, which
+intercept `complianceexceptions` alone.
 When that path lands, its activation consumes the exceptions capability
 result.
 
@@ -291,10 +301,12 @@ no in-process controller. It uninstalls the disposable cluster's Kyverno
 release, so neither `policies.kyverno.io` nor `wgpolicyk8s.io` is served.
 Kyverno's uninstall can leave the cleanup controller's `kyverno-cleanup-` and
 `kyverno-ttl-` webhook configurations behind, calling Services it removed.
+
 The test deletes each configuration that existed before its uninstall (same
-UID), is Kyverno-named and calls only missing Services, keeps everything
-else, and requires that none remains (`TestKyvernoLeftoverSelection` covers
-the selection). It then installs both charts as documented:
+UID), is Kyverno-named and calls only missing Services. The test keeps
+everything else and requires that no such configuration remains
+(`TestKyvernoLeftoverSelection` covers the selection). It then installs both
+charts as documented:
 1. Every controller and download replica becomes ready without Kyverno.
 2. A Deny binding reports `EngineAPINotServed` (or `EngineResourceMissing`).
    Its current evidence lists `no engine policies or reports can be read`,
@@ -307,13 +319,16 @@ the selection). It then installs both charts as documented:
 
 While Kyverno is absent, the same test also checks the installed release's
 API contract for every CRD in the CRD chart. It fails if the chart ships a
-CRD that the contract doesn't cover. Each check is a real API request,
+CRD that the contract does not cover. Each check is a real API request,
 authenticated as a user bound to one of the runtime chart's roles, or as the
 chart's ServiceAccounts:
 - **Defaults and admission fields.** A minimal object gets its schema
-  defaults: profile exception eligibility `Forbidden`; binding assessment
-  `24h`/`5m`/`2h`/`2160h`; destination `Retire`, `path` addressing and the
-  credential keys. The runtime chart's admission policies set a binding's
+  defaults:
+  - A profile gets exception eligibility `Forbidden`.
+  - A binding gets assessment `24h`/`5m`/`2h`/`2160h`.
+  - A destination gets `Retire`, `path` addressing and the credential keys.
+
+  The runtime chart's admission policies set a binding's
   `enforcementEpoch`, a request's `requester` and an attachment's
   `registeredBy` from the caller. A supplied epoch is overwritten, and an
   enforcement change advances it.
@@ -323,27 +338,26 @@ chart's ServiceAccounts:
   `docs/examples/evidence-signing` and `docs/examples/supporting-evidence`)
   are accepted.
 - **Status and protected fields.** Status sent on create or through the main
-  resource isn't stored, and immutable fields refuse changes.
+  resource is not stored, and immutable fields refuse changes.
 - **RBAC.** Only `konstapel-controller` may write any `/status`. Each role
   reads only its documented kinds' status, and a user with no Konstapel role
-  reads none. The controller can't create profiles, bindings or destinations,
-  and neither a viewer nor an attachment registrar can create a profile. Only the controller may create
-  Namespace-scope runs, which `konstapel-assessment-run-scope` enforces
-  through the chart's ConfigMap.
+  reads none. The controller cannot create profiles, bindings or destinations,
+  and neither a viewer nor an attachment registrar can create a profile. Only
+  the controller may create Namespace-scope runs, which
+  `konstapel-assessment-run-scope` enforces through the chart's ConfigMap.
 
 ## Runtime chart
 
-Install into `konstapel-system`: the shipped RBAC, admission policies and the
-controller's code all use that namespace. The `konstapel-controller`
+Install into `konstapel-system`, because the shipped RBAC, admission policies
+and the controller's code all use that namespace. The `konstapel-controller`
 ServiceAccount is the one the admission policies authorize. The chart
 renders:
 
 - **Controller Deployment.** `konstapel controller` from the digest-pinned
   image, with `--leader-elect=true` (always on, even with one replica) and
-  `--shutdown-timeout` from `controller.shutdownTimeoutSeconds` (45s), and
-  the four `--collection-*` evidence collection limits from
-  `controller.collection`, always rendered (their defaults are the
-  controller's own).
+  `--shutdown-timeout` from `controller.shutdownTimeoutSeconds` (45s). The
+  chart always renders the four `--collection-*` evidence collection limits
+  from `controller.collection`. Their defaults are the controller's own.
   - **Rollout and placement:** two replicas, rolling update with
     `maxUnavailable: 0` and `maxSurge: 1`, and preferred (never required)
     hostname anti-affinity at weight 100. `controller.affinity` replaces that
@@ -358,21 +372,21 @@ renders:
   - **Selector:** stable across revisions (name, instance, component). No
     version or template hash.
 - **OCI policy bundles** (off by default). With `bundles.sourcesConfigMap`
-  set, the controller also gets the four `--bundle-*` flags, a per-pod
-  size-limited `emptyDir` for the content cache at
+  set, the controller also gets the four `--bundle-*` flags. It also gets a
+  per-pod size-limited `emptyDir` for the content cache at
   `/var/lib/konstapel/bundles`, and a `konstapel-controller-bundles` Role and
-  RoleBinding; see [OCI policy bundles](#oci-policy-bundles). With it empty
-  (the default) the render is unchanged.
+  RoleBinding. See [OCI policy bundles](#oci-policy-bundles). With
+  `bundles.sourcesConfigMap` empty (the default) the render is unchanged.
 - **External provider client** (off by default). With
   `externalProviders.enabled`, the controller also gets
   `--external-provider-client-cert-dir` and a read-only mount of
-  `externalProviders.clientCertSecretName`, and nothing else; see
-  [External assessment providers](#external-assessment-providers). Disabled
-  (the default), the render is unchanged.
+  `externalProviders.clientCertSecretName`, and nothing else. See
+  [External assessment providers](#external-assessment-providers). Without
+  `externalProviders.enabled` (the default), the render is unchanged.
 - **PodDisruptionBudget.** `minAvailable: 1` with the same selector, only when
   `replicaCount > 1`. Development values (`replicaCount: 1`) omit it.
-- **RBAC.** The ServiceAccount; ClusterRoleBindings to `konstapel-controller`
-  and `konstapel-controller-assessments`; a RoleBinding to the Role in
+- **RBAC.** The ServiceAccount. ClusterRoleBindings to `konstapel-controller`
+  and `konstapel-controller-assessments`. A RoleBinding to the Role in
   `konstapel-system` for the leader-election Lease, Events, Secrets and
   ConfigMaps. See
   [Controller ServiceAccount boundary](#controller-serviceaccount-boundary)
@@ -380,106 +394,115 @@ renders:
 - **Copied manifests.** `scripts/charts/runtime.sh` copies these unchanged as
   `templates/generated-*.yaml`, and `scripts/generate.sh --check` keeps them
   current:
-  - the generated controller roles (`config/rbac/controller/role.yaml`);
-  - the role catalog (`config/rbac/*.yaml`: compliance admin and viewer,
-    assessment operator and requester, exception editor, evidence download,
-    evidence attachment registrar, uploader, reader and downloader, evidence
-    signing recoverer and recovery reader);
-  - the admission policies (`config/admission/*.yaml`, with their parameter
+  - The generated controller roles (`config/rbac/controller/role.yaml`).
+  - The role catalog (`config/rbac/*.yaml`). The roles are compliance admin
+    and viewer, assessment operator and requester, exception editor and
+    evidence download. They also include evidence attachment registrar,
+    uploader, reader and downloader, and evidence signing recoverer and
+    recovery reader.
+  - The admission policies (`config/admission/*.yaml`, with their parameter
     ConfigMap).
 
 **Rejected at render time:**
-- a namespace other than `konstapel-system`;
-- a missing `image.digest`;
-- `controller.shutdownTimeoutSeconds` that isn't below
-  `terminationGracePeriodSeconds`;
-- `download.shutdownDrainSeconds` that isn't below
-  `terminationGracePeriodSeconds`;
-- `podDisruptionBudget.minAvailable` that isn't below `replicaCount`, or
+- A namespace other than `konstapel-system`.
+- A missing `image.digest`.
+- `controller.shutdownTimeoutSeconds` that is not below
+  `terminationGracePeriodSeconds`.
+- `download.shutdownDrainSeconds` that is not below
+  `terminationGracePeriodSeconds`.
+- `podDisruptionBudget.minAvailable` that is not below `replicaCount`, or
   below `download.replicaCount` when the download server runs more than one
   replica.
 - `download.attachments.maxBytes` above `download.maxTempBytes`, or a
   `download.attachments.timeout` above `1h`.
 - `controller.collection.pageSize` above `maxObjects`, `maxRequests` below
   the pages `maxObjects` takes at `pageSize`, or `maxBytes` below one page of
-  4096-byte objects; the schema rejects each value out of its range.
+  4096-byte objects. The schema rejects each value out of its range.
 - `bundles.referencedSecrets` or `bundles.referencedConfigMaps` without
-  `bundles.sourcesConfigMap`; a `bundles.cache.sizeLimit` that isn't larger
-  than `bundles.cache.capacity`; a `bundles.refreshInterval` above `5m`; the
-  sources ConfigMap listed among `bundles.referencedConfigMaps`.
+  `bundles.sourcesConfigMap`.
+- A `bundles.cache.sizeLimit` that is not larger than
+  `bundles.cache.capacity`.
+- A `bundles.refreshInterval` above `5m`.
+- The sources ConfigMap listed among `bundles.referencedConfigMaps`.
 - `externalProviders.enabled` without `externalProviders.clientCertSecretName`,
   or the name without `enabled`.
 
 **Download server and TLS.** With `download.enabled` (the default), the chart
 also renders the evidence download server:
-- a `konstapel-download` ServiceAccount bound to the shipped download roles;
-- a Deployment with two replicas and the same rollout, placement and
-  hardening as the controller;
-- the `konstapel-download` Service (port 443, every ready replica, no session
-  affinity);
-- a PodDisruptionBudget.
+- A `konstapel-download` ServiceAccount bound to the shipped download roles.
+- A Deployment with two replicas and the same rollout, placement and
+  hardening as the controller.
+- The `konstapel-download` Service (port 443, every ready replica, no session
+  affinity).
+- A PodDisruptionBudget.
 
 The server reads its certificate from a Secret holding `tls.crt`, `tls.key`
 and `ca.crt`. It refuses to start, and so never becomes ready, if any of these
 holds:
-- the key pair is missing or mismatched;
-- the certificate is expired or not yet valid;
-- the certificate doesn't cover `konstapel-download.<namespace>.svc`;
-- the certificate doesn't chain to `ca.crt`.
+- The key pair is missing or mismatched.
+- The certificate is expired or not yet valid.
+- The certificate does not cover `konstapel-download.<namespace>.svc`.
+- The certificate does not chain to `ca.crt`.
 
 The flags are `--tls-ca-file` and `--tls-server-name`. `download.attachments`
 sets the supporting-evidence limits (`--attachment-max-bytes`,
 `--attachment-timeout`, `--attachment-max-concurrent`) and source retention
-(`--attachment-retention`); see the [values contract](#values-contract).
+(`--attachment-retention`). See the [values contract](#values-contract).
 
 ### Protected-package readers
 
-A platform package whose supporting context names a document is protected:
-the download service serves it only to callers who also hold the
+A platform package whose supporting context names a document is protected.
+The download service serves it only to callers who also hold the
 cluster-wide document-read grant. Download services older than this feature
-don't read package descriptors and would serve it to anyone with run
-access. The controller therefore writes supporting evidence into a package
-only after checking the readers, each time a platform run with supporting
-entries closes:
+do not read package descriptors and would serve it to anyone with run
+access. Therefore the controller writes supporting evidence into a package
+only after it checks the readers. The controller checks them each time a
+platform run with supporting entries closes:
 
 - With `download.enabled`, the chart starts the controller with
   `--protected-package-readers=konstapel-download` and its own pod name
-  (`POD_NAME`). The check passes only while the `konstapel-download`
-  Deployment's template and every unfinished Pod its selector matches,
-  terminating ones included, run the controller's own image in their
-  `download` container. Both come from `image`, so an installation or upgrade
-  passes once the download rollout is complete.
-- With `download.enabled=false` the chart passes `none`: no Konstapel
-  service serves packages.
+  (`POD_NAME`). The check passes only while two things run the controller's
+  own image in their `download` container. These are the `konstapel-download`
+  Deployment's template and every unfinished Pod that its selector matches,
+  terminating ones included. Both come from `image`, so an installation or
+  upgrade passes once the download rollout is complete.
+- With `download.enabled=false` the chart passes `none`, which means that no
+  Konstapel service serves packages.
 - Run outside the chart without the flag, the controller never writes
   protected packages.
 
-While the check fails, during a download rollout, after an image was changed
-on one Deployment only, or when the controller can't read its own Pod or the
-Deployment, the run's supporting evidence is reported unavailable with
-reason `ProtectedReadersUnverified`. The package then carries no supporting
-context and no document copy, its coverage shows a blocking limitation, and
-its technical evidence is unaffected. The answer is frozen with the run's
-closure and is permanent for that run: verifying the readers later never
-rewrites a closed run ([supporting evidence](supporting-evidence.md)). The check uses the controller's existing read access to Pods and
-Deployments; the chart adds no permission. It doesn't follow a download
-service deployed outside the chart. Rolling the download service back below
-this version while protected packages are retained remains unsupported.
+While the check fails, the run's supporting evidence is reported unavailable
+with reason `ProtectedReadersUnverified`. The check fails during a download
+rollout. It also fails after an image was changed on one Deployment only, or
+when the controller cannot read its own Pod or the Deployment. The package of
+the run then carries no supporting context and no document copy. Its coverage shows a
+blocking limitation, and its technical evidence is unaffected.
+
+The answer is frozen with the run's closure and is permanent for that run.
+This means that a later check of the readers never rewrites a closed run
+([supporting evidence](supporting-evidence.md)).
+
+The check uses the controller's existing read access to Pods and
+Deployments. The chart adds no permission. The check does not follow a
+download service deployed outside the chart. A rollback of the download
+service below this version, while protected packages are retained, remains
+unsupported.
 
 `TestLiveHelmSupportingEvidence` (the `chart-integrations` group) installs both charts
 with non-default `download.attachments` values and checks them on every
 ready download replica. A document above the chart's upload limit is refused
-with 413, and one uploaded through the installed Service by the shipped
-uploader role is committed with the chart's retention. While the download
-Deployment declares another image (its surge replica never starts, so the
-current replicas keep serving), a platform run's package carries no
-supporting evidence and reports `ProtectedReadersUnverified`. Once the
-rollout is back on the controller's image, the next platform run's package
-holds the verified copy, and a platform operator reads it only with the
-shipped `konstapel-evidence-attachment-downloader` role.
+with 413. A document that the shipped uploader role uploads through the
+installed Service is committed with the chart's retention.
 
-`tls.mode` chooses
-where the Secret comes from:
+While the download Deployment declares another image, a platform run's
+package carries no supporting evidence and reports
+`ProtectedReadersUnverified`. The surge replica of this Deployment never
+starts, so the current replicas keep serving. Once the rollout is back on the
+controller's image, the next platform run's package holds the verified copy.
+A platform operator reads the copy only with the shipped
+`konstapel-evidence-attachment-downloader` role.
+
+`tls.mode` chooses where the Secret comes from:
 
 | `tls.mode` | Secret | Requires |
 | --- | --- | --- |
@@ -551,40 +574,42 @@ Who rotates depends on `tls.mode`:
   `ca.crt` in `konstapel-download-tls` once the leaf is reissued. Clients must
   then trust the new `ca.crt`.
 - **`secret`:** the operator updates the Secret in place. To change CAs without
-  breaking clients, first give clients a bundle trusting both CAs, then
-  replace `tls.crt`, `tls.key` and `ca.crt` together, then drop the old CA from
-  client trust.
+  breaking clients, do these steps in order. First, give clients a bundle that
+  trusts both CAs. Next, replace `tls.crt`, `tls.key` and `ca.crt` together.
+  Then remove the old CA from client trust.
 
 **Installed-image acceptance.** The `charts` acceptance group builds the
 controller image from the checkout (`scripts/image/build.sh`). It loads the
-image into the disposable kind node and names it by its manifest digest, then
-runs `TestLiveHelmInstall`, which uses only the cluster API and Helm:
+image into the disposable kind node and names it by its manifest digest.
+Then it runs `TestLiveHelmInstall`, which uses only the cluster API and Helm:
 1. It installs both charts with the pinned Helm, the runtime chart pinned to
    that digest with `pullPolicy: Never`.
 2. Both replicas become ready with the hardened pod spec, and one of them
    holds the Lease.
 3. The installed controller delivers a Deny binding, and a privileged Pod is
    denied.
-4. A scheduled run is collected, exported to OSCAL with C2P, and published
-   from inside the pod to a test-owned S3 service on the kind network. This
+4. A scheduled run is collected and exported to OSCAL with C2P. It is then
+   published from inside the pod to a test-owned S3 service on the kind
+   network. This
    proves the read-only root and the chart's bounded writable volumes are
    enough.
 5. The test installs with `docs/examples/charts/operator-tls.yaml` and a test CA. A platform operator
    downloads the package through the installed download server (port-forwarded
-   Service, TLS trusted only through that CA), and its SHA-256 matches the
-   receipt.
-   It then rotates the operator's Secret to a new CA and leaf. Every replica
-   serves the new certificate without restarting, and a download that trusts
-   only the new CA matches the receipt. Next it installs a certificate for the
-   wrong name: every replica stops being ready but keeps rejecting
-   unauthenticated downloads. Restoring a valid Secret makes them ready again,
+   Service, TLS trusted only through that CA). The SHA-256 of the package
+   matches the receipt.
+   The test then rotates the operator's Secret to a new CA and leaf. Every
+   replica serves the new certificate without restarting, and a download that
+   trusts only the new CA matches the receipt. Next the test installs a
+   certificate for the wrong name. As a result, every replica stops being
+   ready but keeps rejecting unauthenticated downloads. Restoring a valid Secret makes them ready again,
    still without restarts.
 6. After uninstall, the operator's Secret still exists.
 7. The test reinstalls in the default `certManager` mode. The `charts` group
    installs cert-manager first, separately and pinned in
-   `scripts/runtime.env`. cert-manager issues `konstapel-download-tls` from the
-   chart's `konstapel-ca` for the Service's three DNS names, and a download that
-   trusts only that Secret's `ca.crt` matches the receipt.
+   `scripts/runtime.env`. In this mode, cert-manager issues
+   `konstapel-download-tls` from the chart's `konstapel-ca` for the Service's
+   three DNS names. A download that trusts only that Secret's `ca.crt` matches
+   the receipt.
 8. The test deletes the `konstapel-ca` and `konstapel-download-tls` Secrets.
    cert-manager reissues the CA and then the leaf. Every replica serves the
    new leaf without restarting, trusted through the new `ca.crt`.
@@ -602,15 +627,15 @@ The schema also rejects unknown values. Without
 `exceptions.webhooks.enabled` (the default) no webhook Service or
 configuration is rendered.
 `internal/charttest` checks the defaults, the development case, the download
-server and all three TLS shapes, that every binding refers to a shipped role,
-the controller ServiceAccount's exact effective Secret and ConfigMap rules,
-and the refusals.
+server and all three TLS shapes. It checks that every binding refers to a
+shipped role. It also checks the controller ServiceAccount's exact effective
+Secret and ConfigMap rules, and the refusals.
 
 ### Controller ServiceAccount boundary
 
 One ServiceAccount, `konstapel-system/konstapel-controller`, runs every
 controller feature, so its permissions are the union of everything bound to
-it. There is no per-feature identity: a defect in one feature's code runs
+it. There is no per-feature identity, so a defect in one feature's code runs
 with all of these grants. The bindings are:
 
 | Binding | Role | Scope | Source |
@@ -621,9 +646,9 @@ with all of these grants. The bindings are:
 | RoleBinding `konstapel-controller-bundles` (only with `bundles.sourcesConfigMap`) | Role `konstapel-controller-bundles` | `konstapel-system` | `templates/bundles.yaml` |
 | ClusterRoleBinding `konstapel-controller-metrics-auth` (only with `metrics.enabled`) | ClusterRole `konstapel-controller-metrics-auth` | cluster | `templates/metrics.yaml` |
 
-`externalProviders.enabled` adds no binding: its client certificate is a
-mounted Secret, and the registrations and `serverTrust` ConfigMaps it reads
-are covered by the grants below.
+`externalProviders.enabled` adds no binding. The reason is that its client
+certificate is a mounted Secret. The grants below cover the registrations and
+`serverTrust` ConfigMaps that it reads.
 
 Neither ClusterRole grants Secrets or ConfigMaps, so all such access is in
 `konstapel-system`. The effective Secret and ConfigMap access, and the
@@ -642,15 +667,15 @@ ConfigMap `get` by any name in `konstapel-system`. That covers evidence
 signing keys too, although the download server never reads them.
 
 Nothing has `list`, `watch`, `update`, `patch`, `delete` or
-`deletecollection` on Secrets, nor on ConfigMaps other than the named,
-field-selected watch of the bundle sources ConfigMap; no rule uses a
-wildcard; nothing reaches Secrets or ConfigMaps in another namespace. The
-orphan inventory used to declare ConfigMap `list`, which no code path used;
-it was removed.
+`deletecollection` on Secrets. Nothing has them on ConfigMaps, other than the
+named, field-selected watch of the bundle sources ConfigMap. No rule uses a
+wildcard. Nothing reaches Secrets or ConfigMaps in another namespace. The
+orphan inventory used to declare ConfigMap `list`, which no code path used.
+The declaration was removed.
 
 The same Role grants the leader-election Lease and Events, also only in
 `konstapel-system`. The grants are what the pinned client-go `LeaseLock`
-behind controller-runtime's election issues; no other code reads or writes
+behind controller-runtime's election issues. No other code reads or writes
 Leases:
 
 | Grant (in `konstapel-system`) | Election use | Why not narrower |
@@ -672,47 +697,51 @@ What this does not give you:
   a registry credential missing from the bundle values. Keep only Konstapel's
   own objects in this namespace.
 - **The bundle Role's `get` rules add nothing today.** The generated Role
-  already grants `get` on every Secret and ConfigMap here, so the bundle
+  already grants `get` on every Secret and ConfigMap here. So the bundle
   Role's only new privilege is the named `list`/`watch` of the sources
-  ConfigMap, and a reference missing from the bundle values is still read
-  rather than `Forbidden`. The rules record what bundles need and become
+  ConfigMap. A reference that is missing from the bundle values is still
+  read, and the read is not `Forbidden`. The rules record what bundles need and become
   operative if the generated grants are narrowed.
 - **Narrowing is a contract change.** Restricting Secret `get` to names
   would require listing every `credentialSecret` in chart values, as the
-  bundle values do; that is not implemented.
+  bundle values do. This narrowing is not implemented.
 
 Checks: `TestRuntimeChartControllerSecretConfigMapAccess`
 (`internal/charttest`) computes the union of every rule bound to the
-ServiceAccount from the rendered chart, with and without bundles, and
-asserts it exactly, along with allowed and denied requests;
+ServiceAccount from the rendered chart, with and without bundles. It asserts
+the union exactly, along with allowed and denied requests.
 `TestRuntimeChartControllerLeaseAccess` does the same for Leases.
 `scripts/generate.sh --check` (in `task check`) fails when the markers and
 `config/rbac/controller/role.yaml` or its chart copy disagree.
+
 `TestLiveHelmBundles` (charts acceptance group) asserts the same allowed and
 denied requests against a real API server, through impersonation of the
 ServiceAccount and SubjectAccessReview. `TestLiveHelmAvailability`
-(availability group) does so for Leases, and runs the election under these
-grants through Lease creation on a fresh install, renewal while a second
-replica contends, takeover after a rolling replacement, a restart from zero
-replicas and abrupt leader loss, failing on any refused Lease request in a
-controller log.
+(availability group) does so for Leases. It also runs the election under these
+grants. The run covers Lease creation on a fresh install and renewal while a
+second replica contends. It also covers takeover after a rolling replacement,
+a restart from zero replicas and abrupt leader loss. The test fails on any refused Lease
+request in a controller log.
 
 **Node reads.** The generated ClusterRole grants `get` on `nodes`, and
-nothing else on Nodes: no `list`, `watch`, write or subresource. The
-container inventory (only for a provider that declares
-`inventory: Containers`; no shipped provider does yet) reads the Node each
-in-scope Pod is assigned to, by name and uncached, to resolve that Pod's
-operating system. No Node informer or cache is started. Nodes are
-cluster-scoped, so RBAC cannot narrow the grant to some Nodes. Every Pod's
-`spec.nodeName` names its Node, so the ServiceAccount can in effect read
-every Node of the cluster, one at a time. The grant is present in every
-configuration, whether or not such a provider is installed
+nothing else on Nodes. It grants no `list`, `watch`, write or subresource. The
+container inventory applies only to a provider that declares
+`inventory: Containers`. No shipped provider declares it yet. The inventory
+reads the Node that each in-scope Pod is assigned to, by name and uncached,
+to resolve that Pod's operating system.
+
+No Node informer or cache is started. Nodes are cluster-scoped, so RBAC cannot
+narrow the grant to some Nodes. Every Pod's `spec.nodeName` names its Node, so
+the ServiceAccount can in effect read every Node of the cluster, one at a
+time. The grant is present in every configuration, whether or not a provider
+that declares `inventory: Containers` is installed
 ([assessment provider guide](assessment-providers.md)).
+
 `TestRuntimeChartControllerNodeAccess` asserts the exact Node grants in each
 chart configuration, and `TestControllerRoleReadsNodesByNameOnly` checks the
 generated role. `TestLiveContainerInventoryNodePlatform` (assessments
 acceptance group) checks the allowed and denied Node requests against a real
-API server, and resolves a Pod's platform from its real Node under these
+API server. It also resolves a Pod's platform from its real Node under these
 grants.
 
 **Metrics reviews (only with `metrics.enabled`).** The controller
@@ -736,11 +765,11 @@ With metrics disabled, nothing is bound.
 `metrics.enabled` adds.
 
 **No exception writes by default.** The ServiceAccount reads
-`complianceexceptions` and writes their status, nothing more: no rendered
-configuration without `exceptions.revocationProcessing.enabled`, the exception
-webhooks alone included, grants `create`, `update`, `patch` or `delete` on
-exceptions, `create` on `selfsubjectreviews`, or reads of webhook
-configurations. Those are the gated grant of
+`complianceexceptions` and writes their status. It does nothing more. Without
+`exceptions.revocationProcessing.enabled`, no rendered configuration grants
+`create`, `update`, `patch` or `delete` on exceptions, `create` on
+`selfsubjectreviews`, or reads of webhook configurations, even if the
+exception webhooks are enabled alone. Those are the gated grant of
 [exception revocation processing](#exception-revocation-processing), and
 `create`, `delete` and `deletecollection` are never granted.
 
@@ -764,7 +793,7 @@ configurations. Those are the gated grant of
 - `--webhook-cert-dir=/etc/konstapel/webhook-tls` and `--webhook-port=9443`
   on every controller replica, with the certificate Secret mounted read-only.
 
-That is all it enables. The controller gets no new permission: admission
+That is all it enables. The controller gets no new permission, because admission
 reads through its existing grants. Native Kyverno exceptions stay off, behind
 their own upstream gate ([external engine capabilities](#external-engine-capabilities)).
 Revocation processing stays off unless its own switch is set.
@@ -772,9 +801,11 @@ Revocation processing stays off unless its own switch is set.
 **Fail closed.** While the webhooks are enabled, every create and update of
 a `ComplianceException` is denied unless a ready controller replica admits
 it. That applies to everyone, cluster administrators included. It covers the
-first rollout, a time when no replica is ready (all down, or every
-certificate invalid), and a `caBundle` that doesn't verify the served
-certificate. Deletion isn't intercepted. Run two replicas (the default) in
+first rollout. It also covers a time when no replica is ready (all down, or
+every certificate invalid), and a `caBundle` that does not verify the served
+certificate.
+
+Deletion is not intercepted. Run two replicas (the default) in
 production.
 
 **TLS.**
@@ -786,7 +817,7 @@ production.
   with `cert-manager.io/inject-ca-from: konstapel-system/konstapel-webhook`,
   so cert-manager's CA injector, part of a default cert-manager
   installation, writes the issuing CA (the Secret's `ca.crt`) into their
-  `caBundle`. The issuer must provide `ca.crt`. With one that doesn't, the
+  `caBundle`. The issuer must provide `ca.crt`. With one that does not, the
   webhooks fail closed.
 - `tls.mode=secret`: set `exceptions.webhooks.tls.secretName`, a
   `kubernetes.io/tls` Secret with `tls.crt`, `tls.key` and `ca.crt` covering
@@ -816,8 +847,8 @@ helm upgrade konstapel oci://ghcr.io/backend-bunny/charts/konstapel --version <v
   --namespace konstapel-system --reset-then-reuse-values -f docs/examples/charts/exception-webhooks.yaml
 ```
 
-To disable, turn [revocation processing](#exception-revocation-processing)
-off first, then upgrade with `exceptions.webhooks.enabled=false`. cert-manager
+To disable, first disable [revocation processing](#exception-revocation-processing),
+then upgrade with `exceptions.webhooks.enabled=false`. cert-manager
 keeps the `konstapel-webhook-tls` Secret when the chart removes its
 Certificate, so delete it if you no longer need it. Without the webhooks,
 nothing authenticates acceptances or protects their records
