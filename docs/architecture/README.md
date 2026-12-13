@@ -39,7 +39,7 @@ The model has four views:
 
 - `index` is the system context. It shows the people, Konstapel and the systems around it.
 - `containers` shows the executables of Konstapel. A container is an executable program or a data store. It is not always one Pod.
-- `providers` shows the inside of the controller: how it selects a provider, collects evidence in the scope that the host froze, evaluates it and publishes the package.
+- `providers` shows the inside of the controller. It shows how the controller selects a provider, collects evidence in the scope that the host froze, evaluates it and publishes the package.
 - `security` shows who owns each identity and credential of the external providers, and which connections are allowed. The source worker and the evaluator have separate identities. No line joins them. Only the controller calls both.
 
 Each box states its status in its text:
@@ -69,7 +69,7 @@ Before you open a pull request:
 
 1. Run `scripts/docs-site.sh build`. The model must pass `likec4 validate`.
 2. Run `task docs:preview` and open `/Konstapel/architecture/`. Look at each changed view in the light mode and in the dark mode.
-3. Check that each box and each line states its status in the text, and that a partial or planned part has a dashed border.
+3. Check that each box and each line states its status in the text. Check that a partial or planned part has a dashed border.
 4. Ask an owner of the changed area to review the statements about that area. Describe the review in the pull request.
 
 ## Preview the site
@@ -112,9 +112,9 @@ The `checks` job of every pull request runs `scripts/docs-site.sh build`. The jo
 
 The build fails for each of these problems:
 
-- a broken link, a broken heading anchor or an unknown route;
-- an invalid model;
-- a link to a file that does not exist;
+- a broken link, a broken heading anchor or an unknown route.
+- an invalid model.
+- a link to a file that does not exist.
 - a change to `site/package-lock.json` during the build.
 
 ## Which documents are published
@@ -139,13 +139,13 @@ The plugin writes each decision to `site/link-report.json`. Git ignores this fil
 
 The workflow `.github/workflows/docs.yml` builds the site for each pull request and each `main` push that changes the documents, the site, the helper script or the Devbox pins. It uploads the artifact `docs-review-package` with three items:
 
-- the built site (`build/`);
-- the exact publication list (`publish-allowlist.txt`);
+- the built site (`build/`).
+- the exact publication list (`publish-allowlist.txt`).
 - the link-check report (`link-report.json`).
 
 The build job has read-only permissions.
 
-**The site is not deployed until the maintainer approves.** The `deploy` job runs only for `main`. It also needs the repository variable `DOCS_DEPLOY_APPROVED` to be `true`. If the variable has another value or does not exist, the job is skipped. The build and the artifact upload still run.
+**The site is not deployed until the maintainer approves.** The `deploy` job runs only for `main`. It also needs the repository variable `DOCS_DEPLOY_APPROVED` to be `true`. If the variable has another value or does not exist, GitHub skips the job. The build and the artifact upload still run.
 
 The `deploy` job is the only job with `pages: write` and `id-token: write`. It uses the `github-pages` environment, which accepts only `main`. A pull request cannot deploy. No file in the repository sets the variable. Tests in `scripts/ci/test_acceptance.py` check the gate, the permission scope and this rule.
 
@@ -168,7 +168,7 @@ After the approval, each change to the documents on `main` deploys without more 
 
 GitHub serves a project site under the name of the repository. For this reason, `site/docusaurus.config.js` sets `baseUrl: '/Konstapel/'`. We keep this setting for now.
 
-**Planned improvement:** when the project has a custom domain, the site is served from the root. Then make these changes:
+**Planned improvement:** when the project has a custom domain, GitHub serves the site from the root. Then make these changes:
 
 1. Set `baseUrl` to `/`.
 2. Set `url` to the new address.

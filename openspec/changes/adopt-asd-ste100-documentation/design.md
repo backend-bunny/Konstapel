@@ -186,6 +186,37 @@ No place needed the original wording to stay, except the "validate" word above.
 
 **Method assessment.** The extraction diff caught one real problem in the author text: a status word added by mistake (the control coverage row had "Implemented" twice). The lint caught two long paragraphs and one false present perfect. The lint did not catch the loss of a progressive meaning or an idiom ("lands"), so the human meaning review is necessary and it was useful. The extraction diff does not check status words that are not in its list, and it does not check the meaning of prose. Recommendation for the batches: keep the extraction diff script (move it to `scripts/docs-lint` if the maintainer agrees), and keep the meaning review.
 
+## Batch 3.1 findings (task 3.1)
+
+Batch on main 63ae3a6: `ARCHITECTURE.md`, `docs/architecture/README.md`, `docs/releases.md`, `docs/images.md` (7,062 words before and 7,349 after, as the lint counts them; the task estimate of 6,100 was low). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 74 to 6. Advisory findings went from 46 to 24.
+
+**Remaining hard findings and reasons.**
+- `synonym-rotation` "validate" and "check" (`ARCHITECTURE.md`), "verify" and "check" (`ARCHITECTURE.md`, `docs/images.md`, `docs/releases.md`): the words name different actions, or "check" is a noun or a job name (the `checks` job, "verify that `checks` ... succeeded"). Kept to keep the strength of the statement.
+- `synonym-rotation` "remove" and "delete" (`docs/architecture/README.md`, `docs/images.md`): "remove the site" and "remove the containers" are not the same action as "delete the variable" or "delete the private key". Kept.
+- `present-perfect` "has read" (`docs/architecture/README.md`): false positive. The text is "read-only permissions".
+
+**Advisory findings.** Passive voice remains for status wording ("is planned", "are deferred"), for adjectives that the lint reads as passive ("reconciled policy resources", "versioned package contracts", "read-only") and where the source does not name the actor ("is rejected", "is attached", "is serialized").
+
+**Checks.** The extraction diff (script in `/tmp`, not committed, extended with URLs, names, camel-case words, paths and modal words) shows no change in code, fenced blocks, comments, links, headings, bold terms, numbers and status words. Expected differences: list numbers in `docs/images.md` (two new numbered lists), and counts of "not", "cannot" and "must" that rise because contractions were written in full or because a sentence was split. Readers of the four files: `scripts/ci/test_image_signature_payload.py` reads `docs/images.md` and needs the `jq` line in "Verify" unchanged (it is unchanged, and the test passes). `docs/releases.md#automation-app` and `docs/images.md#verify` are linked from workflows and scripts, and no heading changed. No other test reads the four files. The site build passes.
+
+**Meaning review (judgment points).**
+- `docs/releases.md` "(one-time package visibility steps for owners, retries and conflicts included)": the source does not say what "included" refers to. The new text says that the linked section includes them.
+- `docs/releases.md` "GitHub opens the release PR's `pull_request` runs held at Approval required" became "GitHub holds the `pull_request` runs ... at Approval required". The meaning is the same.
+- `docs/releases.md` "even if `main` has moved" became "even if a newer commit is on `main`" (the present perfect is removed).
+- `docs/releases.md` "confirm that its runs start" became "check that". `docs/releases.md` "pick up the fix" became "include the fix".
+- `docs/releases.md` publish step 4 (61 words) became a nested list with the same five items.
+- `docs/images.md` "Tests exercise ..." became "The tests run ... They check ...". "Exercise" is not a simple verb for a test. A reviewer must confirm that "run" fits policy generation and the handshake, and that "check" fits the other items.
+- `docs/images.md` the sentence about `scripts/image/go-notices.py` (one sentence with a colon and four clauses) became short sentences, and the failure cases became a list. The review list for a version bump became a numbered list. "confirm" became "check". "should be removed" kept "should".
+- `ARCHITECTURE.md` "Konstapel must account for plugin failures" became "must handle plugin failures".
+- `ARCHITECTURE.md` "missing reports cannot erase targets" became "cannot delete targets".
+- `ARCHITECTURE.md` "Only a package ... is also re-evaluated" became "Replay re-evaluates a package only when its capture records every evaluation input". The actor "Replay" is from the heading of the linked section.
+- `ARCHITECTURE.md` "SelfService eligibility ... is rejected" stays passive because the source does not name the actor.
+- `docs/architecture/README.md` was already in STE style. Only the lint findings changed.
+
+**Effort.** About 7,300 words. Most of the work was the long sentences in `docs/releases.md` and `docs/images.md`. The extraction diff caught no wrong change. A review of the numbers in lists is needed because new numbered lists add numbers.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
