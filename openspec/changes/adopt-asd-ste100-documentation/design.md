@@ -274,6 +274,37 @@ Batch on main 010d921: `docs/integration/external-provider-quickstart.md`, `exte
 
 **Effort.** About 7,000 words. The conformance tables and the dated verification record cost the most.
 
+## Batch 3.4 findings (task 3.4)
+
+Batch on main 561eb4b: `docs/integration/assessment-loop.md`, `bundle-audit-walkthrough.md` and `external-provider-chart.md` (6,974 words before and 7,683 after, as the lint counts them; the task estimate was 8,600). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 156 to 6. Advisory findings went from 73 to 25.
+
+**Remaining hard findings and reasons.** All six are `synonym-rotation`. Each pair names a different action or a fixed name: the heading "Verify the release independently" (`bundle-audit-walkthrough.md`) and the heading "Verify and install" (`external-provider-chart.md`) must stay, because links and the `reference-provenance-v1` build type depend on headings, and the text near them also "checks" a value; "uninstall" a chart and "remove" recomputation (`external-provider-chart.md`); "validate" a retained package offline and "check" a header or a value; "get" as the RBAC verb of the worker (`get` on Namespaces) and "fetch" a payload; the operation status "confirmed" after a cancellation and "check" a value.
+
+**Advisory findings.** Passive voice remains where the actor is unknown, or where the sentence states a status ("is not acknowledged", "is retained", "is shown"). Sentences with a known actor were rewritten.
+
+**Which acceptance runs read these documents.** The only machine readers are `scripts/examples/reference-provider-signing.sh` (the signing fixture, acceptance group `providers`) and `scripts/ci/test_image_signature_payload.py`. The signing fixture fails if `external-provider-chart.md` stops quoting any of 15 lines, all in fenced blocks (the `Verify and install` commands and the keyed `TRUST` and `PULL` lines). The Python test requires the verbatim payload filter after each `cosign verify` of `bundle-audit-walkthrough.md`. The signing script builds the provenance build type from the anchor `#reference-provenance-v1` of `external-provider-chart.md` (the heading `Reference provenance v1`, which did not change). `bundle-audit-walkthrough.md` states that no CI workflow runs it. `assessment-loop.md` has no machine reader. `internal/charttest/reference_provider_test.go` and `scripts/examples/reference-provider-signing.sh` name `external-provider-chart.md` in comments.
+
+**Checks.** The extraction diff (script in `/tmp`, not committed) shows no change in fenced blocks, headings, links, URLs, comments, status words and numbers. Expected differences: counts of "not", "no", "never", "only", "must" and "should" (contractions and split sentences, "should not publish" for "that should be published", "Each rejection has" for "for ... exact denial reason"), list numbers that the rewrite adds (the source-update steps of `assessment-loop.md`, the repeat steps of `bundle-audit-walkthrough.md`), a few more code spans (`diagnostics/`, `serverName`, `evaluation.json`) where the rewrite repeats a name instead of a pronoun, and slash words that the rewrite splits ("go.mod/go.sum", "regular/init/ephemeral"). The check also reports one status word ("implemented" to "Not implemented" in the sentence "Remote-cluster management is not implemented"), a case difference that the matcher counts. The signing script quote check (all 15 lines found with `grep -F`), `scripts/ci/test_image_signature_payload.py` and `scripts/ci/test_docs_lint.py` pass. The site build passes. No fenced block and no heading changed, so the live acceptance groups were not run locally. CI runs them.
+
+**Meaning review (judgment points).**
+- `assessment-loop.md` "Pass/fail/warn/ warning/error map to their corresponding C2P outcomes" keeps the original slash spelling, so no mapping changes.
+- `assessment-loop.md` "No remote-cluster management is implemented" stays a passive status notice ("is not implemented").
+- `assessment-loop.md` "not evidence that should be published" became "not evidence and you should not publish it". The strength of "should" stays.
+- `assessment-loop.md` "the policy ... rejects ... for this policy's exact denial reason" became "rejects ... Each rejection has the exact denial reason of this policy". A reviewer must confirm the same check.
+- `assessment-loop.md` the lists of "capture.json version 1 holds" and of the completeness conditions are bulleted lists with the same items.
+- `bundle-audit-walkthrough.md` "This page is run by hand; no CI workflow runs it" became "A person runs this page by hand. No CI workflow runs it". The statement that CI does not run the page is unchanged.
+- `bundle-audit-walkthrough.md` the step 10 troubleshooting note became three numbered repeat steps. The `kubectl create -f - <<<` command is unchanged. "In the run where we saw this" and "We saw this once" keep the first person of the source.
+- `bundle-audit-walkthrough.md` "The profile resolved only after the controller fetched ..., verified ..., and validated the content" became "completed three actions". The third action reads "verified that the content is valid".
+- `external-provider-chart.md` "Verifying and installing the digest-pinned image is the installation boundary, not proof from the endpoint" became "The installation boundary is the step where you verify and install the digest-pinned image. It is not proof from the endpoint." A reviewer must confirm the meaning.
+- `external-provider-chart.md` "This procedure has not been run against GitHub-generated provenance" became "The project did not run this procedure against GitHub-generated provenance". The actor "the project" is new.
+- `external-provider-chart.md` "Cosign up to 3.1.3 also counted the publisher's attestations as signatures" keeps the version numbers. The colon after "signature itself" became a sentence break.
+- `external-provider-chart.md` the "Tests" list: long items became nested lists with the same members. The sentence "a ServiceAccount without the role is refused" keeps its passive form.
+- `external-provider-chart.md` "Roll back" stays as the name of the operation (heading "Rollback limits"). The sentence of the evaluator compatibility bullet changed from one sentence to three, with the same two cases.
+
+**Effort.** About 7,700 words. The chart document (Install steps, Tests list) cost the most.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
