@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.acceptance-scope.outputs.groups) }}
+        group: ${{ fromJSON(needs.acceptance-scope.outputs.acceptance-groups) }}
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ fromJSON(needs.acceptance-scope.outputs.job-timeouts)[matrix.group] }}
     steps:
