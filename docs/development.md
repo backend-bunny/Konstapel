@@ -363,6 +363,7 @@ toolchain; run `devbox run -- go clean -cache` after such an update.
 | Go modules and required compiler version | `go.mod` and `go.sum`, with matching Devbox Go pin |
 | Kyverno chart version/checksum and test images | `scripts/runtime.env` |
 | Trivy Operator chart, operator and scanner pins and the Trivy fixture workload images | `scripts/runtime.env`; fixtures recaptured with `scripts/capture-trivy-fixtures.sh` (`testdata/trivy-operator`; its `correlation`, `scanner-behavior`, `evaluation-time` and `attribution` scenarios write the subdirectories of the same names) |
+| Grafana, k8s-sidecar and Grafana Operator pins, and the vendored `GrafanaDashboard` CRD | `scripts/runtime.env`, and `scripts/fetch-grafana-operator.sh --refresh` for the CRD in `testdata/charts/grafana-operator` |
 | GitHub Actions and CI Devbox version | `.github/`, with the matching Devbox schema version |
 | Documentation site (Docusaurus, LikeC4, React) | `site/package.json` exact pins and `site/package-lock.json`, with the Devbox Node pin |
 | Reviewed policy/NIST content and provenance | `content/` and its checksums |
@@ -399,6 +400,14 @@ CRDs the chart tests validate rendered objects against is pinned by
 (`testdata/charts/prometheus-operator`) in `scripts/runtime.env`. Renovate
 proposes the version; `scripts/fetch-operator-crds.sh --refresh` renews the
 files and prints the checksum, and `task deps:check` fails until they agree.
+
+The Grafana Operator release uses the same method. The pin is
+`KONSTAPEL_GRAFANA_OPERATOR_VERSION`, with checksums of the release asset, the
+vendored `GrafanaDashboard` CRD and the install manifest. Renovate proposes the
+version. Run `scripts/fetch-grafana-operator.sh --refresh` to renew the CRD file
+and print the new checksums. `task deps:check` fails until they agree. The
+Grafana and k8s-sidecar images each have a tag and a digest pin. A chart test checks
+that the vendored CRD still supports the dashboard delivery fields.
 
 Kyverno chart and CLI updates are grouped. `task deps:check` verifies the chart's
 actual `appVersion` against the CLI pin and verifies the chart archive checksum.
