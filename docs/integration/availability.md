@@ -4,7 +4,7 @@
 the cross-feature availability tests. [Helm charts](../charts.md)
 (`add-helm-oci-distribution`) owns the Deployment, Services, PDB, scheduling and
 values that use this contract. This page is the integration contract between
-the two. It names only interfaces that exist in merged code; everything else is
+the two. It names only interfaces that exist in merged code. Everything else is
 marked unavailable.
 
 ## Entry points
@@ -12,7 +12,7 @@ marked unavailable.
 | Process | Command | Leadership | Status |
 | --- | --- | --- | --- |
 | Controller | `konstapel controller` (`cmd/konstapel/controller.go`, `controller.NewManager`) | Elected: reconcilers, the capability trigger and deferred engine watches run only on the Lease holder | available |
-| Exception admission webhooks | the controller's webhook server (`--webhook-cert-dir`, port 9443) | none: served on every replica | acceptance admission is implemented and served by every replica when `--webhook-cert-dir` is set; the chart doesn't deploy it, because native exception enablement (add-self-service-policy-exceptions) waits on an upstream Kyverno release |
+| Exception admission webhooks | the controller's webhook server (`--webhook-cert-dir`, port 9443) | none: served on every replica | acceptance admission is implemented and served by every replica when `--webhook-cert-dir` is set; the chart does not deploy it, because native exception enablement (add-self-service-policy-exceptions) waits on an upstream Kyverno release |
 | Evidence downloads | `konstapel download-server` (`--listen :8443`) | none: a separate stateless process reading run status and the pinned destination | available; the chart renders it as its own two-replica Deployment |
 | Probes | `GET /healthz`, `/readyz` on `--health-probe-bind-address` (`:8081`) | independent of leadership and engine health | available; see [Serving readiness versus leadership](#serving-readiness-versus-leadership). The download server answers `/healthz` and `/readyz` over HTTPS on `:8443`. |
 
@@ -33,9 +33,9 @@ marked unavailable.
   lease > renew > 1.2 × retry (client-go's jitter). Invalid timings never fall
   back to running without election.
 - **No Lease access.** A candidate without Lease permissions is never elected
-  and never reconciles. The timings aren't a recovery SLA: takeover after a
-  graceful leader stop took about 20s in `TestLiveLeaderElection`, because the
-  Lease expires rather than being released.
+  and never reconciles. The timings are not a recovery SLA. Takeover after a
+  graceful leader stop took about 20s in `TestLiveLeaderElection`. The reason
+  is that the Lease expires. The leader does not release it.
 
 ## What runs where
 
@@ -59,7 +59,7 @@ workers start. A new leader therefore never acts on a partial view.
 two custom runnables. `TestLiveLeaderElection` gives each candidate its own
 user agent and edits a binding while both run. The test then checks the field
 managers of the binding, its profile, its engine policies, the Lease and every
-Event: the follower's agent appears on none of them, and the leader's does.
+Event. The follower's agent appears on none of them, and the leader's does.
 
 ## Serving readiness versus leadership
 
@@ -73,18 +73,18 @@ needs to know which one holds the Lease.
 | Controller (`:8081/readyz`) | its informer caches finished their initial sync (`informers`), and, when webhooks are served, the webhook server answers TLS with a verified, unexpired certificate (`webhook`) | it is starting and the caches have not synced; a webhook certificate rotation was rejected or the served certificate expired; it is shutting down (termination signal or leadership loss) | leadership, Kyverno health (reported in binding Conditions), bundle sources (OCI content is unavailable per binding; exception admission denies the affected namespace's acceptances as `Unresolved`), S3 |
 | Download server (`:8443/readyz`, HTTPS) | its mounted certificate is valid and verified | the mounted TLS is invalid, the served certificate has expired, or it is shutting down | the controller, leadership, S3 (a backend outage fails only the affected downloads with `503`) |
 
-Liveness and startup (`/healthz`) check only that the process serves; they
+Liveness and startup (`/healthz`) check only that the process serves. They
 never depend on the API server, an external service or leadership.
 
 controller-runtime starts the probe server before the caches, so until 3.1 a
 starting replica answered `/readyz` before its view had synced. The
-`informers` check latches once the initial sync completes: informers relist
-on their own afterwards, and an informer the leader adds later for an absent
+`informers` check latches once the initial sync completes. Informers relist
+on their own afterwards. An informer that the leader adds later for an absent
 engine API never takes a serving replica out of its Service.
 
 The webhook certificate (`tls.crt`, `tls.key` in `--webhook-cert-dir`) is
 handled like the metrics and download certificates. It must be valid at
-startup, or the controller exits. Every 10s it is re-read; a rotation is
+startup, or the controller exits. Every 10s it is re-read. A rotation is
 served only once it verifies. Until then the last good certificate keeps
 serving and `/readyz` fails, so the replica leaves its Service while
 `/healthz` keeps it alive.
@@ -107,7 +107,7 @@ download pod also serves directly with no controller running at all (see
 - **Downloads.** Retry the same URL with a fresh token. Any ready replica
   answers, and there is no session state to resume. Answers:
   - `503` and `429` are temporary: retry after the `Retry-After` header (30s).
-  - `401` and `403` mean authenticate or authorize again; retrying doesn't
+  - `401` and `403` mean authenticate or authorize again. Retrying does not
     help.
   - `409` means not published yet.
   - `410` means expired or handed off.
@@ -115,56 +115,56 @@ download pod also serves directly with no controller running at all (see
   An interrupted transfer restarts from the beginning, because there are no
   range requests.
 - **Kubernetes API writes** (bindings, profiles, requests). Clients talk to
-  the API server, not to Konstapel, so leadership changes don't affect them.
+  the API server, not to Konstapel, so leadership changes do not affect them.
   A new leader reconciles everything from the current state after the Lease
   changes hands, which took about 20s in tests.
 - **Exception admission webhooks.** Every ready replica serves them with the
   same checks, and none forwards to the leader. Both webhooks fail closed
-  (`failurePolicy: Fail`): a request that reaches no replica is rejected and
+  (`failurePolicy: Fail`). A request that reaches no replica is rejected, and
   the client retries it. Admission reads profiles, bindings and namespaces
-  through the API server on every request, so a central restriction applies
-  on every replica at once, also while no replica leads. The leader only
+  through the API server on every request. A central restriction therefore
+  applies on every replica at once, also while no replica leads. The leader only
   persists acceptance snapshots afterwards, exactly as admitted.
 
 ## Shutdown and leadership loss
 
 | Setting | Default | Flag |
 | --- | --- | --- |
-| Controller shutdown budget | `45s`: runnables must stop by then, and the process exits even if one doesn't | `konstapel controller --shutdown-timeout` |
+| Controller shutdown budget | `45s`: runnables must stop by then, and the process exits even if one does not | `konstapel controller --shutdown-timeout` |
 | Download drain | `20s`: accepted downloads may finish, then remaining connections are closed | `konstapel download-server --shutdown-drain` |
 | Pod termination grace | `60s` (Helm), leaving headroom above both | — |
 
 - **Readiness.** From the termination signal on, `/readyz` fails (the
   `shutdown` check) while the controller drains, so the replica leaves service
   endpoints first. `/healthz` is unaffected.
-- **Interrupted downloads.** A long download can't hold termination open. Its
+- **Interrupted downloads.** A long download cannot hold termination open. Its
   client retries the whole download with fresh authorization, because there
-  are no resumable ranges. There are no shell `preStop` hooks: the image has no
-  shell.
+  are no resumable ranges. There are no shell `preStop` hooks, because the image
+  has no shell.
 - **Leadership loss.** When the Lease is lost, controller-runtime cancels
-  every leader-only runnable (reconcilers, the capability trigger, deferred
-  engine watches, metric owner projections, which are cleared) and the
-  manager exits with `leader election lost`. It doesn't
-  linger as an unelected process; the pod restarts and becomes a candidate
+  every leader-only runnable. These are the reconcilers, the capability
+  trigger, deferred engine watches and metric owner projections, which are
+  cleared. The manager exits with `leader election lost`. It does not
+  linger as an unelected process. The pod restarts and becomes a candidate
   again.
 - **No child processes.** The controller runs no C2P child processes. Only the
   `konstapel` CLI starts the provider plugin, so there are no children to
   terminate.
-- **Interrupted work.** Durable recovery handles interrupted work: frozen
-  captures and staged packages are recovered on the next leader, and loss
+- **Interrupted work.** Durable recovery handles interrupted work. Frozen
+  captures and staged packages are recovered on the next leader. Loss
   before durable staging is `CaptureLost` (see the assessment contract).
 
 `TestLiveBoundedShutdown` checks three things:
-1. readiness fails once termination begins;
-2. a runnable that ignores cancellation can't hold the process past a 3s
-   budget;
+1. readiness fails once termination starts.
+2. a runnable that ignores cancellation cannot hold the process past a 3s
+   budget.
 3. when another holder takes the Lease, the leader's work is cancelled within
    5s and the manager exits with `leader election lost`.
 
 ## Metrics across leadership changes
 
 The [metrics](metrics.md) owner projections (binding summaries, capabilities,
-the storage backlog and domain readiness) are leader-scoped; operation
+the storage backlog and domain readiness) are leader-scoped. Operation
 counters are process-local on every replica. `NewManager` registers the
 Hub's leadership term (`observability.Leadership`) and one refresher per
 enabled domain as leader-only runnables, so they follow the same Lease as
@@ -179,11 +179,13 @@ the reconcilers:
 | Restart | a fresh process with counters at zero (`resets()` in PromQL) and nothing remembered; it owns projections only after it is elected again |
 
 `TestLiveLeaderObservability` (`admission` group) checks this in-process
-with the real Lease and two managers, each with its own Hub, sampled every
-25 ms. Before the leader loses the Lease, the follower exposes no owner
-series. When another holder takes the Lease, the former leader's Hub is
-cleared, a write for its old term is refused, and nothing reappears. At no
-sample do both Hubs expose owner projections. The successor never exposes a
+with the real Lease and two managers. Each manager has its own Hub. The test
+samples the Hubs every 25 ms. Before the leader loses the Lease, the follower
+exposes no owner series. When another holder takes the Lease, the former
+leader's Hub is cleared, a write for its old term is refused, and nothing
+reappears. At no sample do both Hubs expose owner projections.
+
+The successor never exposes a
 ready domain without that domain's binding or backlog series. Its binding
 series are equal to the former leader's, rebuilt from the API. Its Hub
 clears again when it stops. Through Prometheus on the Helm-installed chart,
@@ -198,18 +200,18 @@ kubectl -n konstapel-system get lease konstapel-controller-leader-election \
 kubectl -n konstapel-system get events --field-selector reason=LeaderElection
 ```
 
-- **Holder.** `holderIdentity` is `<pod name>_<random>`; the part before
+- **Holder.** `holderIdentity` is `<pod name>_<random>`. The part before
   `_` is the pod that leads. Each process has its own suffix, so a
   restarted pod shows a new identity.
 - **Liveness.** `renewTime` advances every couple of seconds while the
   holder is healthy. A `renewTime` older than `leaseDurationSeconds` (15s)
   means the Lease has expired and is free to take.
 - **Changes.** `leaseTransitions` counts takeovers. Expect one more per
-  leader loss, upgrade step or node failure; steady growth without such
+  leader loss, upgrade step or node failure. Steady growth without such
   events means leaders keep losing renewal (API latency, CPU starvation).
 - **Metrics.** Exactly one pod should report `konstapel_observation_ready 1`
-  per enabled domain, and it should be the holder. A ready pod that isn't
-  the holder is a stale target: check its scrape.
+  per enabled domain, and it should be the holder. A ready pod that is not
+  the holder is a stale target. Check its scrape.
 
 ### Permission failures
 
@@ -218,9 +220,9 @@ The chart's Role grants Lease `get`/`update` of
 `konstapel-system`, and Event `create`/`patch` ([Leader election](#leader-election)).
 Without them:
 
-- A candidate that can't read or update the Lease is never elected and
+- A candidate that cannot read or update the Lease is never elected and
   never reconciles. Election is never skipped.
-- A leader that loses access can't renew: its log shows
+- A leader that loses access cannot renew. Its log shows
   `leases.coordination.k8s.io "konstapel-controller-leader-election" is forbidden`,
   then `leader election lost`, and the pod restarts. It keeps serving probes
   and metrics, but owns nothing, so `KonstapelObservationUnavailable` fires
@@ -243,7 +245,7 @@ Without them:
 ### Measured recovery
 
 These are test measurements, not service levels. Takeover waits for the
-Lease to expire (15s by default; nothing releases it early), then for the
+Lease to expire (15s by default, and nothing releases it early), then for the
 successor's refreshers to republish. Cache sync, API latency and host load
 add to both.
 
@@ -257,7 +259,7 @@ add to both.
 | Leader cut off from the API server under traffic (`TestLiveHelmFailoverTraffic`) | Helm, two workers | Lease taken 18.1s after the cut (one CI run); the cut-off process had exited by then; ready again as a follower 10.0s after the API returned |
 | Lease access removed, then restored (`TestLiveHelmMonitoringFailover`) | Helm | leader restarted 12s after losing access; `KonstapelObservationUnavailable` firing 90s after (1m hold); one owner 9s after access returned |
 
-Alerts that need an owner domain can't fire while no replica owns it, and
+Alerts that need an owner domain cannot fire while no replica owns it, and
 one that was firing resolves without recovering. A condition that persists
 through the gap fires again only after its full hold. Under the default
 holds (`KonstapelObservationUnavailable`: 5m), a normal takeover never fires
@@ -265,7 +267,7 @@ it.
 
 ## Delayed former leaders
 
-Leader election isn't fencing. A paused process, or a request already in
+Leader election is not fencing. A paused process, or a request already in
 flight, can outlive its leadership. Each write therefore carries its own guard:
 
 | Write | Guard against a stale attempt |
@@ -290,7 +292,7 @@ Tests:
 - `TestDelayedFormerLeaderCannotWithdrawTheNewRevision` covers a stale
   snapshot, and one that turns stale during the attempt.
 - `TestDeleteRequiresTheListedObject` changes a policy between listing and
-  delete; the result is a conflict, not a deletion.
+  delete. The result is a conflict, not a deletion.
 
 ### Publication fault fixtures
 
@@ -320,7 +322,7 @@ A run is labelled with what its store can prove:
 For S3, each client is a new SDK client with its own HTTP transport
 (`internal/s3store/s3storetest`), as a separate replica builds one. A lost
 response is dropped on that client only (`s3fault.LostResponses`), after
-the service has processed the request: retries inside the same call lose
+the service has processed the request. Retries inside the same call lose
 their responses too. A `durable-backend` claim is refused unless its clients
 are independent publishers (`CheckClients`).
 
@@ -330,9 +332,9 @@ Staging is durable in S3, not in the pod. A run's package is staged as an
 attempt under the run's prefix before it is committed, and a new leader
 recovers it with `Publisher.Recover`. It never needs the former leader's
 staging directory.
-- **Run identity.** Run names are deterministic and each binding has at most
-  one active run, so a new leader continues the same run instead of starting
-  another.
+- **Run identity.** Run names are deterministic, and each binding has at most
+  one active run. A new leader therefore continues the same run instead of
+  starting another.
 - **Unreachable S3.** If S3 is unreachable while the new leader recovers, the
   run stays `Publishing`. That is uncertain backend access, not `CaptureLost`,
   and the run is retried until S3 answers.
@@ -389,14 +391,14 @@ Two replicas of each Deployment use at most twice these budgets.
 ## Replica-local state after pod loss
 
 A new pod, or a new leader, starts with nothing remembered locally. It
-rebuilds what it can from durable state, and states what it can't:
+rebuilds what it can from durable state, and states what it cannot:
 
 | Local state | After loss | Never assumed from memory |
 | --- | --- | --- |
-| Policy content | read from the image and **re-verified on every resolution** against `SHA256SUMS`, whose own digest is the pinned bundle digest | a file that fails verification makes the binding `Resolved=False` (`ContentUnavailable`): applied policies stay, no other digest is chosen, and the binding isn't reported current |
+| Policy content | read from the image and **re-verified on every resolution** against `SHA256SUMS`, whose own digest is the pinned bundle digest | a file that fails verification makes the binding `Resolved=False` (`ContentUnavailable`): applied policies stay, no other digest is chosen, and the binding is not reported current |
 | Informer caches | re-listed from the API server and synced before the leader acts ([What runs where](#what-runs-where)) | — |
 | Engine capability | rediscovered on the first reconcile and every poll | an absent engine is reported, not inferred from earlier status |
-| An in-progress capture | resumed from the run's frozen scope | results evaluated before the restart don't count, because watch continuity isn't proven; missing evidence leaves the run `Incomplete` |
+| An in-progress capture | resumed from the run's frozen scope | results evaluated before the restart do not count, because watch continuity is not proven; missing evidence leaves the run `Incomplete` |
 | Staged packages | recovered from S3 attempts | a capture that existed only in the lost pod's staging volume becomes `CaptureLost` |
 | Grants, publications, cleanup obligations | live in the API (runs, finalizers, receipts) and in S3, never only in the pod | — |
 
@@ -405,7 +407,7 @@ Tests:
   tampered content copy: it reports `ContentUnavailable`, keeps the former
   leader's policy, and keeps the recorded bundle digest.
 - `TestUnavailableContentKeepsAppliedPolicies` covers a digest this replica
-  doesn't serve.
+  does not serve.
 - `TestLocalContentRejectsTamperedFiles` covers tampered content files.
 - `TestRestartResumesSameCaptureWithoutContinuity` covers continuity lost
   during collection.
@@ -422,15 +424,15 @@ attempt data that the run itself owns.
 | Leader pod deleted mid-collection | none yet | the capture is lost with the pod; the run ends `CaptureLost`, nothing is uploaded | none for that run |
 | Leader lost after staging, before commit | committed later by the next leader with the original bytes and identity | staged attempts other than the committed one are removed once the run is terminal (`AttemptsCleaned`) | from the commit, with the retention selected at commit |
 | Leader lost after commit, before the receipt | unchanged; the next leader records the original receipt | as above | the original `expiresAt`, even if the binding's retention changed since |
-| S3 unreachable | unchanged | kept until S3 answers; the run stays `Publishing` and isn't `CaptureLost` | unchanged; expiry deletion retries |
+| S3 unreachable | unchanged | kept until S3 answers; the run stays `Publishing` and is not `CaptureLost` | unchanged; expiry deletion retries |
 | A response lost on publish or delete | unchanged; a retry returns the matching commit instead of committing twice | as above | a lost delete response is retried until no owned version remains |
 | Controller outage (no replica) | unchanged and still downloadable | untouched until a controller runs | expiry deletion is delayed, never skipped; the run's retention finalizer keeps it until its package is deleted |
 
 **How attempt cleanup stays safe.** `CleanupAttempts` runs only for terminal
 runs, and only below that run's own prefix (cluster, binding UID, run UID). It
-removes uncommitted staged attempts and incomplete multipart uploads, but it
-never touches the commit or the committed archive, and it leaves anything
-whose ownership it can't establish. A failure is recorded on the run
+removes uncommitted staged attempts and incomplete multipart uploads.
+However, it never touches the commit or the committed archive, and it leaves
+anything whose ownership it cannot establish. A failure is recorded on the run
 (`AttemptsCleaned=False`, `CleanupPending`) and retried, and a new leader
 re-lists terminal runs and resumes.
 
@@ -455,15 +457,15 @@ Tests:
 ## Downloads without the leader
 
 The download server is its own Deployment (`konstapel-download`, two
-replicas). It isn't elected and doesn't talk to the controller. Each request
+replicas). It is not elected and does not talk to the controller. Each request
 is handled the same way on any replica:
 1. It authenticates the token (TokenReview, audience `konstapel-download`)
    and authorizes it (SubjectAccessReview), every time, with no cache.
-2. It resolves the run from the API: the run UID, or the request UID plus the
-   UID of the namespace the request was admitted in.
+2. It resolves the run from the API. It uses the run UID, or the request UID
+   plus the UID of the namespace the request was admitted in.
 3. It reads the pinned EvidenceDestination and its current credential Secret.
 4. It fetches the package from S3 and checks it against the run's receipt
-   before streaming it.
+   before it streams the package.
 
 No replica keeps local files between requests, and the Service has no session
 affinity. A client that loses a connection retries the same URL, and any
@@ -482,17 +484,17 @@ ready replica answers it.
 running at all. It scales `konstapel-controller` to zero after a team request
 and a scheduled run are published, then calls each download pod directly
 through its own port-forward. It checks:
-- both packages match their receipts on each pod;
+- both packages match their receipts on each pod.
 - revoking and restoring the operator's and the team's grants takes effect
-  on each pod;
-- a wrong audience is rejected;
+  on each pod.
+- a wrong audience is rejected.
 - a missing credential Secret, and then a rotated one, take effect without a
-  restart;
+  restart.
 - a paused S3 container gives `503` on each pod, and serving resumes once S3
-  is back;
+  is back.
 - after the team namespace is recreated with the same names, neither the old
-  nor the new request UID reaches the old evidence, while the platform
-  operator still can;
+  nor the new request UID reaches the old evidence. The platform operator
+  still reaches the old evidence.
 - no pod logged the S3 secret, a private key or a token.
 
 The certificate rotations in the same test (operator Secret and cert-manager)
@@ -503,7 +505,7 @@ also check every pod.
 The `availability` and `failover` acceptance groups run on a kind cluster
 with one control plane and two workers (`KONSTAPEL_CLUSTER_WORKERS=2`). The workers are
 labelled `konstapel.dev/pool=workload`, and Kyverno is pinned to the control
-plane, so losing a worker removes Konstapel replicas but not the engine.
+plane, so the loss of a worker removes Konstapel replicas but not the engine.
 `TestLiveHelmAvailability` installs both charts with the packaged image
 (operator TLS) and checks, in order:
 
@@ -522,14 +524,16 @@ plane, so losing a worker removes Konstapel replicas but not the engine.
 
 `TestLiveHelmDurableRecovery` (same group, same packaged image and charts)
 proves recovery of work that the leader had already made durable in S3. A
-test-owned fault proxy (`internal/s3fault`, built from the checkout and run
-in a disposable container on the kind network) sits between the pods and the
-test S3 service. It forwards requests with their signed `Host` header
-unchanged and interrupts one run's conditional commit
+test-owned fault proxy sits between the pods and the test S3 service. The
+proxy (`internal/s3fault`) is built from the checkout and runs in a disposable
+container on the kind network. It forwards requests with their signed `Host`
+header unchanged and interrupts one run's conditional commit
 (`PUT …/<run UID>/commit.json` with `If-None-Match: *`). The controller is
-not changed or replaced. Each case removes the pod that holds the Lease at
-that moment (force delete, grace 0) and waits until its container has
-stopped on the node; the other installed replica, with its own empty staging
+not changed or replaced.
+
+Each case removes the pod that holds the Lease at
+that moment (force delete, grace 0). It waits until its container has
+stopped on the node. The other installed replica, with its own empty staging
 volume, takes over. The workers stay cordoned until it holds the Lease, so the
 Deployment's replacement pod cannot race it:
 
@@ -539,7 +543,7 @@ Deployment's replacement pod cannot race it:
 | Committed, receipt lost | the proxy forwards the leader's commit, which lands in S3, withholds the response and blackholes every later request. The binding's retention changes from 600s to 120s and the leader pod is removed. The run stays `Publishing`, never `CaptureLost`, while S3 is unreachable. After release the successor records the original commit: publication ID, archive key, manifest version, package SHA-256, `publishedAt` (the commit object's server time) and `expiresAt` (`publishedAt` + the committed 600s). The commit reached S3 once, the commit object has one version, and the downloaded package matches |
 
 A background watch over each run fails on any other UID, `Failed` or
-`CaptureLost`; the phases seen are recorded (`Collecting`, `Publishing`,
+`CaptureLost`. The phases seen are recorded (`Collecting`, `Publishing`,
 `Completed`). The proxy's log and the recorded steps are kept with the test
 evidence (`<output>/targeting/TestLiveHelmDurableRecovery*.json` and
 `…-s3fault.log`).
@@ -547,7 +551,7 @@ evidence (`<output>/targeting/TestLiveHelmDurableRecovery*.json` and
 ### Failover under traffic
 
 `TestLiveHelmFailoverTraffic` (same group, last: it stops a worker) installs
-both charts again, with authenticated metrics over operator TLS, and keeps
+both charts again, with authenticated metrics over operator TLS. It keeps
 client traffic running while it replaces replicas. Each event is judged by
 what clients, S3 and metrics show, not by who holds the Lease.
 
@@ -566,50 +570,50 @@ what clients, S3 and metrics show, not by who holds the Lease.
 
 After every event:
 - the binding's engine policies have the same names, UIDs and specs as
-  before (kept, never recreated), also after a reporting-only binding edit
-  (the assessment interval) that the current leader must reconcile within
-  90s;
+  before (kept, never recreated). This also holds after a reporting-only
+  binding edit (the assessment interval). The current leader must reconcile
+  that edit within 90s.
 - the Lease holder exposes the binding's owner metrics equal to the binding
-  now (creation time, target namespaces, the edited interval) and is ready in
-  every enabled domain, while every other ready replica exposes no owner
-  series and no ready domain at any scrape.
+  now (creation time, target namespaces, the edited interval). The Lease
+  holder is also ready in every enabled domain. Every other ready replica
+  exposes no owner series and no ready domain at any scrape.
 
 Finally the new leader rotates the binding to `Audit` after the node loss.
-The test records placement, Lease timings, termination times, run and
-publication IDs, and per event the download attempts, transient failures
-(first and last), slowest request and admission results
+The test records placement, Lease timings, termination times, and run and
+publication IDs. For each event it also records the download attempts,
+transient failures (first and last), slowest request and admission results
 (`<output>/targeting/TestLiveHelmFailoverTraffic.json`).
 
-Native exception acceptances aren't part of it: the chart deploys no
+Native exception acceptances are not part of it, because the chart deploys no
 admission webhooks yet. `TestLiveReplicaAdmission` covers acceptance
 identities across failover with in-process replicas
 ([checks](#checks)).
 
-Measured in local and CI runs (test measurements, not service levels; host load
-moves them):
+Measured in local and CI runs. These are test measurements, not service
+levels, and host load moves them:
 - graceful removal took 1.0–13.1s for the leader and 0.5–9.4s for the
-  follower, every exit `0`, never `SIGKILL`;
+  follower, every exit `0`, never `SIGKILL`.
 - the Lease was taken 17–23s after a graceful leader removal or an abrupt
-  leader kill, and 18–21s after node loss;
-- reporting-only edits were reconciled in about 2–5s after each event;
+  leader kill, and 18–21s after node loss.
+- reporting-only edits were reconciled in about 2–5s after each event.
 - downloads saw no transient failure during graceful replacements or the
-  abrupt kill. After node loss, kube-proxy kept sending part of the new
+  abrupt kill. After node loss, kube-proxy continued to send part of the new
   connections to the stopped node's endpoint for 32–41s: 8–10 attempts timed
-  out on connect, each request succeeded on retry, the slowest after 7–15s;
+  out on connect. Each request succeeded on retry, the slowest after 7–15s.
 - no privileged pod was admitted and every compliant pod was. Under heavy host
   load, single admission probes failed while Kyverno's webhook was briefly
-  unreachable (fail closed, never admitted);
+  unreachable (fail closed, never admitted).
 - leader API loss (one CI run): the successor took the Lease 18.1s after the
-  cut, and the cut-off process had exited by then (its restart was seen
-  18.1s after the cut). The revoked operator was refused by both download
-  replicas on the first attempt, and the former leader was ready as a
+  cut. The cut-off process had exited by then (its restart was seen
+  18.1s after the cut). Both download replicas refused the revoked operator
+  on the first attempt. The former leader was ready as a
   follower 10.0s after the API was reachable again. Downloads saw no
   transient failure and no admission probe failed during the event.
 
 On a shared 4-CPU, 7 GiB development host the three-node cluster can starve
-(I/O wait above 50%, swap in use): the kind API server restarted and the
-leader lost its Lease before any fault was injected. Run the `availability`
-group on an otherwise idle host or rely on CI.
+(I/O wait above 50%, swap in use). In that state, the kind API server
+restarted and the leader lost its Lease before any fault was injected. Run the
+`availability` group on an otherwise idle host or rely on CI.
 
 ### Handovers during outages, trust changes and revocation
 
@@ -632,7 +636,7 @@ Native exception grants are not delivered yet, so their handover stays open as a
 
 ## Supported versions
 
-The matrix is what the acceptance groups install and test; other versions are
+The matrix is what the acceptance groups install and test. Other versions are
 untested, not known to fail. Inputs live in `scripts/runtime.env`,
 `devbox.json` and the charts, and Renovate moves them.
 
@@ -654,8 +658,8 @@ untested, not known to fail. Inputs live in `scripts/runtime.env`,
   60s grace with a 45s shutdown budget). One replica is the development
   setting and gives no redundant service. More than two replicas are untested.
 - **Rolling pairs.** The old and new revisions of a supported rolling upgrade
-  share the Lease, the CRD schemas and the storage contracts, so they can lead
-  and follow each other. Increasing replicas cannot make an incompatible pair
+  share the Lease, the CRD schemas and the storage contracts. Therefore they
+  can lead and follow each other. More replicas cannot make an incompatible pair
   safe.
 - **Not recorded.** The kube-proxy mode and container runtime of the kind
   nodes, and real multi-zone clusters, are not recorded in the evidence and are
@@ -670,43 +674,45 @@ service levels.
 ### Leadership
 
 - One replica holds the Lease and runs reconcilers, assessment, publication
-  and cleanup. Takeover waits for the old Lease to expire (15s; it is never
-  released early), then for the successor to resync its caches: about 17-23s
-  in the Helm tests, longer under load.
+  and cleanup. Takeover waits for the old Lease to expire (15s, and it is never
+  released early), then for the successor to resync its caches. Takeover takes
+  about 17-23s in the Helm tests, and longer under load.
 - Expect one more `leaseTransitions` per leader loss, upgrade step or node
   failure ([Inspecting the Lease](#inspecting-the-lease)). Steady growth
   without such events means renewals fail (API latency or CPU starvation).
 - Check that exactly one pod reports `konstapel_observation_ready 1` per
   enabled domain and that it is the holder. Followers report ready 0 and no
-  owner series; that is correct. A leader that cannot reach the API exits and
-  restarts rather than serving remembered state.
+  owner series. That is correct. A leader that cannot reach the API exits and
+  restarts. It does not serve remembered state.
 - While no replica leads, Kyverno keeps enforcing the delivered policies,
   downloads keep serving from every ready download replica, and no new run or
-  reconcile starts. Alerts needing an owner domain cannot fire
+  reconcile starts. Alerts that need an owner domain cannot fire
   ([alert runbooks](alert-runbooks.md)).
 
 ### Rolling upgrades and node maintenance
 
 - Upgrade the CRD chart first, then the runtime chart (`helm upgrade`, see
   [Helm charts](../charts.md)). Each Deployment replaces pods one surge at a
-  time and never drops below two ready replicas; the new pod must be ready
+  time and never drops below two ready replicas. The new pod must be ready
   before an old one is retired. A gracefully stopped leader does not release
   the Lease, so the next holder appears after it expires.
 - If surge capacity is missing the surge pod stays `Pending`, both old
   replicas keep serving and the rollout stays visibly incomplete
   (`kubectl rollout status`) until capacity returns. Preferred anti-affinity
-  lets replicas co-locate when only one node fits; that is not node redundancy.
+  lets replicas co-locate when only one node fits. That is not node redundancy.
 - Voluntary evictions go one at a time: the PodDisruptionBudget refuses (`429`)
   a second one until the replacement is ready. Drain nodes sequentially.
 - **`ProtectedReadersUnverified`.** The controller writes protected supporting
   evidence only while every download replica runs its own image. During the
   download rollout, or while one Deployment declares another image, runs that
-  close report supporting evidence unavailable with this reason; the package
-  carries no supporting context, technical evidence is unaffected. The next run
-  after the rollout is complete carries it again
-  ([protected-package readers](../charts.md#protected-package-readers)). The
-  runs that closed during the rollout stay that way permanently: the closed
-  run's report, package and status are never rewritten, so schedule download
+  close report supporting evidence unavailable with this reason. The package
+  carries no supporting context, and technical evidence is unaffected. The next
+  run after the rollout is complete carries the supporting context again
+  ([protected-package readers](../charts.md#protected-package-readers)).
+
+  The runs that closed during the rollout keep `ProtectedReadersUnverified`
+  permanently, because the report, package and status of a closed run are
+  never rewritten. Therefore, schedule download
   rollouts away from platform runs whose documents matter
   ([supporting evidence](../supporting-evidence.md)). Otherwise no action
   beyond finishing or reverting the rollout.
@@ -736,7 +742,7 @@ service levels.
 
 Per-pod staging is not shared: a capture that was never staged in S3 is lost
 with its pod and reported as `CaptureLost`. Retries repeat the whole download
-with fresh authorization; there is no resumable download.
+with fresh authorization. There is no resumable download.
 
 ### Scans across restarts and leader changes
 
@@ -768,26 +774,26 @@ Use the families in [metrics](metrics.md) and the starter alerts in
 `KonstapelObservationUnavailable`, `KonstapelBindingUnresolved`,
 `KonstapelEngineUnavailable`, `KonstapelAssessmentOverdue`,
 `KonstapelPublicationFailing`, `KonstapelCleanupBlocked`. During a takeover,
-a condition that persists through the gap fires again only after its full hold,
-and the default `KonstapelObservationUnavailable` hold (5m) is not reached by a
-normal takeover.
+a condition that persists through the gap fires again only after its full hold.
+A normal takeover does not reach the default `KonstapelObservationUnavailable`
+hold (5m).
 
 ### Shared hosts
 
 The three-node `availability` and `failover` groups need an otherwise idle host. On a shared
-4-CPU, 7 GiB development host it starved (I/O wait above 50%, swap in use): the
-kind API server restarted and the leader lost its Lease before any fault was
-injected. A local failure there is not evidence of a defect, and a passing CI
-run is the gate. Run one live cluster at a time.
+4-CPU, 7 GiB development host it starved (I/O wait above 50%, swap in use). In
+that state, the kind API server restarted and the leader lost its Lease before
+any fault was injected. A local failure there is not evidence of a defect, and
+a passing CI run is the gate. Run one live cluster at a time.
 
 ## Lifecycle matrix
 
 `testdata/availability/lifecycle-matrix.json` maps every requirement in the
 `controller-availability` specification to:
 - its lifecycle boundary (startup, leadership, serving, termination, recovery,
-  release);
-- the expected observable result;
-- the implementing owner;
+  release).
+- the expected observable result.
+- the implementing owner.
 - whether a merged test verifies it (`verified`) or it is still `pending`.
 
 `internal/availabilitytest` fails if a requirement is missing, stale or
@@ -814,32 +820,32 @@ serve the exception webhooks. The API server reaches them through a TCP
 switch in the test, so every step names the replica that answered. It checks
 that:
 1. both replicas become ready while one leads, and the follower serves
-   acceptance and dry runs attributed to the authenticated caller;
+   acceptance and dry runs attributed to the authenticated caller.
 2. a central restriction (profile eligibility `Forbidden`) denies creation,
-   renewal and dry run immediately on the leader and on the follower, and
-   lifting it accepts again at once;
+   renewal and dry run immediately on the leader and on the follower. When
+   the restriction is lifted, the replicas accept again at once.
 3. a namespace whose binding's OCI content is unavailable gets `Unresolved`
-   denials while the replica stays ready and other namespaces are accepted;
+   denials while the replica stays ready and other namespaces are accepted.
 4. renewal through the follower records a new revision by the renewing
-   caller; a skipped revision or a rewritten record is rejected;
+   caller. A skipped revision or a rewritten record is rejected.
 5. after the leader stops, the survivor serves acceptance, restriction and
-   dry run while no replica leads (the evidence records that it answered
-   before its election); the new leader snapshots those acceptances
-   as admitted; failover changes no earlier acceptance, expiry, revision or
-   snapshot; a replacement replica follows, becomes ready and serves renewal;
+   dry run while no replica leads. The evidence records that the survivor
+   answered before its election. The new leader snapshots those acceptances
+   as admitted. Failover changes no earlier acceptance, expiry, revision or
+   snapshot. A replacement replica follows, becomes ready and serves renewal.
 6. an expired webhook certificate rotation on the follower makes it unready
-   but live while the leader keeps serving; a valid rotation restores it.
+   but live while the leader keeps serving. A valid rotation restores it.
 
-Native exception grants aren't delivered yet (add-self-service-policy-exceptions
+Native exception grants are not delivered yet (add-self-service-policy-exceptions
 groups 3 and 4), so step 5 covers acceptance records and snapshots only.
 
 `TestLiveLeaderElection` starts two in-process candidates against the
 disposable cluster and checks four things:
-1. exactly one becomes leader and stays leader;
+1. exactly one becomes leader and stays leader.
 2. after the leader stops, the other takes over once the Lease expires and
-   reconciles a new binding generation;
+   reconciles a new binding generation.
 3. a candidate whose identity is bound to the controller ClusterRole, but not
-   the Lease Role, is never elected and leaves a binding edit unreconciled;
+   the Lease Role, is never elected. It leaves a binding edit unreconciled.
 4. granting the Lease Role lets it lead.
 
 ## Not yet available
