@@ -1406,14 +1406,18 @@ cases against real registries.
 
 ## Private registry setup
 
-How to point a bundle name at a private registry. The manifests below are the
-files in `testdata/bundles/private-registry/` and the chart values in
-`docs/examples/charts/oci-bundles.yaml`; `TestPrivateRegistryExamples` parses
-them with the real code (the source configuration, the credential document,
-the CA bundle) and checks they agree with each other, including the chart
-values' grants, and `TestPrivateRegistryGuideEmbedsTheExamples` fails if this
-page and those files differ. `TestLiveHelmBundles` installs the chart with
-those values and objects of the same names against a disposable registry (see
+This section describes how to point a bundle name at a private registry. The
+manifests below are the files in `testdata/bundles/private-registry/`. The chart
+values are in `docs/examples/charts/oci-bundles.yaml`.
+
+`TestPrivateRegistryExamples` parses them with the real code. It parses the
+source configuration, the credential document and the CA bundle. It checks that
+they agree with each other, including the grants of the chart values.
+`TestPrivateRegistryGuideEmbedsTheExamples` fails if this page and those files
+differ.
+
+`TestLiveHelmBundles` installs the chart with those values and objects of the
+same names against a disposable registry (see
 [Helm installation and live acceptance](#helm-installation-and-live-acceptance)).
 
 ### What the registry must provide
@@ -1425,23 +1429,23 @@ those values and objects of the same names against a disposable registry (see
 | Pull account | Read-only, limited to the bundle repositories. |
 | Referrers | The OCI 1.1 referrers API, or the referrers tag schema (`sha256-<hex>` index tag). Signatures and provenance must be Sigstore bundle v0.3 referrers (see [Referrer layout](#referrer-layout)). Cosign's legacy `.sig`/`.att` tags and separate signature repositories are not read. |
 
-A registry that merely accepts a manifest is not thereby compatible. The
+Accepting a manifest alone does not make a registry compatible. The
 [compatibility suite](#real-registry-compatibility) ran against the Distribution
 registry 3.1.2 (tag schema, Basic auth, custom CA) and Zot v2.1.23 (referrers
-API); `ghcr.io`'s tag-schema format was checked with read-only anonymous
-requests. Other registries are unverified: run the suite's checks against yours
-before relying on it. Bearer-token services were only tested against an
-in-process fake.
+API). The project checked the tag-schema format of `ghcr.io` with read-only
+anonymous requests. Other registries are unverified. Before you rely on another
+registry, run the checks of the suite against it. The project tested
+bearer-token services only against an in-process fake.
 
 ### Steps
 
-All objects live in the controller's namespace (`konstapel-system` here);
-references carry no namespace.
+All objects live in the controller's namespace (`konstapel-system` here).
+References carry no namespace.
 
-1. **Trust the registry's CA** (skip if its certificate chains to the system
-   roots). The roots are added to the system roots, never replacing them, and
-   apply only to sources that reference this object. Private keys and other PEM
-   blocks are rejected.
+1. **Trust the registry's CA.** Skip this step if its certificate chains to the
+   system roots. Konstapel adds the roots to the system roots. It never replaces
+   the system roots. The roots apply only to sources that reference this object.
+   Konstapel rejects private keys and other PEM blocks.
 
 ```yaml
 # Extra trusted roots for the private registry's TLS (added to the system roots).
@@ -1467,10 +1471,10 @@ data:
 ```
 
 2. **Store the pull credential.** Create the Secret as below, or with
-   `kubectl create secret docker-registry acme-registry --docker-server=registry.acme.internal:5000 --docker-username=... --docker-password=...`,
-   which writes the same document. The entry key must be exactly the host of
-   the source's repository, including the port. Use a read-only account, and a
-   Secret of its own: it is not an `imagePullSecret`.
+   `kubectl create secret docker-registry acme-registry --docker-server=registry.acme.internal:5000 --docker-username=... --docker-password=...`.
+   This command writes the same document. The entry key must be exactly the host
+   of the source's repository, including the port. Use a read-only account. Use
+   a Secret of its own. This Secret is not an `imagePullSecret`.
 
 ```yaml
 # Registry credential, in the controller's namespace. Created like this, or with
@@ -1487,13 +1491,13 @@ stringData:
     {"auths":{"registry.acme.internal:5000":{"auth":"cmVhZGVyOmNoYW5nZS1tZQ=="}}}
 ```
 
-3. **Store the public key** for a public-key publisher rule, for example
+3. **Store the public key** for a public-key publisher rule. For example, use
    `kubectl create secret generic acme-bundle-signing-key --from-file=cosign.pub`.
-   (Signature verification is a later task; the reference is validated now and
-   the Secret is read then.)
-4. **Configure the source.** The ConfigMap holds only references and rules, no
-   secret material; inline keys or credentials are rejected. Writing it is a
-   platform-administrator action.
+   Signature verification is a later task. Konstapel validates the reference now.
+   It reads the Secret then.
+4. **Configure the source.** The ConfigMap holds only references and rules. It
+   holds no secret material. Konstapel rejects inline keys or credentials.
+   Writing the ConfigMap is a platform-administrator action.
 
 ```yaml
 # Central bundle source configuration (see "Central source configuration").
@@ -1525,13 +1529,13 @@ data:
             builder: https://git.acme.internal/ci/bundle-builder@refs/heads/main
 ```
 
-5. **Enable it in the chart.** Install or upgrade the runtime chart with the
-   sources ConfigMap's name and every object it references. The chart then
-   passes the `--bundle-*` flags, mounts the cache and binds a Role granting
-   `get` on exactly those names, plus `get`, `list` and `watch` on the sources
-   ConfigMap alone ([Helm charts](charts.md#oci-policy-bundles)). List every
-   reference, including a Secret-held CA or trust root when you use one, and
-   upgrade the release when the references change.
+5. **Enable it in the chart.** Install or upgrade the runtime chart with the name
+   of the sources ConfigMap and every object that it references. The chart then
+   passes the `--bundle-*` flags and mounts the cache. It also binds a Role that
+   grants `get` on exactly those names, plus `get`, `list` and `watch` on the
+   sources ConfigMap alone ([Helm charts](charts.md#oci-policy-bundles)). List
+   every reference, including a Secret-held CA or trust root when you use one.
+   Upgrade the release when the references change.
 
 ```yaml
 # Verified OCI policy bundles from a private registry (docs/policy-bundles.md,
@@ -1549,275 +1553,363 @@ bundles:
 
 ### Least privilege
 
-- A namespaced Role with `get` and `resourceNames` only: no `list`, no `watch`
-  from this loader, no ClusterRole, no other namespace. Only the sources
-  ConfigMap itself is watched, through a single-object (field-selected)
-  watch; see [the exact grants](#rbac-and-informers). The controller's
-  generated Role also grants `get` on every Secret and ConfigMap in its
-  namespace for other features, so today a reference the chart values omit
-  is still readable ([Helm charts](charts.md#oci-policy-bundles)).
-- One credential Secret per registry, scoped to the bundle repositories, so a
-  leaked or rotated credential has a small blast radius.
-- Credentials are offered only for the source's own registry host, never to a
-  token realm, redirect target or repository outside the configured one, and
-  never appear in errors, logs or evidence.
-- A configured Secret that is missing, malformed, has no entry for the host, or
-  names a credential helper makes retrieval fail (`ErrCredentials`). There is no
-  anonymous fallback.
+- The loader uses a namespaced Role with `get` and `resourceNames` only. The
+  loader uses no `list`, no `watch`, no ClusterRole and no other namespace.
+  Only the sources ConfigMap itself is watched, through a single-object
+  (field-selected) watch. See [the exact grants](#rbac-and-informers). The
+  controller's generated Role also grants `get` on every Secret and ConfigMap in
+  its namespace for other features. Therefore, today a reference that the chart
+  values omit is still readable ([Helm charts](charts.md#oci-policy-bundles)).
+- The setup has one credential Secret for each registry, scoped to the bundle
+  repositories. As a result, a leaked or rotated credential has a small blast
+  radius.
+- Konstapel offers credentials only for the registry host of the source itself.
+  It never offers them to a token realm, a redirect target or a repository outside
+  the configured one. Credentials never appear in errors, logs or evidence.
+- Retrieval fails (`ErrCredentials`) if a configured Secret is missing or
+  malformed. Retrieval also fails if the Secret has no entry for the host or
+  names a credential helper. There is no anonymous fallback.
 
 ### Node and kubelet credentials are not used
 
 Konstapel does **not** inherit node pull credentials. It never reads
 kubelet or container-runtime credential configuration, any Pod's
 `imagePullSecrets`, a ServiceAccount's pull secrets, or a cloud provider's
-credential helper, and it never runs a credential helper program. A registry
-that your nodes can pull from is therefore not accessible to Konstapel until you
+credential helper. It also never runs a credential helper program. Therefore, a
+registry that your nodes can pull from is not accessible to Konstapel until you
 configure a `credentialSecret` as above. Cloud-specific credential providers are
 not supported.
 
 ### Rotating credentials and CAs
 
 Update the Secret or ConfigMap in place. The loader caches an object for at most
-30 seconds (configurable up to five minutes) unless the source watcher
-invalidates it sooner; the watcher itself re-reads referenced objects every
-30 seconds by default (see [rotation latency](#rbac-and-informers)). When the credential for a source changes, the tokens
-cached for the old one are discarded before the next request, so a rotated
-credential is used immediately and an old token is never reused. Deleting or
-emptying the Secret makes retrieval fail with `ErrCredentials` (recoverable
-when it returns). A changed CA rebuilds that source's trust and closes its idle
-connections; an invalid or removed CA fails with `ErrTrustConfig` and never falls
-back to the system roots alone.
+30 seconds (configurable up to five minutes), unless the source watcher
+invalidates it sooner. The watcher itself re-reads referenced objects every
+30 seconds by default (see [rotation latency](#rbac-and-informers)). When the
+credential for a source changes, the loader discards the tokens cached for the
+old credential before the next request. Therefore the loader uses a rotated
+credential immediately, and it never reuses an old token.
+
+Deleting or emptying the Secret makes retrieval fail with `ErrCredentials`.
+Retrieval is recoverable when the Secret returns. A changed CA rebuilds the
+trust of that source and closes its idle connections. An invalid or removed CA
+fails with `ErrTrustConfig`. In this case, Konstapel never falls back to the
+system roots alone.
 
 ### What has and has not been verified
 
-Verified: the parsing and agreement of the examples above (unit test), and, in
-the real-registry suite, Secret-backed credentials, a wrong password then a
-rotated Secret on the same client, a missing Secret, a ConfigMap-backed CA on top
-of the system roots, an invalid CA, and one source's CA not trusting another
-registry. In a cluster, `TestLiveHelmBundles` runs the Helm-installed
-controller with these values against a disposable htpasswd/TLS registry: the
-dockerconfigjson Secret, the ConfigMap CA and the public-key Secret are read by
-name, and a rotated credential is used by the pods that start after it. Not
-verified: bearer-token services other than the in-process fake.
+These items are verified:
+
+- The parsing and agreement of the examples above (unit test).
+- In the real-registry suite, these cases:
+  - Secret-backed credentials.
+  - A wrong password, then a rotated Secret on the same client.
+  - A missing Secret.
+  - A ConfigMap-backed CA on top of the system roots.
+  - An invalid CA.
+  - A case in which the CA of one source does not trust another registry.
+
+In a cluster, `TestLiveHelmBundles` runs the Helm-installed controller with
+these values against a disposable htpasswd/TLS registry. The controller reads
+the dockerconfigjson Secret, the ConfigMap CA and the public-key Secret by name.
+The pods that start after a rotation use the rotated credential. Bearer-token
+services other than the in-process fake are not verified.
 
 ## Signature verification
 
-[`internal/bundle/verify`](../internal/bundle/verify) checks that the proofs the
-registry adapter retrieved were signed by the publisher the source rule names,
-for exactly the pinned manifest digest. It uses sigstore-go
-(`github.com/sigstore/sigstore-go` v1.3.0) and verifies **offline**: it never
+[`internal/bundle/verify`](../internal/bundle/verify) checks the proofs that the
+registry adapter retrieved. It checks that the publisher that the source rule
+names signed them, for exactly the pinned manifest digest. It uses sigstore-go
+(`github.com/sigstore/sigstore-go` v1.3.0). It verifies **offline**. It never
 contacts a transparency log, Fulcio, a timestamp authority or a TUF repository.
-Like the adapter it is used by the controller when bundle sources are enabled
+The controller uses it, like the adapter, when bundle sources are enabled
 (see [Controller wiring](#controller-wiring)).
 
 `Verifier.VerifyProofs(ctx, source, result)` verifies the required signature
-and SLSA provenance of one `registry.Result` and returns both, or a typed
-error; `Verify` and `VerifyProof` check one kind or one proof. Trust inputs are
-read once per call, so the signature and the attestation are always judged
-under the same rule, key or root snapshot: a signature valid under one rule can
-never be combined with an attestation valid under another. Within one kind,
-candidates come from the unauthenticated predicate-type annotation, in listing
-order, and the first that verifies is used; none at all is
-`registry.ErrMissingProofs`, only failing candidates is `ErrNoValidProof`
-(which also matches each candidate's own error).
+and SLSA provenance of one `registry.Result`. It returns both, or a typed
+error. `Verify` and `VerifyProof` check one kind or one proof. The verifier
+reads the trust inputs once for each call. Therefore it always judges the
+signature and the attestation under the same rule, key or root snapshot. A
+signature that is valid under one rule can never be combined with an attestation
+that is valid under another.
+
+Within one kind, candidates come from the unauthenticated predicate-type
+annotation, in listing order. The verifier uses the first candidate that
+verifies. If there is no candidate at all, the error is
+`registry.ErrMissingProofs`. If there are only failing candidates, the error is
+`ErrNoValidProof`. `ErrNoValidProof` also matches each candidate's own error.
 
 ### What is checked
 
 - **Trust only from central configuration.** Keys, trusted roots, issuers and
-  identities come from the source's `publisher` rule and the Secret or
-  ConfigMap it references, read by name in the controller namespace
-  (`kubeaccess.ObjectReader`). Material in the proof (a key hint, certificates,
-  log or timestamp data) is evidence checked against that trust, never an
-  anchor: a key hint naming another key is ignored, a certificate chain in a
-  proof is refused, and a certificate, log entry or timestamp from an instance
-  outside the configured root fails. The rule is validated again and patterns
-  in an identity are refused. A missing, unreadable, oversized or malformed
-  trust object fails with `ErrTrustConfig`; there is no fallback to another rule
-  or to the public-good root once a `trustRoot` is referenced, and no
-  verification-off switch.
-- **Proof format.** A Sigstore bundle v0.3 (`application/vnd.dev.sigstore.bundle.v0.3+json`),
-  at most 4 MiB, valid UTF-8 JSON with no duplicate or unknown keys, whose
-  bytes match the digest retrieval recorded, holding a DSSE envelope with
-  exactly one signature over an in-toto statement (`ErrMalformedProof`,
-  `ErrProofTooLarge`). This is what the pinned Cosign writes for both `cosign
-  sign` and `cosign attest`; a `cosign sign` proof is **not** a signature over
-  the manifest digest itself but a DSSE-signed in-toto statement with
-  predicate type `https://sigstore.dev/cosign/sign/v1` whose subject is the
-  manifest digest.
-- **Subject binding from the signed statement.** The statement (in-toto
-  Statement v1, or v0.1 as `cosign attest` writes it) is parsed strictly from
-  the signed payload: exact key names, no unknown or duplicate keys, a JSON
-  object predicate (`ErrStatement`). It must name exactly one subject whose
-  digest set is exactly one lowercase `sha256` equal to the pinned digest
-  (`ErrSubject`), and its predicate type must be the one the requested kind
-  needs (`ErrPredicateType`); the registry annotation is only used to choose
-  candidates. A subject `name` is ignored: it is a registry location (absent in
-  Cosign's signature statement, changed by a mirror), not identity.
+  identities come from the `publisher` rule of the source. They also come from
+  the Secret or ConfigMap that the rule references. The Secret or ConfigMap is
+  read by name in the controller namespace (`kubeaccess.ObjectReader`).
+
+  Material in the proof (a key hint, certificates, log or timestamp data) is
+  evidence that is checked against that trust. It is never an anchor. These
+  rules apply:
+  - A key hint that names another key is ignored.
+  - A certificate chain in a proof is refused.
+  - A certificate, log entry or timestamp from an instance outside the
+    configured root fails.
+
+  The rule is validated again. Patterns in an identity are refused. A missing,
+  unreadable, oversized or malformed trust object fails with `ErrTrustConfig`.
+  Once a `trustRoot` is referenced, there is no fallback to another rule or to
+  the public-good root. There is no verification-off switch.
+- **Proof format.** The verifier accepts only a Sigstore bundle v0.3
+  (`application/vnd.dev.sigstore.bundle.v0.3+json`) with these properties:
+  - It is at most 4 MiB.
+  - It is valid UTF-8 JSON with no duplicate or unknown keys.
+  - Its bytes match the digest that retrieval recorded.
+  - It holds a DSSE envelope with exactly one signature over an in-toto
+    statement.
+
+  The errors for these checks are `ErrMalformedProof` and `ErrProofTooLarge`.
+  The pinned Cosign writes this format for both `cosign sign` and
+  `cosign attest`. A `cosign sign` proof is **not** a signature over the
+  manifest digest itself. It is a DSSE-signed in-toto statement with predicate
+  type `https://sigstore.dev/cosign/sign/v1`. The subject of this statement is
+  the manifest digest.
+- **Subject binding from the signed statement.** The statement is in-toto
+  Statement v1, or v0.1 as `cosign attest` writes it. It is parsed strictly from
+  the signed payload. Strict parsing means exact key names, no unknown or
+  duplicate keys, and a JSON object predicate (`ErrStatement`).
+
+  The statement must name exactly one subject. The digest set of this subject
+  must be exactly one lowercase `sha256` that equals the pinned digest
+  (`ErrSubject`). The predicate type of the statement must be the one that the
+  requested kind needs (`ErrPredicateType`). The registry annotation is only
+  used to choose candidates.
+
+  A subject `name` is ignored, because it is a registry location and not
+  identity. It is absent in Cosign's signature statement. A mirror changes it.
   sigstore-go checks the digest binding again in the final, authoritative call.
-- **Public-key rules.** The referenced value must be exactly one PEM `PUBLIC
-  KEY` block holding an ECDSA P-256 key, the type `cosign generate-key-pair`
-  creates; other key types are refused (`ErrUnsupportedKey`) rather than
-  verified with a guessed hash, and private keys are rejected. The SHA-256 of
-  the key's DER SubjectPublicKeyInfo must equal `keyFingerprint` (with or
-  without the `sha256:` prefix), even if the signature verifies under the key
-  (`ErrKeyFingerprint`). The DSSE signature is verified as ECDSA P-256 with
-  SHA-256 under that key only; a proof carrying a certificate instead of a key
-  fails (`ErrSigner`). Transparency log entries or timestamps in such a proof
-  are not verified or reported: a public-key rule configures no log or
-  timestamp authority, so `SigningTime` is zero and no evidence is claimed.
-- **Keyless rules.** The proof must carry one signing certificate (ECDSA P-256
-  or P-384; others are `ErrAlgorithm`) with exactly one subject alternative
-  name equal to `identity` and the Fulcio OIDC issuer extension equal to
-  `issuer`, both compared as exact strings (`ErrSigner`; a prefix, suffix or
-  case variant fails). A key-signed proof fails (`ErrSigner`). The trusted
-  root is the referenced object (a Sigstore `trusted_root.json`, at most 1 MiB,
-  parsed strictly, with at least one certificate authority and one
-  transparency log) or, when the rule references none, the embedded Sigstore
-  public-good root (`internal/bundle/verify/publicgood`, with its provenance and
-  refresh procedure; its SHA-256 is pinned in the code).
+- **Public-key rules.** The referenced value must be exactly one PEM
+  `PUBLIC KEY` block that holds an ECDSA P-256 key. This is the type that
+  `cosign generate-key-pair` creates. Other key types are refused
+  (`ErrUnsupportedKey`), and they are not verified with a guessed hash. Private
+  keys are rejected.
+
+  The SHA-256 of the DER SubjectPublicKeyInfo of the key must equal
+  `keyFingerprint` (with or without the `sha256:` prefix). This requirement
+  applies even if the signature verifies under the key (`ErrKeyFingerprint`).
+  The DSSE signature is verified as ECDSA P-256 with SHA-256 under that key
+  only. A proof that carries a certificate instead of a key fails
+  (`ErrSigner`).
+
+  Transparency log entries or timestamps in such a proof are not verified or
+  reported. The reason is that a public-key rule configures no log or timestamp
+  authority. Therefore `SigningTime` is zero, and no evidence is claimed.
+- **Keyless rules.** The proof must carry one signing certificate. The
+  certificate must be ECDSA P-256 or P-384. Other algorithms are
+  `ErrAlgorithm`. The certificate must have exactly one subject alternative name
+  that is equal to `identity`. The certificate must also have the Fulcio OIDC
+  issuer extension that is equal to `issuer`.
+
+  The comparison of `identity` and `issuer` is an exact string comparison
+  (`ErrSigner`). A prefix, suffix or case variant fails. A key-signed proof
+  fails (`ErrSigner`).
+
+  The trusted root is the referenced object. This object is a Sigstore
+  `trusted_root.json` that is at most 1 MiB, is parsed strictly, and has at
+  least one certificate authority and one transparency log. When the rule
+  references no object, the trusted root is the embedded Sigstore public-good
+  root (`internal/bundle/verify/publicgood`, with its provenance and refresh
+  procedure). The SHA-256 of this root is pinned in the code.
 - **A root is not a publisher.** Trusting a root (the public-good one or a
   referenced one) only says which certificate authorities, logs and timestamp
-  authorities are genuine; it authorizes nobody. Every keyless rule names one
-  exact issuer and one exact identity, validated when the configuration is
-  parsed and again by the verifier: an empty or missing value, a wildcard or
-  regular-expression character (`*?[]{}()|^$\`), or surrounding space is
-  `ErrTrustConfig`, so a rule can never match every identity a root certifies.
-- **Signing time and transparency.** The minimum for a keyless proof is at
-  least one transparency log entry that verifies under a log in the root
-  (inclusion proof, as bundle v0.3 requires, and/or a signed entry timestamp;
-  `ErrTransparency`), and at least one authenticated signing time: a log's
-  integrated time with a verified signed entry timestamp, or an RFC 3161
-  timestamp from an authority in the root (`ErrSigningTime`). When the root
-  lists certificate transparency logs, as the public-good root does, an
-  embedded SCT that verifies under one of them is also required. The leaf
-  must be valid, and chain to the root, at **every** authenticated time, and no
-  time may lie more than five minutes after the verifier's clock. sigstore-go
-  counts at most one RFC 3161 timestamp per authority, the first in the bundle
-  that verifies; a later one from the same authority is ignored, not
-  authenticated. The present time plays no part: a short-lived certificate that expired after a valid
-  signing event verifies, while one whose only times are missing,
-  unauthenticated, from an authority outside the root, or outside its validity
-  fails. A log's unsigned integrated time (inclusion proof only) is not used.
-- **Root changes.** Each call reads the current root. A proof valid only under
-  a replaced root is rejected, and the result names the root used.
+  authorities are genuine. It authorizes nobody.
+
+  Every keyless rule names one exact issuer and one exact identity. They are
+  validated when the configuration is parsed, and again by the verifier. In
+  these cases the result is `ErrTrustConfig`:
+  - A value is empty or missing.
+  - A value has a wildcard or regular-expression character (`*?[]{}()|^$\`).
+  - A value has surrounding space.
+
+  Therefore a rule can never match every identity that a root certifies.
+- **Signing time and transparency.** The minimum for a keyless proof is these
+  two items:
+  - At least one transparency log entry that verifies under a log in the root.
+    This is an inclusion proof, as bundle v0.3 requires, and/or a signed entry
+    timestamp (`ErrTransparency`).
+  - At least one authenticated signing time (`ErrSigningTime`). This is a log's
+    integrated time with a verified signed entry timestamp, or an RFC 3161
+    timestamp from an authority in the root.
+
+  When the root lists certificate transparency logs, as the public-good root
+  does, an embedded SCT that verifies under one of them is also required. The
+  leaf must be valid, and chain to the root, at **every** authenticated time. No
+  time may lie more than five minutes after the clock of the verifier.
+
+  sigstore-go counts at most one RFC 3161 timestamp for each authority. It counts
+  the first one in the bundle that verifies. A later one from the same authority
+  is ignored and is not authenticated.
+
+  The present time plays no part. A short-lived certificate that expired after a
+  valid signing event verifies. In contrast, a certificate fails when its only
+  times are missing, unauthenticated, from an authority outside the root, or
+  outside the validity of the certificate. A log's unsigned integrated time
+  (inclusion proof only) is not used.
+- **Root changes.** Each call reads the current root. A proof that is valid only
+  under a replaced root is rejected. The result names the root that was used.
 
 ### Result
 
-A `VerifiedProof` carries the proof kind established by the signed predicate
-type, the subject, the signer (`bundle.Signer`: issuer and identity, or key
-fingerprint), the trusted root's SHA-256 and source (keyless), the earliest
-authenticated signing time and every time evidence with its authority, the
-evidence kinds, the verification time from an injectable clock, the referrer
-manifest, bundle and signed-statement digests, and the verified statement
-including its raw predicate. It holds public identifiers and digests only, no
-key material or credentials. `Proofs.Provenance.Statement` is the seam for the
-provenance stage: it can check builder, source repository, revision, version
-and materials on the already verified statement without verifying again.
+A `VerifiedProof` carries these items:
+
+- The proof kind that the signed predicate type establishes.
+- The subject.
+- The signer (`bundle.Signer`), which is the issuer and identity, or the key
+  fingerprint.
+- The SHA-256 and source of the trusted root (keyless).
+- The earliest authenticated signing time and every time evidence with its
+  authority.
+- The evidence kinds.
+- The verification time from an injectable clock.
+- The digests of the referrer manifest, the bundle and the signed statement.
+- The verified statement, including its raw predicate.
+
+A `VerifiedProof` holds public identifiers and digests only. It holds no key
+material or credentials. `Proofs.Provenance.Statement` is the seam for the
+provenance stage. The provenance stage can check builder, source repository,
+revision, version and materials on the statement that is already verified,
+without a second verification.
 
 ### Not done yet
 
-- The provenance policy, receipts and recheck are described in
-  [Provenance verification](#provenance-verification).
-- Signing, trust-root maintenance and publisher rotation are documented in
-  [Signing, trust roots and rotation](#signing-trust-roots-and-rotation),
-  including Cosign CLI keyless output made through an isolated Sigstore stack.
-- Public-key rules accept one ECDSA P-256 key; keyless certificates whose only
+- The section [Provenance verification](#provenance-verification) describes the
+  provenance policy, receipts and recheck.
+- The section
+  [Signing, trust roots and rotation](#signing-trust-roots-and-rotation)
+  documents signing, trust-root maintenance and publisher rotation. It also
+  documents Cosign CLI keyless output that is made through an isolated Sigstore
+  stack.
+- Public-key rules accept one ECDSA P-256 key. Keyless certificates whose only
   identity is an otherName SAN are not accepted.
 
 ### What has and has not been verified
 
-Verified, by table-driven unit tests without network access (any HTTP request
-fails the run):
+These items are verified by table-driven unit tests without network access (any
+HTTP request fails the run):
 
-- Public key: real proofs made by the Cosign v3.1.3 CLI (the pin until v3.1.6) with generated
-  test keys against a disposable registry (`testdata/cosign/README.md`):
-  valid signature and provenance; wrong key, rotated key, fingerprint
-  mismatch, unreferenced key, unacceptable key objects; tampered payload and
-  signature, unsigned and doubly signed envelopes, truncated, garbled,
-  duplicate-key, unknown-field, oversized and older-format proofs; wrong
-  subject, wrong predicate type and mislabelled proofs; key hints and a
-  substituted certificate ignored or refused; strict statement shape.
-- Keyless: isolated Sigstore instances (sigstore-go's `VirtualSigstore` and a
-  test CA) for valid proofs with each kind of time evidence, wrong and
-  near-miss identities and issuers, several SANs, missing or foreign log
-  entries and timestamps, leaves expired after valid signing times versus
-  signing times outside validity, unauthenticated or from a foreign authority,
-  future times, swapped and mixed roots, foreign chains, missing SCTs,
-  Ed25519 leaves and malformed or missing roots.
-- Real Cosign v3 CI output: the signature and provenance of
+- Public key. These are real proofs that the Cosign v3.1.3 CLI made (the pin
+  until v3.1.6) with generated test keys against a disposable registry
+  (`testdata/cosign/README.md`). The cases are:
+  - A valid signature and provenance.
+  - A wrong key, a rotated key, a fingerprint mismatch, an unreferenced key and
+    unacceptable key objects.
+  - A tampered payload and signature, unsigned and doubly signed envelopes, and
+    truncated, garbled, duplicate-key, unknown-field, oversized and older-format
+    proofs.
+  - A wrong subject, a wrong predicate type and mislabelled proofs.
+  - Key hints and a substituted certificate that are ignored or refused.
+  - A strict statement shape.
+- Keyless. The tests use isolated Sigstore instances (sigstore-go's
+  `VirtualSigstore` and a test CA). The cases are:
+  - Valid proofs with each kind of time evidence.
+  - Wrong and near-miss identities and issuers.
+  - Several SANs.
+  - Missing or foreign log entries and timestamps.
+  - Leaves that expired after valid signing times, compared with signing times
+    that are outside validity, unauthenticated or from a foreign authority.
+  - Future times.
+  - Swapped and mixed roots, and foreign chains.
+  - Missing SCTs.
+  - Ed25519 leaves.
+  - Malformed or missing roots.
+- Real Cosign v3 CI output. The signature and provenance of
   `ghcr.io/backend-bunny/konstapel:0.1.0` verify offline against the embedded
-  public-good root under the publishing workflow's identity, two days after
-  their certificates expired (`testdata/ghcr/README.md`). The same proofs fail
-  under rules whose identity is empty, `*`, `.*`, a regular expression or a
-  prefix glob, whose issuer is empty or a wildcard, and under a GitHub rule
-  with an empty or non-workflow builder (`ErrTrustConfig`).
+  public-good root, under the identity of the publishing workflow. They verify
+  two days after their certificates expired (`testdata/ghcr/README.md`). The same
+  proofs fail under these rules (`ErrTrustConfig`):
+  - Rules whose identity is empty, `*`, `.*`, a regular expression or a prefix
+    glob.
+  - Rules whose issuer is empty or a wildcard.
+  - A GitHub rule with an empty or non-workflow builder.
 - The first official bundle release (`konstapel-privileged-containers` 0.1.0,
-  `sha256:1a2ca25a…`), signed keylessly by the bundle release workflow: its
-  real proofs, kept in `internal/bundle/release/testdata/official`, verify
+  `sha256:1a2ca25a…`). The bundle release workflow signed it keylessly. Its real
+  proofs are kept in `internal/bundle/release/testdata/official`. They verify
   offline through the production verifier and release check under
-  `bundles/official-sources.yaml`, and fail under another workflow identity,
-  ref, fork, issuer, builder or source repository; referencing a root object
-  replaces the embedded root, with no fallback when it is missing.
-- Public-good interoperability (network, opt-in): `devbox run -- go test -tags
+  `bundles/official-sources.yaml`. They fail under another workflow identity,
+  ref, fork, issuer, builder or source repository. A reference to a root object
+  replaces the embedded root. There is no fallback when the root object is
+  missing.
+- Public-good interoperability (network, opt-in). The command
+  `devbox run -- go test -tags
   publicinterop -count=1 -run '^TestOfficialReleasePublicGood'
-  ./internal/bundle/release/` retrieves that release anonymously from
-  `ghcr.io` through the consumer's registry adapter and verifies it the same
-  way, with the same negatives. Run on 2026-11-12: passed (referrers through
+  ./internal/bundle/release/` retrieves that release anonymously from `ghcr.io`
+  through the registry adapter of the consumer. It verifies the release the same
+  way, with the same negatives. The run on 2026-11-12 passed (referrers through
   the tag schema).
 
-- Isolated Sigstore stack (opt-in, Docker): Cosign CLI keyless output made
-  through real Fulcio, Rekor v1 and timestamp-authority servers under a
-  generated test root, verified and refused as listed in
-  [Isolated keyless Sigstore stack](#isolated-keyless-sigstore-stack).
+- Isolated Sigstore stack (opt-in, Docker). This is Cosign CLI keyless output
+  that real Fulcio, Rekor v1 and timestamp-authority servers made under a
+  generated test root. The section
+  [Isolated keyless Sigstore stack](#isolated-keyless-sigstore-stack) lists the
+  cases that the tests verify and refuse.
 
-Not verified: a production private Sigstore deployment's trusted root (custom
-roots are tested with the isolated stack's generated root, sigstore-go's
-virtual instance and the public-good root referenced as an object), signed
-certificate timestamps from a CT log under a custom root, and use from a
-running controller.
+These items are not verified:
+
+- The trusted root of a production private Sigstore deployment. The tests check
+  custom roots with the generated root of the isolated stack and with the
+  virtual instance of sigstore-go. They also check them with the public-good root
+  that is referenced as an object.
+- Signed certificate timestamps from a CT log under a custom root.
+- Use from a running controller.
 
 ## Provenance verification
 
 [`internal/bundle/verify`](../internal/bundle/verify) also applies the
-provenance policy and produces receipts and recheck material. Like the
-signature verifier it is used by the controller when bundle sources are
-enabled (see [Controller wiring](#controller-wiring)).
+provenance policy and produces receipts and recheck material. The controller
+uses it, like the signature verifier, when bundle sources are enabled
+(see [Controller wiring](#controller-wiring)).
 
 `Verifier.Accept(ctx, source, result)` is the whole acceptance check of one
-retrieved subject: `VerifyProofs` (signature and SLSA provenance under the
-publisher rule, one trust snapshot), the layer against the pinned manifest and
-the payload against its own inventory (`ErrContent`), then
-`CheckProvenance(source, descriptor, pinned, proofs)`. It returns the verified
-claims (`VerifiedProvenance`), a `bundle.Receipt` and a `RecheckBundle`.
-`CheckProvenance` reads only the statement `VerifyProofs` already verified; it
-never parses unverified bytes.
+retrieved subject. It runs these steps in this order:
+
+1. `VerifyProofs` (signature and SLSA provenance under the publisher rule, one
+   trust snapshot).
+2. The check of the layer against the pinned manifest, and of the payload
+   against its own inventory (`ErrContent`).
+3. `CheckProvenance(source, descriptor, pinned, proofs)`.
+
+`Accept` returns the verified claims (`VerifiedProvenance`), a `bundle.Receipt`
+and a `RecheckBundle`. `CheckProvenance` reads only the statement that
+`VerifyProofs` already verified. It never parses unverified bytes.
 
 ### Bundle provenance v1
 
 The provenance attestation must be an in-toto statement for exactly the pinned
-manifest digest, with predicate type `https://slsa.dev/provenance/v1`, whose
-predicate follows this contract. Field names are SLSA provenance v1's; SLSA
-leaves the content of the parameters and dependencies to each build type, and
-`cosign attest --type slsaprovenance1 --predicate <file>` signs whatever
-predicate the publisher supplies, so the content below is Konstapel's own
-contract. Provenance is required for every publisher. It holds exactly one
-**build record**, chosen by the rule's builder, and kept apart from the source
-commit:
+manifest digest. Its predicate type must be `https://slsa.dev/provenance/v1`,
+and its predicate must follow this contract.
 
-- a **GitHub Actions workflow builder**, a builder id of the form
+Field names are SLSA provenance v1's. SLSA leaves the content of the parameters
+and dependencies to each build type. Also, `cosign attest --type slsaprovenance1
+--predicate <file>` signs whatever predicate the publisher supplies. Therefore
+the content below is Konstapel's own contract.
+
+Provenance is required for every publisher. It holds exactly one **build
+record**. The builder of the rule chooses the record, and the record is kept
+apart from the source commit. These are the two forms:
+
+- A **GitHub Actions workflow builder** has a builder id of the form
   `https://github.com/<owner>/<repo>/.github/workflows/<file>.yml@<ref>` (the
-  form of the workflow's keyless identity), requires the **workflow record**
-  `internalParameters.workflow`, whose repository, path and ref must be the
-  builder's;
-- **any other builder**, such as an organization's own pipeline signing with
+  form of the keyless identity of the workflow). It requires the **workflow
+  record** `internalParameters.workflow`. The repository, path and ref of this
+  record must be the builder's.
+- **Any other builder**, such as an organization's own pipeline that signs with
   its key, requires the **builder record** `internalParameters.builder`, with
-  the builder's own `revision`, and refuses a workflow record it could not be
-  checked against. No GitHub workflow is needed.
+  the own `revision` of the builder. It refuses a workflow record, because the
+  verifier could not check that record against the builder. No GitHub workflow
+  is needed.
 
 The bundle release workflow produces the workflow form
-(`publish.BuildProvenance`, see [Release a bundle](#release-a-bundle)); an
-organization publishing with its own key produces whichever form its builder
-requires, and can generate it with `bundlerelease provenance` (see
+(`publish.BuildProvenance`, see [Release a bundle](#release-a-bundle)). An
+organization that publishes with its own key produces whichever form its builder
+requires. The organization can generate it with `bundlerelease provenance` (see
 [Signing, trust roots and rotation](#signing-trust-roots-and-rotation)).
 
 ```json
@@ -1857,11 +1949,14 @@ requires, and can generate it with `bundlerelease provenance` (see
 }
 ```
 
-(The digests are those of the official bundle built from `e30d507`; full
-conforming predicates are `internal/bundle/verify/testdata/release/valid.predicate.json`
-for the workflow record and `internal/bundle/verify/testdata/provenance/valid.predicate.json`
-for the builder record.) An organization builder replaces `internalParameters`
-and the builder id, and nothing else:
+The digests are those of the official bundle built from `e30d507`. The full
+conforming predicates are
+`internal/bundle/verify/testdata/release/valid.predicate.json` for the workflow
+record and `internal/bundle/verify/testdata/provenance/valid.predicate.json` for
+the builder record.
+
+An organization builder replaces `internalParameters` and the builder id, and
+nothing else:
 
 ```json
 "internalParameters": {"builder": {"revision": "591d6fea5e6517bffc906540cec1e94c3def738a"}},
@@ -1883,78 +1978,108 @@ and the builder id, and nothing else:
 | `runDetails.builder.id` | the builder identity; optional `version` (object of strings) |
 | `runDetails.metadata` | optional `invocationId`, `startedOn`, `finishedOn` (RFC 3339) |
 
-Parsing is strict: the predicate is at most 1 MiB of valid UTF-8 JSON without
-duplicate keys; every object has exactly the fields above with exact-case names
-(no unknown fields, no `byproducts`); every value has its exact JSON type, with
-no null, number-for-string or other coercion; strings are non-empty, at most
-2048 bytes and free of control characters; there are at most 1024
-`resolvedDependencies`, each with a `name` and `uri` and no other field but
-`digest`, never repeated; unknown material names are refused. A violation is
-`ErrProvenanceContract`.
+Parsing is strict. These rules apply:
+
+- The predicate is at most 1 MiB of valid UTF-8 JSON without duplicate keys.
+- Every object has exactly the fields above with exact-case names (no unknown
+  fields, no `byproducts`).
+- Every value has its exact JSON type, with no null, number-for-string or other
+  coercion.
+- Strings are non-empty, at most 2048 bytes and free of control characters.
+- There are at most 1024 `resolvedDependencies`. Each one has a `name` and a
+  `uri` and no other field but `digest`. No entry is repeated.
+- Unknown material names are refused.
+
+A violation of one of these rules is `ErrProvenanceContract`.
 
 **Why the content digest is the checkable material.** The consumer can only
 check a material against what it holds. `bundle-content` binds the attestation
 to the canonical file inventory (sorted path, role, size and sha256 of every
-payload file), which the verifier recomputes from the descriptor after checking
-every file against the unpacked payload. It is independent of tar/gzip
-packaging, the builder knows it before the archive exists, and it is already
-the handle's `content` identity. The bundle definition is not shipped in the
-payload, so its digest is recorded, with its URI required to name the attested
-repository, commit and bundle; the release workflow is where it is checked.
+payload file). The verifier recomputes this inventory from the descriptor, after
+it checks every file against the unpacked payload.
+
+The canonical file inventory is independent of tar/gzip packaging. The builder
+knows it before the archive exists. It is already the `content` identity of the
+handle.
+
+The bundle definition is not shipped in the payload. Therefore its digest is
+recorded. Its URI is required to name the attested repository, commit and
+bundle. The release workflow is where this requirement is checked.
 
 ### What is checked
 
-In addition to everything in [Signature verification](#signature-verification):
+These checks are in addition to everything in
+[Signature verification](#signature-verification):
 
-- **Same publisher for both proofs.** `VerifyProofs` verifies the signature
-  and the attestation under one rule and one snapshot of its key or root, so a
-  signature by key A cannot be combined with provenance by key B, an identity X
-  signature with an identity Y attestation, or public-key proofs with a keyless
-  rule. `CheckProvenance` checks it again: both proofs must report the same
-  signer, trusted root and subject, and be a signature and a provenance
-  attestation (`ErrMixedSigner`). Missing either proof is
+- **Same publisher for both proofs.** `VerifyProofs` verifies the signature and
+  the attestation under one rule and one snapshot of its key or root. Therefore
+  these things cannot be combined:
+  - A signature by key A and provenance by key B.
+  - An identity X signature and an identity Y attestation.
+  - Public-key proofs and a keyless rule.
+
+  `CheckProvenance` checks this again. It requires both proofs to report the
+  same signer, trusted root and subject, and to be a signature and a provenance
+  attestation (`ErrMixedSigner`). If either proof is missing, the error is
   `registry.ErrMissingProofs`.
 - **Subject.** Both statements name exactly the pinned manifest digest
-  (`ErrSubject`, already enforced by the signature verifier).
+  (`ErrSubject`). The signature verifier already enforces this.
 - **Builder.** `runDetails.builder.id` equals `publisher.provenance.builder`
   exactly (`ErrProvenanceBuilder`).
-- **Build record.** For a GitHub Actions workflow builder the workflow record
-  is required and its repository, path and ref must be the builder's; for any
-  other builder the builder record is required and a workflow record is
-  refused (`ErrProvenanceBuilder`). Both records, or neither, is
-  `ErrProvenanceContract`. The workflow commit and builder revision are
-  recorded, not checked against anything: the certificate's own workflow
-  claims are not compared with them.
-- **Source.** The attested repository equals `publisher.provenance.sourceRepository`
-  exactly, and the descriptor's `source.repository` must equal it too. No
-  normalization is applied: a trailing `.git` or `/`, another case or a
-  `git+` prefix in the rule are different repositories. The `source` material
-  is `git+` plus that repository and records the same commit as
-  `externalParameters.source.commit`, and that commit equals the descriptor's
-  `source.revision` (`ErrProvenanceSource`). The workflow commit is never
-  consulted: provenance whose only matching commit is the workflow revision
-  fails.
-- **Release identity.** The descriptor's name equals the source's name (the
-  profile's bundle name), and the attested name and version equal the
-  descriptor's (`ErrProvenanceRelease`).
-- **Materials.** The `bundle-content` digest equals the payload's content
-  digest and its URI names this bundle and version; the `bundle-definition` URI
-  names this repository, commit and bundle; every `test` material is a payload
-  file with role `test` and the same sha256 (`ErrProvenanceMaterial`).
+- **Build record.** For a GitHub Actions workflow builder, the workflow record
+  is required. Its repository, path and ref must be the builder's. For any other
+  builder, the builder record is required and a workflow record is refused
+  (`ErrProvenanceBuilder`). If both records are present, or neither, the error is
+  `ErrProvenanceContract`.
 
-The result, `VerifiedProvenance`, carries the builder, build type, source
-repository and revision, bundle name and version, content digest, definition,
-test and tool materials, the workflow or builder revision and invocation ID:
-public identifiers and digests only.
+  The workflow commit and builder revision are recorded. They are not checked
+  against anything. That is, the workflow claims of the certificate itself are
+  not compared with them.
+- **Source.** The attested repository equals
+  `publisher.provenance.sourceRepository` exactly. The `source.repository` of the
+  descriptor must also equal `publisher.provenance.sourceRepository`. No
+  normalization is applied. Therefore a trailing `.git` or `/`, another case or a
+  `git+` prefix in the rule are different repositories.
 
-**Limit: generic GitHub provenance is refused.** Provenance written by GitHub's
-attestation actions or by a `cosign attest` of the generic Actions workflow
-build type (`https://actions.github.io/buildtypes/workflow/v1`, as on the
-application image's real CI proofs in `internal/bundle/verify/testdata/ghcr`)
-records the workflow and its trigger commit, not the bundle, its source commit
-or its content, and fails with `ErrProvenanceContract`. Official bundles get
-conforming provenance from the bundle release workflow, as the first release
-(`konstapel-privileged-containers` 0.1.0) shows.
+  The `source` material is `git+` plus the attested repository. It records the
+  same commit as `externalParameters.source.commit`. That commit equals the
+  `source.revision` of the descriptor (`ErrProvenanceSource`). The workflow
+  commit is never consulted. For this reason, provenance whose only matching
+  commit is the workflow revision fails.
+- **Release identity.** The name in the descriptor equals the name of the source
+  (the bundle name of the profile). The attested name and version equal the name
+  and version of the descriptor (`ErrProvenanceRelease`).
+- **Materials.** The `bundle-content` digest equals the content digest of the
+  payload. The `bundle-content` URI names this bundle and version. The
+  `bundle-definition` URI names this repository, commit and bundle. Every `test`
+  material is a payload file with role `test` and the same sha256
+  (`ErrProvenanceMaterial`).
+
+The result, `VerifiedProvenance`, carries these items:
+
+- The builder and the build type.
+- The source repository and revision.
+- The bundle name and version.
+- The content digest.
+- The definition, test and tool materials.
+- The workflow or builder revision.
+- The invocation ID.
+
+`VerifiedProvenance` holds public identifiers and digests only.
+
+**Limit: generic GitHub provenance is refused.** Generic GitHub provenance is
+provenance that the attestation actions of GitHub write. It is also provenance
+that a `cosign attest` of the generic Actions workflow build type
+(`https://actions.github.io/buildtypes/workflow/v1`) writes. The real CI proofs
+of the application image in `internal/bundle/verify/testdata/ghcr` are an
+example.
+
+Generic GitHub provenance records the workflow and its trigger commit. It does
+not record the bundle, its source commit or its content. It fails with
+`ErrProvenanceContract`.
+
+The bundle release workflow gives official bundles conforming provenance. The
+first release (`konstapel-privileged-containers` 0.1.0) shows this.
 
 ### Receipts and recheck
 
@@ -1972,36 +2097,60 @@ conforming provenance from the bundle release workflow, as the first release
 | `provenance` | predicate type, build type, repository, revision, builder, content digest, and either `workflow` or `builderRevision` |
 | `verifiedAt` | the verifier's injectable clock |
 
-**Rule revision.** `RuleRevision` is `sha256:` plus the SHA-256 of the JSON
-encoding of, in this order, `domain` (`konstapel.bundle.source-rule/v1`), the
-source `name`, and the publisher's `type`, `issuer`, `identity`, `trustRoot`
-and `publicKey` references (`<Kind>/<name>[<key>]` with the default data key
-filled in, empty when absent), `keyFingerprint` (with its `sha256:` prefix,
-empty for keyless), `sourceRepository` and `builder`. The repository (a mirror
-changes only the retrieval location), `credentialSecret` and `ca` (transport
-only) are excluded, so a mirror or credential rotation does not change it.
+**Rule revision.** `RuleRevision` is `sha256:` plus the SHA-256 of a JSON
+encoding. The JSON encoding has these values, in this order:
 
-**Recheck material.** `RecheckBundle` (version 1) holds the receipt, the
-subject manifest and, for the signature and the attestation, the referrer
-manifest and Sigstore bundle exactly as retrieved (the bundle contains the
-signed statement). It holds no credentials and no payload; the bundle layer is
-cached separately by digest ([content cache](#safe-materialization-and-the-content-cache)). Bounds: at most 64 KiB per retained
-manifest, 4 MiB per Sigstore bundle, and 16 MiB for the whole serialized
-material (the registry adapter's metadata budget). `Encode` is deterministic;
-`DecodeRecheckBundle` rejects oversized input, invalid UTF-8, duplicate,
-unknown or case-variant keys, trailing data, any version but 1, and anything
-that is not byte-for-byte the canonical encoding. `Check` (run on decode and
-before every recheck) requires every retained byte to hash to the digest the
-receipt names (subject manifest, referrer manifests, bundles, statements), each
-referrer to name the subject and exactly its retained bundle, and a valid
-receipt (`ErrRecheckBundle`).
+- `domain` (`konstapel.bundle.source-rule/v1`).
+- The source `name`.
+- The publisher's `type`, `issuer`, `identity`, `trustRoot` and `publicKey`
+  references (`<Kind>/<name>[<key>]` with the default data key filled in, empty
+  when absent).
+- `keyFingerprint` (with its `sha256:` prefix, empty for keyless).
+- `sourceRepository` and `builder`.
+
+The encoding excludes the repository, `credentialSecret` and `ca`. A mirror
+changes only the retrieval location. `credentialSecret` and `ca` are for
+transport only. Therefore a mirror or a credential rotation does not change the
+rule revision.
+
+**Recheck material.** `RecheckBundle` (version 1) holds the receipt and the
+subject manifest. For the signature and the attestation, it also holds the
+referrer manifest and the Sigstore bundle, exactly as retrieved. The Sigstore
+bundle contains the signed statement. `RecheckBundle` holds no credentials and
+no payload. The bundle layer is cached separately by digest
+([content cache](#safe-materialization-and-the-content-cache)).
+
+These bounds apply:
+
+- At most 64 KiB for each retained manifest.
+- At most 4 MiB for each Sigstore bundle.
+- At most 16 MiB for the whole serialized material (the metadata budget of the
+  registry adapter).
+
+`Encode` is deterministic. `DecodeRecheckBundle` rejects these inputs:
+
+- Oversized input.
+- Invalid UTF-8.
+- Duplicate, unknown or case-variant keys.
+- Trailing data.
+- Any version but 1.
+- Anything that is not byte-for-byte the canonical encoding.
+
+`Check` runs on decode and before every recheck. It requires these things:
+
+- Every retained byte hashes to the digest that the receipt names (subject
+  manifest, referrer manifests, bundles, statements).
+- Each referrer names the subject and exactly its retained bundle.
+- The receipt is valid.
+
+A failure of one of these checks is `ErrRecheckBundle`.
 
 **Recheck under current trust.** `Verifier.Recheck(ctx, source, material,
 layer)` takes the source rule as configured **now** and the cached layer. The
-receipt is never authority: the subject digest comes from the retained
-manifest bytes, the layer must be the one that manifest names, and the
-signature, attestation, signer, trust and provenance are verified again from
-scratch by `Accept` with the current rule and the objects it references now.
+receipt is never authority. The subject digest comes from the retained manifest
+bytes. The layer must be the one that the retained manifest names. `Accept`
+verifies the signature, attestation, signer, trust and provenance again from
+scratch, with the current rule and the objects that the rule references now.
 Only then is the fresh receipt compared with the stored one:
 
 | Outcome | Meaning |
@@ -2011,74 +2160,97 @@ Only then is the fresh receipt compared with the stored one:
 | `invalid` | does not satisfy current trust (`Reason`): another key, identity, builder or source repository required, root replaced or its authority no longer valid at the signing time, source removed (`RecheckSource`) |
 | error | the current trust input is unreadable or inconsistent (`ErrTrustConfig`), the material is malformed or fails its digests (`ErrRecheckBundle`), or the layer is not the subject's (`ErrContent`) |
 
-Time: the verifier's clock only stamps the new receipt and bounds signing
-times in the future; certificate validity is judged at the authenticated
-signing times in the retained evidence, so a recheck long after a short-lived
-certificate expired still verifies while the root still trusts it.
+The clock of the verifier has two uses only. It stamps the new receipt, and it
+bounds signing times in the future. The validity of a certificate is judged at
+the authenticated signing times in the retained evidence. Therefore a recheck
+that runs long after a short-lived certificate expired still verifies while the
+root still trusts it.
 
 ### Not done yet
 
-- Keyless interoperability with the Cosign CLI under isolated test roots
-  (3.5; see [Signing, trust roots and rotation](#signing-trust-roots-and-rotation)).
-- Controller wiring (group 5): retained `RecheckBundle`s, acceptance records
-  and their invalidation, and cache leases now exist in the
-  [content cache and resolver](#safe-materialization-and-the-content-cache),
-  but nothing watches configuration or calls them yet.
+- Keyless interoperability with the Cosign CLI under isolated test roots (3.5).
+  See [Signing, trust roots and rotation](#signing-trust-roots-and-rotation).
+- Controller wiring (group 5). Retained `RecheckBundle`s, acceptance records and
+  their invalidation, and cache leases now exist in the
+  [content cache and resolver](#safe-materialization-and-the-content-cache).
+  Nothing watches configuration or calls them yet.
 
 ### What has and has not been verified
 
-Verified by unit tests without network access (verification makes no request;
-the credential test's fetch goes to an in-process loopback registry through
-an explicit transport):
+These items are verified by unit tests without network access. Verification
+makes no request. The fetch of the credential test goes to an in-process
+loopback registry through an explicit transport:
 
 - Real `cosign attest --key` output of the pinned Cosign v3.1.3 for the real
-  official bundle (`testdata/provenance/README.md`): conforming organization-key
-  provenance with the builder record is accepted; wrong builder, source
-  repository, source commit, version and name, the builder revision attested
-  as the source, a GitHub workflow record instead of the builder record, a rule
-  naming a GitHub workflow builder, forged content and test digests, missing
-  materials, provenance for another digest, missing proofs, and mixed keys are
-  rejected.
-- Contract strictness with runtime-signed predicates, including both, neither
-  or malformed build records and workflow records of another repository, path
-  or ref, or without a ref; the real GitHub CI provenance is refused with
-  `ErrProvenanceContract`; keyless mixed identities.
+  official bundle (`testdata/provenance/README.md`). Conforming
+  organization-key provenance with the builder record is accepted. These cases
+  are rejected:
+  - A wrong builder, source repository, source commit, version and name.
+  - The builder revision attested as the source.
+  - A GitHub workflow record instead of the builder record.
+  - A rule that names a GitHub workflow builder.
+  - Forged content and test digests.
+  - Missing materials.
+  - Provenance for another digest.
+  - Missing proofs.
+  - Mixed keys.
+- Contract strictness with runtime-signed predicates. These cases are covered:
+  - Both build records, neither build record, and malformed build records.
+  - Workflow records of another repository, path or ref, or without a ref.
+  - The real GitHub CI provenance, which is refused with
+    `ErrProvenanceContract`.
+  - Keyless mixed identities.
 - The official release's real keyless provenance (workflow record) is accepted
   under `bundles/official-sources.yaml`, offline and against `ghcr.io` (see
   [Signature verification](#signature-verification)).
-- Receipt fields, rule revision stability, recheck encoding and integrity,
-  forged receipts, evidence that does not verify behind a consistent receipt,
-  changed rules, removed sources, unreadable trust inputs, keyless root swaps,
-  an authority that expired before the signing time and rechecks after leaf
-  expiry, and the absence of planted registry credentials from the receipt and
-  recheck material after an authenticated fetch.
+- Receipts and rechecks. The tests cover these items:
+  - Receipt fields.
+  - Rule revision stability.
+  - Recheck encoding and integrity.
+  - Forged receipts.
+  - Evidence that does not verify behind a consistent receipt.
+  - Changed rules, removed sources and unreadable trust inputs.
+  - Keyless root swaps.
+  - An authority that expired before the signing time, and rechecks after leaf
+    expiry.
+  - The absence of planted registry credentials from the receipt and recheck
+    material after an authenticated fetch.
 
-Also verified: the release tool's own generator output (`publish.BuildProvenance`
-through `bundlerelease provenance`), signed by the pinned Cosign CLI with a
-test key for a release that packages an older source commit (e30d507) from a
-newer workflow revision (834c259), is accepted with both commits recorded apart
-(`testdata/release/README.md`), and generator output for a confused source and
-workflow commit, another builder, other tests and tampered records is refused.
-Its builder-record output for an organization builder, signed at run time, is
-accepted only under a rule naming that builder, and the generator refuses to
-write a workflow record for such a builder, a builder record for a GitHub
-workflow builder, or a workflow that is not the builder's. In the
-registry-compatibility suite the pinned Cosign CLI in key mode signs both forms
-through `bundlerelease`'s publication path, and verify-release accepts each
-only under its own rule.
+Also verified is the generator output of the release tool
+(`publish.BuildProvenance` through `bundlerelease provenance`), in these cases:
 
-Not verified: keyless provenance made by the Cosign CLI against isolated test
-roots, and use from a running controller.
+- The pinned Cosign CLI signs the output with a test key. The release packages
+  an older source commit (e30d507) from a newer workflow revision (834c259). The
+  output is accepted with both commits recorded apart
+  (`testdata/release/README.md`).
+- The output for a confused source and workflow commit, another builder, other
+  tests and tampered records is refused.
+
+The builder-record output of the generator for an organization builder is signed
+at run time. It is accepted only under a rule that names that builder. The
+generator refuses to write one of these records:
+
+- A workflow record for such a builder.
+- A builder record for a GitHub workflow builder.
+- A workflow that is not the builder's.
+
+In the registry-compatibility suite, the pinned Cosign CLI in key mode signs
+both forms through the publication path of `bundlerelease`. verify-release
+accepts each form only under its own rule.
+
+Keyless provenance that the Cosign CLI made against isolated test roots is not
+verified. Use from a running controller is also not verified.
 
 ## Signing, trust roots and rotation
 
-A runbook for the two publisher rules, for maintaining the embedded official
-trust root, and for rotating a publisher. The verifier it relies on is described
-in [Signature verification](#signature-verification) and
-[Provenance verification](#provenance-verification). Nothing here is performed by
-the controller yet. Official releases are signed by the bundle release workflow
-(see [Release a bundle](#release-a-bundle)); the commands below are what an
-organization runs by hand.
+This section is a runbook for the two publisher rules, for maintaining the
+embedded official trust root, and for rotating a publisher. The verifier that
+the runbook relies on is described in
+[Signature verification](#signature-verification) and
+[Provenance verification](#provenance-verification). The controller does not yet
+perform anything that this section describes. The bundle release workflow signs
+official releases (see [Release a bundle](#release-a-bundle)). The commands
+below are what an organization runs by hand.
 
 ### The two signing methods
 
@@ -2090,14 +2262,14 @@ organization runs by hand.
 | Evidence the verifier requires | the signature | a transparency-log entry and an authenticated signing time, plus a certificate transparency timestamp when the root lists CT logs; the leaf certificate only has to be valid at that signing time |
 | Provenance | required; signed by the same key; builder record unless the builder is a GitHub Actions workflow | required; signed by the same identity; workflow record of the builder's workflow for GitHub publishers |
 
-Both proofs, the signature and the SLSA provenance attestation, are made over
-the **manifest digest** (never a tag) and are stored as Sigstore bundle v0.3
-referrers. The provenance predicate must follow
+Both proofs are the signature and the SLSA provenance attestation. They are made
+over the **manifest digest** (never a tag). They are stored as Sigstore bundle
+v0.3 referrers. The provenance predicate must follow
 [Bundle provenance v1](#bundle-provenance-v1).
 
-**Public key.** These are the commands the test fixtures were made with
-(`internal/bundle/verify/testdata/cosign/generate.sh`, Cosign v3.1.3), minus the
-flags that point at a plain-HTTP test registry:
+**Public key.** The test fixtures were made with these commands
+(`internal/bundle/verify/testdata/cosign/generate.sh`, Cosign v3.1.3). The flags
+that point at a plain-HTTP test registry are not shown:
 
 ```sh
 cosign generate-key-pair            # keep cosign.key private; cosign.pub is public
@@ -2111,18 +2283,18 @@ kubectl -n <controller namespace> create secret generic acme-bundle-signing-key 
 ```
 
 Only ECDSA P-256 keys (Cosign's default) are accepted. `--tlog-upload=false`
-keeps the key mode independent of any public service; the verifier neither
-requires nor claims transparency evidence in this mode. See
+keeps the key mode independent of any public service. In this mode, the verifier
+neither requires nor claims transparency evidence. See
 [the private registry guide](#private-registry-setup) for the Secret, the rule
 and the Role that lets the controller read the key.
 
 **Generating the predicate.** `bundlerelease provenance` writes the
 conforming predicate for a frozen package (`scripts/bundles/package.sh`, then
-`bundlerelease freeze`), with the builder taken from the publisher rule and the
-build record it requires recorded separately from the source commit. For an
-organization builder that is not a GitHub Actions workflow, pass the builder's
-own revision (any printable string, such as the pipeline definition's commit);
-`-workflow-*` flags are refused:
+`bundlerelease freeze`). It takes the builder from the publisher rule. It
+records the build record that the builder requires, separately from the source
+commit. For an organization builder that is not a GitHub Actions workflow, pass
+the builder's own revision (any printable string, such as the pipeline
+definition's commit). The `-workflow-*` flags are refused:
 
 ```sh
 devbox run -- go run ./cmd/bundlerelease provenance -package /path/to/bundle \
@@ -2133,63 +2305,78 @@ devbox run -- go run ./cmd/bundlerelease provenance -package /path/to/bundle \
 For a GitHub Actions workflow builder outside GitHub Actions, pass the run's
 workflow instead (`-workflow-repository https://github.com/<owner>/<repo>
 -workflow-path .github/workflows/<file>.yml -workflow-ref <ref>
--workflow-commit <40 hex>`); repository, path and ref must be the builder's,
-and `-builder-revision` is refused. Inside GitHub Actions the run's environment
+-workflow-commit <40 hex>`). The repository, path and ref must be the builder's.
+`-builder-revision` is refused. Inside GitHub Actions, the environment of the run
 is recorded.
 
 `bundlerelease publish -signing key -key /abs/cosign.key -registry <prefix>`
-(with the same build-record flag; password in `COSIGN_PASSWORD`, registry credential in
-`BUNDLE_REGISTRY_USERNAME`/`BUNDLE_REGISTRY_PASSWORD`) does the publication,
-signature and attestation in one step for a repository that follows this
-repository's release layout, and `bundlerelease verify-release -sources
+does the publication, signature and attestation in one step. This is for a
+repository that follows the release layout of this repository. The command
+accepts the same build-record flag. The password is in `COSIGN_PASSWORD`. The
+registry credential is in `BUNDLE_REGISTRY_USERNAME`/`BUNDLE_REGISTRY_PASSWORD`.
+`bundlerelease verify-release -sources
 <file> -public-key-file cosign.pub` checks the result as a consumer would.
 
-**Keyless.** Official releases are signed by the `publish` job of the bundle
-release workflow, the only job with `id-token: write`, as the workflow's own
-OIDC identity
+**Keyless.** The `publish` job of the bundle release workflow signs official
+releases. It is the only job with `id-token: write`. The job signs as the
+workflow's own OIDC identity
 `https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main`
-(issuer `https://token.actions.githubusercontent.com`), the identity and builder
-that `bundles/official-sources.yaml` fixes. `bundlerelease` runs exactly
-`cosign sign --yes <repository>@sha256:<digest>` and `cosign attest --yes --type
-slsaprovenance1 --predicate <file> <repository>@sha256:<digest>`, the invocation
-the application image's verified CI proofs were made with, with Cosign's
-default public-good signing configuration (Fulcio, Rekor and its timestamping).
-Before it signs, it checks that the run's identity
-(`$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF`) equals the rule's identity and the
-rule's builder, so a run that could only produce proofs the rule rejects
-refuses to sign.
+(issuer `https://token.actions.githubusercontent.com`). The file
+`bundles/official-sources.yaml` fixes this identity and this builder.
+
+`bundlerelease` runs exactly `cosign sign --yes <repository>@sha256:<digest>` and
+`cosign attest --yes --type
+slsaprovenance1 --predicate <file> <repository>@sha256:<digest>`. The invocation
+uses the default public-good signing configuration of Cosign (Fulcio, Rekor and
+its timestamping). The verified CI proofs of the application image were made with
+the same invocation.
+
+Before it signs, `bundlerelease` checks that the identity of the run
+(`$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF`) equals the identity of the rule and
+the builder of the rule. Therefore a run that could only produce proofs that the
+rule rejects refuses to sign.
 
 ### Maintaining the official trust root
 
 The verifier embeds the Sigstore public-good trusted root
-(`internal/bundle/verify/publicgood/`) and never fetches or refreshes it. A rule
-that references its own `trustRoot` object replaces it entirely and never falls
-back to it, which is also how a private Sigstore deployment is supported.
+(`internal/bundle/verify/publicgood/`). It never fetches or refreshes this root.
+A rule that references its own `trustRoot` object replaces the embedded root
+entirely. Such a rule never falls back to the embedded root. This is also how a
+private Sigstore deployment is supported.
 
-**Custom roots.** A keyless rule's `trustRoot` references a ConfigMap or
-Secret key in the controller namespace holding a Sigstore `trusted_root.json`
-(at most 1 MiB, with at least one certificate authority and one transparency
-log). The operator owns that object: refresh it from the private instance's
-own TUF repository or its operator, never from the bundle. To rotate a
-private instance's CA, log or timestamp authority without an outage, publish
-a root that lists the old and the new authority, each with its validity
-window, before signing with the new one, and drop the old entry once nothing
-pinned depends on it; receipts made under the old root bytes then recheck as
-`changed`, and those whose authority left the root as `invalid`. A referenced
-root that is missing or unreadable fails closed; there is no fallback to the
-embedded root. A root, embedded or custom, never authorizes a publisher by
-itself: the rule's exact issuer and identity do.
+**Custom roots.** The `trustRoot` of a keyless rule references a ConfigMap or
+Secret key in the controller namespace. This object holds a Sigstore
+`trusted_root.json` (at most 1 MiB, with at least one certificate authority and
+one transparency log). The operator owns that object. Refresh the object from the
+own TUF repository of the private instance, or from its operator. Never refresh
+it from the bundle.
+
+To rotate a private instance's CA, log or timestamp authority without an outage,
+do these steps in this order:
+
+1. Publish a root that lists the old and the new authority, each with its
+   validity window. Do this before you sign with the new authority.
+2. Drop the old entry once nothing pinned depends on it.
+
+After you drop the old entry, receipts made under the old root bytes recheck as
+`changed`. Receipts whose authority left the root recheck as `invalid`.
+
+A referenced root that is missing or unreadable fails closed. There is no
+fallback to the embedded root. A root, embedded or custom, never authorizes a
+publisher by itself. The exact issuer and identity of the rule authorize the
+publisher.
 
 The embedded copy only changes through a reviewed pull request:
 
-1. In a scratch directory, fetch it with the pinned Cosign, which verifies the
-   TUF metadata chain from the root embedded in Cosign:
+1. In a scratch directory, fetch the root with the pinned Cosign. Cosign verifies
+   the TUF metadata chain from the root that is embedded in Cosign. Use this
+   command:
    `HOME=$(mktemp -d) TUF_ROOT=$HOME/.sigstore/root devbox run -- cosign initialize`
-   and take `trusted_root.json` from the TUF cache.
+   Then take `trusted_root.json` from the TUF cache.
 2. Check the file against the signed targets metadata independently of Cosign.
    The hash must equal the `trusted_root.json` entry in the current
-   `targets.json`, reached through the live `timestamp.json` and `snapshot.json`
-   of `https://tuf-repo-cdn.sigstore.dev`:
+   `targets.json`. Reach `targets.json` through the live `timestamp.json` and
+   `snapshot.json` of `https://tuf-repo-cdn.sigstore.dev`:
 
    ```sh
    cdn=https://tuf-repo-cdn.sigstore.dev
@@ -2199,88 +2386,100 @@ The embedded copy only changes through a reviewed pull request:
    sha256sum trusted_root.json
    ```
 
-3. Replace the file, update `PublicGoodTrustRootSHA256` in
-   `internal/bundle/verify/trust.go` and the table in the directory's README
-   (TUF versions, hash, contents), and run the verifier tests: the real-proof test
-   must still verify. A hash that does not match the constant is refused at run
-   time with `ErrTrustConfig`.
+3. Replace the file. Update `PublicGoodTrustRootSHA256` in
+   `internal/bundle/verify/trust.go` and the table in the README of the
+   directory (TUF versions, hash, contents). Run the verifier tests. The
+   real-proof test must still verify. A hash that does not match the constant is
+   refused at run time with `ErrTrustConfig`.
 
-When to refresh: when Sigstore rotates a certificate authority, log, or
-timestamp authority, and in any case before the TUF root it was taken from
-expires (root v16 expires 2027-04-22). The two failure directions differ. A
-root that is too old fails closed for new Sigstore instances, so new proofs stop
-verifying. But a key withdrawn upstream stays trusted here until the next
-refresh, so treat a Sigstore key-compromise announcement as a trigger to refresh
-at once, and let operators who need faster control pin their own `trustRoot`
-object (and rotate it themselves). The embedded root is trusted for the
-public-good instance only; it says nothing about which identities are allowed.
-That is always the rule's exact issuer and identity.
+Refresh the root when Sigstore rotates a certificate authority, log or timestamp
+authority. In any case, refresh it before the TUF root that it was taken from
+expires (root v16 expires 2027-04-22). The two failure directions differ. A root
+that is too old fails closed for new Sigstore instances. Therefore new proofs
+stop verifying.
+
+A key withdrawn upstream stays trusted here until the next refresh. Therefore
+treat a Sigstore key-compromise announcement as a trigger to refresh at once.
+Let operators who need faster control pin their own `trustRoot` object (and
+rotate it themselves).
+
+The embedded root is trusted for the public-good instance only. It says nothing
+about which identities are allowed. The exact issuer and identity of the rule
+always decide which identities are allowed.
 
 ### Rotating a publisher
 
 A source has exactly one publisher rule, so there is no overlap window. Changing
-the rule changes its revision, which makes earlier receipts fail a recheck and
-makes every pinned digest unresolved until a proof that satisfies the **new** rule
-exists. Rotate in this order:
+the rule changes its revision. This makes earlier receipts fail a recheck. It
+also makes every pinned digest unresolved until a proof that satisfies the **new**
+rule exists. Rotate in this order:
 
 1. **Re-sign first.** For every digest that profiles still pin, attach a new
    signature and provenance with the new key (or identity). Referrers are
-   additive: the old proofs stay in the registry and are simply never selected,
-   because the rule decides the signer. The provenance must be re-issued too,
-   since both proofs have to come from the same signer.
-2. Check each digest against the new rule (the verifier tests show the shape: the
-   same manifest verifies under the new key or identity and fails under the old).
-3. **Switch the central rule** (new `keyFingerprint` and key Secret, or new
-   `identity` and `provenance.builder`) in the sources ConfigMap. A builder
-   change that crosses between a GitHub Actions workflow and another builder
-   also changes the build record the provenance must carry, so the re-issued
-   provenance has to use the new builder's form.
+   additive. The old proofs stay in the registry and are simply never selected,
+   because the rule decides the signer. The provenance must also be re-issued,
+   because both proofs have to come from the same signer.
+2. Check each digest against the new rule. The verifier tests show the shape. The
+   same manifest verifies under the new key or identity and fails under the old
+   one.
+3. **Switch the central rule** in the sources ConfigMap (new `keyFingerprint` and
+   key Secret, or new `identity` and `provenance.builder`). A builder change that
+   crosses between a GitHub Actions workflow and another builder also changes the
+   build record that the provenance must carry. Therefore the re-issued
+   provenance has to use the form of the new builder.
 4. Retire the old key or workflow identity once nothing pins an unsigned digest.
 
-The same order applies to a keyless identity change such as renaming the release
+The same order applies to a keyless identity change, such as renaming the release
 workflow or moving it to another branch (`identity` and `provenance.builder` both
-change), and to a source repository move (`provenance.sourceRepository`).
-Pointing the source at a mirror is not a rotation: `repository` is only a
-location, and it does not change the rule revision.
+change). It also applies to a source repository move
+(`provenance.sourceRepository`). Pointing the source at a mirror is not a
+rotation, because `repository` is only a location. The `repository` does not
+change the rule revision.
 
-Revoking a publisher in an emergency is the same edit without step 1: change or
-remove the rule, and affected resolution becomes unavailable. Policies that are
-already applied stay in place and are reported as stale, never silently
-withdrawn (see the targeting design); removing enforcement is an explicit
-administrator action.
+Revoking a publisher in an emergency is the same edit without step 1. Change or
+remove the rule. Then affected resolution becomes unavailable. Policies that are
+already applied stay in place. They are reported as stale, and they are never
+silently withdrawn (see the targeting design). Removing enforcement is an
+explicit administrator action.
 
 ### Isolated keyless Sigstore stack
 
-The keyless method is also exercised end to end without the public instance:
-the pinned Cosign signs through a disposable, test-owned Sigstore instance and
-the unchanged production verifier checks the result under that instance's
-generated root. This proves **protocol compatibility** (what Cosign v3.1.3
-sends and receives from Fulcio, Rekor and a timestamp authority, and what the
-Go verifier accepts from it). It says nothing about the public-good trust
-root; **public trust-root compatibility** is what the official release fixtures,
-the `publicinterop` test and the `KONSTAPEL_NETWORK_INTEROP` mirror cases check
-(see [Signature verification](#what-has-and-has-not-been-verified-1)).
+The keyless method is also exercised end to end without the public instance. The
+pinned Cosign signs through a disposable, test-owned Sigstore instance. The
+unchanged production verifier checks the result under the generated root of that
+instance. This proves **protocol compatibility** (what Cosign v3.1.3 sends to and
+receives from Fulcio, Rekor and a timestamp authority, and what the Go verifier
+accepts from it).
 
-Run it, holding no other Docker workload, with:
+The isolated stack says nothing about the public-good trust root. The official
+release fixtures, the `publicinterop` test and the `KONSTAPEL_NETWORK_INTEROP`
+mirror cases check **public trust-root compatibility** (see
+[Signature verification](#what-has-and-has-not-been-verified-1)).
+
+Hold no other Docker workload. Run it with this command:
 
 ```sh
 devbox run -- env KONSTAPEL_SIGSTORE_STACK=1 scripts/registry-compat.sh /tmp/registry-compat-$(date +%s)
 ```
 
 It is part of the [real-registry compatibility](#real-registry-compatibility)
-suite, so the same command also runs the registry cases; the results are in
-`registry-compat.json` (cases prefixed `keyless stack:`) and
-`sigstore-stack.json` (component versions, signing and expiry times) in the
-output directory. `KONSTAPEL_SIGSTORE_STACK=fast` skips only the expiry cases.
-A full run takes about 12 minutes, almost all of it waiting for the real Fulcio
-certificates (10 minutes) to expire; `fast` takes under a minute after the image
-pulls. It needs Docker on Linux amd64, the pinned Devbox Cosign, about 1.1 GB
-of images and about 150 MB of memory for the instance; after the pulls it needs no network
-access. It is opt-in and not run in CI (CI only vets the `registrycompat` build
-tag), because it needs Docker and the expiry wait.
+suite. Therefore the same command also runs the registry cases. The results are
+in the output directory. `registry-compat.json` has the cases prefixed
+`keyless stack:`. `sigstore-stack.json` has the component versions and the
+signing and expiry times. `KONSTAPEL_SIGSTORE_STACK=fast` skips only the expiry
+cases.
 
-The instance, all from digest-pinned `KONSTAPEL_SIGSTORE_*` images in
-`scripts/runtime.env` on one labelled Docker network:
+A full run takes about 12 minutes. Almost all of this time is the wait for the
+real Fulcio certificates (10 minutes) to expire. A run with `fast` takes under a
+minute after the image pulls.
+
+The run needs Docker on Linux amd64, the pinned Devbox Cosign, about 1.1 GB of
+images and about 150 MB of memory for the instance. After the pulls, it needs no
+network access. It is opt-in and not run in CI (CI only vets the `registrycompat`
+build tag), because it needs Docker and the expiry wait.
+
+The instance uses digest-pinned `KONSTAPEL_SIGSTORE_*` images from
+`scripts/runtime.env`, all on one labelled Docker network:
 
 | Component | Image | Configuration |
 | --- | --- | --- |
@@ -2291,77 +2490,99 @@ The instance, all from digest-pinned `KONSTAPEL_SIGSTORE_*` images in
 | Timestamp authority | `ghcr.io/sigstore/timestamp-server` v2.2.0 | in-memory signer, NTP monitoring off |
 | Test OIDC issuers | `nginx` 1.31.10-alpine | serves only the discovery documents and JWKS of `https://issuer-a.test` and `https://issuer-b.test` over TLS from a throwaway CA |
 
-The test generates the issuers' signing keys and signs their ID tokens itself;
-private keys and tokens never enter a container or the output directory. It
-fetches the Fulcio chain, the Rekor key and the timestamp chain from the
-running services and builds `trusted_root.json` and the signing configuration
-with the pinned Cosign (`cosign trusted-root create`, `cosign signing-config
-create`), without the public instance's defaults. Signing uses
-`internal/bundle/sign` in keyless mode through `publish.Publish` and
+The test generates the signing keys of the issuers. It signs their ID tokens
+itself. Private keys and tokens never enter a container or the output directory.
+
+The test fetches the Fulcio chain, the Rekor key and the timestamp chain from the
+running services. It builds `trusted_root.json` and the signing configuration
+with the pinned Cosign (`cosign trusted-root create`, `cosign signing-config create`),
+without the defaults of the public instance.
+
+Signing uses `internal/bundle/sign` in keyless mode through `publish.Publish` and
 `publish.Completer`, exactly as `bundlerelease` does, with the token in
-`SIGSTORE_ID_TOKEN`; its Cosign binary is a test wrapper that adds
-`--signing-config` and `--trusted-root` for this instance to `sign` and
-`attest`. Cosign's non-loopback HTTP(S) goes to a closed port, so nothing
-reaches the public instance. The verifier reads the generated root through a
-rule's `trustRoot` (a ConfigMap in an in-memory object reader) and the real
-clock; no verifier option or check differs from production. The resulting
-proofs have the official release's shape: a DSSE `cosign sign` statement or
-SLSA attestation, a Rekor v1 `dsse` entry with an inclusion proof and a signed
-entry timestamp, and one RFC 3161 timestamp.
+`SIGSTORE_ID_TOKEN`. The Cosign binary of this signing is a test wrapper. The
+wrapper adds `--signing-config` and `--trusted-root` for this instance to `sign`
+and `attest`. The non-loopback HTTP(S) of Cosign goes to a closed port, so
+nothing reaches the public instance.
 
-Cases (all through `release.VerifyRelease` or `CheckRelease` under a
+The verifier reads the generated root through the `trustRoot` of a rule (a
+ConfigMap in an in-memory object reader). It also reads the real clock. No
+verifier option or check differs from production.
+
+The resulting proofs have the shape of the official release. They have these
+parts:
+
+- A DSSE `cosign sign` statement or SLSA attestation.
+- A Rekor v1 `dsse` entry with an inclusion proof and a signed entry timestamp.
+- One RFC 3161 timestamp.
+
+All cases run through `release.VerifyRelease` or `CheckRelease`. They run under a
 `keyless` rule with the generated root, `https://issuer-a.test` and
-`bundle-release@konstapel.example.test`):
+`bundle-release@konstapel.example.test`. The cases are:
 
-- **Valid:** on the distribution registry (tag schema) and on Zot (referrers
+- **Valid:** On the distribution registry (tag schema) and on Zot (referrers
   API, htpasswd writes, anonymous reads), the release verifies with the
-  publication record; the receipt names the keyless signer, the root's digest
-  and ConfigMap, the source and builder revisions, and evidence kinds
+  publication record. The receipt names the keyless signer, the digest and
+  ConfigMap of the root, the source and builder revisions, and the evidence kinds
   `log-integrated-time`, `rfc3161-timestamp` and `transparency-log`. The same
   proofs are refused under the embedded public-good root.
-- **Wrong issuer:** a real certificate for the same identity from the other
-  issuer Fulcio trusts, and rules naming the other issuer or a near miss
-  (trailing slash, suffix, prefix, case) are `ErrSigner`.
-- **Wrong identity:** a real certificate for another identity at the same
-  issuer, and rules naming a prefix, a suffix, a case variant or another
-  identity are `ErrSigner`.
-- **Wrong subject:** the valid proofs attached unchanged as referrers of another
-  bundle digest are listed for it and refused with `ErrSubject`.
-- **Signing-time and log evidence:** removing the signed entry timestamp and the
-  RFC 3161 timestamp (inclusion proof kept) is `ErrSigningTime`; no log entry,
-  a changed integrated time, a tampered signed entry timestamp, a tampered
-  inclusion proof and a root with another Rekor key are `ErrTransparency`; a
-  tampered RFC 3161 timestamp without a signed entry timestamp, and a root
-  without the timestamp authority, are `ErrSigningTime`. With the signed entry
-  timestamp removed, the RFC 3161 timestamp alone is accepted.
-- **Expired certificate:** after waiting until every leaf certificate has
-  expired, the release still verifies with the real clock, because its signing
-  times are authenticated and inside the certificate's validity, and the
-  receipt from before expiry rechecks as `valid`. The expired certificate is
-  refused without signing-time evidence, with only a fresh RFC 3161 timestamp
-  obtained after expiry, and when that timestamp precedes the original one; a
-  post-expiry timestamp placed after the original one is ignored as a second
-  timestamp from the same authority.
+- **Wrong issuer:** The result is `ErrSigner` for a real certificate for the same
+  identity from the other issuer that Fulcio trusts. The result is also
+  `ErrSigner` for rules that name the other issuer or a near miss (trailing
+  slash, suffix, prefix, case).
+- **Wrong identity:** The result is `ErrSigner` for a real certificate for
+  another identity at the same issuer. The result is also `ErrSigner` for rules
+  that name a prefix, a suffix, a case variant or another identity.
+- **Wrong subject:** The valid proofs are attached unchanged as referrers of
+  another bundle digest. They are listed for that digest and refused with
+  `ErrSubject`.
+- **Signing-time and log evidence:** These are the results:
+  - The removal of the signed entry timestamp and the RFC 3161 timestamp
+    (inclusion proof kept) is `ErrSigningTime`.
+  - No log entry, a changed integrated time, a tampered signed entry timestamp, a
+    tampered inclusion proof and a root with another Rekor key are
+    `ErrTransparency`.
+  - A tampered RFC 3161 timestamp without a signed entry timestamp, and a root
+    without the timestamp authority, are `ErrSigningTime`.
+  - With the signed entry timestamp removed, the RFC 3161 timestamp alone is
+    accepted.
+- **Expired certificate:** The test waits until every leaf certificate expires.
+  Then the release still verifies with the real clock, because its signing times
+  are authenticated and inside the validity of the certificate. The receipt from
+  before expiry rechecks as `valid`. The expired certificate is refused in these
+  cases:
+  - There is no signing-time evidence.
+  - There is only a fresh RFC 3161 timestamp that was obtained after expiry.
+  - That timestamp precedes the original one.
+
+  A post-expiry timestamp that is placed after the original one is ignored as a
+  second timestamp from the same authority.
 
 Each group was checked against a scratch edit of the production verifier that
-removes the corresponding check, then reverted: without the issuer comparison
-(and sigstore-go's identity policy) every wrong-issuer case is accepted;
-without the identity comparison every wrong-identity case is accepted; with
-sigstore-go's current time instead of authenticated signing times, every
-missing or invalid signing-time case is accepted; and with a check that the
-certificate is still valid now, the expired-certificate release is refused.
-Without the subject binding (statement check, sigstore-go's digest check and
-the provenance stage's defensive check) the moved proofs are still refused, but
-only because the attested source commit is not the other bundle's, so the
-case, which requires `ErrSubject`, fails.
+removes the corresponding check, and the edit was then reverted. The results are:
 
-What the stack does not show: a CT log and SCTs (Fulcio runs without one, so
-the generated root lists none and the verifier requires none; SCT checks are
-covered by the public-good proofs and the virtual instance), Rekor v2 entries
-(Cosign v3.1.3 chose Rekor v1 for the official release too), an intermediate
-CA, GitHub-style workflow identities (the test issuers certify email
-identities; GitHub identities are covered by the public-good proofs), and a
-production private Sigstore deployment.
+- Without the issuer comparison (and the identity policy of sigstore-go), every
+  wrong-issuer case is accepted.
+- Without the identity comparison, every wrong-identity case is accepted.
+- With the current time of sigstore-go instead of authenticated signing times,
+  every missing or invalid signing-time case is accepted.
+- With a check that the certificate is still valid now, the expired-certificate
+  release is refused.
+- Without the subject binding (statement check, digest check of sigstore-go and
+  defensive check of the provenance stage), the moved proofs are still refused.
+  They are refused only because the attested source commit is not the other
+  bundle's. Therefore the case, which requires `ErrSubject`, fails.
+
+The stack does not show these items:
+
+- A CT log and SCTs. Fulcio runs without a CT log, so the generated root lists
+  none and the verifier requires none. SCT checks are covered by the public-good
+  proofs and the virtual instance.
+- Rekor v2 entries. Cosign v3.1.3 chose Rekor v1 for the official release too.
+- An intermediate CA.
+- GitHub-style workflow identities. The test issuers certify email identities.
+  GitHub identities are covered by the public-good proofs.
+- A production private Sigstore deployment.
 
 ### What has and has not been verified
 
@@ -2372,14 +2593,18 @@ Coverage of the two methods (task 3.5):
 | Public key | pinned Cosign v3.1.3 CLI output with generated test keys, offline, against a disposable registry (`testdata/cosign`, `testdata/provenance`, `testdata/release`), and the CLI driven by `bundlerelease` in the registry-compatibility suite; no verification check disabled | not applicable |
 | Keyless | pinned Cosign v3.1.3 CLI output through a disposable Sigstore instance (Fulcio, Rekor v1, timestamp authority, test OIDC issuers) under its generated root, through the release signer and the production verifier ([Isolated keyless Sigstore stack](#isolated-keyless-sigstore-stack)); sigstore-go's virtual Sigstore and a test CA with Go-made proofs (`keyless_test.go`); no check disabled | pinned Cosign CLI output from GitHub Actions against the public-good root: the application image proofs and the official bundle release, offline, and the opt-in live test against `ghcr.io` |
 
-Verified also: the embedded root's hash against the live signed TUF targets
-metadata (checked independently on 2026-11-11, targets v14), and real Cosign
-output verifying after its leaf certificates expired, both from the public
-instance and from the isolated stack with the real clock.
+These items are also verified:
 
-Not verified: the rotation steps end to end (only their building blocks are
-tested), the limits of the isolated stack listed above, and anything that runs
-in the controller.
+- The hash of the embedded root against the live signed TUF targets metadata
+  (checked independently on 2026-11-11, targets v14).
+- Real Cosign output that verifies after its leaf certificates expired, both
+  from the public instance and from the isolated stack with the real clock.
+
+These items are not verified:
+
+- The rotation steps end to end (only their building blocks are tested).
+- The limits of the isolated stack listed above.
+- Anything that runs in the controller.
 
 ## Organization publication and mirroring
 
