@@ -1171,8 +1171,8 @@ kubectl -n konstapel-system get configmap konstapel-orphan-$uid -o jsonpath='{.d
   `kubectl -n konstapel-system delete configmap -l compliance.erenius.io/orphan-handoff=$uid`.
 
 **6. Last resort: removing finalizers by hand.** Use this only when the
-controller cannot finish. For example, the controller is uninstalled, or the
-inventory can never be saved. Export first, because removing a finalizer
+controller cannot finish. Examples are an uninstalled controller and an
+inventory that can never be saved. Export first, because removing a finalizer
 deletes the record Konstapel would otherwise keep:
 
 ```sh
