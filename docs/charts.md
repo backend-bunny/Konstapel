@@ -37,6 +37,7 @@ and doesn't need the charts.
 | Evidence signing | yes; no chart values | `spec.signing` on an `EvidenceDestination` and its key Secret, created by you; it runs in the installed controller and download server with their existing permissions ([evidence signing](integration/evidence-signing.md#status-observability-and-deployment)) |
 | Evidence signing recovery (`EvidenceSigningRequest`) | yes: CRD, roles, requester and status-writer admission, controller reconciler; no chart values | platform subjects bound to `konstapel-evidence-signing-recoverer` (with `konstapel-assessment-operator`) or `konstapel-evidence-signing-recovery-reader` ([signing recovery](integration/evidence-signing.md#signing-recovery)) |
 | Supporting-evidence attachments (`EvidenceAttachment`) | API, roles, registrant admission, association validation, destination pinning, recorded commitments and retention-gated cleanup; uploads and downloads on the download service (`download.enabled`) with its limits and source retention as `download.attachments` values; platform packages carry supporting evidence only while every download replica runs the controller's image ([Protected-package readers](#protected-package-readers)) | platform subjects bound to the `konstapel-evidence-attachment-*` roles and a default `EvidenceDestination` ([supporting evidence](supporting-evidence.md)) |
+| Grafana dashboards | yes, with `dashboards.configMap.enabled` or `dashboards.grafanaOperator.enabled` (both off by default, not together) | a Prometheus datasource UID. The Operator mode also needs the `GrafanaDashboard` API and an instance selector. See [Grafana dashboards](#grafana-dashboards) |
 | Authenticated controller metrics | yes, with `metrics.enabled` (off by default) | a TLS certificate (either TLS mode) and a monitoring ServiceAccount allowed through `metrics.readers`; see [Controller metrics](#controller-metrics). Optional ServiceMonitor and PrometheusRule (each off by default, needing the Operator's CRDs): [Monitoring integration](#monitoring-integration) |
 | Exception admission (`ComplianceException` webhooks: authenticated acceptance and revocation records) | yes, with `exceptions.webhooks.enabled` (off by default) | a TLS certificate (either TLS mode); every exception create and update then fails closed unless a ready controller replica admits it. See [Exception admission webhooks](#exception-admission-webhooks). It grants nothing: native Kyverno exceptions stay off, behind their own upstream gate |
 | Exception revocation processing (revocation records, finalizer release) | yes, with `exceptions.revocationProcessing.enabled` (off by default) | `exceptions.webhooks.enabled`, which confines the controller's exception writes; the render refuses it alone. See [Exception revocation processing](#exception-revocation-processing) |
@@ -1227,6 +1228,53 @@ and controller images, the running Prometheus version) are recorded in
 `TestLiveHelmMonitoring.json` of the group's evidence. Pinned for this
 change: Prometheus Operator v0.95.2 and Prometheus v3.16.0.
 
+### Grafana dashboards
+
+The runtime chart can deliver two Grafana dashboards. The two delivery modes are off by default. You can enable only one mode. The chart does not install Grafana, the dashboard sidecar, the Grafana Operator or their CRDs. The chart adds no RBAC.
+
+| Values | Result |
+| --- | --- |
+| Default | No dashboard object. No Grafana API is necessary. |
+| `dashboards.configMap.enabled` | One ConfigMap for each dashboard. The sidecar of Grafana reads the ConfigMaps. |
+| `dashboards.grafanaOperator.enabled` | One `GrafanaDashboard` for each dashboard. The Grafana Operator reads them. The cluster must serve `grafana.integreatly.org/v1beta1`. |
+| Both modes | The render fails. |
+
+The render fails in these cases:
+- You enable a mode and leave `dashboards.datasource.uid` empty.
+- You enable the Grafana Operator mode and the cluster does not serve the API. An offline `helm template` needs `--api-versions grafana.integreatly.org/v1beta1/GrafanaDashboard`.
+- You enable the Grafana Operator mode and leave `instanceSelector` empty. The chart does not select all Grafana instances.
+- You enable the ConfigMap mode and remove `dashboards.configMap.labels`.
+
+Both modes create the objects in the release namespace. The two dashboards are `assessment-overview` and `operational-health`.
+
+**Names.** Each object name starts with the release name, for example `<release>-dashboard-assessment-overview`. Two releases in one namespace do not collide.
+
+**UIDs.** A Grafana UID is unique in the whole Grafana. The UID of a dashboard is `<prefix>-<dashboard>`.
+
+The default prefix is the release name. The chart shortens some release names. This applies to a name with more than 20 characters or with characters that a UID cannot hold. The shortened prefix has 11 characters and a hash of the full name. 
+
+To choose the prefix, set `dashboards.uidPrefix`. The prefix has at most 20 characters of `a-z`, `A-Z`, `0-9`, `_` and `-`. The chart does not change an explicit prefix.
+
+A UID has at most 40 characters.
+
+The UID does not change when you upgrade with the same values. A release named `konstapel` uses the same UIDs as the canonical JSON files.
+
+**Datasource.** `dashboards.datasource.uid` is the UID of the Prometheus datasource in Grafana. The chart writes it as the current value of the `datasource` variable of each dashboard. Check that a datasource with this UID exists. If no datasource has this UID, Grafana may use a default Prometheus datasource.
+
+**Selection of dashboards.**
+- ConfigMap mode: `dashboards.configMap.labels` (default `grafana_dashboard: "1"`) must match the label of the sidecar. `dashboards.configMap.folder` is an optional folder title. The chart writes it to the annotation in `dashboards.configMap.folderAnnotation`. The sidecar must watch the release namespace.
+- Grafana Operator mode: `dashboards.grafanaOperator.instanceSelector` has `matchLabels` or `matchExpressions`. `folder` or `folderUID` is optional. You cannot set both. The operator must watch the release namespace.
+
+**Change of an immutable value.** You cannot change the `uid` and the `instanceSelector` of a `GrafanaDashboard`. The chart adds a short hash of the `uid` and the `instanceSelector` to the object name. If you change one of them, Helm creates a new object and deletes the old object. Helm does not try to patch the field.
+
+If the UID and the Grafana instance stay the same, the operator can delete the dashboard that the new object created. The project did not test this yet. To avoid the risk, disable the mode and upgrade. Then enable the mode and upgrade again. Do this when you change the `instanceSelector` or `uidPrefix`. The ConfigMap names do not depend on any dashboard value.
+
+**Status.** The chart options set the names, the UIDs, the datasource and the selection. The content of each object is the canonical JSON of `charts/konstapel/dashboards/`. The chart sets only the UID and the datasource. The project plans checks of the object size and of the full source equivalence.
+
+The project also plans the installed acceptance and the cluster selection. The cluster selection has no value yet.
+
+`internal/charttest` covers the defaults without CRDs, the missing API, missing and invalid values, both modes enabled, several releases and the stability of names and UIDs. It also validates each `GrafanaDashboard` against the CRD schema of the pinned Grafana Operator version.
+
 ### OCI policy bundles
 
 Profiles can pin verified OCI bundles from configured registries
@@ -1570,6 +1618,11 @@ retention.
   - `readers`: monitoring ServiceAccounts `{namespace, name}` bound to `konstapel-metrics-reader`. Explicit names only. Set only with `enabled`.
   - `tls.secretName`: required with `tls.mode=secret`; a `kubernetes.io/tls` Secret for `konstapel-controller-metrics.<namespace>.svc`.
   - `serviceMonitor`, `prometheusRule`: independent optional Prometheus Operator objects, off by default; each needs `enabled` metrics and its API. Timing, CA, authorization, scope matchers and rule groups: [Monitoring integration](#monitoring-integration).
+- **`dashboards`:** optional Grafana dashboards, off by default. See [Grafana dashboards](#grafana-dashboards).
+  - `datasource.uid`: the Prometheus datasource UID. Required with a mode.
+  - `uidPrefix`: the dashboard UID prefix, at most 20 characters. Empty means the release name.
+  - `configMap`: `enabled` (false), `labels` (`grafana_dashboard: "1"`), `folder` and `folderAnnotation` (`grafana_folder`).
+  - `grafanaOperator`: `enabled` (false), `instanceSelector` (`matchLabels` or `matchExpressions`, required), `folder` and `folderUID`.
 - **`exceptions`:** off by default; neither switch enables native exception grants.
   - `webhooks.enabled` (false): the [exception admission webhooks](#exception-admission-webhooks), failing closed.
   - `webhooks.tls.secretName` and `webhooks.tls.caBundle` (PEM): both required with `tls.mode=secret`, both rejected with `certManager`.

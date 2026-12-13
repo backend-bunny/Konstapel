@@ -17,8 +17,9 @@
 
 ## 2. Helm delivery and manual import
 
-- [ ] 2.1 Add mutually exclusive default-off ConfigMap and GrafanaDashboard chart options, validated datasource/instance inputs, release-scoped names and stable configurable dashboard UIDs; add Helm tests for no-CRD defaults, missing APIs, missing values, dual enablement, two releases and upgrade stability, and document values in the chart guide.
+- [x] 2.1 Add mutually exclusive default-off ConfigMap and GrafanaDashboard chart options, validated datasource/instance inputs, release-scoped names and stable configurable dashboard UIDs; add Helm tests for no-CRD defaults, missing APIs, missing values, dual enablement, two releases and upgrade stability, and document values in the chart guide.
   <!-- agent: tier=standard risk=medium -->
+  Evidence (2026-12-13): values `dashboards.*` with schema, `templates/dashboards.yaml`, helpers `konstapel.validateDashboards`, `konstapel.dashboardUIDPrefix`, `konstapel.dashboardJSON`; `internal/charttest/dashboards_test.go` (defaults without CRDs, missing API, missing and invalid values, dual enablement, two and many releases, upgrade stability, CRD schema validation of rendered `GrafanaDashboard`); chart guide section "Grafana dashboards" and values contract; choices, minimal render, deferred cluster value and open questions 7 and 8 in `compatibility.md`.
 - [ ] 2.2 Render sidecar ConfigMaps and v1beta1 GrafanaDashboard resources from canonical JSON; verify size limits, selectors, all panel/variable datasource references and source equivalence, and document manual import, sidecar labels and operator watch/namespace prerequisites without adding CRDs or RBAC.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 2.3 Add automated import/provisioning checks against the pinned Grafana and sidecar, including real datasource queries and a focused visual/browser smoke check for units, labels and no-data display; execute the manual-import and sidecar instructions and record evidence with no credentials retained.

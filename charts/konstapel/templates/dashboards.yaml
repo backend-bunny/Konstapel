@@ -1,0 +1,63 @@
+{{- $_ := include "konstapel.validate" . }}
+{{- $d := .Values.dashboards }}
+{{- if or $d.configMap.enabled $d.grafanaOperator.enabled }}
+{{- $prefix := include "konstapel.dashboardUIDPrefix" . }}
+{{- range $name := list "assessment-overview" "operational-health" }}
+{{- $uid := printf "%s-%s" $prefix $name }}
+---
+{{- if $d.configMap.enabled }}
+# Optional sidecar delivery (docs/charts.md, "Grafana dashboards"). One
+# dashboard per ConfigMap, named for the release.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-dashboard-%s" $.Release.Name $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "konstapel.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: dashboard
+    {{- toYaml $d.configMap.labels | nindent 4 }}
+  {{- if $d.configMap.folder }}
+  annotations:
+    {{ $d.configMap.folderAnnotation }}: {{ $d.configMap.folder | quote }}
+  {{- end }}
+data:
+  {{ $name }}.json: {{ include "konstapel.dashboardJSON" (dict "root" $ "name" $name) | toJson }}
+{{- else }}
+{{- /*
+Optional Grafana Operator delivery. spec.uid and spec.instanceSelector are
+immutable in the operator API, so the name carries a hash of both: a change
+renames the resource and Helm replaces it instead of patching it (see
+docs/charts.md).
+*/}}
+{{- $sel := $d.grafanaOperator.instanceSelector }}
+{{- $hash := printf "%s|%s" $uid (toJson $sel) | sha256sum | trunc 8 }}
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: {{ printf "%s-dashboard-%s-%s" $.Release.Name $name $hash }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "konstapel.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: dashboard
+spec:
+  uid: {{ $uid | quote }}
+  instanceSelector:
+    {{- if $sel.matchLabels }}
+    matchLabels:
+      {{- toYaml $sel.matchLabels | nindent 6 }}
+    {{- end }}
+    {{- if $sel.matchExpressions }}
+    matchExpressions:
+      {{- toYaml $sel.matchExpressions | nindent 6 }}
+    {{- end }}
+  {{- if $d.grafanaOperator.folder }}
+  folder: {{ $d.grafanaOperator.folder | quote }}
+  {{- end }}
+  {{- if $d.grafanaOperator.folderUID }}
+  folderUID: {{ $d.grafanaOperator.folderUID | quote }}
+  {{- end }}
+  json: {{ include "konstapel.dashboardJSON" (dict "root" $ "name" $name) | toJson }}
+{{- end }}
+{{- end }}
+{{- end }}
