@@ -204,14 +204,17 @@ class CommandLineTests(unittest.TestCase):
 
     def test_write_baseline_and_ratchet_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "sample.md"
+            sample.write_text("# Sample\n\nThe controller reads a file; it stops.\n")
+            name = str(sample)
             baseline = Path(tmp) / "baseline.json"
-            self.assertEqual(self.run_cli("--write-baseline", str(baseline), "vision.md").returncode, 0)
+            self.assertEqual(self.run_cli("--write-baseline", str(baseline), name).returncode, 0)
             data = json.loads(baseline.read_text())
-            self.assertIn("vision.md", data["files"])
-            current = docs_lint.summarize(["vision.md"])
-            self.assertEqual(docs_lint.ratchet_failures(current, data, ["vision.md"]), [])
-            data["files"]["vision.md"]["counts"]["semicolon"] -= 1
-            self.assertEqual(len(docs_lint.ratchet_failures(current, data, ["vision.md"])), 1)
+            self.assertIn(name, data["files"])
+            current = docs_lint.summarize([name])
+            self.assertEqual(docs_lint.ratchet_failures(current, data, [name]), [])
+            data["files"][name]["counts"]["semicolon"] -= 1
+            self.assertEqual(len(docs_lint.ratchet_failures(current, data, [name])), 1)
 
 
 class WordListTests(unittest.TestCase):
