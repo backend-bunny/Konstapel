@@ -1459,22 +1459,25 @@ Evaluation matches results to frozen workloads by UID, so an unresolved
 result was never evidence of a namespace's expected observation.
 
 **Provenance.** A namespace may see a PolicyReport in its own namespace.
-Its extract keeps that report's UID, digest and result index. Any other
-source, a sibling's report or a cluster-scoped one, is named by a sealed
-reference: `sealed-sha256:` and the SHA-256 of a fixed label, the report
-UID and the namespace UID. The platform recomputes it from the binding
-package to trace the extract. The namespace learns nothing about the
-report, and the same report seals differently in each namespace. No
-extract copies its source report.
+Its extract keeps that report's UID, digest and result index.
+
+A sealed reference names any other source, a sibling's report or a
+cluster-scoped one. The sealed reference is `sealed-sha256:` and the
+SHA-256 of a fixed label, the report UID and the namespace UID. The
+platform recomputes the sealed reference from the binding package to trace
+the extract. The namespace learns nothing about the report. The same report
+seals differently in each namespace. No extract copies its source report.
 
 **Diagnostics.** A namespace Diagnostic package records a stable reason
 (`ContentUnavailable`, `ContentLost`, `ContentIncompatible`,
 `ContentMismatch`, or `ExportFailed` for anything else) and that reason's
 fixed text (`collector.NamespaceDiagnostic`), in `diagnostic.json` and in
 the descriptor. A content failure's own message names the binding's bundles,
-digests and subjects and wraps raw registry, engine and schema errors, so it
-stays on the platform-scoped run and the binding package. The storage
-backend refuses a namespace package whose diagnostic is not its reason's
+digests and subjects. It also wraps raw registry, engine and schema errors.
+Therefore the message stays on the platform-scoped run and the binding
+package.
+
+The storage backend refuses a namespace package whose diagnostic is not its reason's
 fixed text (`collector.ValidateNamespaceDiagnostic`). The fixed texts need
 no sanitizer. The controller's display sanitizer only normalizes
 characters, and it cannot remove names.
@@ -1486,9 +1489,10 @@ suite must report `projection` for each.
 
 Protected supporting evidence keeps its existing boundary. Only a
 binding-scope package carries it, and a namespace package's coverage shows
-only sanitized supporting context. A provider payload that references a
-supporting document, such as a result property with a document link, loses
-that reference in extraction, and an extract that keeps it is refused.
+only sanitized supporting context. A provider payload can reference a
+supporting document, for example with a result property that holds a
+document link. The extraction drops that reference. The host refuses an
+extract that keeps it.
 
 The synthetic `reporttest` provider proves the seam with a shape unlike
 Kyverno's. Its posture reports are cluster-wide, are shared by every
@@ -1520,10 +1524,12 @@ Namespace packages differ from those of 0.3.0 and earlier in four ways.
 The projection no longer records `sourceReports`, `withheld` or
 `withheldTotal`. A diagnostic carries its fixed text. A result the frozen
 identities cannot resolve is left out. An extract of another namespace's
-report is sealed. A per-resource PolicyReport in the namespace about one of
-its frozen workloads projects exactly as before. A namespace run that
-closed under an earlier release and is exported after the upgrade fails
-closed (`ExportFailed`) when its projection still carries the old counts.
+report is sealed.
+
+A per-resource PolicyReport in the namespace about one of its frozen
+workloads projects exactly as before. A namespace run that closed under an
+earlier release and is exported after the upgrade fails closed
+(`ExportFailed`) when its projection still carries the old counts.
 
 ## Compatibility, retention and rollback
 
@@ -1542,7 +1548,7 @@ for signing destinations, are in
 | Capture version 1 | The prototype `konstapel convert` only | Read with evaluator 1, only in a binding-scope package. The C2P plugin converts it with the prototype provider | Read by the prototype and the C2P plugin |
 | Capture version 2 | The controller through 0.4.0, and every package written before this release | Read with evaluator 1, unchanged | Read |
 | Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). Runs of registered providers stage one with a `registration` and publish it with the package | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
-| Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the installed descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
+| Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the built-in descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
 | Descriptor, file roles and content record | Unchanged since 0.3.0 | Read | 0.3.0 reads them. 0.2.0 refuses the `coverage-summary`, `coverage-summary-text` and `supporting-*` roles 0.3.0 added as unknown roles |
 | Provider record version 2 (combined package: `capture.json` and `existing-capture.json`) | No release yet: a later release writes it for a scan narrower than its run | Read: storage validation, replay and namespace validation of both sources ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Refused explicitly, as by 0.4.0 and 0.5.0: their record reader reads version 1 only |
 
@@ -1553,13 +1559,15 @@ record.
 
 ### Retained interpretation
 
-The saved captures keep their bytes and their interpretation. Read through
-the boundary with the production registry, and evaluated with the evaluator
-their version implies (`assessment.Reconcile` for version 1 and
-`CaptureV2.Evaluate` for version 2, with the chart's 2h maximum evidence
-age and no continuity boundaries), they give (`TestDocumentedExamples`).
-The reader supplies the age and the boundaries; these captures do not record
-them ([Replay](#replay-retrieval-and-re-evaluation)):
+The saved captures keep their bytes and their interpretation. The
+production registry reads them through the boundary. Each capture is
+evaluated with the evaluator that its version implies. This is
+`assessment.Reconcile` for version 1 and `CaptureV2.Evaluate` for version 2,
+with the chart's 2h maximum evidence age and no continuity boundaries.
+
+The reader supplies the age and the boundaries. These captures do not record
+them ([Replay](#replay-retrieval-and-re-evaluation)). The captures give
+these results (`TestDocumentedExamples`):
 
 <!-- verified: retained-interpretations -->
 ```json
@@ -1584,28 +1592,29 @@ above is the reader's choice, not theirs. Their packages are never
 re-evaluated: replay reports re-evaluation as `Unavailable` and keeps their
 stored evaluation ([Replay](#replay-retrieval-and-re-evaluation)).
 
-The digests are the same pins `TestLegacyCapturesReadUnchanged` checks. A
-change to the Kyverno evaluation that changes these results needs a new
-evaluator version, with evaluator 1 still installed for the captures that
+The digests are the same pins that `TestLegacyCapturesReadUnchanged` checks.
+A change to the Kyverno evaluation that changes these results needs a new
+evaluator version. Evaluator 1 must stay installed for the captures that
 record it. `TestProductionRegistryReadsLegacyCaptures` fails if the
-installed Kyverno provider stops reading payload 1 or 2 or evaluator 1.
+built-in Kyverno provider stops reading payload 1 or 2 or evaluator 1.
 
 ### Content retention
 
 A package carries the content its capture was evaluated from, under the
 paths and digests its descriptor records ([Run content](#run-content)). The
 content is retained, and retired, with the package. Replay never reads the
-bundle cache, a registry or the image's vendored content, so cache eviction
-or a removed bundle does not change a retained package's interpretation
+bundle cache, a registry or the image's vendored content. Therefore cache
+eviction or a removed bundle does not change a retained package's
+interpretation
 (`TestOCIRunReplaysFromPackageAfterEviction`). A missing or altered member
 is an explicit `ContentLost`, never a substitute.
 
 Package validation, including the namespace projection checks, runs when a
 package is staged for publication (`s3store.ValidatePackage` in
-`Publisher.Stage`). It never rewrites a package, and an archived package is
-not revalidated. The projection checks refuse only what the Kyverno
-extraction never produces, and the extraction is unchanged, so packages
-written by earlier releases would pass them too.
+`Publisher.Stage`). It never rewrites a package. It does not revalidate an archived package.
+The projection checks refuse only what the Kyverno extraction never
+produces. The extraction is unchanged. Therefore packages written by earlier
+releases would pass them too.
 
 ### Rollback
 
@@ -1619,12 +1628,12 @@ written by earlier releases would pass them too.
   release.
 - **Payload 3 is read and written.** A closing run
   freezes its evaluation inputs in `closed.json` at closure and writes them
-  into its package (`capture.write` is 3; the readers shipped in 0.4.0
-  first). A rollback is supported only to a release that
+  into its package (`capture.write` is 3). The readers shipped first in
+  0.4.0. A rollback is supported only to a release that
   reads payload 3 (0.4.0 or later). 0.3.0 and the builds between refuse such packages
-  explicitly ([Kyverno payload 3](#kyverno-payload-3-frozen-evaluation-inputs)),
-  never re-evaluate them with other inputs, and never drop them. Packages
-  written earlier are never rewritten to add inputs.
+  explicitly ([Kyverno payload 3](#kyverno-payload-3-frozen-evaluation-inputs)).
+  They never re-evaluate such packages with other inputs, and they never drop
+  them. Packages written earlier are never rewritten to add inputs.
 - **The envelope is read here and written nowhere.** A later release may
   write it only after a release with these readers has shipped (readers
   before writers). A rollback from that release is supported only to a
@@ -1697,13 +1706,13 @@ these rules:
 - Every expected observation is evaluated exactly once. None is dropped,
   invented or duplicated.
 - Only `Attributable` evidence has a raw outcome, a normalized outcome
-  (`pass`, `fail`, `error`, `skip`, `unknown`) and an evaluation time no
-  later than the evaluation time and no older than the input's
+  (`pass`, `fail`, `error`, `skip`, `unknown`) and an evaluation time. That
+  time is no later than the evaluation time and no older than the input's
   evidence-age limit. `Missing`, `Rejected` and `Unresolved` carry no
   outcome.
 - Evaluated again once all of it is older than the evidence-age limit,
-  attributable evidence is stale: `Rejected`, never still attributable from
-  the same source time and never `Missing`.
+  attributable evidence is stale. It is `Rejected`. It is never still
+  attributable from the same source time and never `Missing`.
 - A raw outcome always normalizes the same way. Raw values without a summary
   field, such as a warning, count once as `unknown`, and the raw value is
   kept. `NotApplicable` is never a pass.
@@ -1724,9 +1733,9 @@ the capture's content role and `RunContent.Resolve`:
   evaluates as the case without evidence.
 - The retained capture, replayed after that removal and without a
   cluster, evaluates exactly as the collection it retained. The harness
-  supplies the case's evidence-age limit to that evaluation; a conformance
-  capture does not record it (a Kyverno payload 3 package does:
-  [Replay: retrieval and re-evaluation](#replay-retrieval-and-re-evaluation)).
+  supplies the case's evidence-age limit to that evaluation. A conformance
+  capture does not record it. A Kyverno payload 3 package does record it
+  ([Replay: retrieval and re-evaluation](#replay-retrieval-and-re-evaluation)).
 - Replayed with the run's content unavailable, it fails as unavailable
   content (`conformance.ErrContentUnavailable` wrapping the
   `ContentUnavailable` failure) and returns nothing.
@@ -1742,17 +1751,23 @@ Each violation is a `conformance.Violation` whose `Kind` names the broken
 rule. `conformance.RunMutations` applies the harness's catalog of
 deliberate regressions to every case that can expose them. The suite must
 report each regression's own kind, and some case must expose every
-regression. The catalog covers evaluation (missing evidence that passes, an
-inventory derived from evidence, a warning counted as a pass, an outcome on
-rejected evidence, a report update time used as freshness, an ignored
-evaluation time, duplicate credit, inconsistent normalization,
-nondeterminism and others), lifecycle (a collection that ignores
-cancellation, writes, drops evidence, reuses the input's evidence or hides a
-failed source, a retention that drops evidence, a replay that substitutes
-unavailable content) and projection (an extract that discloses the whole
-payload or drops evidence, a projected unknown scope).
+regression. The catalog covers evaluation, lifecycle and projection:
+
+- The evaluation regressions are missing evidence that passes, an inventory
+  derived from evidence, a warning counted as a pass and an outcome on
+  rejected evidence. They also include a report update time used as
+  freshness, an ignored evaluation time, duplicate credit, inconsistent
+  normalization, nondeterminism and others.
+- The lifecycle regressions are a collection that ignores cancellation,
+  writes, drops evidence, reuses the input's evidence or hides a failed
+  source. They also include a retention that drops evidence and a replay that
+  substitutes unavailable content.
+- The projection regressions are an extract that discloses the whole payload
+  or drops evidence, and a projected unknown scope.
+
 `TestKyvernoConformanceCatchesRegressions` and
-`TestReportingConformanceCatchesRegressions` run it for both providers.
+`TestReportingConformanceCatchesRegressions` run the catalog for both
+providers.
 `TestMutationsCoverEveryRule` checks that every rule has a regression,
 except a malformed case, which `TestHarnessRejectsMalformedCases` covers by
 kind, an adapter error and an invalid summary.
@@ -1760,12 +1775,14 @@ kind, an adapter error and an invalid summary.
 This harness tests providers compiled into the repository. Remote
 providers of the `konstapel.provider.v1` protocol have their own public
 suite, `pkg/providerkit/conformance`, which a provider outside the
-repository runs from its own tests: credentials, malformed requests and
-responses, negative scope, bounded transfer, duplicate operations and
-deterministic evaluation, and for scan providers scan input, idempotent
-Start, conflicting input, operation state, cancellation and budget, with
-mutation catalogues run against the reference provider, the reference
-scan worker and in-package kit fixtures. See
+repository runs from its own tests.
+
+The suite covers credentials, malformed requests and responses, negative
+scope, bounded transfer, duplicate operations and deterministic evaluation.
+For scan providers, it also covers scan input, idempotent Start,
+conflicting input, operation state, cancellation and budget. Mutation
+catalogues run against the reference provider, the reference scan worker and
+in-package kit fixtures. See
 [Run the conformance suite](integration/external-provider-quickstart.md#run-the-conformance-suite).
 
 Cases live under `testdata/providers/conformance/v1/<provider>/`:
@@ -1797,17 +1814,17 @@ the time they pass.
   current assessment boundary. A closing run passes the closure it freezes.
   Re-evaluating a retained capture passes its frozen closure
   (`CaptureV2.Evaluate`). Package replay converts the evaluation stored at
-  closure and re-evaluates only a package that records the boundaries and
+  closure. It re-evaluates only a package that records the boundaries and
   the evidence-age limit, with exactly those
   ([Replay: retrieval and re-evaluation](#replay-retrieval-and-re-evaluation)). A zero time,
   a time before the window started or one before a recorded scope change is
   refused, never replaced by another time.
-- `reporttest.Evaluate(Input, at)` is the test-only reporting evaluator;
-  its conformance adapter only decodes the payload strictly first.
+- `reporttest.Evaluate(Input, at)` is the test-only reporting evaluator.
+  Its conformance adapter only decodes the payload strictly first.
 
 Both evaluators apply the same rules:
 
-- Evidence exactly `maxEvidenceAge` old at `at` is still current; older
+- Evidence exactly `maxEvidenceAge` old at `at` is still current. Older
   evidence, or evidence evaluated after `at`, is `Rejected`.
 - Conflicting results evaluated at the same time are `Unresolved`, as is
   evidence that cannot name its subject (a Kyverno scope change, a
@@ -1846,11 +1863,10 @@ controller freezes both before export. A package retains them as
 - **Continuous export.** `collector.Export` dispatches each part of the
   package through the C2P framework (`actions.AggregateResults`) to the
   in-tree `collector.SnapshotProvider`. Each part is one applied bundle's
-  share of the snapshot, or the whole snapshot for a vendored run. Before
-  writing anything, `Export` checks that the evaluation belongs to its
-  capture (`Snapshot.Validate`): one observation per expected observation
-  and no other, only reports the capture holds, and a summary that counts
-  exactly its observations. A failed check returns an error and writes no
+  share of the snapshot, or the whole snapshot for a vendored run. Before writing anything, `Export` checks that the evaluation belongs to its
+  capture (`Snapshot.Validate`). The check requires one observation per
+  expected observation and no other. It also requires only reports that the
+  capture holds, and a summary that counts exactly its observations. A failed check returns an error and writes no
   package. A failure in the conversion makes the package a typed
   Diagnostic, with no OSCAL. The conversion also fails when a result names
   a check that is not in the mapping's policy, or when the framework
@@ -1867,7 +1883,7 @@ controller freezes both before export. A package retains them as
     (`collector.ReadSnapshot`). For payload 3 that evaluation must also be
     the re-evaluation of the recorded inputs.
   - Any other capture is an `ErrUnsupportedCapture` that names the
-    capture. This includes another installed provider's capture, an
+    capture. This includes the capture of another provider in the registry, an
     evaluator that is not installed and an unknown version. No OSCAL is
     guessed, and nothing is read as Kyverno's.
 
@@ -1876,7 +1892,7 @@ controller freezes both before export. A package retains them as
 - **Generate.** The prototype renders the vendored policy into the output
   directory from local files. A frozen snapshot refuses `Generate`,
   because its engine policies were applied before its capture froze.
-  Generation never delivers anything; only `konstapel deliver` and
+  Generation never delivers anything. Only `konstapel deliver` and
   `acceptance` reach a cluster, through their own client.
 - **Local only.** Every path reads local files only. It uses no cluster,
   registry, content cache, scanner or clock. Conversion reads the frozen
@@ -1942,11 +1958,11 @@ release.
 Replaying a continuous package gives two separate results:
 
 1. **The stored evaluation.** Retrieve the evaluation made at closure
-   (`evaluation.json`) and the capture it was made of (`capture.json`),
-   read through the capture boundary with the recorded evaluator, and
-   validate that the evaluation is one evaluation of that capture
-   (`collector.ReadSnapshot`, `Snapshot.Validate`) and that the package
-   content verifies. Conversion converts this evaluation, unchanged.
+   (`evaluation.json`) and the capture it was made of (`capture.json`).
+   Read the capture through the capture boundary with the recorded
+   evaluator. Validate that the evaluation is one evaluation of that capture
+   (`collector.ReadSnapshot`, `Snapshot.Validate`). Validate also that the
+   package content verifies. Conversion converts this evaluation, unchanged.
    Every continuous package supports it.
 2. **The re-evaluation.** Evaluate the frozen inputs again:
    `kyverno.Evaluate(EvaluationInput{Capture, Boundaries, MaxEvidenceAge}, at)`
@@ -2035,25 +2051,28 @@ The tests:
   gets the retained evaluation. A later time changes freshness, but not the
   conversion.
 - `TestPackageRecordsReevaluationInputs` checks that a payload 3 package
-  records both inputs and re-evaluates from its files alone to its closure
-  evaluation, observation by observation, while conversion is unchanged.
+  records both inputs. It also checks that the package re-evaluates from its
+  files alone to its closure evaluation, observation by observation, and
+  that conversion is unchanged.
   Without the boundaries, the same capture's reports would be rejected.
 - `TestEarlierPackagesReevaluationUnavailable` checks that a package
   without the inputs records none, reports re-evaluation `Unavailable`,
   and still retrieves and converts its stored evaluation.
 - `TestReplayUsesTheFrozenEvidenceAge` covers freshness and a binding
-  changed after the run: evidence older than the frozen limit is rejected
-  at closure and on replay, while the binding's new limit would give
-  another result. `TestReplayUsesTheFrozenContinuity` covers a workload
+  changed after the run. Evidence older than the frozen limit is rejected
+  at closure and on replay. The binding's new limit would give
+  another result.
+- `TestReplayUsesTheFrozenContinuity` covers a workload
   changed during the window, a workload first observed at the window start
-  and continuously observed ones; reconstructed continuity would give
-  another result. `TestReplayNeedsOnlyThePackage` replays a package moved
+  and continuously observed ones. Reconstructed continuity would give
+  another result.
+- `TestReplayNeedsOnlyThePackage` replays a package moved
   away from its content root, with every cluster and proxy request
   trapped.
 - `TestRunFreezesEvaluationInputsAtClosure` closes a controller run whose
-  report is attributable only through its continuity boundary, crashes it
-  after export, edits the binding's limit and restarts the controller
-  without its tracker: the repeated export records the inputs frozen at
+  report is attributable only through its continuity boundary. The test
+  crashes the run after export, edits the binding's limit and restarts the
+  controller without its tracker. The repeated export records the inputs frozen at
   closure and re-evaluates to the closure evaluation.
   `TestRunWritesPayload3WithFrozenInputs` and
   `TestClosureWithoutInputsIsNotCompletedFromCurrentState` cover the writer
@@ -2148,10 +2167,10 @@ and identities (its contract name, source group and check kind):
   `scripts/build.sh` does and scans them. A binary that links `reporttest`
   must show the markers, so the scan is real.
 - `TestImagePayloadCarriesNoTestOnlyProvider` scans the rest of the image
-  payload: the content tree, the notices, and the script that writes the
-  C2P plugin manifest for the installed Kyverno provider.
+  payload. The rest is the content tree, the notices, and the script that
+  writes the C2P plugin manifest for the built-in Kyverno provider.
 - `TestShippedBundlesNameNoTestOnlyProvider` builds every bundle under
-  `bundles/` as it is published. Each one must name an installed production
+  `bundles/` as it is published. Each one must name a built-in production
   provider, and no file in it may carry the markers.
 - `TestChartsShipNoTestOnlyProvider` renders both charts, with the defaults
   and with every documented values example, and scans the output.
@@ -2172,19 +2191,21 @@ worked example is the test-only reporting provider
 `internal/provider/reporttest` (`konstapel-reporttest/v1`): every step
 names the file that implements it. Following the recipe gives a provider
 that passes shared conformance in tests. It does not make the provider
-supported or installable; see
+supported or installable. See
 [what a production provider still needs](#what-a-production-provider-still-needs).
 
 Providers that run as separately installed services, with a versioned
 remote protocol, are planned in the separate
 `add-external-assessment-providers` change. Nothing in this recipe is that
-protocol: every provider here is Go code compiled into the repository. The
-remote protocol is described in the
-[external provider protocol reference](integration/external-provider-protocol.md),
-and the [reporting quickstart](integration/external-provider-quickstart.md)
-runs a synthetic provider from an independent module, which the
+protocol. Every provider here is Go code compiled into the repository.
+
+The
+[external provider protocol reference](integration/external-provider-protocol.md)
+describes the remote protocol. The
+[reporting quickstart](integration/external-provider-quickstart.md)
+runs a synthetic provider from an independent module. The
 [reference provider chart](integration/external-provider-chart.md) installs
-as a source worker and a credential-free evaluator. No assessment run uses
+that module as a source worker and a credential-free evaluator. No assessment run uses
 an external provider yet.
 
 ### 1. Declare the descriptor
@@ -2253,19 +2274,22 @@ r, err := provider.New(kyverno.Contract, kyverno.Descriptor(), reporttest.Descri
 
 Use that registry for `Registry.Select`, `collector.ReadCapture`,
 `CheckEvaluator` and `ContentUse` in the provider's tests. Do not add the
-descriptor to `installed.Registry()`: that is the production registry, and
-adding to it is a production-support decision made in the provider's own
-change (step 9). It refuses a `testOnly` descriptor at startup.
+descriptor to `installed.Registry()`. That is the production registry.
+Adding to it is a production-support decision. The provider's own change
+makes this decision (step 9). The production registry refuses a `testOnly`
+descriptor at startup.
 
 ### 3. Collect inside the host's scope
 
-Write a collection function that takes the host-frozen `provider.Scope`
-and a `provider.Sources`, asks `Sources.Source` for a reader of each
-declared read, and calls only `SourceReader.List`
-([Narrow readers](#narrow-readers)). The host runs it through
-`provider.Collect(ctx, client, descriptor, scope, limits, adapter)`, which
-applies the [collection limits](#collection-limits) and decides what a
-stopped or canceled collection means. The function:
+Write a collection function. It takes the host-frozen `provider.Scope`
+and a `provider.Sources`. It asks `Sources.Source` for a reader of each
+declared read. It calls only `SourceReader.List`
+([Narrow readers](#narrow-readers)).
+
+The host runs the function through
+`provider.Collect(ctx, client, descriptor, scope, limits, adapter)`.
+`provider.Collect` applies the [collection limits](#collection-limits) and
+decides what a stopped or canceled collection means. The function:
 
 - never decides what is expected. The host owns scope.
 - returns a failed list as a limitation, never as empty evidence
@@ -2306,13 +2330,13 @@ The reporting suite's `Retain` wraps the payload in a
 `collector.ReadCapture` and `CheckEvaluator`.
 
 A reporting-only provider's capture reads the run's frozen selection
-(`Selected` content); it never resolves or fetches content itself
+(`Selected` content). The capture never resolves or fetches content itself
 ([Run content](#run-content)).
 
 ### 6. Project to a namespace
 
-Implement `projection.Extractor` for the payload: `Extract` rebuilds each
-kept item from allowlisted fields for one namespace instance, and
+Implement `projection.Extractor` for the payload. `Extract` rebuilds each
+kept item from allowlisted fields for one namespace instance.
 `Disclosures` reads every item's scope back from the extract
 ([Namespace projection](#namespace-projection)). The host's
 `CaptureDocument.ProjectNamespace` and `ValidateNamespace` dispatch to it
@@ -2394,20 +2418,20 @@ Conformance in tests is necessary, not sufficient. These connections are
 Kyverno-only today, and a real provider adds each in its own change:
 
 - **Registration.** Add the descriptor to `installed.Registry()`. Selection
-  by bindings is connected: `Registry.Select` judges bundle content at
+  by bindings is connected. `Registry.Select` judges bundle content at
   selection, not at bundle verification, and a provider's check definitions
   are [reporting-only check
   content](policy-bundles.md#reporting-only-check-content). Registering a
   provider never reverifies an unrelated bundle. Assessment runs evaluate
   registered external providers
-  ([runs of registered providers](integration/external-provider-protocol.md#assessment-runs-of-registered-providers));
-  no real Trivy, Prowler or cloud-scope provider is supported yet.
+  ([runs of registered providers](integration/external-provider-protocol.md#assessment-runs-of-registered-providers)).
+  No real Trivy, Prowler or cloud-scope provider is supported yet.
 - **Permissions.** Add its reads to the controller ClusterRole
   (`config/rbac/controller/role.yaml`) and the charts.
   `TestReadersAreNarrowerThanTheControllerRole` then requires every
   reviewed verb to be granted.
 - **Availability and metrics.** `capability.Providers` already checks any
-  installed descriptor. A provider that delivers engine resources is
+  descriptor in the registry. A provider that delivers engine resources is
   refused, because only Kyverno has a delivery capability. Metrics need a
   label for its capability.
 - **Captures and export.** The controller writes only Kyverno capture
@@ -2427,10 +2451,12 @@ other changes depend on. A change to one needs a new version, and readers
 of every retained version stay installed:
 
 - the bundle descriptor's `compatibility.provider` value (`name/vN`)
-- the capture versions recorded in packages: the document versions 1, 2
-  and 3, the identity that versions 1 and 2 imply, the envelope's fields,
-  and each provider's payload versions (Kyverno 1, 2 and 3) and evaluator
-  versions
+- the capture versions recorded in packages:
+  - the document versions 1, 2 and 3
+  - the identity that versions 1 and 2 imply
+  - the envelope's fields
+  - each provider's payload versions (Kyverno 1, 2 and 3) and evaluator
+    versions
 - the package descriptor, its closed set of file roles and its content
   record, unchanged by this change
 - the conformance case format `konstapel.provider-conformance/v1`
@@ -2443,14 +2469,18 @@ of every retained version stay installed:
   [`add-external-assessment-providers`](../openspec/changes/archive/2026-12-08-add-external-assessment-providers/proposal.md))
   and its wire fixtures. Its provider contract, payload and evaluator
   versions are this guide's descriptor version, `capture` versions and
-  `evaluatorVersion`, not parallel ones; its protocol revision is a fourth,
-  separate dimension. Its public Go types (`pkg/providerapi/v1`) and
+  `evaluatorVersion`. They are not parallel ones. Its protocol revision is a
+  fourth, separate dimension. Its public Go types (`pkg/providerapi/v1`) and
   authoring kit (`pkg/providerkit`) import nothing internal. The kit's
-  transport is mutual TLS 1.3 with configured trust and exact DNS-name peer
-  authorization in both directions, material reloaded from mounted files
-  without a restart (connections the rotated trust no longer authorizes are
-  closed), required call deadlines and bounded messages and streams. External
-  providers can be registered ([Registration is code, not data](#registration-is-code-not-data))
+  transport has these features:
+  - mutual TLS 1.3 with configured trust and exact DNS-name peer
+    authorization in both directions
+  - material reloaded from mounted files without a restart (connections the
+    rotated trust no longer authorizes are closed)
+  - required call deadlines
+  - bounded messages and streams
+
+  External providers can be registered ([Registration is code, not data](#registration-is-code-not-data))
   but not yet selected.
 
 ### Internal Go interfaces
@@ -2467,8 +2497,7 @@ The Go types (`provider.Descriptor`, `Registry`, `Selection`, `Scope`,
 `RunMutations`, `RecordingClient`, `PagingClient`, and the provider
 adapters) are internal to this repository. They are not a stable
 third-party SDK, Go module API or plugin interface, and may change in any
-commit. The descriptor's Go fields and its JSON form in this guide document
-the in-tree contract; they are not a file format anyone loads. The
+commit. The descriptor's Go fields and its JSON form in this guide document the in-tree contract. They are not a file format anyone loads. The
 collection limits are host configuration
 ([Configuring the limits](#configuring-the-limits)), not part of a
 provider's contract.
@@ -2491,7 +2520,7 @@ provider's contract.
   and missing evidence against real reports.
 - No semantic re-evaluation of a package written before Kyverno payload 3,
   and no production writer of payload 3 yet. Those packages do not record
-  the continuity boundaries or the evidence-age limit; replay converts their
+  the continuity boundaries or the evidence-age limit. Replay converts their
   stored evaluation and reports re-evaluation as unavailable
   ([Replay: retrieval and re-evaluation](#replay-retrieval-and-re-evaluation)).
 - No runtime plugin loading, provider CRD, marketplace, scanner

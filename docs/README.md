@@ -40,7 +40,7 @@ shipped.
 
 - [Development](development.md): Devbox/direnv, Task workflows, parallel CI
   acceptance groups, log locations, and dependency ownership.
-- [Assessment providers](assessment-providers.md): the installed-provider
+- [Assessment providers](assessment-providers.md): the built-in provider
   descriptor and registry, selection checks, the conformance harness, and the
   test-only provider boundary. The guide also has the
   [provider-authoring recipe](assessment-providers.md#authoring-a-provider)
