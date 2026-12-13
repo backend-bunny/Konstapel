@@ -1,64 +1,67 @@
 # External provider quickstart: a reporting provider
 
-This walkthrough builds and runs a tiny synthetic *reporting* provider from
+This walkthrough builds and runs a small synthetic *reporting* provider from
 an independent Go module. It uses only the public protocol types
-(`pkg/providerapi/v1`) and authoring kit (`pkg/providerkit`), and talks to a
-stand-in host over mutual TLS. The wire contract is described in the
-[protocol reference](external-provider-protocol.md).
+(`pkg/providerapi/v1`) and the authoring kit (`pkg/providerkit`). It talks to
+a stand-in host over mutual TLS. The
+[protocol reference](external-provider-protocol.md) describes the wire
+contract.
 
 **Scope.** This is a local demonstration of the protocol. It does not
 install anything in a cluster, register a provider or run a real
-assessment. The runtime chart can enable the controller's client, which
-probes registrations
-([External assessment providers](../charts.md#external-assessment-providers)
-covers TLS, roles and platform installation), but no assessment run uses an
-external provider yet. The same code also runs in a cluster as a source
-worker and a credential-free evaluator, installed by the
-[reference provider chart](external-provider-chart.md). Run integration and
-the full authoring guide with conformance, packaging and replay are later
-tasks of
+assessment. The runtime chart can enable the client of the controller, which
+probes registrations. [External assessment
+providers](../charts.md#external-assessment-providers) explains TLS, roles
+and platform installation. But no assessment run uses an external provider
+yet.
+
+The same code also runs in a cluster as a source worker and a
+credential-free evaluator. The [reference provider
+chart](external-provider-chart.md) installs them. Run integration and the
+full authoring guide with conformance, packaging and replay are later tasks
+of
 [`add-external-assessment-providers`](../../openspec/changes/archive/2026-12-08-add-external-assessment-providers/tasks.md).
 The example provider is not supported. This walkthrough reads no real
-evidence source; in the chart, the worker reads Namespace labels.
+evidence source. In the chart, the worker reads Namespace labels.
 
 `task test` runs every command on this page
-(`scripts/examples/external-provider.sh`). The script fails if this page
-stops quoting one of the commands it runs.
+(`scripts/examples/external-provider.sh`). The script fails if this page does
+not quote one of the commands that the script runs.
 
 ## The example module
 
 [`examples/external-provider/reporting`](../../examples/external-provider/reporting)
-is its own Go module (`example.com/konstapel-reporting`), with its own
+is its own Go module (`example.com/konstapel-reporting`). It has its own
 `go.mod` and `go.sum`:
 
 | Path | What it is |
 | --- | --- |
-| `provider/` | The provider. `Description()` is its `Describe` response: `example-reporting/v1`, protocol revision 2, evaluator 1, payload 1, capabilities Collect and Evaluate, check kind `reporting.example.test/v1/RequiredLabel`, and a 256-byte chunk limit, so even a small payload travels in several chunks. `Provider` implements the kit's `Collector`, `Results` and `Evaluator` over a fixed in-memory source. `Serve` runs the protocol port over mutual TLS, with probes on a separate port. |
-| `host/` | A stand-in for the Konstapel host. Through `providerkit.Client` it runs Describe, then Collect, then ReadResult, then Acknowledge at the source endpoint, then Evaluate at the evaluator endpoint, giving each call its own deadline. The quickstart's single process is both endpoints; `-evaluator-addr` and `-evaluator-server-name` point `reporting-host` at a separate evaluator. |
-| `certs/` | Throwaway CA, server and host certificates generated at run time. |
-| `cmd/quickstart-certs`, `cmd/reporting-provider`, `cmd/reporting-host` | The three commands used below. `reporting-provider` runs the combined process by default; `-role worker` and `-role evaluator` are the [reference chart](external-provider-chart.md)'s two deployments. |
-| `provider/kubernetes.go`, `provider/roles.go` | The worker's Kubernetes Namespace source and the worker/evaluator split: `Forward` sends each evaluation to the evaluator. |
-| `chart/`, `image/` | The [reference provider chart](external-provider-chart.md) and the melange/apko recipe of its image. |
-| `imports_test.go` | Fails if the module depends, directly or transitively, on any Konstapel package other than `pkg/providerapi/v1`, `pkg/providerkit` and the conformance suite `pkg/providerkit/conformance`, in particular anything under `internal/` or `api/`. |
-| `provider/conformance_test.go` | Runs the reusable [conformance suite](#run-the-conformance-suite) against the provider, and its mutation catalogue against deliberately broken copies of it. |
-| `scan/conformance_test.go` | Runs the suite's [scan section](#scan-providers) against the scan worker over a fake cluster, and its scan mutation catalogue against deliberately broken copies of it. |
-| `host/host_test.go` | Runs the same assessment in process, and checks that a wrong server name, an unauthorized host identity, a call without a deadline and an incompatible evaluator version are refused. |
+| `provider/` | The provider. `Description()` is its `Describe` response: `example-reporting/v1`, protocol revision 2, evaluator 1, payload 1, capabilities Collect and Evaluate, check kind `reporting.example.test/v1/RequiredLabel`, and a 256-byte chunk limit. Because of the limit, even a small payload travels in several chunks. `Provider` implements the `Collector`, `Results` and `Evaluator` of the kit over a fixed in-memory source. `Serve` runs the protocol port over mutual TLS. The probes use a separate port. |
+| `host/` | A stand-in for the Konstapel host. Through `providerkit.Client` it runs Describe, then Collect, then ReadResult, then Acknowledge at the source endpoint, then Evaluate at the evaluator endpoint. Each call has its own deadline. The single process of the quickstart is both endpoints. The options `-evaluator-addr` and `-evaluator-server-name` point `reporting-host` at a separate evaluator. |
+| `certs/` | Throwaway CA, server and host certificates. The commands generate them at run time. |
+| `cmd/quickstart-certs`, `cmd/reporting-provider`, `cmd/reporting-host` | The three commands that this page uses. `reporting-provider` runs the combined process by default. `-role worker` and `-role evaluator` are the two deployments of the [reference chart](external-provider-chart.md). |
+| `provider/kubernetes.go`, `provider/roles.go` | The Kubernetes Namespace source of the worker and the split between worker and evaluator. `Forward` sends each evaluation to the evaluator. |
+| `chart/`, `image/` | The [reference provider chart](external-provider-chart.md) and the melange and apko recipe of its image. |
+| `imports_test.go` | Fails if the module depends, directly or transitively, on a Konstapel package other than `pkg/providerapi/v1`, `pkg/providerkit` and the conformance suite `pkg/providerkit/conformance`. Anything under `internal/` or `api/` is a particular case of this. |
+| `provider/conformance_test.go` | Runs the reusable [conformance suite](#run-the-conformance-suite) against the provider. It also runs the mutation catalogue of the suite against deliberately broken copies of the provider. |
+| `scan/conformance_test.go` | Runs the [scan section](#scan-providers) of the suite against the scan worker over a fake cluster. It also runs the scan mutation catalogue against deliberately broken copies of the worker. |
+| `host/host_test.go` | Runs the same assessment in process. It checks that the provider refuses a wrong server name, an unauthorized host identity, a call without a deadline and an incompatible evaluator version. |
 
 Its `go.mod` has
-`replace github.com/backend-bunny/Konstapel => ../../..`, so it builds from
-this checkout without fetching Konstapel. An author outside the repository
-drops the `replace` and requires a published Konstapel module version
+`replace github.com/backend-bunny/Konstapel => ../../..`. Thus it builds from
+this checkout and does not fetch Konstapel. An author outside the repository
+removes the `replace` and requires a published Konstapel module version
 instead.
 
-The synthetic source holds namespaces `team-a` (labeled `owner=alice`) and
-`team-b` (unlabeled). The host's frozen scope is `team-a`, `team-b` and
-`team-c`. Its one check, `namespace-owner`, requires an `owner` label.
+The synthetic source holds the namespaces `team-a` (labeled `owner=alice`)
+and `team-b` (unlabeled). The frozen scope of the host is `team-a`, `team-b`
+and `team-c`. Its one check, `namespace-owner`, requires an `owner` label.
 
 ## Run it
 
 Run these commands from the repository root, inside the Devbox environment
-(`devbox shell`, or direnv). Without direnv, prefix each `go` command with
-`devbox run --` from the root.
+(`devbox shell`, or direnv). Without direnv, add `devbox run --` before each
+`go` command and run it from the root.
 
 1. Build the three commands into a scratch directory:
 
@@ -68,12 +71,12 @@ Run these commands from the repository root, inside the Devbox environment
    go build -mod=readonly -o "$work/" ./cmd/...
    ```
 
-2. Generate throwaway mutual TLS material. It is one private CA plus a
+2. Generate throwaway mutual TLS material. It is one private CA, a
    provider certificate for `reporting.provider.example.test` and a host
-   certificate for `host.konstapel.example.test`, each with exactly one DNS
-   SAN. Each side's directory has `tls.crt`, `tls.key` and `ca.crt`, the
-   layout of a `kubernetes.io/tls` Secret. The keys are only written to the
-   scratch directory. Never commit them:
+   certificate for `host.konstapel.example.test`. Each certificate has exactly
+   one DNS SAN. The directory of each side has `tls.crt`, `tls.key` and
+   `ca.crt`, the layout of a `kubernetes.io/tls` Secret. The command writes
+   the keys only to the scratch directory. Do not commit them:
 
    ```sh
    "$work/quickstart-certs" -out "$work/tls"
@@ -83,12 +86,13 @@ Run these commands from the repository root, inside the Devbox environment
    wrote /tmp/tmp.XXXX/tls/server (reporting.provider.example.test) and /tmp/tmp.XXXX/tls/host (host.konstapel.example.test), valid 24h
    ```
 
-3. Start the provider. It serves the protocol on `127.0.0.1:18443` and
-   authorizes only the host identity `host.konstapel.example.test` (change it
-   with `-authorized-hosts`). Probes run on `127.0.0.1:18444`: the protocol
-   port admits only authenticated calls with a deadline, which probes are
-   not. The provider re-reads its certificate files every 10 seconds, so
-   rotated files are used without a restart:
+3. Start the provider. It serves the protocol on `127.0.0.1:18443`. It
+   authorizes only the host identity `host.konstapel.example.test`. To change
+   the identity, use `-authorized-hosts`. The probes run on
+   `127.0.0.1:18444`. The protocol port admits only authenticated calls with
+   a deadline, and probes are not such calls. The provider reads its
+   certificate files again every 10 seconds. Thus it uses rotated files
+   without a restart:
 
    ```sh
    "$work/reporting-provider" -tls-dir "$work/tls/server" &
@@ -101,8 +105,8 @@ Run these commands from the repository root, inside the Devbox environment
    ready
    ```
 
-4. Run the host. It requires the provider's certificate to name
-   `reporting.provider.example.test`, whatever address it dials:
+4. Run the host. It requires the certificate of the provider to name
+   `reporting.provider.example.test`, for each address that it dials:
 
    ```sh
    "$work/reporting-host" -tls-dir "$work/tls/host"
@@ -121,15 +125,20 @@ Run these commands from the repository root, inside the Devbox environment
      team-c namespace-owner: EVIDENCE_STATE_MISSING -
    ```
 
-   The host collects for a frozen inventory: each scope namespace is a
-   subject expecting the `namespace-owner` check
+   The host collects for a frozen inventory. Each scope namespace is a
+   subject that expects the `namespace-owner` check
    ([inventory](external-provider-protocol.md#inventory)). The result is a
-   `CollectionResult` that attributes one evidence item to each namespace the
-   source has. The negotiated chunk bound is the provider's stricter 256
-   bytes, not the kit's 1 MiB default. `team-c` is missing from the source,
-   so it comes back as a subject limitation and as missing evidence, never as
-   a pass. The byte count can differ between builds: the provider stages its
-   result with `protojson`, whose spacing is not stable.
+   `CollectionResult`. It attributes one evidence item to each namespace that
+   the source has. The negotiated chunk bound is the stricter 256 bytes of
+   the provider. It is not the 1 MiB default of the kit.
+
+   `team-c` is missing
+   from the source. Thus it comes back as a subject limitation and as missing
+   evidence, and never as a pass.
+
+   The byte count can differ between builds.
+   The provider stages its result with `protojson`, and the spacing of
+   `protojson` is not stable.
 
 5. Expect a different server identity. The handshake fails and the host
    sends no request:
@@ -142,80 +151,90 @@ Run these commands from the repository root, inside the Devbox environment
    reporting-host: describe: ERROR_REASON_UNSPECIFIED: Unavailable: connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate is valid for reporting.provider.example.test, not other.provider.example.test" (reason ERROR_REASON_UNSPECIFIED)
    ```
 
-6. Stop the provider and delete the scratch directory, including the keys:
+6. Stop the provider. Delete the scratch directory with the keys:
 
    ```sh
    kill %1
    rm -rf "$work"
    ```
 
-To run the module's tests, including the import check, run
+To run the tests of the module, including the import check, run
 `go test ./...` in `examples/external-provider/reporting`.
 
 ## Run the conformance suite
 
 `github.com/backend-bunny/Konstapel/pkg/providerkit/conformance` is the
 reusable conformance suite for remote reporting providers. Like the kit, it
-imports nothing from Konstapel's internal packages, so a provider outside
-this repository runs it from its own tests. The example runs it in
-`provider/conformance_test.go`; from `examples/external-provider/reporting`:
+imports nothing from the internal packages of Konstapel. Thus a provider
+outside this repository runs it from its own tests. The example runs it in
+`provider/conformance_test.go`. Run it from
+`examples/external-provider/reporting`:
 
 ```sh
 go test -mod=readonly -count=1 ./provider -run 'TestReferenceProviderConforms|TestConformanceCatchesBrokenReferenceProviders'
 ```
 
-`task test` runs it as part of the module's `go test ./...`
+`task test` runs it as part of `go test ./...` of the module
 (`scripts/examples/external-provider.sh`).
 
 A case is a `conformance.Reporting`:
 
 | Field | What it is |
 | --- | --- |
-| `Expect` | The registration's `providerkit.Compatibility`. It must allow Collect and Evaluate, served on one endpoint. |
-| `Target` | How the suite starts the provider. `conformance.Kit(desc, handlers)` serves a kit provider on a loopback port with the kit's mutual TLS and limits, fresh handlers per run. Any other `Target` serves `ServeConfig.TLS` for the authorized `ServeConfig.AuthorizedHosts` and returns its address. |
-| `Scope`, `Inventory` | The host-frozen inputs of the collection. The source must hold evidence for at least one inventory subject. |
-| `Outside` | At least one subject the source holds that the inventory omits, with a UID and name that occur nowhere in the scope, inventory or checks. |
-| `Checks`, `Content`, `At` | The evaluation's check definitions, content references and explicit evaluation time. |
+| `Expect` | The `providerkit.Compatibility` of the registration. It must allow Collect and Evaluate, served on one endpoint. |
+| `Target` | How the suite starts the provider. `conformance.Kit(desc, handlers)` serves a kit provider on a loopback port with the mutual TLS and limits of the kit. It uses fresh handlers for each run. Any other `Target` serves `ServeConfig.TLS` for the authorized `ServeConfig.AuthorizedHosts` and returns its address. |
+| `Scope`, `Inventory` | The inputs of the collection that the host freezes. The source must hold evidence for at least one inventory subject. |
+| `Outside` | At least one subject that the source holds and the inventory omits. Its UID and name occur nowhere in the scope, inventory or checks. |
+| `Checks`, `Content`, `At` | The check definitions, content references and explicit evaluation time of the evaluation. |
 
 The suite generates throwaway certificates for `provider.conformance.test`,
-`host.conformance.test` and the unauthorized `intruder.conformance.test`,
+`host.conformance.test` and the unauthorized `intruder.conformance.test`. It
 plays the host over the wire and checks:
 
 | Kind | Checks |
 | --- | --- |
-| `credential` | The authorized host is admitted. A client without a certificate, a client of a foreign CA under the host's name, and a trusted client with another name are refused. |
-| `malformed-request` | A collect of another protocol revision, provider, contract version or payload version, without a deadline or inventory, or with a subject outside the scope, and an evaluation with a mismatched digest, an unsupported evaluator version or no evaluation time are refused with their [error reason](external-provider-protocol.md#errors). |
-| `malformed-response` | Every Collect and Evaluate response passes the kit `Client`'s protocol checks. |
-| `negative-scope` | Evidence, supplements and limitations name only inventory subjects and their expected checks, and the result never contains an `Outside` UID or name. |
-| `bounded-transfer` | Results arrive in contiguous chunks within `max_chunk_bytes` that match their size and digest, and resume from an offset. Reads past the end, of an unknown result, and evaluations over `max_result_bytes` or with a chunk over `max_chunk_bytes` are refused. |
-| `duplicate-operation` | A repeated Collect stages an equivalent collection. An Acknowledge with the wrong digest is `ERROR_REASON_DIGEST_MISMATCH` and releases nothing; a repeated Acknowledge succeeds or is `NOT_FOUND`/`RESULT_EXPIRED`; acknowledging one result leaves another readable. |
-| `deterministic-evaluation` | The captured payload evaluates to the same observations again, on the same and a fresh connection. |
+| `credential` | The provider admits the authorized host. It refuses a client without a certificate. It refuses a client of a foreign CA under the name of the host. It also refuses a trusted client with another name. |
+| `malformed-request` | The provider refuses these requests with their [error reason](external-provider-protocol.md#errors). A collect of another protocol revision, provider, contract version or payload version. A collect without a deadline or inventory. A collect with a subject outside the scope. An evaluation with a mismatched digest, an unsupported evaluator version or no evaluation time. |
+| `malformed-response` | Every Collect and Evaluate response passes the protocol checks of the kit `Client`. |
+| `negative-scope` | Evidence, supplements and limitations name only inventory subjects and their expected checks. The result never contains an `Outside` UID or name. |
+| `bounded-transfer` | Results arrive in contiguous chunks within `max_chunk_bytes`. The chunks match their size and digest, and a read resumes from an offset. The provider refuses reads past the end and reads of an unknown result. It also refuses evaluations over `max_result_bytes` and evaluations with a chunk over `max_chunk_bytes`. |
+| `duplicate-operation` | A repeated Collect stages an equivalent collection. An Acknowledge with the wrong digest is `ERROR_REASON_DIGEST_MISMATCH` and releases nothing. A repeated Acknowledge succeeds or is `NOT_FOUND` or `RESULT_EXPIRED`. An Acknowledge of one result leaves another result readable. |
+| `deterministic-evaluation` | The captured payload evaluates again to the same observations, on the same connection and on a fresh connection. |
 
-A case that would pass vacuously, such as one without evidence,
-observations or an `Outside` subject, is a `setup` violation.
-`conformance.Run(t, case)` reports each violation as a test error;
-`conformance.Check` returns them.
+A case that would pass vacuously is a `setup` violation. Examples are a case
+without evidence, observations or an `Outside` subject.
+`conformance.Run(t, case)` reports each violation as a test error.
+`conformance.Check` returns the violations.
 
-`conformance.RunMutations(t, case)` requires the case to pass, then breaks
-the provider once per entry of `conformance.Mutations()` and requires each
-break to be reported with its own kind: an unlisted host authorized, a
-foreign CA trusted, a request header ignored, out-of-scope subjects dropped
-instead of refused, a misnamed result reference, a miscounted evaluation
-summary, a collection beyond the inventory or to an unexpected check, an
-oversized or corrupted chunk, an ignored or unchecked read offset, an
-oversized payload chunk accepted, a repeated Collect that differs, an
-Acknowledge that ignores the digest, refuses a repeat or releases every
-result, and an evaluation that flaps. Mutations act through
-`ServeConfig.Handlers` and `ServeConfig.Server`, which `Kit` applies. Run
-them against a case whose result spans several chunks and whose evaluation
-has an attributable observation, or the chunk-size and flapping mutations
-go undetected and `RunMutations` fails.
+`conformance.RunMutations(t, case)` requires the case to pass. Then it breaks
+the provider once for each entry of `conformance.Mutations()`. It requires
+the suite to report each break with its own kind:
+- an unlisted host is authorized
+- a foreign CA is trusted
+- a request header is ignored
+- out-of-scope subjects are dropped instead of refused
+- a result reference has a wrong name
+- an evaluation summary has a wrong count
+- a collection goes beyond the inventory or to an unexpected check
+- a chunk is oversized or corrupted
+- a read offset is ignored or not checked
+- an oversized payload chunk is accepted
+- a repeated Collect differs
+- an Acknowledge ignores the digest, refuses a repeat or releases every
+  result
+- an evaluation flaps
+
+Mutations act through `ServeConfig.Handlers` and `ServeConfig.Server`, which
+`Kit` applies. Run them against a case whose result spans several chunks and
+whose evaluation has an attributable observation. If the case does not have
+these properties, the mutations for the chunk size and for flapping go
+undetected and `RunMutations` fails.
 
 ### Scan providers
 
 The scan section checks a provider that serves `CAPABILITY_SCAN`. The
 example runs it against its scan worker (`scan/`) in
-`scan/conformance_test.go`; from `examples/external-provider/reporting`:
+`scan/conformance_test.go`. Run it from `examples/external-provider/reporting`:
 
 ```sh
 go test -mod=readonly -count=1 ./scan -run 'TestReferenceScanWorkerConforms|TestScanConformanceCatchesBrokenReferenceWorkers'
@@ -225,54 +244,68 @@ A case is a `conformance.Scan`:
 
 | Field | What it is |
 | --- | --- |
-| `Expect` | The registration's `providerkit.Compatibility`. It must allow Scan. |
-| `Target` | How the suite starts the provider and gets its `Work`. `conformance.KitScan(desc, provider)` serves a kit provider as `Kit` does. |
-| `Input` | The frozen scan, a [scan input version 1](external-provider-protocol.md#scan-input-version-1) for the provider's contract, with `maxAttempts` 2 to 4 and `timeoutSeconds` 60 to 43200. A successful scan of it must have evidence. |
-| `Outside` | At least one subject the source holds that the input omits, with a UID and name that do not occur in the input. |
+| `Expect` | The `providerkit.Compatibility` of the registration. It must allow Scan. |
+| `Target` | How the suite starts the provider and gets its `Work`. `conformance.KitScan(desc, provider)` serves a kit provider in the same way as `Kit`. |
+| `Input` | The frozen scan. It is a [scan input version 1](external-provider-protocol.md#scan-input-version-1) for the contract of the provider, with `maxAttempts` 2 to 4 and `timeoutSeconds` 60 to 43200. A successful scan of it must have evidence. |
+| `Outside` | At least one subject that the source holds and the input omits. Its UID and name do not occur in the input. |
 
-`Work` is what the protocol does not show: the number of logical scans
-the provider started, whether the work of an operation runs, and until
-when its runtime lets it run. Through `Work` the suite also makes an
-attempt succeed or fail and lets cancelled work stop. The example's
-`Work` reads the fake cluster's Jobs, plays the Job controller, and runs
-a succeeding attempt with the scan Pod's own code.
+`Work` is what the protocol does not show. It shows the number of logical
+scans that the provider started. It shows whether the work of an operation
+runs. It also shows the time until which its runtime lets it run.
+
+Through `Work` the suite also makes an attempt succeed or fail and lets
+cancelled work stop. The `Work` of
+the example reads the Jobs of the fake cluster and plays the Job controller.
+It runs a succeeding attempt with the own code of the scan Pod.
 
 | Kind | Checks |
 | --- | --- |
-| `scan-input` | A Start whose input is not canonical, has an unknown member, is not version 1 or is for another contract, or whose scope is not the input's cluster and namespace subjects, is `ERROR_REASON_INVALID_REQUEST`. An input that does not match the key's digest is `ERROR_REASON_DIGEST_MISMATCH`. A refused Start starts no work. |
-| `idempotent-start` | Concurrent first Starts of a key, and retries on the same or a fresh connection, with a later deadline and after the operation ended, return the one operation and start one logical scan. |
+| `scan-input` | A Start is `ERROR_REASON_INVALID_REQUEST` if its input is not canonical, has an unknown member, is not version 1 or is for another contract. It is also `ERROR_REASON_INVALID_REQUEST` if its scope is not the cluster and namespace subjects of the input. An input that does not match the digest of the key is `ERROR_REASON_DIGEST_MISMATCH`. A refused Start starts no work. |
+| `idempotent-start` | Concurrent first Starts of a key return the one operation and start one logical scan. Retries return it and start no new scan. The retries use the same connection or a fresh connection, a later deadline, or come after the operation ended. |
 | `conflicting-input` | The same key with another input is `ERROR_REASON_OPERATION_CONFLICT` and changes nothing. |
-| `operation-state` | An operation never goes back to `PENDING` once it runs, back to work once it is `CANCELING`, or out of a terminal state, and keeps its key, creation time and result. Work that succeeded is reported `SUCCEEDED`. An unknown operation is `ERROR_REASON_NOT_FOUND`. |
-| `cancellation` | Cancel of running work returns `CANCELING` or a terminal state, a repeated Cancel succeeds, `CANCELED` is never reported while the work runs, and Cancel of a terminal operation changes nothing, its result included. |
-| `scan-budget` | The work's runtime bound is at most the frozen deadline, also after a retry with a later deadline, and at most `timeoutSeconds` after the Start, within one second (`BoundTolerance`). No operation reports more attempts than `maxAttempts`, and no attempt runs after that many failed. |
+| `operation-state` | An operation never goes back to `PENDING` after it runs. It never goes back to work after it is `CANCELING`. It never leaves a terminal state. It keeps its key, creation time and result. The provider reports work that succeeded as `SUCCEEDED`. An unknown operation is `ERROR_REASON_NOT_FOUND`. |
+| `cancellation` | Cancel of running work returns `CANCELING` or a terminal state. A repeated Cancel succeeds. The provider never reports `CANCELED` while the work runs. Cancel of a terminal operation changes nothing, and this includes its result. |
+| `scan-budget` | The runtime bound of the work is at most the frozen deadline, also after a retry with a later deadline. It is at most `timeoutSeconds` after the Start, within one second (`BoundTolerance`). No operation reports more attempts than `maxAttempts`. No attempt runs after that number of attempts failed. |
 
 `credential`, `malformed-request`, `malformed-response`, `negative-scope`,
 `bounded-transfer` and `duplicate-operation` apply to Start, Get, Cancel
-and the scan result as they do to collection.
+and the scan result in the same way as they apply to collection.
 
-The protocol does not require, so the suite does not check, that a
-cancellation completes, that an operation reports a terminal state after
-its deadline or its last failed attempt (only that its work stops), that a
-released result is no longer served, or that a Start whose deadline passed
-is refused. It does not send an input over the subject bound.
+The protocol does not require the items in this list, thus the suite does not
+check them:
+- A cancellation completes.
+- An operation reports a terminal state after its deadline or its last
+  failed attempt. The suite checks only that its work stops.
+- A released result is no longer served.
+- A Start whose deadline passed is refused.
 
-`conformance.RunScanMutations(t, case)` requires the case to pass, then
-breaks the provider once per entry of `conformance.ScanMutations()` and
-requires each break to be reported with its own kind: an unlisted host
-authorized, a Start header ignored, a Start answered with another key, an
-input made canonical, stripped of unknown members or moved to the served
-contract instead of refused, a scope taken from the input, a new operation
-or a second scan per retry, a conflicting input accepted, unknown
-operations invented, a succeeded operation reported running again,
-`CANCELED` reported while the work stops, a repeated Cancel refused, a
-terminal operation overwritten by Cancel, the deadline, timeout or attempt
-bound ignored, more attempts reported than frozen, a result beyond the
-input, a corrupted result chunk, and an Acknowledge that ignores the
-digest.
+The suite does not send an input over the subject bound.
+
+`conformance.RunScanMutations(t, case)` requires the case to pass. Then it
+breaks the provider once for each entry of `conformance.ScanMutations()`. It
+requires the suite to report each break with its own kind:
+- an unlisted host is authorized
+- a Start header is ignored
+- a Start is answered with another key
+- an input is made canonical, is stripped of unknown members or is moved to
+  the served contract, and the provider does not refuse it
+- a scope is taken from the input
+- a retry makes a new operation or a second scan
+- a conflicting input is accepted
+- unknown operations are invented
+- a succeeded operation is reported as running again
+- `CANCELED` is reported while the work stops
+- a repeated Cancel is refused
+- Cancel overwrites a terminal operation
+- the deadline, timeout or attempt bound is ignored
+- more attempts are reported than the frozen number
+- a result goes beyond the input
+- a result chunk is corrupted
+- an Acknowledge ignores the digest
 
 Passing the suite shows protocol conformance for the tested case only. It
-does not make a provider supported, or show that its evidence is right for
-any real source or scanner.
+does not make a provider supported. It also does not show that the evidence
+of a provider is right for a real source or scanner.
 
 The [synthetic scan walkthrough](scan-walkthrough.md) runs a scan of this
 worker through a binding. Only the binding authorizes the scan. The page
@@ -283,20 +316,20 @@ also describes the future Prowler shape and its prerequisites.
 - Pick your own provider name, contract version, payload version and
   evaluator version. Each one is a separate compatibility dimension
   ([versions](external-provider-protocol.md#request-header-and-versions)).
-- Replace the in-memory source with your read-only evidence source, and
-  persist staged results until they are acknowledged or `expires_at` passes.
-  Serve them unchanged until then, release on Acknowledge, and drop them
-  once `expires_at` passes even if nobody reads them again: the host
+- Replace the in-memory source with your read-only evidence source. Keep
+  staged results until the host acknowledges them or `expires_at` passes.
+  Serve them unchanged until then. Release them on Acknowledge. Drop them
+  after `expires_at` passes, even if nobody reads them again. The host
   acknowledges only durably captured results and leaves the others to
-  expire. The example keeps them in memory, so a restart loses
-  unacknowledged results, which the host reads as lost evidence.
+  expire. The example keeps them in memory. Thus a restart loses
+  unacknowledged results, and the host reads this as lost evidence.
 - Keep `Evaluate` pure. It may read only the start message and the payload.
-- Replace the example's case in `provider/conformance_test.go` with your
-  own scope, inventory, `Outside` subjects and checks, and keep both
+- Replace the case of the example in `provider/conformance_test.go` with your
+  own scope, inventory, `Outside` subjects and checks. Keep both
   `conformance.Run` and `conformance.RunMutations` in your tests.
 - Return `providerkit.Errorf(reason, …)` to choose an
-  [error reason](external-provider-protocol.md#errors). Any other error is
-  served as `ERROR_REASON_UNAVAILABLE`.
-- Use platform-issued certificates (for example cert-manager) mounted from a
-  Secret, the host identities your deployment authorizes, and a separate
-  probe port.
+  [error reason](external-provider-protocol.md#errors). The provider serves
+  any other error as `ERROR_REASON_UNAVAILABLE`.
+- Use platform-issued certificates (for example cert-manager) that you mount
+  from a Secret. Use the host identities that your deployment authorizes. Use
+  a separate probe port.

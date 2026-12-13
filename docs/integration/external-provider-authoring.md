@@ -1,21 +1,24 @@
 # Authoring an external reporting provider
 
 This is the end-to-end guide for a *reporting* provider that runs as its own
-service: build it from an independent module, install it, register it, run an
-assessment, replay the retained package and uninstall it. It sequences the
+service. Build it from an independent module, install it and register it.
+Then run an assessment, replay the retained package and uninstall it. This
+guide gives the order of the steps. It sequences the
 [quickstart](external-provider-quickstart.md), the
 [reference provider chart](external-provider-chart.md) and the
-[protocol reference](external-provider-protocol.md); those pages hold the
-detail and this one holds the order.
+[protocol reference](external-provider-protocol.md). Those pages give the
+detail.
 
 **Scope.** Steps 1 to 6 cover a *reporting* provider (`Collect` and
 `Evaluate`). [Scan providers](#scan-providers) add the scan steps. Nothing
 here makes a provider supported or part of a Konstapel release. The example
-is a test/demo provider.
+is a test and demonstration provider.
 
 **Scans are not in a release yet.** The controller sends `Start`, `Get` and
 `Cancel` when a binding authorizes a scan. It needs no other setting. No
-Konstapel release has scan dispatch yet. A scan narrower than its run
+Konstapel release has scan dispatch yet.
+
+A scan narrower than its run
 carries the `ScanScopeNarrower` limitation. The controller flag
 `--combined-scan-evidence` can reduce that limitation. The flag is off by
 default and it is not a chart value. With the flag off, the behavior is the
@@ -23,33 +26,36 @@ behavior of release 0.6.0.
 
 ## What CI runs
 
-`task test` runs `scripts/examples/external-provider.sh`, which:
+`task test` runs `scripts/examples/external-provider.sh`. The script does
+these actions:
 
-1. copies the example module into a fresh directory outside the repository,
-   pointing its `replace` at the checkout by absolute path, and in that copy
-   runs `go mod tidy -diff`, `gofmt`, `go vet`, `go test` (including the
-   module's check that it imports only `pkg/providerapi/v1` and
-   `pkg/providerkit`) and the build and run commands of step 1, and the
-   scan tests and scan conformance suite of the scan steps;
-2. fails if this page stops quoting a command it runs.
+1. It copies the example module into a fresh directory outside the
+   repository. It points the `replace` of the copy at the checkout by
+   absolute path. In the copy it runs `go mod tidy -diff`, `gofmt`,
+   `go vet` and `go test`. The `go test` run includes the check of the
+   module that it imports only `pkg/providerapi/v1` and `pkg/providerkit`.
+   It also runs the build and run commands of step 1. It also runs the
+   scan tests and the scan conformance suite of the scan steps.
+2. It fails if this page does not quote a command that the script runs.
 
-The cluster steps (3 to 6) are exercised by acceptance group `providers`
-(`TestLiveReferenceProviderChart`), which installs the chart from the same
-kind of independent copy with the `helm install` of step 3, then drives
+The acceptance group `providers` (`TestLiveReferenceProviderChart`) tests the
+cluster steps (3 to 6). It installs the chart from the same kind of
+independent copy with the `helm install` of step 3. Then it drives
 registration, registered runs, the upgrade recipe, replay and
 `helm uninstall` against the disposable cluster
 (`task acceptance GROUP=providers OUTPUT=/absolute/fresh/path`). The same
-group installs the chart with `scan.enabled=true` and runs the
+group installs the chart with `scan.enabled=true`. It runs the
 [scan walkthrough](scan-walkthrough.md) as written
-(`TestLiveReferenceProviderScans`). Running
-the installed controller against the chart is task 6.2.
+(`TestLiveReferenceProviderScans`). A run of the installed controller
+against the chart is task 6.2.
 
 ## 1. Build, from an independent directory
 
-Copy `examples/external-provider/reporting` out of the repository. Outside it,
-drop the `replace` line from `go.mod` and require a released Konstapel
-version; the module may import only `pkg/providerapi/v1` and
-`pkg/providerkit`, never `internal/` or `api/`. Then, in the copy:
+Copy `examples/external-provider/reporting` out of the repository. Outside
+the repository, remove the `replace` line from `go.mod` and require a released
+Konstapel version. The module may import only `pkg/providerapi/v1` and
+`pkg/providerkit`. It must never import `internal/` or `api/`. Then, in the
+copy, run:
 
 ```sh
 go mod tidy -diff
@@ -69,17 +75,17 @@ locally with throwaway certificates and a stand-in host.
 devbox run -- scripts/examples/reference-provider-image.sh /absolute/fresh/dir
 ```
 
-This builds a digest-addressed, non-root image
-([chart: Install](external-provider-chart.md#install), step 1). Load it into
-your registry and take its manifest digest. Sign it and verify a provider
-published by someone else first
+This command builds a digest-addressed, non-root image
+([chart: Install](external-provider-chart.md#install), step 1). Load the image
+into your registry and take its manifest digest. Sign the image. Before you
+install a provider that someone else published, verify it first
 ([Verify and install](external-provider-chart.md#verify-and-install)).
 
 ## 3. Install
 
 Create the two serving-certificate Secrets
-([chart: Install](external-provider-chart.md#install), step 2), then, from the
-independent copy:
+([chart: Install](external-provider-chart.md#install), step 2). Then, from the
+independent copy, run:
 
 ```sh
 helm install ref chart --namespace providers \
@@ -88,31 +94,32 @@ helm install ref chart --namespace providers \
   --set 'evaluator.authorizedHosts[0]=konstapel-controller.konstapel-system.svc'
 ```
 
-Installing registers nothing.
+The installation registers nothing.
 
 ## 4. Register and assess
 
 A Konstapel administrator creates the `AssessmentProvider` that names the
-worker and the evaluator endpoints separately
-([chart: Install](external-provider-chart.md#install), step 4; fields in the
-[protocol reference](external-provider-protocol.md#registration-selection-and-status)).
-Wait until it is `Ready`:
+worker endpoint and the evaluator endpoint separately
+([chart: Install](external-provider-chart.md#install), step 4). The
+[protocol reference](external-provider-protocol.md#registration-selection-and-status)
+describes the fields. Wait until it is `Ready`:
 
 ```sh
 kubectl get assessmentprovider example-reporting
 ```
 
-A binding whose profile resolves to the provider's check kind then gets
-runs like any other, and a request asks for one
-([assessment workflows](assessment-workflows.md)). How a registered run
-collects, evaluates, publishes and acknowledges is in
-[Assessment runs of registered providers](external-provider-protocol.md#assessment-runs-of-registered-providers).
+A binding whose profile resolves to the check kind of the provider then gets
+runs like any other binding. A request asks for a run
+([assessment workflows](assessment-workflows.md)).
+[Assessment runs of registered providers](external-provider-protocol.md#assessment-runs-of-registered-providers)
+describes how a registered run collects, evaluates, publishes and
+acknowledges.
 
 ## 5. Replay
 
 A retained package replays without the cluster or the source
 ([offline replay](external-provider-protocol.md#evidence-formats-and-offline-replay)).
-Recomputing the evaluation needs an installed, compatible evaluator.
+To recompute the evaluation, you need an installed, compatible evaluator.
 
 ```sh
 konstapel replay --package <package-directory>
@@ -120,8 +127,8 @@ konstapel replay --package <package-directory>
 
 ## 6. Uninstall
 
-Disable the registration, wait for in-flight runs, then remove the chart and
-the registration
+Disable the registration. Wait for the runs in progress. Then remove the
+chart and the registration
 ([upgrade, drain and uninstall](external-provider-chart.md#upgrade-drain-and-uninstall)):
 
 ```sh
@@ -129,30 +136,34 @@ helm uninstall ref --namespace providers
 kubectl delete assessmentprovider example-reporting
 ```
 
-Retained packages still validate and replay their stored evaluation.
+Retained packages still validate. They still replay their stored evaluation.
 
 ## Scan providers
 
-A scan provider also serves `CAPABILITY_SCAN`: it runs a scan on request, for
+A scan provider also serves `CAPABILITY_SCAN`. It runs a scan on request, for
 a scope that a binding authorized, and the host reads the result. Steps 1 to
 6 still apply. These steps add to them. The cluster steps need no controller
 flag, because the binding alone authorizes a scan (see the scope note above).
 
 ### S1. Implement and test
 
-Implement the kit's `providerkit.Scanner` (`Start`, `Get`, `Cancel`) and
-serve the scan's result through `providerkit.Results`, which the kit's
-`ReadResult` streams in bounded, resumable chunks
+Implement the `providerkit.Scanner` of the kit (`Start`, `Get`, `Cancel`).
+Serve the result of the scan through `providerkit.Results`. The `ReadResult`
+of the kit streams it in bounded, resumable chunks
 ([protocol reference](external-provider-protocol.md)). The kit parses and
 checks the frozen input for you (`providerkit.ParseScanInput` in
-[`scaninput.go`](../../pkg/providerkit/scaninput.go), applied by `Server.Start`):
-scan input version 1 only, canonical bytes, and a Start scope that equals the
-input's cluster and namespace subjects. `Start` must record the key before it
-starts work, return the original operation for a repeated key with the same
-input digest, fail with `ERROR_REASON_OPERATION_CONFLICT` for another digest,
-and never run longer than the frozen deadline or the input's
-`timeoutSeconds`. The example's `scan/` package is a worker that runs each
-scan as one disposable Job. In the independent copy of step 1:
+[`scaninput.go`](../../pkg/providerkit/scaninput.go), applied by `Server.Start`).
+It accepts scan input version 1 only, with canonical bytes and with a Start
+scope that equals the cluster and namespace subjects of the input.
+
+`Start`
+must record the key before it starts work. For a repeated key with the same
+input digest, it must return the original operation. For another digest, it
+must fail with `ERROR_REASON_OPERATION_CONFLICT`. It must never run longer
+than the frozen deadline or the `timeoutSeconds` of the input. The `scan/`
+package of the example is a worker that runs each scan as one disposable Job.
+
+In the independent copy of step 1, run:
 
 ```sh
 go test -mod=readonly -count=1 ./scan
@@ -164,22 +175,26 @@ go test -mod=readonly -count=1 ./scan
 go test -mod=readonly -count=1 ./scan -run 'TestReferenceScanWorkerConforms|TestScanConformanceCatchesBrokenReferenceWorkers'
 ```
 
-This runs the scan section of
+This command runs the scan section of
 [`pkg/providerkit/conformance`](../../pkg/providerkit/conformance/doc.go)
-(`RunScan` and `RunScanMutations`) against the worker. Read its
-[honest gaps](external-provider-quickstart.md#scan-providers) before you rely
-on it: the protocol does not require, so the suite does not check, that a
-cancellation completes, that an operation ends after its deadline, that a
-released result is no longer served, or that a Start past its deadline is
-refused; it does not send an input over the subject bound. Passing shows
+(`RunScan` and `RunScanMutations`) against the worker. Before you rely on the
+suite, read its
+[honest gaps](external-provider-quickstart.md#scan-providers). The protocol
+does not require the items in this list, thus the suite does not check them:
+- A cancellation completes.
+- An operation ends after its deadline.
+- A released result is no longer served.
+- A Start past its deadline is refused.
+
+The suite does not send an input over the subject bound. A passing run shows
 protocol conformance for the tested case only.
 
 ### S3. Package and install
 
-Use the image of step 2 and install with the scan option; the chart then adds
-the scan ServiceAccount (read-only on exactly what the worker reads), the
-worker's Role for the scan ConfigMaps and Jobs, and the scan Pods'
-NetworkPolicy:
+Use the image of step 2 and install with the scan option. The chart then adds
+three objects. The first is the scan ServiceAccount (read-only on exactly what
+the worker reads). The second is the Role of the worker for the scan ConfigMaps
+and Jobs. The third is the NetworkPolicy of the scan Pods:
 
 ```sh
 helm install ref chart --namespace providers --set scan.enabled=true \
@@ -188,24 +203,25 @@ helm install ref chart --namespace providers --set scan.enabled=true \
   --set 'evaluator.authorizedHosts[0]=konstapel-controller.konstapel-system.svc'
 ```
 
-A scan input never sets an image, command or credential; every scan Pod runs
-the chart's image.
+A scan input never sets an image, command or credential. Every scan Pod runs
+the image of the chart.
 
 ### S4. Register and authorize
 
 Register the worker with `Scan` among its capabilities
 (`capabilities: [Collect, Evaluate, Scan]`, step 4). `Scan` makes scans
-available; it does not authorize one. A compliance administrator authorizes
-each scan in the binding, under `spec.assessment.scan`, and a request cannot
-enable one. The [synthetic scan walkthrough](scan-walkthrough.md#1-authorize-the-scan-in-the-binding)
-holds the binding, the run, the revocation and the cleanup; this guide does
-not repeat it.
+available. It does not authorize a scan. A compliance administrator
+authorizes each scan in the binding, under `spec.assessment.scan`. A request
+cannot enable a scan. The
+[synthetic scan walkthrough](scan-walkthrough.md#1-authorize-the-scan-in-the-binding)
+shows the binding, the run, the revocation and the cleanup. This guide does
+not repeat them.
 
 ### S5. Replay
 
-A scan's retained package replays as in step 5. Report only the scan
-input's subjects and checks. The host withholds anything else with the
-diagnostic `OutsideScanScope`, and it never counts.
+The retained package of a scan replays as in step 5. Report only the
+subjects and checks of the scan input. The host withholds anything else with
+the diagnostic `OutsideScanScope`, and it never counts.
 
 A scan can be narrower than its run. Two cases exist:
 
@@ -231,29 +247,33 @@ remains when the existing evidence is not collected, for example when
 `Collect` stops or the collection window ends. See the
 [walkthrough, step 5](scan-walkthrough.md#5-a-scan-narrower-than-the-run).
 
-A revoked or unfinished scan is disposed `Started`, not `Completed`
+The disposition of a revoked or unfinished scan is `Started`, not `Completed`
 ([dispositions](scan-walkthrough.md#dispositions-in-this-walkthrough)).
 
 ### S6. Uninstall and drain
 
-Remove the scan authorization from the binding first, so that the controller
-cancels running scans, and wait for them to end before step 6. A cancellation
-that cannot be confirmed leaves the termination `Unconfirmed`, and the
-binding's later scans stay blocked (`PreviousScanUnterminated`) until
-termination is confirmed or a compliance administrator acknowledges the exact
-operation with `acknowledgedUnconfirmedScan`; check at the provider that it
-stopped first. See the
+First, remove the scan authorization from the binding. The controller then
+cancels the running scans. Wait for them to end before step 6. If the
+controller cannot confirm a cancellation, the termination stays `Unconfirmed`.
+The later scans of the binding stay blocked (`PreviousScanUnterminated`)
+until the termination is confirmed.
+
+A compliance administrator can also
+acknowledge the exact operation with `acknowledgedUnconfirmedScan`. Before
+the acknowledgement, check at the provider that the scan stopped. See the
 [unconfirmed termination runbook](assessment-contract.md#unconfirmed-termination).
-Then `helm uninstall` and `kubectl delete assessmentprovider` as in step 6;
-the chart's scan Jobs and ConfigMaps live in its release namespace.
+Then run `helm uninstall` and `kubectl delete assessmentprovider` as in
+step 6. The scan Jobs and ConfigMaps of the chart live in its release
+namespace.
 
 ## Conformance
 
 Run the reusable conformance suite for remote reporting providers,
 [`pkg/providerkit/conformance`](../../pkg/providerkit/conformance/doc.go),
-from your module's tests against your provider endpoint. It plays the host
-and checks credentials, malformed requests and responses, negative scope,
-bounded transfer, duplicate operations and deterministic evaluation over the
-wire, and imports only public packages. The steps above do not depend on it.
-Its scan section checks Start, Get and Cancel of a scan provider
+from the tests of your module against your provider endpoint. It plays the
+host. Over the wire, it checks credentials, malformed requests and
+responses, negative scope, bounded transfer, duplicate operations and
+deterministic evaluation. It imports only public packages. The steps above do
+not depend on it. Its scan section checks Start, Get and Cancel of a scan
+provider
 ([scan providers](external-provider-quickstart.md#scan-providers)).

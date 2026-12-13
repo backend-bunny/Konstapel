@@ -249,6 +249,31 @@ Batch on main 6c0b403: `docs/development.md` and `docs/integration/alert-runbook
 
 **Effort.** About 8,000 words. The long enumerations in the acceptance group table cost the most. The extraction diff found no wrong change. It found two of my own mistakes while I wrote (a semicolon kept in a table cell and a wrongly cut sentence), and the lint found the rest.
 
+## Batch 3.3 findings (task 3.3)
+
+Batch on main 010d921: `docs/integration/external-provider-quickstart.md`, `external-provider-authoring.md`, `assessment-workflows.md`, `reconciliation.md` and `kyverno-rbac.md` (6,207 words before and 6,931 after, as the lint counts them; the task estimate was 5,700). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 93 to 10. Advisory findings went from 54 to 34.
+
+**Remaining hard findings and reasons.** All ten are `synonym-rotation`. The words name different actions: "delete" the scratch directory, a run or a `kubectl` object and "remove" a grant, an annotation or a RoleBinding (`external-provider-quickstart.md`, `assessment-workflows.md`, `reconciliation.md`, `kyverno-rbac.md`); the system "gets" a `Work` handle and a token "cannot fetch" a request (`external-provider-quickstart.md`); "verify" a signed provider or a Kyverno version and "check" a value or a test (`external-provider-authoring.md`, `kyverno-rbac.md`); "validate" a CRD schema or package and "check" a header or byte (`external-provider-authoring.md`, `assessment-workflows.md`); "confirm" a cancellation at the provider and "check" at the provider before an acknowledgement (`external-provider-authoring.md`).
+
+**Advisory findings.** Passive voice remains in the two mutation lists of the conformance suite (`quickstart`: "an unlisted host is authorized", "a chunk is corrupted"). Each item names the fault that the suite injects, and the actor is the mutation itself. Other passive forms are status words ("is published", "is configured") or have no actor.
+
+**Checks.** The extraction diff (script in `/tmp`, not committed) shows no change in fenced blocks, headings, links, URLs, comments, status words and numbers. Expected differences: counts of "not", "no", "never", "cannot" and "must" (contractions written in full, split sentences, "must" added to the `Start` obligations of the authoring guide), a few more code spans (`ERROR_REASON_INVALID_REQUEST`, `protojson`, `go test`, `descriptor.json`, `headers.txt`) where the rewrite repeats a name instead of a pronoun, slash words that the rewrite splits ("melange/apko", "worker/evaluator", "pass/fail", "Pod/Deployment") and the two bold list leads that changed wording ("The platform gives the team access, once for each namespace", "Konstapel does not notice the removal of a grant"). Readers: `internal/targeting/permission_matrix_test.go` (the ServiceAccount, aggregation label, resource and chart strings in `kyverno-rbac.md`), `api/v1alpha1/assessment_workflows_test.go` (the YAML examples of `assessment-workflows.md`), `scripts/examples/external-provider.sh` (quoted commands of the quickstart and authoring guide, run in full), `scripts/check-assessment-access.sh` (names the example files, not the text) and `scripts/ci/test_docs_lint.py`. They pass. No heading changed. The site build passes.
+
+**Meaning review (judgment points).**
+- `external-provider-quickstart.md` the long mutation lists became bulleted lists with the same items. The `malformed-request`, `idempotent-start`, `scan-input` and `operation-state` table cells were split into sentences. A reviewer must confirm that the retry list of `idempotent-start` ("use the same connection or a fresh connection, a later deadline, or come after the operation ended") keeps the source meaning.
+- `external-provider-quickstart.md` "Never commit them" became "Do not commit them". "whatever address it dials" became "for each address that it dials".
+- `external-provider-authoring.md` "A cancellation that cannot be confirmed leaves the termination `Unconfirmed`" became "If the controller cannot confirm a cancellation, the termination stays `Unconfirmed`". The actor "the controller" is new. The text of the `#563` scan-scope section ("Flag off", "Flag on") is unchanged apart from the sentence of the disposition of a revoked scan.
+- `external-provider-authoring.md` the sentence on `Start` duties ("must record", "must return", "must fail", "must never run longer") keeps each obligation as a separate sentence.
+- `assessment-workflows.md` "Scheduling is explicitly disabled (a limitation on `current`) when no evidence backend is configured or ready" keeps its passive form and moved the condition to the front.
+- `reconciliation.md` is a historical record. The text keeps past tense, numbers, run names and digests. "The independent implementation contributes" became a bulleted list of eight items, and the "Regression tests cover" sentence became a list of four.
+- `kyverno-rbac.md` "Verified for Kyverno chart 3.9.2 ... only" became "The project verified this grant for ... only". The actor "the project" is new, as in the records of dated runs. "Kyverno ... was removed as a SubjectAccessReview storm" became "Kyverno removed it because it caused ...". A reviewer must confirm that Kyverno (not Konstapel) removed the watchdog.
+- `kyverno-rbac.md` "the recheck may no longer be needed" became "may be unnecessary". The strength of "may" stays.
+- `kyverno-rbac.md` the "Recorded verification" paragraphs state the same observations with an actor ("the project") and in short sentences. The times (30 seconds, 54 seconds, 120 seconds, 60 seconds, two seconds, two minutes) did not change.
+
+**Effort.** About 7,000 words. The conformance tables and the dated verification record cost the most.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
