@@ -103,6 +103,22 @@ func (l *live) operatorDashboards(ns, release string) []unstructured.Unstructure
 	return list.Items
 }
 
+// waitNoOperatorDashboards waits until a release has no GrafanaDashboard
+// resources. Helm deletes them at once, but each one keeps the operator's
+// finalizer until the operator deletes its dashboard in Grafana, so the
+// resource can stay a moment after Grafana stops serving the UID.
+func (l *live) waitNoOperatorDashboards(what, ns, release string) {
+	l.t.Helper()
+	l.waitFor(what, 2*time.Minute, func() (bool, string) {
+		items := l.operatorDashboards(ns, release)
+		names := make([]string, 0, len(items))
+		for _, it := range items {
+			names = append(names, it.GetName())
+		}
+		return len(items) == 0, fmt.Sprintf("%d GrafanaDashboard resources left: %v", len(items), names)
+	})
+}
+
 type gdState struct {
 	Name       string `json:"name"`
 	UID        string `json:"uid"`
@@ -500,9 +516,7 @@ func (l *live) grafanaOperatorDashboards(g *grafanaAPI, chartNS, imageDigest str
 	// enable with the new value and upgrade. The dashboards come back and stay.
 	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.enabled=false")
 	disabled := g.waitGone("the second release's dashboards removed after disable", other...)
-	if n := len(l.operatorDashboards(chartNS, secondRelease)); n != 0 {
-		t.Fatalf("%d GrafanaDashboard resources left after disable", n)
-	}
+	l.waitNoOperatorDashboards("the second release's GrafanaDashboard resources removed after disable", chartNS, secondRelease)
 	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.enabled=true",
 		"dashboards.grafanaOperator.instanceSelector.matchExpressions[0].key="+grafanaTeamKey,
 		"dashboards.grafanaOperator.instanceSelector.matchExpressions[0].operator=Exists")
@@ -517,9 +531,7 @@ func (l *live) grafanaOperatorDashboards(g *grafanaAPI, chartNS, imageDigest str
 	// leaves the other release's dashboards as they are.
 	l.helmRetry("uninstall", secondRelease, "--namespace", chartNS, "--wait", "--timeout", "3m")
 	uninstalled := g.waitGone("the second release's dashboards removed after uninstall", other...)
-	if n := len(l.operatorDashboards(chartNS, secondRelease)); n != 0 {
-		t.Fatalf("%d GrafanaDashboard resources left after uninstall", n)
-	}
+	l.waitNoOperatorDashboards("the second release's GrafanaDashboard resources removed after uninstall", chartNS, secondRelease)
 	if v := g.versions(main...); !reflect.DeepEqual(v, mainV) {
 		t.Fatalf("the uninstall of the second release touched the first release's dashboards: %v -> %v", mainV, v)
 	}
@@ -532,9 +544,7 @@ func (l *live) grafanaOperatorDashboards(g *grafanaAPI, chartNS, imageDigest str
 	unrelatedV := g.versions(unrelated...)
 	upgrade("konstapel", mainChart, "dashboards.grafanaOperator.enabled=false")
 	off := g.waitGone("the first release's dashboards removed after disable", main...)
-	if n := len(l.operatorDashboards(chartNS, "konstapel")); n != 0 {
-		t.Fatalf("%d GrafanaDashboard resources left after disable", n)
-	}
+	l.waitNoOperatorDashboards("the first release's GrafanaDashboard resources removed after disable", chartNS, "konstapel")
 	if v := g.versions(unrelated...); !reflect.DeepEqual(v, unrelatedV) {
 		t.Fatalf("disable changed dashboards that the chart does not own: %v -> %v", unrelatedV, v)
 	}
