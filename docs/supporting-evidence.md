@@ -344,7 +344,8 @@ reports (`s3-version.txt`) and the supported modes in `attachment-compat.json`,
 and fails if either result file is missing. Other services and the semantics
 this suite does not exercise are unsupported. A service that lacks conditional
 create, server checksums or readback fails the destination probe and blocks
-readiness. The commit protocol is not weakened. This makes no claim about
+readiness. Konstapel does not weaken the commit protocol for such a service.
+This makes no claim about
 AWS S3 or Object Lock.
 
 ### Local development
