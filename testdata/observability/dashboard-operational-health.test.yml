@@ -230,7 +230,7 @@ tests:
     promql_expr_test:
       # Assessment interval
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_interval_seconds{job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_interval_seconds{job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
@@ -239,7 +239,7 @@ tests:
             value: 3600
       # Binding conditions
       - expr: |
-          max by (job, binding, condition, status) (konstapel_binding_condition{job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", condition="EngineReady", job="konstapel", status="true"}'
@@ -252,7 +252,7 @@ tests:
             value: 1
       # Bindings with a condition not true
       - expr: |
-          sum by (condition, status) (max by (job, binding, condition, status) (konstapel_binding_condition{job=~".*", binding=~".*", status!="true"}) == 1)
+          sum by (condition, status) (max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~".*", namespace=~".*", binding=~".*", status!="true"}) == 1)
         eval_time: 1m
         exp_samples:
           - labels: '{condition="EngineReady", status="unknown"}'
@@ -261,7 +261,7 @@ tests:
             value: 1
       # Capabilities
       - expr: |
-          max by (job, capability, status) (konstapel_capability_condition{job=~".*"}) == 1
+          max by (job, namespace, capability, status) (konstapel_capability_condition{job=~".*", namespace=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{capability="assessment", job="konstapel", status="false"}'
@@ -270,21 +270,21 @@ tests:
             value: 1
       # Cleanup blocked
       - expr: |
-          max by (job) (konstapel_cleanup_blocked{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_blocked{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Cleanup pending
       - expr: |
-          max by (job) (konstapel_cleanup_pending{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_pending{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Domain enabled
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -297,7 +297,7 @@ tests:
             value: 1
       # Domain projection age
       - expr: |
-          time() - max by (job, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -308,7 +308,7 @@ tests:
             value: 0
       # Domain projection ready
       - expr: |
-          max by (job, domain) (konstapel_observation_ready{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -321,12 +321,12 @@ tests:
             value: 1
       # Enabled domains not ready
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"}) == 1 unless on (job, domain) max by (job, domain) (konstapel_observation_ready{job=~".*"}) == 1
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"}) == 1 unless on (job, namespace, domain) max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Evidence age limit
       - expr: |
-          max by (job, binding) (konstapel_binding_max_evidence_age_seconds{job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_max_evidence_age_seconds{job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
@@ -335,59 +335,59 @@ tests:
             value: 7200
       # Evidence storage projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="evidence_storage"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="evidence_storage"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 1
       # Failed publication attempts in 15 minutes
       - expr: |
-          sum by (job) (increase(konstapel_operation_attempts_total{job=~".*", operation="evidence_publication", result="failure"}[15m]))
+          sum by (job, namespace) (increase(konstapel_operation_attempts_total{job=~".*", namespace=~".*", operation="evidence_publication", result="failure"}[15m]))
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Metrics scrape
       - expr: |
-          min by (job) (up{job=~".*"})
+          min by (job, namespace) (up{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 1
       # Oldest pending cleanup: time past expiry
       - expr: |
-          time() - max by (job) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Publications failed, retrying
       - expr: |
-          max by (job) (konstapel_publication_failed{job=~".*"}) - max by (job) (konstapel_publication_retained_signing_failures{job=~".*"})
+          max by (job, namespace) (konstapel_publication_failed{job=~".*", namespace=~".*"}) - max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Publications pending
       - expr: |
-          max by (job) (konstapel_publication_pending{job=~".*"})
+          max by (job, namespace) (konstapel_publication_pending{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Retained signing failures
       - expr: |
-          max by (job) (konstapel_publication_retained_signing_failures{job=~".*"})
+          max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Scheduled work overdue
       - expr: |
-          time() - (max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) + max by (job, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", binding=~".*"}) + 600) > 0
+          time() - (max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) + max by (job, namespace, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", namespace=~".*", binding=~".*"}) + 600) > 0
         eval_time: 1m
         exp_samples: []
       # Time until next scheduled run
       - expr: |
-          max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
@@ -602,7 +602,7 @@ tests:
     promql_expr_test:
       # Domain projection age
       - expr: |
-          time() - max by (job, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 20m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -613,14 +613,14 @@ tests:
             value: 1140
       # Scheduled work overdue
       - expr: |
-          time() - (max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) + max by (job, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", binding=~".*"}) + 600) > 0
+          time() - (max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) + max by (job, namespace, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", namespace=~".*", binding=~".*"}) + 600) > 0
         eval_time: 20m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
             value: 300
       # Time until next scheduled run
       - expr: |
-          max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 20m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
@@ -763,56 +763,56 @@ tests:
     promql_expr_test:
       # Cleanup blocked
       - expr: |
-          max by (job) (konstapel_cleanup_blocked{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_blocked{job=~".*", namespace=~".*"})
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 1
       # Cleanup pending
       - expr: |
-          max by (job) (konstapel_cleanup_pending{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_pending{job=~".*", namespace=~".*"})
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 4
       # Evidence storage projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="evidence_storage"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="evidence_storage"})
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 1
       # Failed publication attempts in 15 minutes
       - expr: |
-          sum by (job) (increase(konstapel_operation_attempts_total{job=~".*", operation="evidence_publication", result="failure"}[15m]))
+          sum by (job, namespace) (increase(konstapel_operation_attempts_total{job=~".*", namespace=~".*", operation="evidence_publication", result="failure"}[15m]))
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 50
       # Oldest pending cleanup: time past expiry
       - expr: |
-          time() - max by (job) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 600
       # Publications failed, retrying
       - expr: |
-          max by (job) (konstapel_publication_failed{job=~".*"}) - max by (job) (konstapel_publication_retained_signing_failures{job=~".*"})
+          max by (job, namespace) (konstapel_publication_failed{job=~".*", namespace=~".*"}) - max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~".*", namespace=~".*"})
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 2
       # Publications pending
       - expr: |
-          max by (job) (konstapel_publication_pending{job=~".*"})
+          max by (job, namespace) (konstapel_publication_pending{job=~".*", namespace=~".*"})
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 2
       # Retained signing failures
       - expr: |
-          max by (job) (konstapel_publication_retained_signing_failures{job=~".*"})
+          max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~".*", namespace=~".*"})
         eval_time: 10m
         exp_samples:
           - labels: '{job="konstapel"}'
@@ -825,104 +825,104 @@ tests:
     promql_expr_test:
       # Assessment interval
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_interval_seconds{job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_interval_seconds{job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples: []
       # Binding conditions
       - expr: |
-          max by (job, binding, condition, status) (konstapel_binding_condition{job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Bindings with a condition not true
       - expr: |
-          sum by (condition, status) (max by (job, binding, condition, status) (konstapel_binding_condition{job=~".*", binding=~".*", status!="true"}) == 1)
+          sum by (condition, status) (max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~".*", namespace=~".*", binding=~".*", status!="true"}) == 1)
         eval_time: 1m
         exp_samples: []
       # Capabilities
       - expr: |
-          max by (job, capability, status) (konstapel_capability_condition{job=~".*"}) == 1
+          max by (job, namespace, capability, status) (konstapel_capability_condition{job=~".*", namespace=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Cleanup blocked
       - expr: |
-          max by (job) (konstapel_cleanup_blocked{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_blocked{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Cleanup pending
       - expr: |
-          max by (job) (konstapel_cleanup_pending{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_pending{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Domain enabled
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Domain projection age
       - expr: |
-          time() - max by (job, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Domain projection ready
       - expr: |
-          max by (job, domain) (konstapel_observation_ready{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Enabled domains not ready
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"}) == 1 unless on (job, domain) max by (job, domain) (konstapel_observation_ready{job=~".*"}) == 1
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"}) == 1 unless on (job, namespace, domain) max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Evidence age limit
       - expr: |
-          max by (job, binding) (konstapel_binding_max_evidence_age_seconds{job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_max_evidence_age_seconds{job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples: []
       # Evidence storage projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="evidence_storage"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="evidence_storage"})
         eval_time: 1m
         exp_samples: []
       # Failed publication attempts in 15 minutes
       - expr: |
-          sum by (job) (increase(konstapel_operation_attempts_total{job=~".*", operation="evidence_publication", result="failure"}[15m]))
+          sum by (job, namespace) (increase(konstapel_operation_attempts_total{job=~".*", namespace=~".*", operation="evidence_publication", result="failure"}[15m]))
         eval_time: 1m
         exp_samples: []
       # Metrics scrape
       - expr: |
-          min by (job) (up{job=~".*"})
+          min by (job, namespace) (up{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Oldest pending cleanup: time past expiry
       - expr: |
-          time() - max by (job) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace) (konstapel_cleanup_oldest_expiry_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Publications failed, retrying
       - expr: |
-          max by (job) (konstapel_publication_failed{job=~".*"}) - max by (job) (konstapel_publication_retained_signing_failures{job=~".*"})
+          max by (job, namespace) (konstapel_publication_failed{job=~".*", namespace=~".*"}) - max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Publications pending
       - expr: |
-          max by (job) (konstapel_publication_pending{job=~".*"})
+          max by (job, namespace) (konstapel_publication_pending{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Retained signing failures
       - expr: |
-          max by (job) (konstapel_publication_retained_signing_failures{job=~".*"})
+          max by (job, namespace) (konstapel_publication_retained_signing_failures{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Scheduled work overdue
       - expr: |
-          time() - (max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) + max by (job, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", binding=~".*"}) + 600) > 0
+          time() - (max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) + max by (job, namespace, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", namespace=~".*", binding=~".*"}) + 600) > 0
         eval_time: 1m
         exp_samples: []
       # Time until next scheduled run
       - expr: |
-          max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 1m
         exp_samples: []
   # stale projections: owner data withdrawn, age shown
@@ -979,27 +979,27 @@ tests:
     promql_expr_test:
       # Binding conditions
       - expr: |
-          max by (job, binding, condition, status) (konstapel_binding_condition{job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 11m
         exp_samples: []
       # Bindings with a condition not true
       - expr: |
-          sum by (condition, status) (max by (job, binding, condition, status) (konstapel_binding_condition{job=~".*", binding=~".*", status!="true"}) == 1)
+          sum by (condition, status) (max by (job, namespace, binding, condition, status) (konstapel_binding_condition{job=~".*", namespace=~".*", binding=~".*", status!="true"}) == 1)
         eval_time: 11m
         exp_samples: []
       # Capabilities
       - expr: |
-          max by (job, capability, status) (konstapel_capability_condition{job=~".*"}) == 1
+          max by (job, namespace, capability, status) (konstapel_capability_condition{job=~".*", namespace=~".*"}) == 1
         eval_time: 11m
         exp_samples: []
       # Cleanup blocked
       - expr: |
-          max by (job) (konstapel_cleanup_blocked{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_blocked{job=~".*", namespace=~".*"})
         eval_time: 11m
         exp_samples: []
       # Domain enabled
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"})
         eval_time: 11m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -1012,7 +1012,7 @@ tests:
             value: 1
       # Domain projection age
       - expr: |
-          time() - max by (job, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 11m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -1023,7 +1023,7 @@ tests:
             value: 600
       # Domain projection ready
       - expr: |
-          max by (job, domain) (konstapel_observation_ready{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"})
         eval_time: 11m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -1036,7 +1036,7 @@ tests:
             value: 0
       # Enabled domains not ready
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"}) == 1 unless on (job, domain) max by (job, domain) (konstapel_observation_ready{job=~".*"}) == 1
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"}) == 1 unless on (job, namespace, domain) max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"}) == 1
         eval_time: 11m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -1047,26 +1047,26 @@ tests:
             value: 1
       # Evidence storage projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="evidence_storage"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="evidence_storage"})
         eval_time: 11m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Metrics scrape
       - expr: |
-          min by (job) (up{job=~".*"})
+          min by (job, namespace) (up{job=~".*", namespace=~".*"})
         eval_time: 11m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 1
       # Scheduled work overdue
       - expr: |
-          time() - (max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) + max by (job, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", binding=~".*"}) + 600) > 0
+          time() - (max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) + max by (job, namespace, binding) (konstapel_binding_collection_timeout_seconds{job=~".*", namespace=~".*", binding=~".*"}) + 600) > 0
         eval_time: 11m
         exp_samples: []
       # Time until next scheduled run
       - expr: |
-          max by (job, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_scheduled_due_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 11m
         exp_samples: []
   # all owner domains disabled
@@ -1117,17 +1117,17 @@ tests:
     promql_expr_test:
       # Capabilities
       - expr: |
-          max by (job, capability, status) (konstapel_capability_condition{job=~".*"}) == 1
+          max by (job, namespace, capability, status) (konstapel_capability_condition{job=~".*", namespace=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Cleanup pending
       - expr: |
-          max by (job) (konstapel_cleanup_pending{job=~".*"})
+          max by (job, namespace) (konstapel_cleanup_pending{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Domain enabled
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -1140,12 +1140,12 @@ tests:
             value: 0
       # Domain projection age
       - expr: |
-          time() - max by (job, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*"})
+          time() - max by (job, namespace, domain) (konstapel_observation_updated_timestamp_seconds{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples: []
       # Domain projection ready
       - expr: |
-          max by (job, domain) (konstapel_observation_ready{job=~".*"})
+          max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{domain="assessment", job="konstapel"}'
@@ -1158,19 +1158,19 @@ tests:
             value: 0
       # Enabled domains not ready
       - expr: |
-          max by (job, domain) (konstapel_observation_enabled{job=~".*"}) == 1 unless on (job, domain) max by (job, domain) (konstapel_observation_ready{job=~".*"}) == 1
+          max by (job, namespace, domain) (konstapel_observation_enabled{job=~".*", namespace=~".*"}) == 1 unless on (job, namespace, domain) max by (job, namespace, domain) (konstapel_observation_ready{job=~".*", namespace=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Evidence storage projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="evidence_storage"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="evidence_storage"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Metrics scrape
       - expr: |
-          min by (job) (up{job=~".*"})
+          min by (job, namespace) (up{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'

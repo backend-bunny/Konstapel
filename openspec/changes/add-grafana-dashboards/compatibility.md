@@ -151,3 +151,84 @@ Behavior the tests fix (`TestOperationalHealthQueries` generates `testdata/obser
 Wiring fix: task 1.2 generated `dashboard-assessment-overview.test.yml` but the Taskfile promtool line did not run it. The existing `promtool test rules` line of `task test` now runs it and the new file.
 
 Not in this task: cluster selection and interpolation, multi-installation joins, replica transitions, counter resets and binding recreation (task 1.4). Operation duration histograms, bundle resolution attempts and signing recovery requests are not shown.
+
+## Selection and scope (task 1.4)
+
+Both dashboards now use one selection model. It replaces the `job`-only scope of tasks 1.2 and 1.3: every query that the 1.2 and 1.3 tables show with `max by (job, ...)` now reads `max by (job, namespace, ...)`, and `$s` also contains `namespace=~"$namespace"`.
+
+### Selectors
+
+| Variable | Query | Meaning |
+| --- | --- | --- |
+| `datasource` | type `datasource`, `prometheus` | Unchanged (task 1.2). Access to the datasource must already be restricted to platform administrators. |
+| `cluster` | `label_values(konstapel_observation_ready, <label>)` | Cluster form only (below). |
+| `job` | `label_values(konstapel_observation_ready, job)` | Scrape job. |
+| `namespace` | `label_values(konstapel_observation_ready{job=~"$job"}, namespace)` | Scrape namespace. |
+| `binding` | `label_values(konstapel_binding_assessment_status{job=~"$job", namespace=~"$namespace"}, binding)` | Binding names of the selected installations. |
+
+All selectors are multi-value with All. The All value is `.*`, which Grafana does not escape. Prometheus anchors the expression, so `.*` also matches a series without the label. Every variable has a description in the JSON.
+
+**The scrape namespace is not a workload namespace.** `namespace` is the label that the scrape adds: the namespace of the controller installation (the chart's ServiceMonitor scrapes the release namespace). No Konstapel metric has a target or workload namespace label, and the dashboards do not filter by one. The text panels and the variable description say so.
+
+**Filters provide no authorization.** The datasource, cluster, job, namespace and binding selectors are navigation. A viewer who can query the datasource can read every installation in it. Restrict Grafana and datasource access to administrators before use. The text panels and every variable description say so.
+
+### Installation identity
+
+One installation is one `job` and `namespace` pair. The chart's ServiceMonitor gives every installation the same job (`konstapel-controller-metrics`, the Service name), so the scrape namespace is the label that separates two installations in one Prometheus. This is the default scope of the chart's PrometheusRule (`konstapel.metricsScopeMatchers`: job and namespace).
+
+Rules that the shared contract (`checkDashboardContract`, `queryScopeProblems`) enforces for every panel query:
+
+- Every series selector contains `job=~"$job", namespace=~"$namespace"`.
+- Every `by (...)` and `on (...)` list starts with `job, namespace`, before any binding-level grouping. The only exceptions are the outer cross-binding totals `sum by (state)`, `sum by (status)` and `sum by (condition, status)`. They count check instances or bindings across the selected installations, after the per-installation, per-binding maximum.
+- No `ignoring` or `without`.
+- A range selector reads only a counter (`_total`). Binding and backlog gauges are read only as instant samples, so a query never mixes an old binding object or an old leader into a current value over a range.
+- No `cluster` in the canonical form, no `namespace` other than the scrape namespace, and no unknown variable.
+
+A scrape configuration without a `namespace` label still works: the namespace selector shows only All and `job` alone identifies the installation. Each installation then needs its own job value.
+
+### Cluster selection: implementation decision
+
+Grafana JSON is static, and Grafana cannot interpolate a label name safely. Therefore:
+
+- **Canonical form (the shipped JSON): cluster selection is off.** No cluster variable and no cluster label in any query. It is correct for a datasource that holds one cluster. On an aggregated datasource with several clusters it merges installations with the same job, namespace and binding names (the test "aggregated datasource with a cluster label" records this result on purpose).
+- **Cluster form: rendered from the canonical JSON with a configurable, validated label name.** `clusterForm` in `internal/observability/dashboard_scope_test.go` is the reference. It validates the label (`validClusterLabel`: a Prometheus label name, no `__` prefix, not one of `job`, `namespace`, `instance`, `binding`, `view`, `state`, `status`, `domain`, `condition`, `capability`, `operation`, `result`, `le`). It then makes plain-text replacements on the canonical tokens, which a Helm template can repeat:
+  - `job=~"$job"` becomes `<label>=~"$cluster", job=~"$job"` in every panel query and every variable query.
+  - `(job, namespace` becomes `(<label>, job, namespace` in every grouping and join.
+  - The job variable query becomes `label_values(konstapel_observation_ready{<label>=~"$cluster"}, job)`.
+  - A `cluster` query variable is added after `datasource` (multi-value, All is `.*`).
+  
+  `TestClusterFormContract` requires that every rendered query satisfies the scope rules with the label, and that removal of the label gives the canonical query back. The cluster is part of the scope before any binding-level aggregation.
+- **The label must be query-visible.** External labels of a Prometheus that remote-writes to a receiver (for example Thanos Receive or Mimir) exist in the receiver's data. They do not exist in a query against the local Prometheus, and Prometheus adds them to remote-write, federation and alerts only. Use the cluster form only with a datasource where `label_values(konstapel_observation_ready, <label>)` returns the cluster names. The cluster form on a datasource without the label still works (All matches series without the label) and shows no cluster identity, but it adds a selector with no values. That is why it is not the default.
+
+Configuration summary for the guide (task 3.2): a single-cluster datasource uses the canonical form. An aggregated datasource must use the cluster form with its distinguishing label before any same-name binding is aggregated. Tasks 2.1 and 2.2 add the chart value for the label (default: off) and must render output equal to `clusterForm`.
+
+### Interpolation
+
+`interpolate` in `dashboard_queries_test.go` resolves the variables as the Grafana Prometheus datasource does (`interpolateQueryExpr` and `prometheusSpecialRegexEscape` in `grafana/grafana-prometheus-datasource`, read 2026-12-13 on the default branch): All is the custom value `.*` without escape; a selected value has `\` replaced by four backslashes and each of `$^*{}[]'+?.()|` prefixed by two backslashes; two or more values become `(a|b)`. Every generated query test uses it. `TestInterpolate` pins the escaping. Not covered: values with a double quote (their escape depends on the Grafana feature toggle `prometheusSpecialCharsInLabelValues`). Kubernetes names cannot contain one. Task 2.3 must confirm the escaping against the pinned Grafana 13.4.0, because the source read here is the upstream default branch, not the pinned release.
+
+### Query tests
+
+`TestDashboardScopeQueries` generates `testdata/observability/dashboard-scope.test.yml` (seven scenarios, both dashboards, both forms). The promtool line of `task test` now runs it. As a mutation check, the generated file with every grouping and join reduced back to `job` (the 1.2/1.3 form) fails 34 of its checks. Input series come from real Hubs with one sample per minute. A series that disappears gets a stale marker, as Prometheus writes when a scraped series is gone, a scrape fails or a target is removed.
+
+| Scenario | What the tests fix |
+| --- | --- |
+| Two installations in one Prometheus (same job and binding name, namespaces `konstapel-system` and `konstapel-staging`) | Separate rows per installation; totals count check instances across both; namespace and binding selection; A's ready bundle-resolution projection does not hide B's not-ready one (`unless on (job, namespace, domain)`); B's later due time does not hide A's overdue binding; the publication backlog subtraction matches per installation. |
+| Leader change | Before: single values. Overlap of one sample (old leader's last scrape and new leader's first, with a newer billing count): two bindings, not four, and one row per binding and state with the higher count. Two minutes without a leader: projection not ready, binding panels No data (not zero), enabled domains listed as not ready. After: the new leader's values, and the removed pod's `up` is stale. |
+| Counter resets | A restarted process (same target, counter back to 0): `increase` adds 5 + 6 across the reset. A replaced pod: the old series ends with a stale marker and a new target starts. The result is 5.5 + 5 because `increase` extrapolates half a sample interval after the last sample of the old series. Counts are summed per installation. |
+| Binding deleted and recreated | Before: the old object's closed run. While the owners disagree on the object (two minutes): the name has no series. After: the new object is `unknown` (current) and `no_assessment` (latest closed), and the old object's closed run, counts and age never appear. |
+| Aggregated datasource with cluster label `kube_cluster` | Canonical form merges the two clusters (highest count per state). Cluster form: rows per cluster, totals across both, escaped selection `prod-eu.1` does not match `prod-eux1`. |
+| Cluster form without a cluster label | Same result as the canonical form; no cluster identity appears. |
+| Selector values with metacharacters | `konstapel.metrics` does not match `konstapelxmetrics`; `payments.eu` does not match `paymentsxeu`; `billing` does not match `billing-v2` (anchored); two values `(payments\\.eu|billing-v2)`. |
+
+### Documented limits
+
+- **Leader overlap.** For at most one scrape interval of the old leader, both replicas can expose summaries. `max` then gives one row per binding and state, but the counts of different states can come from different replicas. The old leader's next scrape has no summaries and Prometheus marks them stale.
+- **Gap.** A new leader exposes summaries only after its owners republish (`docs/integration/metrics.md`, "Leadership"). Until then the binding panels show No data and the projection panels show not ready.
+- **Staleness.** The instant queries depend on Prometheus stale markers. If Prometheus could not write one (for example, Prometheus itself restarted), a series that is gone stays visible for up to the 5-minute lookback. This applies to an old leader and to a deleted binding object.
+- **Counter estimates.** `increase` extrapolates. The failed-attempt count is an estimate, not an exact number of attempts.
+- **Cross-binding totals** count check instances across the selected bindings, installations and clusters. They are not unique workloads.
+
+### Open questions for the owner
+
+5. Cluster selection default. Implemented: off in the canonical JSON, and on only through a configured label (the most conservative reading of design decision 2). The alternative is a cluster selector on the label `cluster` in the canonical JSON, which works without the label because All is `.*`, but shows a selector with no values and can bind to an unrelated `cluster` label.
+6. Manual import for an aggregated datasource. The canonical file is the off form. Choices for tasks 2.2 and 3.2: document `helm template` with the cluster value to produce the JSON, or ship a generated cluster-form file per dashboard for the label `cluster` (generated from the canonical JSON, tested equal to `clusterForm`).

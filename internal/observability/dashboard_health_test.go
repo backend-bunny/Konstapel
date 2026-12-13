@@ -238,7 +238,7 @@ func TestOperationalHealthQueries(t *testing.T) {
 }
 
 var (
-	reduceHealth = regexp.MustCompile(`\b(max|min) by \(job\b|^sum by \(job\) \(increase\(`)
+	reduceHealth = regexp.MustCompile(`\b(max|min) by \(job\b|^sum by \(job, namespace\) \(increase\(`)
 	runbookLink  = regexp.MustCompile(`^https://github\.com/backend-bunny/Konstapel/blob/main/` + regexp.QuoteMeta(runbookPath) + `#([a-z0-9-]+)$`)
 )
 

@@ -25,6 +25,7 @@
       {
         "name": "datasource",
         "label": "Prometheus datasource",
+        "description": "The Prometheus datasource that scrapes the Konstapel controller metrics. Access to this datasource must already be restricted to platform administrators.",
         "type": "datasource",
         "query": "prometheus",
         "refresh": 1,
@@ -35,6 +36,7 @@
       {
         "name": "job",
         "label": "Scrape job",
+        "description": "The job label of the scrape target. Selectors are navigation, not access control.",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -57,8 +59,9 @@
         "allValue": ".*"
       },
       {
-        "name": "binding",
-        "label": "Binding",
+        "name": "namespace",
+        "label": "Scrape namespace",
+        "description": "The namespace label of the scrape target: the namespace of the Konstapel controller installation. It is not a workload or target namespace. Selectors are navigation, not access control.",
         "type": "query",
         "datasource": {
           "type": "prometheus",
@@ -66,7 +69,32 @@
         },
         "query": {
           "qryType": 1,
-          "query": "label_values(konstapel_binding_assessment_status{job=~\"$job\"}, binding)",
+          "query": "label_values(konstapel_observation_ready{job=~\"$job\"}, namespace)",
+          "refId": "namespace-variable"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "allValue": ".*"
+      },
+      {
+        "name": "binding",
+        "label": "Binding",
+        "description": "Binding names of the selected installations. Selectors are navigation, not access control.",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(konstapel_binding_assessment_status{job=~\"$job\", namespace=~\"$namespace\"}, binding)",
           "refId": "binding-variable"
         },
         "refresh": 2,
@@ -95,7 +123,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Counts are **expected check instances per binding**, not unique workloads or satisfied controls. This dashboard shows **no compliance percentage**: a check count is not a verdict. **Current** is the binding's present evidence. **Latest closed** is the latest finished full-binding run and stays historical. `no_targets` is a known empty scope and is not a pass. `accepted_risk` is shown as reported and is not a pass. `unknown`, `missing`, `rejected` and `unresolved` are never counted as a pass. A panel that shows *No data* means the series is absent (scrape failed, projection not ready, or the binding has no value). It does not mean zero. The `binding` and `job` selectors are navigation, not access control. Scrape namespace is the controller installation namespace, not a workload namespace."
+        "content": "Counts are **expected check instances per binding**, not unique workloads or satisfied controls. This dashboard shows **no compliance percentage**: a check count is not a verdict. **Current** is the binding's present evidence. **Latest closed** is the latest finished full-binding run and stays historical. `no_targets` is a known empty scope and is not a pass. `accepted_risk` is shown as reported and is not a pass. `unknown`, `missing`, `rejected` and `unresolved` are never counted as a pass. A panel that shows *No data* means the series is absent (scrape failed, projection not ready, or the binding has no value). It does not mean zero. The datasource, `job`, `namespace` and `binding` selectors are navigation, not access control. The `namespace` selector is the scrape namespace: the namespace of the controller installation, not a workload or target namespace. One installation is one `job` and `namespace` pair, and every query keeps the two labels apart."
       }
     },
     {
@@ -115,7 +143,7 @@
       "id": 3,
       "type": "stat",
       "title": "Metrics scrape",
-      "description": "Prometheus `up` per scrape job. Down or No data means the other panels cannot be trusted as current. Unit: none (1 = up, 0 = down).",
+      "description": "Prometheus `up` per installation (scrape job and scrape namespace), lowest across replicas. Down or No data means the other panels cannot be trusted as current. Unit: none (1 = up, 0 = down).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -133,7 +161,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "min by (job) (up{job=~\"$job\"})",
+          "expr": "min by (job, namespace) (up{job=~\"$job\", namespace=~\"$namespace\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -211,7 +239,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job) (konstapel_observation_ready{job=~\"$job\", domain=\"assessment\"})",
+          "expr": "max by (job, namespace) (konstapel_observation_ready{job=~\"$job\", namespace=~\"$namespace\", domain=\"assessment\"})",
           "instant": true,
           "range": false,
           "legendFormat": "{{job}}"
@@ -302,7 +330,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view=\"current\", job=~\"$job\", binding=~\"$binding\"}))",
+          "expr": "sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view=\"current\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}))",
           "instant": true,
           "range": false,
           "legendFormat": "{{status}}"
@@ -360,7 +388,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view=\"current\", job=~\"$job\", binding=~\"$binding\"}))",
+          "expr": "sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view=\"current\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}))",
           "instant": true,
           "range": false,
           "legendFormat": "{{state}}"
@@ -418,7 +446,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding, state) (konstapel_binding_assessment_checks{view=\"current\", job=~\"$job\", binding=~\"$binding\"}) > 0",
+          "expr": "max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view=\"current\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) > 0",
           "instant": true,
           "range": false,
           "format": "table"
@@ -481,7 +509,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding, status) (konstapel_binding_assessment_status{view=\"current\", job=~\"$job\", binding=~\"$binding\"}) == 1",
+          "expr": "max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view=\"current\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) == 1",
           "instant": true,
           "range": false,
           "format": "table"
@@ -555,7 +583,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding) (konstapel_binding_assessment_complete{view=\"current\", job=~\"$job\", binding=~\"$binding\"})",
+          "expr": "max by (job, namespace, binding) (konstapel_binding_assessment_complete{view=\"current\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -647,7 +675,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view=\"latest_closed\", job=~\"$job\", binding=~\"$binding\"}))",
+          "expr": "sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view=\"latest_closed\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}))",
           "instant": true,
           "range": false,
           "legendFormat": "{{status}}"
@@ -705,7 +733,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view=\"latest_closed\", job=~\"$job\", binding=~\"$binding\"}))",
+          "expr": "sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view=\"latest_closed\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}))",
           "instant": true,
           "range": false,
           "legendFormat": "{{state}}"
@@ -763,7 +791,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding, state) (konstapel_binding_assessment_checks{view=\"latest_closed\", job=~\"$job\", binding=~\"$binding\"}) > 0",
+          "expr": "max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view=\"latest_closed\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) > 0",
           "instant": true,
           "range": false,
           "format": "table"
@@ -826,7 +854,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding, status) (konstapel_binding_assessment_status{view=\"latest_closed\", job=~\"$job\", binding=~\"$binding\"}) == 1",
+          "expr": "max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view=\"latest_closed\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) == 1",
           "instant": true,
           "range": false,
           "format": "table"
@@ -900,7 +928,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding) (konstapel_binding_assessment_complete{view=\"latest_closed\", job=~\"$job\", binding=~\"$binding\"})",
+          "expr": "max by (job, namespace, binding) (konstapel_binding_assessment_complete{view=\"latest_closed\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -992,7 +1020,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max by (job, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view=\"current\", job=~\"$job\", binding=~\"$binding\"})",
+          "expr": "time() - max by (job, namespace, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view=\"current\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1055,7 +1083,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max by (job, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view=\"latest_closed\", job=~\"$job\", binding=~\"$binding\"})",
+          "expr": "time() - max by (job, namespace, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view=\"latest_closed\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1118,7 +1146,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "time() - max by (job, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~\"$job\", binding=~\"$binding\"})",
+          "expr": "time() - max by (job, namespace, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1181,7 +1209,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~\"$job\", binding=~\"$binding\"}) - time()",
+          "expr": "max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) - time()",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1261,7 +1289,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(time() >= bool max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~\"$job\", binding=~\"$binding\"}))",
+          "expr": "sum(time() >= bool max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}))",
           "instant": true,
           "range": false
         }
@@ -1322,7 +1350,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (job, binding) (konstapel_binding_assessment_status{view=\"latest_closed\", status=\"no_assessment\", job=~\"$job\", binding=~\"$binding\"}) == 1",
+          "expr": "max by (job, namespace, binding) (konstapel_binding_assessment_status{view=\"latest_closed\", status=\"no_assessment\", job=~\"$job\", namespace=~\"$namespace\", binding=~\"$binding\"}) == 1",
           "instant": true,
           "range": false,
           "format": "table"

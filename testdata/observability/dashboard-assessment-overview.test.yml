@@ -274,33 +274,33 @@ tests:
     promql_expr_test:
       # Assessment projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="assessment"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="assessment"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 1
       # Bindings never assessed
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Bindings with expired current evidence
       - expr: |
-          sum(time() >= bool max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}))
+          sum(time() >= bool max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{}'
             value: 0
       # Current evidence: time until expiry
       - expr: |
-          max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
             value: 7140
       # Current: age of oldest evaluation
       - expr: |
-          time() - max by (job, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view="current", job=~".*", binding=~".*"})
+          time() - max by (job, namespace, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view="current", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel"}'
@@ -309,7 +309,7 @@ tests:
             value: 60
       # Current: bindings by status
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{status="known"}'
@@ -322,7 +322,7 @@ tests:
             value: 0
       # Current: check instances by binding and state
       - expr: |
-          max by (job, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", binding=~".*"}) > 0
+          max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", namespace=~".*", binding=~".*"}) > 0
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", job="konstapel", state="accepted_risk"}'
@@ -341,7 +341,7 @@ tests:
             value: 4
       # Current: check instances by state
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{state="accepted_risk"}'
@@ -366,7 +366,7 @@ tests:
             value: 0
       # Current: completeness per binding
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel"}'
@@ -375,7 +375,7 @@ tests:
             value: 0
       # Current: status per binding
       - expr: |
-          max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel", status="known"}'
@@ -384,14 +384,14 @@ tests:
             value: 1
       # Latest closed: age of oldest evaluation (historical)
       - expr: |
-          time() - max by (job, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view="latest_closed", job=~".*", binding=~".*"})
+          time() - max by (job, namespace, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
             value: 50
       # Latest closed: age of run (historical)
       - expr: |
-          time() - max by (job, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~".*", binding=~".*"})
+          time() - max by (job, namespace, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel"}'
@@ -400,7 +400,7 @@ tests:
             value: 40
       # Latest closed: bindings by status (historical)
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{status="known"}'
@@ -413,7 +413,7 @@ tests:
             value: 0
       # Latest closed: check instances by binding and state (historical)
       - expr: |
-          max by (job, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", binding=~".*"}) > 0
+          max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}) > 0
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel", state="fail"}'
@@ -424,7 +424,7 @@ tests:
             value: 10
       # Latest closed: check instances by state (historical)
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{state="accepted_risk"}'
@@ -449,7 +449,7 @@ tests:
             value: 0
       # Latest closed: completeness per binding (historical)
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_complete{view="latest_closed", job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_complete{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel"}'
@@ -458,7 +458,7 @@ tests:
             value: 1
       # Latest closed: status per binding (historical)
       - expr: |
-          max by (job, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel", status="known"}'
@@ -467,7 +467,7 @@ tests:
             value: 1
       # Metrics scrape
       - expr: |
-          min by (job) (up{job=~".*"})
+          min by (job, namespace) (up{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
@@ -640,29 +640,29 @@ tests:
     promql_expr_test:
       # Bindings never assessed
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{binding="fresh", job="konstapel"}'
             value: 1
       # Bindings with expired current evidence
       - expr: |
-          sum(time() >= bool max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}))
+          sum(time() >= bool max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples: []
       # Current evidence: time until expiry
       - expr: |
-          max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 1m
         exp_samples: []
       # Current: age of oldest evaluation
       - expr: |
-          time() - max by (job, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view="current", job=~".*", binding=~".*"})
+          time() - max by (job, namespace, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view="current", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples: []
       # Current: bindings by status
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{status="known"}'
@@ -675,12 +675,12 @@ tests:
             value: 1
       # Current: check instances by binding and state
       - expr: |
-          max by (job, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", binding=~".*"}) > 0
+          max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", namespace=~".*", binding=~".*"}) > 0
         eval_time: 1m
         exp_samples: []
       # Current: check instances by state
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{state="accepted_risk"}'
@@ -705,12 +705,12 @@ tests:
             value: 0
       # Current: completeness per binding
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples: []
       # Current: status per binding
       - expr: |
-          max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{binding="empty", job="konstapel", status="no_targets"}'
@@ -719,14 +719,14 @@ tests:
             value: 1
       # Latest closed: age of run (historical)
       - expr: |
-          time() - max by (job, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~".*", binding=~".*"})
+          time() - max by (job, namespace, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="empty", job="konstapel"}'
             value: 40
       # Latest closed: bindings by status (historical)
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{status="known"}'
@@ -739,7 +739,7 @@ tests:
             value: 0
       # Latest closed: check instances by state (historical)
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{state="accepted_risk"}'
@@ -764,12 +764,12 @@ tests:
             value: 0
       # Latest closed: completeness per binding (historical)
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_complete{view="latest_closed", job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_complete{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples: []
       # Latest closed: status per binding (historical)
       - expr: |
-          max by (job, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{binding="empty", job="konstapel", status="no_targets"}'
@@ -1046,21 +1046,21 @@ tests:
     promql_expr_test:
       # Bindings with expired current evidence
       - expr: |
-          sum(time() >= bool max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}))
+          sum(time() >= bool max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 125m
         exp_samples:
           - labels: '{}'
             value: 1
       # Current evidence: time until expiry
       - expr: |
-          max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 125m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
             value: -300
       # Latest closed: age of run (historical)
       - expr: |
-          time() - max by (job, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~".*", binding=~".*"})
+          time() - max by (job, namespace, binding) (konstapel_binding_last_closed_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 125m
         exp_samples:
           - labels: '{binding="billing", job="konstapel"}'
@@ -1069,7 +1069,7 @@ tests:
             value: 7480
       # Latest closed: check instances by state (historical)
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 125m
         exp_samples:
           - labels: '{state="accepted_risk"}'
@@ -1338,21 +1338,21 @@ tests:
     promql_expr_test:
       # Bindings with expired current evidence
       - expr: |
-          sum(time() >= bool max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}))
+          sum(time() >= bool max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{}'
             value: 1
       # Current evidence: time until expiry
       - expr: |
-          max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}) - time()
+          max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}) - time()
         eval_time: 1m
         exp_samples:
           - labels: '{binding="payments", job="konstapel"}'
             value: -30
       # Current: bindings by status
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{status="known"}'
@@ -1365,7 +1365,7 @@ tests:
             value: 1
       # Current: check instances by state
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{state="accepted_risk"}'
@@ -1390,14 +1390,14 @@ tests:
             value: 0
       # Current: completeness per binding
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel"}'
             value: 1
       # Current: status per binding
       - expr: |
-          max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples:
           - labels: '{binding="billing", job="konstapel", status="known"}'
@@ -1406,7 +1406,7 @@ tests:
             value: 1
       # Latest closed: bindings by status (historical)
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{status="known"}'
@@ -1419,7 +1419,7 @@ tests:
             value: 0
       # Latest closed: check instances by state (historical)
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples:
           - labels: '{state="accepted_risk"}'
@@ -1450,42 +1450,42 @@ tests:
     promql_expr_test:
       # Assessment projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="assessment"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="assessment"})
         eval_time: 1m
         exp_samples: []
       # Bindings never assessed
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Bindings with expired current evidence
       - expr: |
-          sum(time() >= bool max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", binding=~".*"}))
+          sum(time() >= bool max by (job, namespace, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds{job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples: []
       # Current: bindings by status
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples: []
       # Current: check instances by state
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples: []
       # Current: completeness per binding
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", binding=~".*"})
+          max by (job, namespace, binding) (konstapel_binding_assessment_complete{view="current", job=~".*", namespace=~".*", binding=~".*"})
         eval_time: 1m
         exp_samples: []
       # Current: status per binding
       - expr: |
-          max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Metrics scrape
       - expr: |
-          min by (job) (up{job=~".*"})
+          min by (job, namespace) (up{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
@@ -1580,34 +1580,34 @@ tests:
     promql_expr_test:
       # Assessment projection
       - expr: |
-          max by (job) (konstapel_observation_ready{job=~".*", domain="assessment"})
+          max by (job, namespace) (konstapel_observation_ready{job=~".*", namespace=~".*", domain="assessment"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
             value: 0
       # Bindings never assessed
       - expr: |
-          max by (job, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", binding=~".*"}) == 1
+          max by (job, namespace, binding) (konstapel_binding_assessment_status{view="latest_closed", status="no_assessment", job=~".*", namespace=~".*", binding=~".*"}) == 1
         eval_time: 1m
         exp_samples: []
       # Current: bindings by status
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples: []
       # Current: check instances by state
       - expr: |
-          sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", binding=~".*"}))
+          sum by (state) (max by (job, namespace, binding, state) (konstapel_binding_assessment_checks{view="current", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples: []
       # Latest closed: bindings by status (historical)
       - expr: |
-          sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", binding=~".*"}))
+          sum by (status) (max by (job, namespace, binding, status) (konstapel_binding_assessment_status{view="latest_closed", job=~".*", namespace=~".*", binding=~".*"}))
         eval_time: 1m
         exp_samples: []
       # Metrics scrape
       - expr: |
-          min by (job) (up{job=~".*"})
+          min by (job, namespace) (up{job=~".*", namespace=~".*"})
         eval_time: 1m
         exp_samples:
           - labels: '{job="konstapel"}'
