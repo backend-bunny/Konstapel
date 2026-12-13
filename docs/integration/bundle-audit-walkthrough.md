@@ -1,22 +1,26 @@
 # Walkthrough: audit with the official signed bundle
 
-One complete, reproducible path through OCI policy bundles on a disposable
-cluster: configure the registry and trust, resolve the released
-`konstapel-privileged-containers` 0.1.0 bundle by digest, pin it in a
-`ComplianceProfile`, apply it to selected namespaces with an `Audit`
-`ComplianceBinding`, admit a privileged Pod, and read the finding in an
-assessment package whose bundle and content identity match the release.
+This page gives one complete, reproducible path through OCI policy bundles on
+a disposable cluster. The path has these steps:
 
-> **How this is checked.** This page is run by hand; no CI workflow runs it.
-> The commands and outputs below are from a run against the image and charts
-> built from this repository's `main`, on the date in
-> [Recorded run](#recorded-run). Output that varies between runs (UIDs,
-> times, generated names and policy names, the controller image digest) is
-> shown as observed in that run. The charts are installed from
-> this checkout because they are not published yet
-> ([Helm charts](../charts.md)).
+- Configure the registry and trust.
+- Resolve the released `konstapel-privileged-containers` 0.1.0 bundle by digest.
+- Pin the bundle in a `ComplianceProfile`.
+- Apply the profile to selected namespaces with an `Audit` `ComplianceBinding`.
+- Admit a privileged Pod.
+- Read the finding in an assessment package.
 
-What it uses:
+The bundle and content identity of the package match the release.
+
+> **How this is checked.** A person runs this page by hand. No CI workflow runs
+> it. The commands and outputs below come from a run on the date in
+> [Recorded run](#recorded-run), against the image and charts built from `main`
+> of this repository. Output that varies between runs (UIDs, times, generated
+> names and policy names, the controller image digest) is shown as that run
+> observed it. The run installed the charts from this checkout because they are
+> not published yet ([Helm charts](../charts.md)).
+
+The page uses these items:
 
 | | |
 | --- | --- |
@@ -24,16 +28,17 @@ What it uses:
 | Content digest | `sha256:791b6e4a006101c5dd676e3c005bd4452d14892554d7c7f336171eace33457c8` |
 | Trust | [`bundles/official-sources.yaml`](../../bundles/official-sources.yaml): anonymous pulls, keyless signature by this repository's `bundle-release` workflow on `main` |
 | Cluster | kind and Kyverno as pinned in [`scripts/runtime.env`](../../scripts/runtime.env), created by `scripts/environment.sh` (the acceptance environment) |
-| Controller | the image built from the checkout (`task image:build`), loaded into the kind node and pinned by digest; one replica ([development values](../examples/charts/development.yaml)), download server off |
+| Controller | the image built from the checkout (`task image:build`), loaded into the kind node and pinned by digest, one replica ([development values](../examples/charts/development.yaml)), download server off |
 | Evidence storage | the pinned RustFS test service (`KONSTAPEL_S3_IMAGE`) on the kind network, as an `EvidenceDestination` with `developmentFixture: true` (plain HTTP, test-only) |
 
 ## Prerequisites
 
-Docker, network access to `ghcr.io` and Docker Hub, and the repository's Devbox
-environment. Run every command from the repository root inside `devbox shell`
-(or with direnv), in one `bash` session: later steps use variables set by
-earlier ones. `$W` must not exist yet; it collects the run's logs, verification
-output and the downloaded package. Stop at the first command that fails.
+You need Docker, network access to `ghcr.io` and Docker Hub, and the Devbox
+environment of the repository. Run every command from the repository root
+inside `devbox shell` (or with direnv). Use one `bash` session, because later
+steps use variables that earlier steps set. `$W` must not exist yet. It
+collects the logs of the run, the verification output and the downloaded
+package. Stop at the first command that fails.
 
 ```sh
 source scripts/runtime.env
@@ -48,10 +53,10 @@ CONTENT=sha256:791b6e4a006101c5dd676e3c005bd4452d14892554d7c7f336171eace33457c8
 
 ## 1. Verify the release independently
 
-Before trusting the digest in a cluster, check it the way the
-[release notes](../policy-bundles.md#verifying-a-release) describe: Cosign
-against the exact keyless identity, and the production verifier under the
-checked-in official rule. Both read anonymously.
+Before you trust the digest in a cluster, check it as the
+[release notes](../policy-bundles.md#verifying-a-release) describe. Use Cosign
+against the exact keyless identity. Also use the production verifier under the
+checked-in official rule. Both tools read anonymously.
 
 ```sh
 ID=https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
@@ -64,8 +69,8 @@ cosign verify-attestation "$REF@$DIGEST" --type slsaprovenance1 \
 go run ./cmd/bundlerelease verify-release -name "$BUNDLE" -digest "$DIGEST" | tee "$W/verify-release.txt"
 ```
 
-Expected (Cosign's stderr ends with `The code-signing certificate was verified
-using trusted certificate authority certificates` for each command):
+Expected output follows. For each command, the stderr of Cosign ends with `The code-signing certificate was verified
+using trusted certificate authority certificates`:
 
 ```text
 name=konstapel-privileged-containers
@@ -87,14 +92,14 @@ attestation=sha256:5141de7e7f35faf2fe54c8fa0c5f43514a534fc18c2a07053d842aa054961
 status=complete
 ```
 
-`digest` and `content` are the two identities the assessment package must
+`digest` and `content` are the two identities that the assessment package must
 carry at the end.
 
 ## 2. Create the disposable cluster
 
 `scripts/environment.sh` creates the kind cluster from the pinned node image
 and installs the pinned Kyverno chart (background scans every 15 seconds). It
-refuses an existing cluster of the same name.
+refuses to reuse an existing cluster of the same name.
 
 ```sh
 scripts/environment.sh create "$W/kubeconfig" "$W/environment" > "$W/environment.log" 2>&1
@@ -106,19 +111,21 @@ kubectl get --raw /apis/policies.kyverno.io/v1 | jq -r '.resources[].name' | gre
 validatingpolicies
 ```
 
-`scripts/environment.sh` also applies the upstream Kyverno test fixture that
-grants Kyverno's controllers access to `pods/ephemeralcontainers`. On your own
-Kyverno installation nothing does: Audit is not permission-free, and without
-the reports-controller grant the binding in step 8 stays
-`EngineReady=False` `ReplacementPending`. Apply the least-privilege example
-from [Kyverno permissions for official bundles](kyverno-rbac.md) and verify it
-with the `kubectl auth can-i` commands there before step 8.
+`scripts/environment.sh` also applies the upstream Kyverno test fixture. The
+fixture grants the controllers of Kyverno access to `pods/ephemeralcontainers`.
+On your own Kyverno installation, nothing applies the fixture. Audit is not
+permission-free. Without the reports-controller grant, the binding in step 8
+stays `EngineReady=False` `ReplacementPending`.
+
+Apply the least-privilege example from
+[Kyverno permissions for official bundles](kyverno-rbac.md). Check it with the
+`kubectl auth can-i` commands in that document before step 8.
 
 ## 3. Build and load the controller image
 
-Build the image from the checkout and load it into the node. kind records a
-digest only for its import alias, so tag the image by that manifest digest
-under its real repository; the chart then runs it by `repository@digest`
+Build the image from the checkout. Load it into the node. kind records a
+digest only for its import alias. Tag the image by that manifest digest
+under its real repository. The chart then runs the image by `repository@digest`
 with `pullPolicy: Never`, as the live acceptance does.
 
 ```sh
@@ -139,15 +146,15 @@ echo "$IMAGE_DIGEST"
 sha256:a76245895fd5536e4e4d92a91420153b4b3ff111c7b9aaddad07da77915c9eec
 ```
 
-Your digest differs: it identifies your local build, and later output that
+Your digest differs. It identifies your local build. Later output that
 names the controller image shows the same value.
 
 ## 4. Start the test evidence store
 
-Assessment packages are published to S3. This starts the pinned S3-compatible
-test service on the kind network (reachable from pods by container name and
-from this shell on a loopback port) and creates the bucket. Konstapel never
-creates buckets.
+The system publishes assessment packages to S3. This step starts the pinned
+S3-compatible test service on the kind network. Pods can reach it by container
+name, and this shell can reach it on a loopback port. The step also creates the
+bucket. Konstapel never creates buckets.
 
 ```sh
 S3=konstapel-walkthrough-s3
@@ -163,11 +170,11 @@ until s3 -X PUT "$S3_LOCAL/konstapel-evidence" -o /dev/null 2>/dev/null; do slee
 
 ## 5. Configure the registry source and trust
 
-The sources ConfigMap is the central registry and trust configuration
+The sources ConfigMap holds the central registry and trust configuration
 ([Central source configuration](../policy-bundles.md#central-source-configuration)).
-For official bundles it is the checked-in `bundles/official-sources.yaml`
-unchanged: anonymous pulls, so no credential Secret, CA or key to reference.
-The chart never creates this ConfigMap.
+For official bundles, use the checked-in `bundles/official-sources.yaml`
+unchanged. It allows anonymous pulls, so it references no credential Secret,
+CA or key. The chart never creates this ConfigMap.
 
 ```sh
 kubectl create namespace konstapel-system
@@ -177,11 +184,11 @@ kubectl -n konstapel-system create configmap konstapel-bundle-sources \
 
 ## 6. Install the charts with bundles enabled
 
-`bundles.sourcesConfigMap` turns on OCI bundle sources (the `--bundle-*`
-flags, the per-pod cache and the bundle Role;
-[OCI policy bundles](../charts.md#oci-policy-bundles)). The download server is
-turned off because this walkthrough reads the package from the test bucket;
-see [Downloads](s3-evidence.md#downloads) for the authorized download path.
+`bundles.sourcesConfigMap` enables OCI bundle sources. This includes the
+`--bundle-*` flags, the per-pod cache and the bundle Role
+([OCI policy bundles](../charts.md#oci-policy-bundles)). This walkthrough reads
+the package from the test bucket, so it disables the download server. See
+[Downloads](s3-evidence.md#downloads) for the authorized download path.
 
 ```sh
 helm install konstapel-crds charts/konstapel-crds --namespace konstapel-system --wait
@@ -225,10 +232,10 @@ DEST_UID=$(kubectl get evidencedestination walkthrough -o jsonpath='{.metadata.u
 
 ## 8. Pin the bundle and bind it in Audit mode
 
-The profile pins the bundle by name and manifest digest and selects its one
-policy. The binding applies it, in `Audit`, to namespaces labelled
-`walkthrough.konstapel.dev/audit: "true"`, and publishes its scheduled
-assessments to the destination above.
+The profile pins the bundle by name and manifest digest. It selects the one
+policy of the bundle. The binding applies the profile, in `Audit`, to namespaces
+that have the label `walkthrough.konstapel.dev/audit: "true"`. The binding also
+publishes its scheduled assessments to the destination above.
 
 ```sh
 kubectl apply -f - <<EOF
@@ -272,15 +279,15 @@ konstapel-disallow-privileged-containers-377207027577b0fd
   actions=["Audit"]
 ```
 
-The profile resolved only after the controller fetched the digest from
-`ghcr.io`, verified its keyless signature and provenance under the official
-rule, and validated the content; the engine policy names the bundle and digest
-it was rendered from.
+The profile resolved only after the controller completed three actions. The
+controller fetched the digest from `ghcr.io`. It verified the keyless signature
+and provenance under the official rule. It verified that the content is valid. The engine
+policy names the bundle and digest that the controller rendered it from.
 
 ## 9. Submit a violating workload
 
-A namespace the binding selects, and a privileged Pod in it. `Audit` admits
-the Pod; the violation is recorded, not blocked.
+Create a namespace that the binding selects, and a privileged Pod in it.
+`Audit` admits the Pod. It records the violation and does not block it.
 
 ```sh
 kubectl create namespace walkthrough-team
@@ -299,10 +306,11 @@ pod/privileged condition met
 
 ## 10. Run the assessment
 
-Enabling the binding's assessment schedules its first run immediately. The
-run freezes the binding's scope and the verified bundle, collects Kyverno's
-reports until evidence is complete (or `collectionTimeout`), exports OSCAL
-from the frozen bundle and publishes the package.
+When you enable the assessment of the binding, the system schedules its first
+run immediately. The run freezes the scope of the binding and the verified
+bundle. It collects the reports of Kyverno until the evidence is complete (or
+`collectionTimeout`). It exports OSCAL from the frozen bundle and publishes the
+package.
 
 ```sh
 kubectl patch compliancebinding official-privileged-audit --type merge -p \
@@ -345,22 +353,26 @@ konstapel-controller-797957476b-sdxqz restarts=0
 
 **If the run is `Incomplete`.** Expect `Complete` with one attributable
 `fail`. A controller restart or leader change during collection makes earlier
-observations non-continuous (`scopeChanges` in the package's `capture.json`
-records a `WatchDiscontinuity`), and the Pod's report, evaluated before that
-point, is then `rejected` with the reason `not after the observed-state
-boundary` in `evaluation.json`. In the run where we saw this, Kyverno had
-not re-stamped the unchanged Pod's report by the end of collection, so fresh
-evidence needs a fresh evaluation. Check the controller's restart count
-above; to repeat the step, recreate the Pod (step
-9, after `kubectl -n walkthrough-team delete pod privileged`), wait for its
-report (`kubectl -n walkthrough-team get policyreports`), and request a run:
-`kubectl create -f - <<<'{"apiVersion":"compliance.erenius.io/v1alpha1","kind":"AssessmentRun","metadata":{"generateName":"official-privileged-audit-manual-"},"spec":{"bindingRef":{"name":"official-privileged-audit"},"scope":"Binding"}}'`.
-We saw this once, on a host also running the full `task check` suite at the
-time; the controller's logs were not retained.
+observations non-continuous. `scopeChanges` in the `capture.json` of the
+package records a `WatchDiscontinuity`. The report of the Pod was evaluated
+before that point. It is then `rejected` with the reason
+`not after the observed-state boundary` in `evaluation.json`.
+
+In the run where we saw this, Kyverno had not re-stamped the report of the
+unchanged Pod by the end of collection. Fresh evidence therefore needs a fresh
+evaluation. Check the restart count of the controller above. To repeat the
+step, do these actions:
+
+1. Recreate the Pod (step 9, after `kubectl -n walkthrough-team delete pod privileged`).
+2. Wait for its report (`kubectl -n walkthrough-team get policyreports`).
+3. Request a run: `kubectl create -f - <<<'{"apiVersion":"compliance.erenius.io/v1alpha1","kind":"AssessmentRun","metadata":{"generateName":"official-privileged-audit-manual-"},"spec":{"bindingRef":{"name":"official-privileged-audit"},"scope":"Binding"}}'`.
+
+We saw this once, on a host that also ran the full `task check` suite at that
+time. We did not retain the logs of the controller.
 
 ## 11. Read the finding and the bundle identity
 
-Fetch the committed archive, check it against the run's receipt, and read the
+Fetch the committed archive. Check it against the receipt of the run. Read the
 descriptor and the OSCAL assessment results.
 
 ```sh
@@ -375,12 +387,12 @@ jq -e --arg d "$DIGEST" --arg c "$CONTENT" --arg b "$BUNDLE" \
 echo "sha256:$(sha256sum < "$W/package/bundles/${DIGEST#sha256:}/bundle/manifest.json" | cut -d' ' -f1)"
 ```
 
-The run assessed the policy applied from the bundle the profile selects, so
-`applied` holds that one bundle, packaged under `bundles/<hex digest>/`,
-`desired` names the same bundle, and there are no `differences`. (The output
-below was recorded before `revisions.content` gained `applied`, `desired`
-and `differences`; it is shown in the current shape with the recorded
-values.)
+The run assessed the policy that the system applied from the bundle that the
+profile selects. Therefore `applied` holds that one bundle. The package keeps
+it under `bundles/<hex digest>/`. `desired` names the same bundle. There are no
+`differences`. (The output below was recorded before `revisions.content` gained
+`applied`, `desired` and `differences`. It is shown in the current shape with
+the recorded values.)
 
 ```text
 /…/out/walkthrough/package.tar.gz: OK
@@ -445,8 +457,9 @@ a0a53315-dd92-4fea-a920-8b782caf74ae
 ```
 
 The package names the bundle by the same manifest digest and content digest
-that `verify-release` reported in step 1, and the finding (the privileged Pod
-admitted in step 9) is evaluated against that frozen bundle.
+that `verify-release` reported in step 1. The finding is for the privileged Pod
+that the cluster admitted in step 9. The run evaluated it against that frozen
+bundle.
 
 ## 12. Tear down
 
@@ -460,18 +473,24 @@ docker rm -f "$S3"
 ## Recorded run
 
 2026-11-12, on Linux with Docker, from `main` at `566c831` plus this page.
-Every command block on this page was extracted from the Markdown and run in
-order, unmodified, in one `bash -euo pipefail` session from a fresh `$W`
-(Kyverno chart 3.9.2, kind node `v1.37.0`, Cosign 3.1.3, Helm 4.3.1), and
-the outputs above are from that run. It also ran the manual `AssessmentRun`
-from the troubleshooting note, which completed with `Complete` evidence. An
-earlier run, on a host also running `task check`, ended `Incomplete` for the
-reason described under step 10.
+The project extracted every command block on this page from the Markdown. It ran
+the blocks in order, unmodified, in one `bash -euo pipefail` session from a
+fresh `$W` (Kyverno chart 3.9.2, kind node `v1.37.0`, Cosign 3.1.3, Helm
+4.3.1). The outputs above are from that run.
 
-Not covered here: `Deny` mode, a private or mirrored organization source
-(see [Private registry setup](../policy-bundles.md#private-registry-setup)),
-credential or trust rotation, and digest upgrades or rollbacks.
+The run also ran the manual `AssessmentRun` from the troubleshooting note. That
+run completed with `Complete` evidence. An earlier run, on a host that also ran
+`task check`, ended `Incomplete` for the reason that step 10 describes.
+
+This page does not cover these items:
+
+- `Deny` mode
+- a private or mirrored organization source (see
+  [Private registry setup](../policy-bundles.md#private-registry-setup))
+- credential or trust rotation
+- digest upgrades or rollbacks
+
 `TestLiveHelmBundles` covers mirrors, credential rotation, trust revocation
 and rollback against a test registry
-([Helm installation and live acceptance](../policy-bundles.md#helm-installation-and-live-acceptance));
-`Deny` with an OCI bundle and digest upgrades are not yet exercised live.
+([Helm installation and live acceptance](../policy-bundles.md#helm-installation-and-live-acceptance)).
+Live tests do not yet exercise `Deny` with an OCI bundle and digest upgrades.
