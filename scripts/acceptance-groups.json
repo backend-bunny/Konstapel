@@ -114,7 +114,7 @@
     "certManager": true,
     "prometheusOperator": true,
     "release": true,
-    "timeoutMinutes": 35,
+    "timeoutMinutes": 50,
     "goTests": [
       "TestLiveHelmMonitoring"
     ]

@@ -435,6 +435,10 @@ func TestLiveHelmMonitoring(t *testing.T) {
 	m := setUpHelmMonitoring(t)
 	m.obs.overrides()
 	m.obs.baseline()
+	// Grafana and the sidecar at their pins read the dashboards the chart
+	// renders and query this Prometheus (add-grafana-dashboards 2.3).
+	_, digest, _ := strings.Cut(os.Getenv("KONSTAPEL_LIVE_IMAGE"), "@")
+	m.obs.l.grafanaDashboards(m.obs.ns, digest, []string{obsAudit, obsSched, obsExpiry})
 	m.obs.failures()
 	m.obs.engine()
 	m.obs.cleanupRecovered()

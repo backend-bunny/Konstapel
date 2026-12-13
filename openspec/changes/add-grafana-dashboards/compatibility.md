@@ -269,3 +269,31 @@ Template helper `konstapel.dashboardJSON` (`charts/konstapel/templates/_helpers.
 ### Open question 6 (resolved by default, owner can override)
 
 Manual import for an aggregated datasource: the guide documents `helm template` with `dashboards.cluster` and extraction with `yq`. The chart ships no generated cluster-form files. This adds no new shipped artifact and no second source to keep equal to `clusterForm`. A shipped file for the label `cluster` stays possible if the owner prefers it. Task 2.3 executes the manual-import steps against the pinned Grafana. `yq` is not in the Devbox environment, so the guide names it as an example of a YAML tool.
+
+## Installed checks (task 2.3)
+
+The checks are a phase of `TestLiveHelmMonitoring` (`internal/controller/grafana_dashboards_live_test.go`, `grafana_browser_live_test.go`), after `obs.baseline()` in `TestLiveHelmMonitoring`. They share the release, the Prometheus and the three baseline bindings of that test, so they add no cluster, group or job. The classifier selects them like every other live test of the `monitoring` group. The test reads `charts/konstapel/dashboards` and `docs/charts.md` through literal paths, so the scope map knows both readers. Rules for dashboard sources, templates and pins in `scripts/ci/scope-rules.json` stay with task 3.1.
+
+What runs, with the pins of `scripts/runtime.env`:
+
+| Check | Method |
+| --- | --- |
+| Pins | Grafana reports exactly the tag of `KONSTAPEL_GRAFANA_IMAGE`. The sidecar and browser run their pinned digests. |
+| Sidecar provisioning | `helm upgrade` enables `dashboards.configMap` with a folder and `dashboards.uidPrefix=konstapel-sidecar`. Grafana (anonymous access, disposable namespace, reached only through a port-forward, so no credential exists) and the sidecar (`LABEL`, `LABEL_VALUE`, `FOLDER`, `FOLDER_ANNOTATION`, `NAMESPACE`, `RESOURCE`) provision both dashboards. The test requires `meta.provisioned`, the annotated folder title, equal `panels`, `templating`, `title` and `uid` fields (against the ConfigMap), and the datasource UID as the current value of the `datasource` variable. The RBAC for the sidecar is a test-owned Role, as the guide requires. |
+| Sidecar lifecycle | A labelled probe ConfigMap appears as a dashboard and disappears when the test deletes the ConfigMap. |
+| Datasource | The provisioned datasource health check reaches the real Prometheus, which scrapes the real controller. |
+| Panel queries | Every panel target runs through `/api/ds/query` as an instant query with All, with a real binding and with a binding that does not exist. A query error fails the test. Every query that selects by `$binding` must return no rows for the missing binding. The data of the baseline bindings must appear in the named panels. |
+| Browser | A pinned headless Chromium pod loads each dashboard over the DevTools protocol (`golang.org/x/net/websocket`, already in the module graph). The test compares the text of every panel with a fresh `/api/ds/query` result: No data exactly when the query has no rows, a duration format (and no raw epoch number) for every panel with the unit `s`, the text of the value mapping, and the binding names in the status table. A screenshot goes to the acceptance output only. |
+| Manual import | The test runs the shell block of `docs/charts.md` (`helm template ... \| yq`) unchanged except for its three placeholders. It imports the canonical files and the extracted cluster-form files through `/api/dashboards/import`, the API that the import page calls, and queries every panel of both forms. |
+| Escaping | A throwaway dashboard with a multi-value custom variable sends its query through the real frontend. The test reads the expression from the browser's request to `/api/ds/query` and compares it with the escaping documented in the interpolation section above. |
+
+Not verified, on purpose:
+
+- Visual quality: layout, colours, thresholds and legibility. The browser check reads text, not pixels. The screenshot is for a person.
+- Grafana's behaviour when a stored datasource UID matches no datasource. The test requires that the UID exists. It does not provoke the fallback.
+- The feature toggle `prometheusSpecialCharsInLabelValues`. The escaping test runs with the default toggles of 13.4.0 only.
+- Panels whose query result changes during the test. The browser check compares with a fresh query and retries for two minutes.
+- The user interface of the import page. The API is the same one it calls.
+- The Grafana Operator (task 2.4).
+
+Environment notes from development runs (2026-12-13, a shared, loaded host): the first start of the Grafana container needs several minutes (database migrations), and the node pulls the Grafana, sidecar and browser images from `docker.io` and `quay.io` in the test itself. The wait for the pods is 20 minutes. The `monitoring` budget (`timeoutMinutes`) is raised from 35 to 50 and the `charts` workflow timeout from 260 to 275 minutes. This is a provisional value, not a measurement. Task 3.1 replaces it with 1.5 times the longest successful run.
