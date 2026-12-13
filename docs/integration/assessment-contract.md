@@ -1297,8 +1297,8 @@ This is the comparison delivery uses to decide a policy is current.
   boundaries of the host and the `maxEvidenceAge` of the binding, as frozen in
   `closed.json`. Every new run from this release has a payload 3 capture. The
   controller writes it, and a reader needs 0.4.0 or later to read it. A package
-  written earlier (payload 2) does not,
-  so replay retrieves and validates its evaluation and reports re-evaluation as
+  written earlier (payload 2) does not record these values. Thus replay
+  retrieves and validates its evaluation and reports re-evaluation as
   unavailable. Replay of a payload 3 package also re-evaluates it from its
   files alone (`konstapel replay`, see
   [replay: retrieval and re-evaluation](../assessment-providers.md#replay-retrieval-and-re-evaluation)).
