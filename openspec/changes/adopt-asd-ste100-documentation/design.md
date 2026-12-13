@@ -358,6 +358,34 @@ Batch on main 46fefbb: `docs/integration/policy-exceptions.md` (about 5,030 word
 
 **Effort.** About 5,000 words. The revocation processing and revocation record sections cost the most, because of the strength of the statements (may, must, only, never) and the number of conditions.
 
+## Batch 3.7 findings (task 3.7)
+
+Batch on main 195b902: `docs/integration/metrics.md` (4,309 words before and 4,552 after, as the lint counts them, including the generated catalog table; the task estimate was 5,100). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 147 to 54. Advisory findings went from 73 to 64. 52 of the 54 hard findings are in the generated catalog table between `<!-- catalog:begin -->` and `<!-- catalog:end -->`. The table comes from `internal/observability/catalog.go` through `go test ./internal/observability -update`, and a test fails if it differs. The table was not edited. Outside the generated table, hard findings went from 95 to 2.
+
+**Remaining hard findings and reasons.** Outside the table, both are `synonym-rotation`. "confirm" (a deletion that storage did not confirm, in the cleanup gauge row) and "check" (what the test or the scrape does). "remove" (the test removes access from a ClusterRole) and "delete" (the Kubernetes verb for a binding or a pod). Each pair names a different action. Inside the generated table: 49 semicolons, one 27-word sentence, "begin" (the marker `catalog:begin`, a false positive) and "display" (in a catalog help text). A change to these needs a change to the `Help`, `Availability` or `Reset` strings in `catalog.go`. That change is outside a documentation batch, because it also changes `testdata/observability/exposition.txt`, the exposition that the tests pin.
+
+**Advisory findings.** Passive voice remains where the actor is unknown or irrelevant, or where the sentence states a state ("is enabled", "is deleted", "is refused"). The scenario tables describe states of a test. Four present-perfect findings remain: "has closed" in the status table (a status word, the state of a run) and three in the generated table.
+
+**Which files read this document.** `internal/observability/catalog_test.go` (`TestCatalogDocumentation`) requires the two catalog markers and the exact generated table. `internal/observability/queries_test.go` requires that every `promql` block of this page and of `alert-runbooks.md` is an evaluated case in `testdata/observability/queries.cases.yaml`, and the other way round. `internal/observability/guides_test.go` requires the link `metrics.md` in the `## Metrics` section of the owning guides. `scripts/ci/test_scope.py` uses the path as a path-filter sample. Several documents link to its anchors (`#producers`, `#integrated-acceptance`). No heading changed. These Go tests and the Python tests pass. The live test `TestLiveHelmMonitoring` is the subject of the text, and no test reads the text. No fenced block changed, so live acceptance was not rerun locally and CI runs it.
+
+**Checks.** The extraction diff (script in `/tmp`, not committed) shows no change in fenced blocks (the 11 `promql` blocks are byte-identical), headings, links, URLs, comments, status words and numbers. It also shows no change in the set of backticked names, which include every metric name, every label name and every label value. Expected differences: one more `warn` code span ("counts `warn` as `unknown`", where the source said "counts it") and one fewer "no" (a rewritten sentence). The generated table is byte-identical. The site build passes.
+
+**Meaning review (judgment points).**
+- The `latest_closed` paragraph followed the "Stale evidence" bullet with no blank line, so Markdown renders it as part of that bullet. The new text keeps it in the bullet, with the same render, and splits it into short sentences. The source probably meant a separate paragraph. The structure was not changed.
+- "A stalled owner ... all its families while HTTP scrapes still succeed" became "loses readiness and all its families, but HTTP scrapes still succeed". The contrast is the same.
+- "Deleting a binding removes its series" became "A deleted binding loses its series". The source does not name an actor, and the new text does not either.
+- "keeps serving old values" became "does not continue to serve old values".
+- "It is not missing evidence (that is `missing`)" became "because `missing` is the state for missing evidence". The explanation is the same.
+- The "No leader" scenario: "the firing `KonstapelBindingUnresolved` resolves" became "the `KonstapelBindingUnresolved` alert that was firing resolves". In the measured table, "90s after" (after what is not stated in the source) became "90s later", so the ambiguity stays.
+- "firing" as a state ("firing 146s after the run closed") became "fired" in the measured table where a time is given. The measured value is the time of the first firing, as in the source. The meaning of the numbers is the same.
+- The baseline scenario "`no_targets` with zero counts and no completeness" became "`no_targets` appears with zero counts and no completeness". The source does not say which binding. The new text does not either.
+- "as an operator would" became "as an operator does". "Tunes them ... `KonstapelCleanupBlocked` disabled and later re-enabled" became "disabled and later enabled again".
+- Semicolons in tables and lists became sentence breaks. A table cell with a list of conditions became short sentences.
+
+**Effort.** About 3,600 words outside the generated table. The scenario tables cost the most, because a cell cannot hold a list and each sentence must stay at 25 words or fewer.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
