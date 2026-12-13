@@ -734,6 +734,48 @@ All fenced blocks and headings are byte-identical. In table cells, the contracti
 
 **Effort.** A script (in `/tmp`, not committed) replaced prose by exact string and failed when an old string was not unique. It changed table rows only for contractions, so fenced blocks and tables could not drift.
 
+## Batch 3.16 findings (task 3.16)
+
+Batch on main 2686e33: `docs/integration/s3-evidence.md` (8,346 words before and 8,443 after, as the lint counts them, with tables and fenced blocks; the task estimate was 9,500). Dictionary check: not performed (`STE_WORDLIST` unset).
+
+**Lint result.** Hard findings went from 106 to 8. Advisory findings went from 156 to 155.
+
+**Remaining hard findings and reasons.**
+- `semicolon` (2) are in two cells of the download route table (protected supporting documents, and the signature routes). Both stay byte-identical, because a cell holds an authorization condition.
+- `long-sentence` (1): the "Forced removal" bullet in the orphan section. The sentence is one condition ("If the finalizer is stripped after the inventory was saved but before the runs were handed off") and its consequence. A split would need a new modal or a new subject, so it stays whole.
+- `synonym-rotation` (5): "deleted" and "remove" (a package that is deleted against a finalizer that is removed), "validates" and "check" (the publisher re-validates the package before upload, and the tests check it), "fetched" and `get` (the archive is fetched, and `get` is a Kubernetes verb), "verify" and "check" (checksum verification against the availability check), and "confirmed" and "check" (a deletion confirmed by the record, and the `DeletionFailed` check). Each pair names a different action or an API verb.
+
+**Advisory findings.** Passive voice remains where the source does not name the actor ("is rejected", "is added", "is written", "is refused"). Present perfect remains in "has been removed" (twice, the current state of the removed flag), "has expired" (the certificate state that `/readyz` reports) and "has written nothing" (a statement about the current state of a run).
+
+**Which files read this document.**
+- `internal/observability/guides_test.go` (`TestOwningGuidesDocumentSignals`) reads the `## Metrics` section: the heading `## Metrics`, the link `metrics.md`, `domain="evidence_storage"`, every metric name of the domain and the producer test names. The Metrics section is byte-identical, except that the semicolon in the cleanup bullet became a full stop.
+- Other documents link the anchors `#downloads` (`docs/supporting-evidence.md`, `docs/integration/bundle-audit-walkthrough.md`, `docs/integration/evidence-signing.md`), `#retention` (`docs/integration/assessment-workflows.md`), `#package-kinds` (`docs/integration/evidence-signing.md`) and `#tested-compatibility` (`docs/release-readiness.md`). No heading changed.
+- Go comments name the change `add-s3-evidence-publishing`, not this file. `internal/availabilitytest/matrix_test.go` and `testdata/availability/lifecycle-matrix.json` name the owner change only. `site/publish-allowlist.txt` lists the guide.
+
+All fenced blocks, headings, links, URLs, status words and generated blocks are byte-identical. In the route and error tables, the only edit is the contraction "can't" in one cell of the blocked-run reasons table (it became "cannot"). The extraction diff (script in `/tmp`, not committed) shows no change in any fenced block, heading, link, URL, comment, bold lead or status word. Expected differences: modal "cannot" 5 to 15 and "not" 36 to 50 from the contractions written in full, `only` 44 to 45 (see the judgment point on dp-primary below) and the number 403 four to five times ("It also gets 403" in the download test).
+
+**Meaning review (second pass).** Each integrity, retention, credential and "never" statement was compared old against new for actor, condition, scope, negation and modal strength. Result: no statement changed. Judgment points:
+- Retirement: the 8-sentence paragraph became two. "Pinned runs finish publishing there" became "at the destination", because the antecedent moved into the previous paragraph. "Orphan intent" starts its own paragraph (it followed the Retirement paragraph without a blank line).
+- Orphan intent: "instead of retiring normally, either before deleting ... or as an escalation" became two sentences. "The administrator can do this either before ... or as an escalation of a blocked retirement" keeps both timings.
+- Orphan inventory: the 41-word and 51-word list items became sentences. "Under the fence the backend is not contacted, so `remoteState: NotEnumerated` says ..." became "The backend is not contacted. `remoteState: NotEnumerated` therefore says that ...". The receipt field list is unchanged.
+- Orphaned disposition and fence: "Konstapel won't delete the package when it passes" became "will not". "only for runs that aren't handed off" became "They run only for runs that are not handed off", and the subject "They" is the list in the same bullet.
+- Legacy migration: "The legacy ID must be declared by exactly one destination, and the receipt ... must agree" became "Exactly one destination must declare the legacy ID. The receipt ... must agree". A reviewer must confirm that both requirements stay. The semicolon list of the three verified items kept commas. `spec.legacy` "can be set only when the destination is created, and it never changes" became two sentences with the same modal and "never".
+- Controller use: the semicolon sentence about the `credentialSecret` Role became four sentences. "(any name, because the name is chosen here; no `list` or `watch`; see ...)" became "with any name, because the name is chosen here. It grants no `list` or `watch`. See ...". The subject of "It grants" is the generated controller Role. "Values are reused" stays in the same paragraph as the Secret.
+- Retention selection: "so an edit made before the first commit applies" became "An edit made before the first commit therefore applies". The paragraph split before the binding-deleted case, and the new paragraph starts with "The run publishes with the retention recorded at closure if its binding was deleted" so that "its binding" has its antecedent.
+- Attempt cleanup: the 9-sentence paragraph became two (5 and 4 sentences). The numbered lists of the publisher section keep their numbers and order. Only line breaks inside items 1 and 2 changed, and item 1 got a paragraph break after "ETags are never used as content hashes".
+- Downloads: the service account sentence "That file holds a ClusterRole ..., and for a `credentialSecret` destination a Role reading that Secret" became two sentences. The paragraph became two paragraphs. "Its service account" became "The service account of the download server".
+- Download steps: "the temporary file is always removed" kept "always". "The same token gets 403 for A, B, C and D" became two sentences with "It also gets 403 for". The list of the test assertions in `TestPublisherRoundTrip` became capitalized fragments with full stops, and the cleanup part became three sentences ("The cleanup removes an interrupted attempt ... An unrelated object in the same bucket survives").
+- Compatibility: "Renovate updates the image pin; `task deps:check` requires it to carry a full digest" became "The command `task deps:check` requires the pin to carry a full digest". "it" is the image pin.
+- Retention: "one that wasn't keeps that small tombstone" became "A run that was not marked for deletion keeps that small tombstone". "a size or checksum mismatch gives `IntegrityFailed`" is its own sentence.
+- Changing the destination: the 7-sentence paragraph became two. "Then delete the old destination" starts the second paragraph and names its object.
+- `TestLiveDestinationPins`: "It is released only after that package expires and every version and delete marker of it is gone" became "Each is released only after that package expires, and only when every version and delete marker of it is gone". The two conditions stay joint. A reviewer must confirm that this is the same condition. "dp-primary's is removed through the rotated credentials" became "The package of dp-primary is removed through the rotated credentials". A reviewer must confirm that the package is what the source means.
+- Walkthrough: "Use this only when the controller can't finish, for example because it is uninstalled, or the inventory can never be saved" became "Use this only when the controller cannot finish. For example, the controller is uninstalled, or the inventory can never be saved." The cause is now an example and not a reason. A reviewer must confirm.
+- Not changed: every table except the one contraction, every fenced block, the Metrics section (apart from one full stop), the orphan hand-off rules and the credential rules.
+
+**Tests run.** `go test ./internal/observability/ ./internal/availabilitytest/` passes. `scripts/ci/test_docs_lint.py` and `scripts/ci/test_scope.py` pass. The site build passes. Local `task check` was not run, because other `go test` runs were active on the host, so CI `checks` is the full check. No live acceptance ran locally, because no fenced block, command or number changed.
+
+**Effort.** A script (in `/tmp`, not committed) replaced prose by exact string and failed when an old string was not unique.
+
 ## Open Questions
 
 1. Does the maintainer have a machine-readable approved-word list for local use? The repository does not contain a dictionary, because the licence was not verified. If a local list is not available, word-level review stays manual. The answer changes the effort of the review, but it does not change the approach.
