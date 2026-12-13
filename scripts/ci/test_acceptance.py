@@ -426,8 +426,8 @@ class ScopeTests(unittest.TestCase):
         self.assertIn("DOCS_SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}", build.group("body"))
         self.assertNotRegex(build.group("body"), r"(?m)^        if:", "the site build must run for every PR")
         self.assertIn("site/package-lock.json", checks)
-        # `task check` also runs in the job that builds, signs and publishes the release
-        # image, so it must stay free of the site's npm dependencies.
+        # `task check` stays free of the site's npm dependencies, and so does the job
+        # that builds, signs and publishes the release image.
         taskfile = (HERE.parents[1] / "Taskfile.yml").read_text()
         check_task = re.search(r"(?m)^  check:\n(?:    .*\n|\n)+", taskfile).group(0)
         self.assertNotIn("docs-site", check_task)
@@ -435,6 +435,19 @@ class ScopeTests(unittest.TestCase):
         publish = (HERE.parents[1] / ".github/workflows/publish.yml").read_text()
         self.assertNotIn("docs-site", publish)
         self.assertNotIn("npm", publish)
+
+    def test_publish_relies_on_the_full_checks_of_the_tested_commit(self):
+        # publish.yml does not run `task check` again. That is safe only while it
+        # requires the main run's `checks` job, and main runs never scope checks.
+        publish = (HERE.parents[1] / ".github/workflows/publish.yml").read_text()
+        self.assertNotRegex(publish, r"(?m)^\s*(- )?run: .*task check")
+        self.assertIn("scripts/ci/require-acceptance.py", publish)
+        spec = importlib.util.spec_from_file_location("require_acceptance", HERE / "require-acceptance.py")
+        require = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(require)
+        self.assertIn("checks", require.REQUIRED_JOBS)
+        classify = (HERE / "classify.py").read_text()
+        self.assertIn('conservative("Main pushes and manual runs require full acceptance."', classify)
 
     def test_integration_docs_and_unknown_paths_run(self):
         for name in ("docs/integration/targeting-api.md", "future/runtime.yaml", "go.sum", ".github/workflows/test.yml"):

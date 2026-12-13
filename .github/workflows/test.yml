@@ -112,8 +112,8 @@ jobs:
         run: python3 -I scripts/ci/scope_report.py
       # The documentation site (model validation, build, strict link and anchor checks)
       # runs on every PR through the helper contributors use locally. It is deliberately
-      # not part of `task check`: publish.yml runs that task in the job that builds and
-      # signs the release image, which must not install the site's npm dependencies.
+      # not part of `task check`, and publish.yml, which builds and signs the release
+      # image, must not install the site's npm dependencies.
       - name: Build the documentation site and check its links
         env:
           # Links to unpublished repository content are pinned to a commit that exists on GitHub.
