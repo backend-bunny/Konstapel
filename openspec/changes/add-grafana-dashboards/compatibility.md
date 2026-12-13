@@ -249,7 +249,7 @@ Values `dashboards.*` (schema in `values.schema.json`, guide in `docs/charts.md`
 
 ### Open questions for the owner
 
-7. Replace on a change of `uid` or `instanceSelector`. Chosen: hash in the name, so Helm creates the new object, then deletes the old one. If the UID and the Grafana instance are the same in both objects (for example only `instanceSelector` widened), the operator deleting the old object may remove the dashboard that the new object just created. The project has not tested this. Task 2.4 must test it against the installed operator. Alternatives: a hook-based delete before create, or a rule that these values never change in place (disable, upgrade, enable). The guide gives the disable and enable route now.
+7. Replace on a change of `uid` or `instanceSelector`. Chosen: hash in the name, so Helm creates the new object, then deletes the old one. If the UID and the Grafana instance are the same in both objects (for example only `instanceSelector` widened), the operator deleting the old object may remove the dashboard that the new object just created. The project has not tested this. Task 2.4 must test it against the installed operator. Alternatives: a hook-based delete before create, or a rule that these values never change in place (disable, upgrade, enable). The guide gives the disable and enable route now. **Task 2.4 result: not safe** (section "Installed operator checks (task 2.4)" below). The old object's finalizer deletes the UID, and the new object restores it only at its next resync (default 10 minutes). No product change is made: the guide now states the result and keeps the disable, upgrade, enable route as the only documented way. The owner decides between a pre-upgrade hook that deletes the old objects first, a chart rule that rejects an in-place change (a `lookup` of the existing objects), or the documented route alone.
 8. Default UID prefix is the release name, so release `konstapel` matches a manual import of the shipped JSON UIDs. Two installs into one Grafana (one manual, one Helm) then collide by design. Should the default add a fixed marker instead?
 
 ## Rendered content, sizes and manual import (task 2.2)
@@ -294,10 +294,70 @@ Not verified, on purpose:
 - The feature toggle `prometheusSpecialCharsInLabelValues`. The escaping test runs with the default toggles of 13.4.0 only.
 - Panels whose query result changes during the test. The browser check compares with a fresh query and retries for two minutes.
 - The user interface of the import page. The API is the same one it calls.
-- The Grafana Operator (task 2.4).
+- The Grafana Operator (task 2.4, below).
 
 Environment notes from development runs (2026-12-13, a shared, loaded host): the first start of the Grafana container needs several minutes (database migrations), and the node pulls the Grafana, sidecar and browser images from `docker.io` and `quay.io` in the test itself. The wait for the pods is 20 minutes. The `monitoring` budget (`timeoutMinutes`, 35) is unchanged: the CI run of the PR passed in 22 minutes (`TestLiveHelmMonitoring` 970 s, including the new phase), and 1.5 times 22 rounds up to 35. Task 3.1 re-measures it.
 
 Finding of the browser check (first CI run, 2026-12-13): the tables "Assessment interval" and "Evidence age limit" of the operational-health dashboard were 4 grid columns wide. At 1600 pixels the browser rendered only the binding, job and namespace columns, so the value column needed a horizontal scroll. Both panels are now 12 columns wide, in their own row. The query text is unchanged, so no promtool scenario changes.
 
 CI evidence (2026-12-13, run 49143669036, `acceptance-live (monitoring)`, head `b42c4ac`): `TestLiveHelmMonitoring` passed. Grafana 13.4.0 and k8s-sidecar 2.14.3 provisioned both dashboards from the chart ConfigMaps within seconds (a probe dashboard appeared 6.0 s and disappeared 6.0 s after the ConfigMap change). The escaping probe returned exactly the documented expressions for the default toggles: `up{job=~"prod-eu\\.1"}` for one value, `up{job=~"(prod-eu\\.1|a\\|b)"}` for two, and `up{job=~".*"}` for All. The browser check passed for both dashboards after the layout fix above. The manual import block of `docs/charts.md` ran unchanged and needed no correction.
+
+## Installed operator checks (task 2.4)
+
+The checks are a second phase of `TestLiveHelmMonitoring` (`grafanaOperatorDashboards` in `internal/controller/grafana_operator_live_test.go`), directly after the 2.3 phase. They use the same release, Prometheus, bindings, Grafana and browser, so they add no cluster, group, job or Grafana start. The `monitoring-failover` group does not run them.
+
+### Set-up
+
+| Item | Method |
+| --- | --- |
+| Operator | `scripts/fetch-grafana-operator.sh --install` (checksum-verified `kustomize-namespace_scoped.yaml` of v5.26.0). The test replaces the tag by the digest pin `KONSTAPEL_GRAFANA_OPERATOR_IMAGE` and sets `WATCH_NAMESPACE` to `grafana,konstapel-system`. It copies the rules of the operator's own Role into a Role in `konstapel-system`. This is the platform step that the guide names (open question 2: the release asset is the install method). |
+| Grafana | A `Grafana` resource in `konstapel-system` for the Grafana of the 2.3 phase as an external instance (`spec.external`, admin user). The password is random, exists only in the disposable cluster and is never recorded. The resource has two labels (`dashboards`, `team`) so that two different selectors select the same instance. The dashboard reconciler is the same code for internal and external instances. An operator-managed Grafana Deployment is not tested (it would add a second Grafana start). |
+| Second release | `konstapel-dash`, a copy of the runtime chart with only `dashboards.yaml` and `_helpers.tpl`. A second full runtime release cannot install in one cluster: the chart's cluster-scoped objects (ClusterRoles, admission policies) have fixed names, and the release namespace must be `konstapel-system`. So "two installation identities" means two releases in the one allowed namespace, with their own names and default UID prefixes. |
+
+### What the phase checks
+
+| Step | Check |
+| --- | --- |
+| Migration | From the 2.3 state (ConfigMap mode, prefix `konstapel-sidecar`): disable and upgrade, wait until Grafana serves neither UID, then enable the operator mode with the same prefix and folder. Both resources reach `DashboardSynchronized=True` for their generation. |
+| Reconciliation | Served `panels`, `templating` and `title` equal the resource `spec.json`. `uid` equals `spec.uid`. Not provisioned, folder `Konstapel`. The `Grafana` resource status lists both dashboards. |
+| Datasource and panels | The `datasource` variable holds `konstapel-prom` (provisioned in that Grafana). Every panel query of both served dashboards through `/api/ds/query` with All, no query error, data in representative panels, and the browser check of the overview (units, labels, No data). |
+| Upgrade, same values | Names, generations and Grafana dashboard versions unchanged. |
+| Upgrade, content change | `dashboards.cluster=kube_cluster`: same names, generation plus one, same UIDs, Grafana updates in place and serves the cluster variable. Every panel query still runs. |
+| Two releases | Four dashboards with distinct UIDs in one folder, two pairs with the same titles. Grafana 13.4.0 accepts equal titles in one folder. The first release's versions do not change. |
+| Chart version and image | A chart copy with version and `appVersion` 99.0.0 and another `image.digest`: labels change, names, generations and Grafana versions do not. The operator ignores metadata-only updates. |
+| Open question 7 | Only `instanceSelector` changes on the second release (one more label, same instance, same UIDs). The phase records what Grafana serves each second for 60 seconds. It does not assert the result, because it depends on the order in which the operator handles the objects (below). |
+| Documented route | Disable and upgrade (resources and dashboards gone), then enable with a changed selector: both dashboards come back and stay for 30 seconds. |
+| Uninstall | `helm uninstall` of the second release removes its resources and dashboards. The first release's dashboard versions do not change. |
+| Disable | The first release's resources and dashboards go. The manual-import dashboards and the escape probe of the 2.3 phase do not change. |
+
+### CI evidence
+
+Run 49164594883, `acceptance-live (monitoring)`, head `78bb532` (2026-12-13): `TestLiveHelmMonitoring` passed in 1130.82s and the job in 22m53s, within the 35-minute budget. The operator phase ran from the operator install (21:25:08Z) to the last disable (21:27:57Z), about 3 minutes, including the 60-second Q7 observation window. Every step recorded a result: migration from the ConfigMap mode with the same UIDs, reconciliation, panels and the browser check, upgrade, two releases, the version and image-digest upgrade, the Q7 record, the disable and enable route, uninstall and disable. The Q7 record repeated the prototype result: `konstapel-dash-assessment-overview` was still missing 60 seconds after the selector change. The first CI run (49161732083) failed only at the last step, because it counted the GrafanaDashboard resources once, 1 second after Grafana stopped serving the UIDs, while the operator finalizer still ran. The three resource-count checks now wait up to 2 minutes for zero resources. The assertion is unchanged.
+
+### Open question 7: result
+
+Prototype run on a disposable kind cluster (2026-12-13, operator v5.26.0 at the digest pin, Grafana 13.4.0, two dashboard-only releases, Helm 4.3.1), the same steps as the phase, with 12 minutes of observation:
+
+```
+helm upgrade (only instanceSelector.matchLabels.team added) returned at 19:42:39Z
+operator log 19:42:40.016Z Finalizing GrafanaDashboard konstapel-b-dashboard-assessment-overview-93f71c96
+operator log 19:42:40.137Z Finalizing GrafanaDashboard konstapel-b-dashboard-operational-health-9930f629
+t+0s   konstapel-b-assessment-overview 404, konstapel-b-operational-health 404, other release 200
+t+1s   konstapel-b-operational-health 200 again
+t+600s konstapel-b-assessment-overview 200 again
+```
+
+Mechanism, from `controllers/dashboard_controller.go` at v5.26.0: `finalize` deletes `spec.uid` from every matching instance without an owner check. The new object with the same content finds the dashboard present and skips the write (`matchesStateInGrafana`). If it runs before the old object's finalizer, the dashboard stays deleted until its next reconcile, which is the resync period (default 10 minutes, `requeueAfter`). With `MAX_CONCURRENT_RECONCILES=1` (default) the order follows the work queue, and the run above shows both orders in one upgrade. A deleted dashboard also loses its Grafana version history. So an in-place change of only `instanceSelector` is not safe. The same applies to any change that keeps the UID and one selected instance.
+
+Not tested: an in-place change of `uidPrefix` alone (the old UID goes and a new UID comes, so the finalizer cannot hit the new dashboard; the guide still asks for the route), and an operator-managed (internal) Grafana.
+
+### Ownership and retention (source of the guide table)
+
+- Sidecar: retention depends on the Grafana provider setting `disableDeletion` (the test uses `false`, Grafana removes the dashboard when the file goes). Tested in 2.3 (probe ConfigMap) and 2.4 (disable of the ConfigMap mode).
+- Operator: the finalizer deletes the UID from every selected instance. When it named the folder by title and the folder is then empty, it deletes the folder too (the prototype showed the folder `Konstapel` gone after the last dashboard). Tested: disable, uninstall, second release unchanged, unrelated dashboards unchanged.
+- Manual import: the chart never touches it. A UID shared by two methods has two owners: the operator overwrites with `overwrite: true`, so a manually imported dashboard with the release's UID becomes operator-managed and its later deletion removes it (from the source, not tested; related to open question 8).
+- Not tested: what an operator that is removed first leaves (the finalizer then blocks the resource deletion, by the source).
+
+### Delivery-mode migration
+
+Documented route: disable, upgrade, check Grafana, enable the new mode with the same `uidPrefix`, upgrade. Tested from ConfigMap mode to operator mode. The reverse direction and a one-step switch are not tested. The guide says so.

@@ -106,6 +106,11 @@ type grafanaAPI struct {
 	l    *live
 	base string
 	c    *http.Client
+	// cdp is the DevTools address of the browser pod. adminPassword is the
+	// random password of the Grafana admin user, for the Grafana Operator
+	// (add-grafana-dashboards 2.4). It exists only in the disposable cluster
+	// and is never recorded.
+	cdp, adminPassword string
 }
 
 func (g *grafanaAPI) do(method, path string, body any) (int, []byte, error) {
@@ -256,7 +261,7 @@ func quoteRegexpValue(v string) string {
 	return regexp.MustCompile(`[$^*{}\[\]'+?.()|]`).ReplaceAllStringFunc(v, func(c string) string { return `\\` + c })
 }
 
-func grafanaObjects(chartNS, image, sidecarImage, browserImage string) (objs []client.Object) {
+func grafanaObjects(chartNS, image, sidecarImage, browserImage, adminPassword string) (objs []client.Object) {
 	meta := func(name string) metav1.ObjectMeta { return metav1.ObjectMeta{Name: name, Namespace: grafanaNS} }
 	one := int64(472)
 	yes := true
@@ -270,6 +275,7 @@ func grafanaObjects(chartNS, image, sidecarImage, browserImage string) (objs []c
 	objs = append(objs,
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: grafanaNS}},
 		&corev1.ServiceAccount{ObjectMeta: meta("grafana")},
+		&corev1.Secret{ObjectMeta: meta("grafana-admin"), StringData: map[string]string{"password": adminPassword}},
 		// The chart adds no RBAC, so the sidecar's read access is the platform
 		// team's job; this Role is what the guide asks for.
 		&rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: "obs-grafana-sidecar", Namespace: chartNS},
@@ -285,9 +291,12 @@ func grafanaObjects(chartNS, image, sidecarImage, browserImage string) (objs []c
 			Spec: corev1.PodSpec{ServiceAccountName: "grafana", SecurityContext: podSec,
 				Containers: []corev1.Container{{
 					Name: "grafana", Image: image, Ports: []corev1.ContainerPort{{ContainerPort: 3000}},
-					Env: env("GF_AUTH_ANONYMOUS_ENABLED", "true", "GF_AUTH_ANONYMOUS_ORG_ROLE", "Admin",
+					Env: append(env("GF_AUTH_ANONYMOUS_ENABLED", "true", "GF_AUTH_ANONYMOUS_ORG_ROLE", "Admin",
 						"GF_PLUGINS_PREINSTALL_DISABLED", "true", "GF_ANALYTICS_REPORTING_ENABLED", "false",
 						"GF_ANALYTICS_CHECK_FOR_UPDATES", "false", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES", "false", "GF_NEWS_NEWS_FEED_ENABLED", "false"),
+						// The Grafana Operator signs in as the admin user (task 2.4).
+						corev1.EnvVar{Name: "GF_SECURITY_ADMIN_PASSWORD", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+							LocalObjectReference: corev1.LocalObjectReference{Name: "grafana-admin"}, Key: "password"}}}),
 					ReadinessProbe: &corev1.Probe{ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Path: "/api/health", Port: intstr.FromInt32(3000)}}},
 					VolumeMounts: []corev1.VolumeMount{
 						{Name: "dashboards", MountPath: "/var/lib/grafana-dashboards"},
@@ -339,8 +348,9 @@ func guideBlock(t interface {
 
 // grafanaDashboards is the Grafana phase of TestLiveHelmMonitoring. chartNS is
 // the release namespace, imageDigest the digest of the controller image and
-// bindings the names of the bindings that exist (baseline state).
-func (l *live) grafanaDashboards(chartNS, imageDigest string, bindings []string) {
+// bindings the names of the bindings that exist (baseline state). It returns
+// the Grafana and browser that stay up for the Grafana Operator phase.
+func (l *live) grafanaDashboards(chartNS, imageDigest string, bindings []string) *grafanaAPI {
 	t := l.t
 	t.Helper()
 	grafanaImage, sidecarImage, browserImage := os.Getenv("KONSTAPEL_GRAFANA_IMAGE"), os.Getenv("KONSTAPEL_GRAFANA_SIDECAR_IMAGE"), os.Getenv("KONSTAPEL_BROWSER_IMAGE")
@@ -387,7 +397,8 @@ func (l *live) grafanaDashboards(chartNS, imageDigest string, bindings []string)
 	}
 
 	// 2. Grafana, the sidecar and the browser, with test-owned RBAC.
-	objs := grafanaObjects(chartNS, grafanaImage, sidecarImage, browserImage)
+	adminPassword := randomPassword(t)
+	objs := grafanaObjects(chartNS, grafanaImage, sidecarImage, browserImage, adminPassword)
 	for _, o := range objs {
 		// A new namespace gets its default ServiceAccount a moment after it exists.
 		l.eventually(fmt.Sprintf("create %T", o), func() (bool, string) {
@@ -408,7 +419,7 @@ func (l *live) grafanaDashboards(chartNS, imageDigest string, bindings []string)
 		}
 		return ready == 2, l.podDiagnostics(grafanaNS)
 	})
-	g := &grafanaAPI{l: l, base: "http://" + l.portForward(grafanaNS, "service/grafana", 3000), c: &http.Client{Timeout: 30 * time.Second}}
+	g := &grafanaAPI{l: l, base: "http://" + l.portForward(grafanaNS, "service/grafana", 3000), c: &http.Client{Timeout: 30 * time.Second}, adminPassword: adminPassword}
 	var health struct {
 		Version  string `json:"version"`
 		Database string `json:"database"`
@@ -498,6 +509,7 @@ func (l *live) grafanaDashboards(chartNS, imageDigest string, bindings []string)
 
 	// 6. The browser: units, labels and "No data" as a person sees them.
 	cdp := l.portForward(grafanaNS, "service/browser", 9222)
+	g.cdp = cdp
 	for _, name := range dashboardNames {
 		g.browserSmoke(cdp, sidecarPrefix+"-"+name, served[name], all, bindings)
 	}
@@ -510,6 +522,7 @@ func (l *live) grafanaDashboards(chartNS, imageDigest string, bindings []string)
 
 	// 9. Manual import, step by step as docs/charts.md describes it.
 	g.manualImport(chartNS, imageDigest)
+	return g
 }
 
 // expectData requires data for panels that must have it with a healthy

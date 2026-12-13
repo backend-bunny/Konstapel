@@ -1272,7 +1272,14 @@ The UID does not change when you upgrade with the same values. A release named `
 
 **Change of an immutable value.** You cannot change the `uid` and the `instanceSelector` of a `GrafanaDashboard`. The chart adds a short hash of the `uid` and the `instanceSelector` to the object name. If you change one of them, Helm creates a new object and deletes the old object. Helm does not try to patch the field.
 
-If the UID and the Grafana instance stay the same, the operator can delete the dashboard that the new object created. The project did not test this yet. To avoid the risk, disable the mode and upgrade. Then enable the mode and upgrade again. Do this when you change the `instanceSelector` or `uidPrefix`. The ConfigMap names do not depend on any dashboard value.
+Do not change the `instanceSelector` in one upgrade when the UID and the Grafana instance stay the same. The finalizer of the old object deletes the dashboard with this UID from the Grafana instance. The new object does not create the dashboard again before its next synchronization. The default synchronization period of the operator is 10 minutes. The `monitoring` acceptance group records this behavior with Grafana Operator v5.26.0.
+
+When you change the `instanceSelector` or `uidPrefix`, do these steps:
+1. Set `dashboards.grafanaOperator.enabled=false` and upgrade the release.
+2. Make sure that Grafana does not show the dashboards of the release.
+3. Set the new value and `dashboards.grafanaOperator.enabled=true`. Then upgrade the release.
+
+The ConfigMap names do not depend on any dashboard value.
 
 **Cluster form.** The canonical JSON has no cluster selection. Use it when the datasource holds one cluster. An aggregated datasource holds several clusters. In this case set `dashboards.cluster` to the label that tells the clusters apart, for example `cluster`.
 
@@ -1298,7 +1305,7 @@ Every datasource reference in the JSON is the `datasource` variable. The JSON ha
 
 **Grafana Operator prerequisites** (operator mode):
 1. Install the Grafana Operator v5 and its CRDs. The chart does not install them.
-2. Make the operator watch the release namespace. A namespace-scoped operator needs this namespace in its watch list.
+2. Make the operator watch the release namespace. A namespace-scoped operator needs this namespace in its watch list. The namespace-scoped manifest of the operator release watches only the namespace of the operator. Add the release namespace to `WATCH_NAMESPACE`, which is a comma-separated list. Give the operator ServiceAccount the rules of its own Role in the release namespace.
 3. Create a `Grafana` resource with labels that match `instanceSelector`. Create it in the release namespace. The chart does not set `allowCrossNamespaceImport`, so the operator ignores a `Grafana` resource in another namespace.
 4. Check that a datasource with the UID of `dashboards.datasource.uid` exists in that Grafana.
 
@@ -1324,7 +1331,35 @@ Import the two files in the Grafana user interface. Imported dashboards have the
 - The equivalence of the cluster form with the reference renderer in `internal/observability`, with and without a cluster.
 - The validation of each `GrafanaDashboard` against the CRD schema of the pinned Grafana Operator version.
 
-The `monitoring` acceptance group tests the ConfigMap mode against the pinned Grafana and the pinned sidecar. The project plans the installed check of the Grafana Operator.
+The `monitoring` acceptance group tests the ConfigMap mode against the pinned Grafana and the pinned sidecar. It also tests the Grafana Operator mode against the pinned Grafana Operator. The operator check uses a `Grafana` resource for an external Grafana instance. It includes these points:
+- The change from the ConfigMap mode to the Grafana Operator mode with the same UIDs.
+- The datasource and the data of representative panels.
+- Two releases in one namespace and one folder.
+- Upgrades with the same values, with a change of the content, and with a new chart version and image.
+- A change of the `instanceSelector`, disable, and uninstall.
+
+#### Ownership and retention
+
+The three delivery methods give the dashboards different owners in Grafana.
+
+| Topic | Manual import | ConfigMap mode | Grafana Operator mode |
+| --- | --- | --- | --- |
+| Owner in Grafana | The Grafana user | The file provisioning of Grafana, from the files of the sidecar | The operator, from the `GrafanaDashboard` objects |
+| Helm upgrade with the same values | No effect | No change | No change. The dashboard version stays the same. |
+| Helm upgrade with new content | No effect | The sidecar writes the new file | The operator updates the dashboard. The UID stays the same. |
+| Disable or `helm uninstall` | No effect | Helm deletes the ConfigMaps. The sidecar removes the files. Grafana removes the dashboards when the provider setting `disableDeletion` is `false`. | Helm deletes the objects. The finalizer of each object deletes its UID from every selected Grafana instance. The operator deletes a folder that it named by title when the folder is empty. |
+| Other dashboards | Not changed | Not changed | Not changed |
+
+The chart never changes a dashboard that you imported manually. A dashboard in Grafana does not keep a link to the Helm release. If two methods use one UID, the dashboard has two owners.
+
+#### Change of the delivery mode
+
+Use one delivery method for a UID. To change the method and keep the UIDs, do these steps:
+1. Disable the current mode and upgrade the release.
+2. Make sure that Grafana does not show the dashboards of the release.
+3. Enable the new mode with the same `dashboards.uidPrefix` and upgrade the release.
+
+The `monitoring` acceptance group tests these steps from the ConfigMap mode to the Grafana Operator mode. If you change from a manual import to a mode with the same UIDs, delete the imported dashboards first. You can also set another `dashboards.uidPrefix`. The project did not test a change from a manual import.
 
 ### OCI policy bundles
 
