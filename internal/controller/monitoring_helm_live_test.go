@@ -454,6 +454,13 @@ func TestLiveHelmMonitoringFailover(t *testing.T) {
 	// noLeader needs KonstapelBindingUnresolved firing for obs-unresolved;
 	// in TestLiveHelmMonitoring, failures() creates that binding.
 	obs.createBinding(obsUnresolved, nil)
+	// leaderKilled compares every binding's series before and after the
+	// handover, so the new binding must be in the scrape first. Its series
+	// all come from the same scrape.
+	obs.wait("obs-unresolved series scraped", 2*time.Minute, func() (bool, string) {
+		_, ok, d := obs.one(`konstapel_binding_created_timestamp_seconds` + sel(`,binding="`+obsUnresolved+`"`))
+		return ok, d
+	})
 	obs.leaderKilled()
 	obs.noLeader()
 	obs.tokenRotation(m.monNS, m.readerAnchor, m.readerToken)
