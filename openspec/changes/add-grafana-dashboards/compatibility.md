@@ -92,3 +92,43 @@ Design table items without a gap: Results, Completeness, Freshness, Scheduling, 
 2. Operator install method for installed acceptance (task 2.4): the pinned `kustomize-namespace_scoped.yaml` release asset (matches the Prometheus Operator bundle pattern) or the upstream Helm chart. The asset is pinned now. Switching later means changing pins.
 3. Datasource binding: the operator substitutes `${INPUT}` text, the sidecar does not. Should canonical JSON carry one placeholder form that a helper rewrites per mode (design decision 3 allows a helper), or should it use a datasource template variable with `spec.variables` for the operator? Left to task 1.2/2.2.
 4. Immutable `uid` and `instanceSelector`: should a change recreate the GrafanaDashboard (delete, then create) or should the chart reject the change at upgrade? Affects 2.1/2.4.
+
+## Assessment overview dashboard (task 1.2)
+
+File: `charts/konstapel/dashboards/assessment-overview.json`, default UID `konstapel-assessment-overview` (release-scoped UIDs are task 2.1). Built-in panels only (text, stat, bar gauge, table). Every query is an instant query: a current-state panel never reduces old samples, and no panel draws history across gaps. Selection in this task is only what the queries need: `datasource`, `job` and `binding` (multi-value, All is `.*`). Cluster selection and the interpolation tests for special characters belong to task 1.4.
+
+### Implementation decision: datasource representation
+
+The canonical JSON has no `__inputs`. It declares one template variable `datasource` of type `datasource` (query `prometheus`). Every panel, every target and every template-variable query references `{"type": "prometheus", "uid": "${datasource}"}`. Reasons:
+
+- Manual import works without the import wizard: the dashboard shows a datasource picker and the administrator selects an existing Prometheus datasource.
+- The same text works for provisioning. A delivery helper (task 2.2) sets `current.value` of this variable to the explicit datasource UID from chart values. The Grafana Operator path can instead use `spec.variables` (name `datasource`, value the UID), which overrides the same current value and needs no placeholder rewrite. The sidecar and manual import never substitute text.
+- No literal `${DS_...}` placeholder text exists, so the operator `spec.datasources` input substitution is not needed.
+- A changed datasource UID changes only this one value. Task 2.2 documents that.
+
+Known risk, to be checked in task 2.3 against the pinned Grafana: if the stored UID matches no datasource, Grafana falls back to a default datasource of that type. Provisioned delivery therefore must also verify the UID exists. This answers open question 3 above with the variable approach.
+
+### Panels, queries, units
+
+`$s` is `job=~"$job", binding=~"$binding"`. All replica-exposed series use `max by (job, binding, ...)`, never `sum` over replicas. Totals are `sum` of those per-binding maxima, so they count check instances across bindings, not unique workloads. No query uses `or vector(0)`: an absent series shows "No data", never a healthy zero.
+
+| Panel | Query shape | Unit | Notes |
+| --- | --- | --- | --- |
+| Metrics scrape | `min by (job) (up)` | none (1 up, 0 down) | Down or no data means the rest is not current. |
+| Assessment projection | `max by (job) (konstapel_observation_ready{domain="assessment"})` | none (1 ready, 0 not ready) | |
+| Current / Latest closed: bindings by status | `sum by (status) (max by (job, binding, status) (konstapel_binding_assessment_status{view}))` | bindings | Shows `unknown`, `no_targets`, `no_assessment` counts next to the check totals, so bindings without a result are visible beside the totals. |
+| Current / Latest closed: check instances by state | `sum by (state) (max by (job, binding, state) (konstapel_binding_assessment_checks{view}))` | check instances | All ten states. Accepted risk, unknown, missing, rejected and unresolved stay separate and are never a pass. |
+| Check instances by binding and state | `max by (job, binding, state) (...) > 0` | check instances | Zero rows omitted. |
+| Status per binding | `max by (job, binding, status) (konstapel_binding_assessment_status{view}) == 1` | none | |
+| Completeness per binding | `max by (job, binding) (konstapel_binding_assessment_complete{view})` | none (1 complete, 0 incomplete) | Separate from failure count. Absent when status is not `known`. |
+| Age of oldest evaluation (current, latest closed) | `time() - max by (job, binding) (konstapel_binding_oldest_evaluation_timestamp_seconds{view})` | seconds | Evaluation age, not scrape time. |
+| Age of run (latest closed) | `time() - max by (job, binding) (konstapel_binding_last_closed_timestamp_seconds)` | seconds | Historical. |
+| Current evidence: time until expiry | `max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds) - time()` | seconds | Value at or below 0 shows the text "Expired". |
+| Bindings with expired current evidence | `sum(time() >= bool max by (job, binding) (...expiry...))` | bindings | No data when no binding reports an expiry. |
+| Bindings never assessed | `... status{view="latest_closed", status="no_assessment"} == 1` | none | |
+
+Absence of a compliance percentage: the dashboard has no percentage, ratio or score panel, and no query divides check counts. The text panel and the panel descriptions say so. `internal/observability/dashboard_queries_test.go` fails on a panel whose title or query mentions a percentage, compliance, coverage or score, and on any non-catalog metric or unsupported dimension.
+
+### Query tests
+
+`TestAssessmentOverviewQueries` reads the queries from the JSON, substitutes the variables with All, and writes `testdata/observability/dashboard-assessment-overview.test.yml` (`go test ./internal/observability -update`). The series come from real Hubs. `promtool test rules` runs in the promtool part of `task test`. Scenarios: mixed outcomes with missing, unknown, accepted-risk and rejected evidence on a leader plus a follower; known empty scope (`no_targets`); never assessed and not yet evaluated; expiry passing while the closed run passed; expired evidence already withdrawn by the owner; scrape failure; projection not ready on all replicas. Every panel must have a case with a non-empty result. Replica transitions, counter resets, binding recreation and special-character interpolation are task 1.4.
