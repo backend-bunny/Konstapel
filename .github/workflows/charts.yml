@@ -90,12 +90,12 @@ jobs:
     runs-on: ubuntu-26.04
     # The release groups run one after another, each bounded by its
     # timeoutMinutes in acceptance-groups.json (charts 30 +
-    # chart-integrations 25 + monitoring 50 + monitoring-failover 40 +
-    # availability 30 + failover 30 + external-providers 40 = 245), plus 15
+    # chart-integrations 25 + monitoring 35 + monitoring-failover 40 +
+    # availability 30 + failover 30 + external-providers 40 = 230), plus 15
     # for setup and the evidence steps and 15 for the one group that can time
     # out to collect diagnostics and tear down (a failed group stops the run).
     # scripts/ci/test_acceptance.py checks it.
-    timeout-minutes: 275
+    timeout-minutes: 260
     permissions:
       contents: read
       actions: read
