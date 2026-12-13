@@ -760,8 +760,9 @@ cannot determine an affected contribution:
 
 Unresolved contributions in the candidate are never reported as withdrawn. An
 unresolved overlap keeps exception eligibility `Forbidden` rather than
-permitting exceptions. If a live binding does not resolve and the proposal does
-not touch it, the result is the `baseline-unresolved` limitation of a complete
+permitting exceptions.
+
+If a live binding does not resolve and the proposal does not touch it, the result is the `baseline-unresolved` limitation of a complete
 comparison. This is true when the reason is the observed configuration itself.
 Such a reason is a missing profile, an unknown policy or an unsupported scope.
 It can also be content that the observed sources and trust refuse (no
