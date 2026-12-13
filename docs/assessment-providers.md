@@ -2,36 +2,41 @@
 
 An assessment provider is the in-tree code that turns one kind of external
 evidence into Konstapel check outcomes. Kyverno (ValidatingPolicy delivery
-and PolicyReport evidence) is the only installed provider. This guide covers
+and PolicyReport evidence) is the only built-in provider. This guide covers
 the provider contract from
 [`add-assessment-provider-contract`](../openspec/specs/assessment-providers/spec.md).
 The [provider detail and security views](https://backend-bunny.github.io/Konstapel/architecture/#providers)
 show the steps of a run and the identities of an external provider.
 
-**Status.** Group 1 of that change is implemented: the installed-provider
-descriptor and registry, the selection checks, and the conformance harness
-with its versioned fixtures. Task 2.1 is implemented too: the controller's
-Kyverno assessment path now reaches PolicyReports through a narrow
-collection adapter ([Inventory and collection](#inventory-and-collection)).
-Task 2.2 derives each installed provider's availability, and its evidence
-watches, from its descriptor ([Availability](#availability)). Task 2.3
-bounds every collection with host-owned deadlines, cancellation and
-resource limits ([Collection limits](#collection-limits)), which an
-operator can raise or lower with controller flags, and task 2.4
+**Status.** Group 1 of that change is implemented. It has the built-in
+provider descriptor and registry, the selection checks, and the conformance
+harness with its versioned fixtures. Task 2.1 is implemented too. The
+Kyverno assessment path of the controller now reaches PolicyReports through a
+narrow collection adapter ([Inventory and collection](#inventory-and-collection)).
+Task 2.2 derives the availability of each built-in provider, and its evidence
+watches, from its descriptor ([Availability](#availability)).
+
+Task 2.3 bounds every collection with host-owned deadlines, cancellation and
+resource limits ([Collection limits](#collection-limits)). An operator can
+raise or lower them with controller flags. Task 2.4
 documents the [capabilities and permissions](#capabilities-and-permissions)
 of each provider. Task 3.1 adds the provider-discriminated capture
 boundary and its version checks ([Captures](#captures)). The storage
-backend reads every package capture through it, and nothing the controller
-writes changes. Task 3.2 connects captures to the run's content set
-([Run content](#run-content)): the controller and the exporter derive a
-Kyverno capture's applied content through it, with unchanged results.
+backend reads every package capture through it. Nothing that the controller
+writes changes.
+
+Task 3.2 connects captures to the content set of the run
+([Run content](#run-content)). The controller and the exporter derive the
+applied content of a Kyverno capture through it. The results do not change.
 Task 3.3 adds the shared namespace projection check and provider-specific
-extraction ([Namespace projection](#namespace-projection)). Every namespace
-package's capture and evaluation pass that check before export, summaries
-and archiving. Task 4.1 routes evaluation through
-[pure evaluators](#pure-evaluators), and task 4.2 connects continuous
+extraction ([Namespace projection](#namespace-projection)). The capture and
+the evaluation of every namespace package pass that check before export,
+summaries and archiving.
+
+Task 4.1 routes evaluation through
+[pure evaluators](#pure-evaluators). Task 4.2 connects continuous
 export and the C2P plugin to one conversion of the frozen snapshot
-([C2P conversion](#c2p-conversion)), with unchanged packages.
+([C2P conversion](#c2p-conversion)). The packages do not change.
 Within the collection limits, nothing in this guide
 changes how existing bindings, profiles, delivery, collection, evaluation
 or export behave:
@@ -39,57 +44,65 @@ or export behave:
 - The bundle compatibility check (`content.Compatibility`, allowlist
   `konstapel-kyverno/v1`) and the targeting resolver still make the
   production decisions.
-- The registry encodes those decisions, and tests keep the two in
+- The registry encodes those decisions. Tests keep the two in
   agreement.
 - The registry does not yet gate the resolver.
 
-Task 4.4 adds the [worked authoring recipe](#authoring-a-provider), with
-the commands that check each step, and states which parts are
+Task 4.4 adds the [worked authoring recipe](#authoring-a-provider). The
+recipe has the commands that check each step. Task 4.4 also states which
+parts are
 [versioned contracts, internal Go interfaces and supported producers](#contracts-interfaces-and-producer-support).
 No Trivy or other producer is supported. See
 [What this contract does not establish](#what-this-contract-does-not-establish).
 
 ## Registration is code, not data
 
-Providers are registered by compiling a descriptor into the binary.
-`internal/provider/installed.Registry()` is the production registry: a fixed
-list that today contains only `kyverno.Descriptor()`. There is no runtime
-registration API, plugin directory or configuration flag for compiled-in
-providers.
+A provider is registered when its descriptor is compiled into the binary.
+`internal/provider/installed.Registry()` is the production registry. It is a
+fixed list that today contains only `kyverno.Descriptor()`. There is no
+runtime registration API, plugin directory or configuration flag for
+compiled-in providers.
 
-Independently installed external providers are registered separately, by
-platform administrators, with a cluster-scoped `AssessmentProvider`
-(`add-external-assessment-providers`; `api/v1alpha1/assessmentprovider_types.go`).
-A registration names a Kubernetes Service, the provider's TLS server name and
-trust roots in the controller namespace, the expected provider name and
-release digest, the protocol, contract, evaluator and payload versions, and
-the capabilities it allows. Allowing `Scan` makes scans available but
-authorizes none: only a `ComplianceBinding`'s `spec.assessment.scan`, written
-by a compliance administrator, authorizes scans
+Platform administrators register external providers separately, with a
+cluster-scoped `AssessmentProvider` (the change
+`add-external-assessment-providers` and the file
+`api/v1alpha1/assessmentprovider_types.go`).
+A registration names a Kubernetes Service. It also names the TLS server name
+and the trust roots of the provider in the controller namespace. It names the
+expected provider name and release digest. It names the protocol, contract,
+evaluator and payload versions. It names the capabilities that it allows.
+
+A registration that allows `Scan` makes scans available. It authorizes none.
+Only the `spec.assessment.scan` of a `ComplianceBinding` authorizes scans. A
+compliance administrator writes it
 ([scan authorization](integration/assessment-contract.md#scan-authorization)).
-The provider name, release digest and versions
-are immutable: a new release is registered as a new `AssessmentProvider`.
-It carries no URL, command, image or credential,
-and it cannot use `konstapel` or a `konstapel-*` name: those are reserved for
-compiled-in providers, so a registration never shadows one. Only the
-non-aggregated `konstapel-assessment-provider-admin` ClusterRole writes
-registrations, `konstapel-assessment-provider-viewer` reads them, and only
-the controller writes their status. A controller started with
+The provider name, the release digest and the versions
+are immutable. A new release is registered as a new `AssessmentProvider`.
+
+A registration carries no URL, command, image or credential.
+A registration cannot use `konstapel` or a `konstapel-*` name. Those names are
+reserved for compiled-in providers, so a registration never shadows one. Only
+the non-aggregated `konstapel-assessment-provider-admin` ClusterRole writes
+registrations. `konstapel-assessment-provider-viewer` reads them. Only
+the controller writes their status.
+
+A controller started with
 `--external-provider-client-cert-dir` probes each registration over mutual
 TLS and reports its `Available`, `Compatible` and `Ready` conditions.
 Selection resolves a built-in name only to the built-in provider. For any
 other contract it selects exactly one enabled, `Ready` registration and
-freezes its identity. Disabled, ambiguous and unavailable registrations are
-rejected explicitly
+freezes its identity. Selection rejects disabled, ambiguous and unavailable
+registrations explicitly
 ([registration, selection and status](integration/external-provider-protocol.md#registration-selection-and-status)).
+
 External providers are off by default. When enabled, runs of a registered
-reporting-only contract collect through the registration, but their
+reporting-only contract collect through the registration. However, their
 captures are not yet evaluated or published
-([runs of registered providers](integration/external-provider-protocol.md#assessment-runs-of-registered-providers)). The
-runtime chart enables the controller's client with `externalProviders.enabled`
+([runs of registered providers](integration/external-provider-protocol.md#assessment-runs-of-registered-providers)).
+The runtime chart enables the controller's client with `externalProviders.enabled`
 ([External assessment providers](charts.md#external-assessment-providers)).
 
-Verified bundle content can only name a provider contract
+Verified bundle content can name only a provider contract
 (`compatibility.provider` in `bundle.json`, for example
 `konstapel-kyverno/v1`) and check definitions of kinds that a provider owns.
 Selection looks those names up in the registry. Bundle content therefore
@@ -109,14 +122,15 @@ packaging stays authoritative.
 
 ## The descriptor
 
-`provider.Descriptor` is the versioned capability contract of one installed
+`provider.Descriptor` is the versioned capability contract of one built-in
 provider:
+
 
 | Field | Meaning |
 | --- | --- |
-| `name`, `version` | Identity. The contract `name/v<version>` is what bundles select. A registry holds one version per name. Requesting another version of an installed provider is `IncompatibleVersion`, never adapted. |
+| `name`, `version` | Identity. The contract `name/v<version>` is what bundles select. A registry holds one version per name. Requesting another version of a built-in provider is `IncompatibleVersion`, never adapted. |
 | `evaluatorVersion` | Version of the evaluation semantics. It is separate from the contract version and the capture version. |
-| `checks[]` | Check kinds (`group/version/Kind` of the check definition in content). Each kind belongs to exactly one installed provider. |
+| `checks[]` | Check kinds (`group/version/Kind` of the check definition in content). Each kind belongs to exactly one built-in provider. |
 | `checks[].delivery` | `true` when the delivery owner renders engine resources for the kind (enforcement-capable). `false` is reporting-only: no engine policy, scanner job or workload write, and only `Audit`. |
 | `checks[].modes` | Binding modes the kind accepts. `Deny` requires `delivery`. |
 | `checks[].parameters` | `Content`: the bundle declares a schema per check and delivery decides whether it renders parameters. `Descriptor`: a schema in the descriptor. `None`: no parameters. |
@@ -141,8 +155,9 @@ provider:
 - an unreadable capture writer
 - a default that is missing or test-only
 
-The installed Kyverno descriptor, as `TestDocumentedExamples` checks it
+The built-in Kyverno descriptor, as `TestDocumentedExamples` checks it
 against `kyverno.Descriptor()`:
+
 
 <!-- verified: kyverno-descriptor -->
 ```json
@@ -185,21 +200,22 @@ against `kyverno.Descriptor()`:
 
 Notes on the Kyverno entry:
 
-- `capture.read` covers the prototype's single-policy capture (1) and the
-  controller's CaptureV2 (2), exactly the versions `collector.CaptureVersion`
-  accepts. The controller writes 3. The capture envelope (document
-  version 3) is not a Kyverno payload version: it can hold payload 2.
+- `capture.read` covers the single-policy capture of the prototype (1) and
+  the CaptureV2 of the controller (2). These are exactly the versions that
+  `collector.CaptureVersion` accepts. The controller writes 3. The capture
+  envelope (document version 3) is not a Kyverno payload version. It can hold
+  payload 2.
 - `reads` lists only the evidence source. The host owns namespace and
   workload listing for the expected inventory. ValidatingPolicy writes
   belong to delivery (`capability.Delivery`), not to evidence collection.
 - `requires` names ClusterPolicyReports, which the same reports API serves
   and the collector never reads.
-- Together they are the assessment capability:
+- Together they are the assessment capability.
   `capability.Requirements[Assessment]` is derived from them
   ([Availability](#availability)).
 - `reads` document and bound the provider's own access. They are not a
-  sandbox: adapters are trusted in-tree code, and the controller service
-  account's RBAC is shared and broader. Do not read a descriptor as
+  sandbox, because adapters are trusted in-tree code and the RBAC of the
+  controller service account is shared and broader. Do not read a descriptor as
   per-provider security isolation.
 - Parameters keep today's behavior. A policy's bundle schema validates them,
   and delivery does not render parameters yet, so any non-empty parameters
@@ -215,32 +231,32 @@ The production registry's contracts:
 ## Selection
 
 `Registry.Select` checks one binding's request: one provider, one mode and
-the profile's checks. It returns a `Plan` or every reason for rejecting the
+the profile's checks. It returns a `Plan` or every reason why it rejects the
 selection. A rejected selection has no plan, so nothing is applied in part. A
-rejection never affects another binding's selection. The check is pure: no
-cluster, registry or file access.
+rejection never affects another binding's selection. The check is pure. It has
+no cluster, registry or file access.
 
 - **Implied provider.** An empty provider means the registry default,
   `konstapel-kyverno/v1`. Every existing bundle names that contract
-  explicitly, and both forms resolve identically.
+  explicitly. Both forms resolve identically.
   `TestDefaultSelectionMatchesTheResolver` checks the default selection
-  against the targeting resolver over the resolver fixtures and an exhaustive
-  mode × scope × parameter matrix.
+  against the targeting resolver. It uses the resolver fixtures and an
+  exhaustive mode × scope × parameter matrix.
 - **One provider per binding.** Checks whose kinds belong to more than one
   provider, or to a provider other than the selected one, are
   `MixedProviders`. Overlapping bindings over the same namespace stay
-  independent selections: a reporting Audit binding never weakens a Kyverno
-  Deny binding.
+  independent selections. For example, a reporting Audit binding never weakens
+  a Kyverno Deny binding.
 
 Each reason maps to an existing ComplianceBinding condition reason
-(`SelectionReason.BindingReason`). Surfacing selection errors therefore needs
-no new API reason:
+(`SelectionReason.BindingReason`). Therefore no new API reason is necessary
+to surface selection errors:
 
 | Reason | Meaning | Binding reason |
 | --- | --- | --- |
-| `UnknownProvider` | No installed provider has that name. | `ContentUnavailable` (content `Incompatible`, as today) |
+| `UnknownProvider` | No built-in provider has that name. | `ContentUnavailable` (content `Incompatible`, as today) |
 | `IncompatibleVersion` | The provider is installed at another contract version, cannot read the capture version, or does not evaluate with the recorded evaluator version. | `ContentUnavailable` |
-| `UnsupportedCheck` | No installed provider evaluates the check kind. | `UnsupportedScope` (as for an unsupported policy type today) |
+| `UnsupportedCheck` | No built-in provider evaluates the check kind. | `UnsupportedScope` (as for an unsupported policy type today) |
 | `MixedProviders` | The checks span providers, or belong to another provider. | `InvalidConfiguration` |
 | `UnsupportedMode` | The kind does not accept the mode (`Deny` for reporting-only). | `InvalidConfiguration` |
 | `InvalidParameters` | The parameters violate the check's contract. | `InvalidConfiguration` |
@@ -281,8 +297,8 @@ A selection that names a provider this build does not contain:
 ```
 
 `Registry.CheckCapture(contract, version)` answers whether a retained capture
-can be read, and `Registry.CheckEvaluator(contract, version)` whether it can
-be evaluated with the evaluator it records. Neither falls back to another
+can be read. `Registry.CheckEvaluator(contract, version)` answers whether it
+can be evaluated with the evaluator that it records. Neither falls back to another
 provider or version. The capture boundary uses both ([Captures](#captures)).
 
 ## Inventory and collection
@@ -373,8 +389,8 @@ descriptor, scope)`, enforces these rules:
   (`TestCollectionCannotWrite`).
 
 `conformance.RecordingClient` is the recording API fixture. Give it to
-collection code as a fully capable client, then check the requests it saw,
-writes of every kind included: create, update, patch, apply, delete,
+collection code as a fully capable client. Then check the requests that it
+saw, including writes of every kind: create, update, patch, apply, delete,
 deletecollection and their subresource forms. For a scope of namespaces
 `a` and `b`, the Kyverno adapter makes exactly these requests under the
 host's bounds (`TestDocumentedExamples` runs it):
@@ -389,7 +405,7 @@ host's bounds (`TestDocumentedExamples` runs it):
 
 ## Collection limits
 
-The host bounds every collection; an adapter cannot widen or skip a
+The host bounds every collection. An adapter cannot widen or skip a
 bound. The controller runs the Kyverno adapter through
 `provider.Collect(ctx, client, descriptor, scope, limits, adapter)`. It
 gives the adapter readers that share one budget, and a context that ends at
@@ -404,9 +420,9 @@ adapter returns, the host decides what its result means:
 
 A stopped collection uses nothing it read, not even the namespaces that
 completed. The Kyverno adapter keeps earlier namespaces' reports after a
-failed list, and a stopped list may have read only some pages. Discarding
-everything means truncated input never looks complete. Three tests check
-this: `TestBoundsStopTheWholeCollection` with an adapter that ignores every
+failed list, and a stopped list may have read only some pages. The
+collection discards everything. This means that truncated input never looks
+complete. Three tests check this: `TestBoundsStopTheWholeCollection` with an adapter that ignores every
 error, and `TestStoppedCollectionUsesNoReports` and
 `TestCollectionLimitIsExplicitlyIncomplete` with the Kyverno path.
 
@@ -463,8 +479,8 @@ How the bounds apply:
 The stop codes are `timeout`, `canceled`, `object-limit`, `byte-limit`,
 `page-limit`, `pagination-expired` and `invalid-list`.
 
-`conformance.PagingClient` serves lists in pages as the API server does;
-the fake client returns every object at once. For namespace `a` with 1,001
+`conformance.PagingClient` serves lists in pages as the API server does.
+The fake client, in contrast, returns every object at once. For namespace `a` with 1,001
 reports and `b` with one, the Kyverno adapter reads these pages:
 
 <!-- verified: kyverno-collection-pages -->
@@ -487,9 +503,9 @@ Behavior within the limits is unchanged:
 
 Leadership loss: `TestCanceledCollectionIsAnError`,
 `TestLeadershipLossDuringCollectionRecordsNothing` (no status write) and
-`TestLeadershipLossAtRunClosureFreezesNothing` (a poll after the window
-closes writes no closure; the next poll closes the same run from a complete
-collection). A run whose closing collection meets a bound closes with
+`TestLeadershipLossAtRunClosureFreezesNothing`. In the last test, a poll
+after the window closes writes no closure. In the same test, the next poll
+closes the same run from a complete collection. A run whose closing collection meets a bound closes with
 missing evidence (`TestRunClosesIncompleteWhenACollectionLimitIsMet`).
 The reporting adapter meets every bound the same way
 (`TestReportingCollectionUnderHostBounds`).
@@ -512,11 +528,14 @@ What the bounds do not cover:
 ### Configuring the limits
 
 The page size and the request, object and byte limits are host
-configuration: controller flags, set through the runtime chart's
-`controller.collection` values ([values contract](charts.md#values-contract)).
+configuration. They are controller flags, and the runtime chart's
+`controller.collection` values set them ([values contract](charts.md#values-contract)).
 They apply to every collection of every binding. No bundle, profile or
-binding field changes them, and an adapter cannot. The deadline is not a
-flag: it stays each binding's `spec.assessment.collectionTimeout`.
+binding field changes them. An adapter cannot change them either.
+
+The
+deadline is not a flag. It stays the `spec.assessment.collectionTimeout` of
+each binding.
 
 | Flag | Chart value | Default | Accepted |
 | --- | --- | --- | --- |
@@ -528,15 +547,16 @@ flag: it stays each binding's `spec.assessment.collectionTimeout`.
 Unset flags keep the defaults, so behavior is unchanged without them. The
 controller checks the values at startup
 (`provider.Limits.ValidateConfiguration`) and refuses to start with one out
-of range, naming the flag. It never clamps a value. The ranges:
+of range. It names the flag. It never clamps a value. The ranges:
 
-- Each ceiling keeps a configured collection bounded: 50 times the default
-  requests, 100 times the default objects, 128 times the default bytes, and
-  a page of at most 10,000 objects.
+- Each ceiling keeps a configured collection bounded. The ceiling for requests
+  is 50 times the default. The ceiling for objects is 100 times the default.
+  The ceiling for bytes is 128 times the default. A page has at most 10,000
+  objects.
 - A page larger than the object limit could pass it in one response.
 - Fewer requests than the object limit's pages would make the object limit
-  unreachable. Raising the object limit, or lowering the page size, can
-  therefore need more requests too.
+  unreachable. Therefore a higher object limit, or a lower page size, can
+  need more requests too.
 - 1.5 MiB is etcd's default request size limit, about the largest object an
   API server stores, so a smaller budget could refuse one legitimate
   report. 4,096 bytes per object of a full page is above the 2.4 to 2.9 KiB
@@ -547,29 +567,30 @@ combinations, with the same rules, so an install the controller would
 refuse fails at `helm install` (`TestRuntimeChartCollectionLimits`). The
 flags' parsing and checks are `TestCollectionFlags` and
 `TestValidateConfiguration`. `TestConfiguredCollectionLimitsReachTheCollection`
-checks that the configured limits are the ones the collection enforces: a
-namespace with 100,001 reports is `Incomplete` under the defaults and
-`Complete` with `maxObjects` raised to 200,000, and a lowered limit makes a
-three-report collection `Incomplete`.
+checks that the configured limits are the ones that the collection enforces.
+In this test, a namespace with 100,001 reports is `Incomplete` under the
+defaults. It is `Complete` with `maxObjects` raised to 200,000. A lowered
+limit makes a three-report collection `Incomplete`.
 
-**When to raise them.** A binding whose scope has more reports than the
-object limit, or more report JSON than the byte budget, always gets the
+**When to raise them.** Consider a binding whose scope has more reports than
+the object limit, or more report JSON than the byte budget. It always gets the
 `object-limit` or `byte-limit` limitation and `Incomplete` evidence. Raise
 the limit that its limitation names. A `page-limit` stop means more
 namespaces than requests: raise `maxRequests`.
 
-**Memory.** A collection holds the objects it reads in controller memory,
-and decoded objects take about 2.4 times their JSON size. The default
-512 MiB budget therefore decodes to about 1.2 GiB, above the chart's 1 GiB
-controller memory limit: with the default chart, memory runs out before the
-byte budget does for a collection of large reports. Size the byte budget
-with the memory limit, and raise `controller.resources.limits.memory` (and its
-request) together with `maxBytes` or `maxObjects`, at about 2.4 times
-`maxBytes` plus the controller's baseline. Otherwise a collection that the
-limits allow can get the controller OOM-killed before the byte limit stops
-it. Lowering the limits is the way to keep a controller with less memory
-from reading more than it can hold; the affected bindings then report
-`Incomplete` evidence instead.
+**Memory.** A collection holds the objects that it reads in controller
+memory, and decoded objects take about 2.4 times their JSON size. The default
+512 MiB budget therefore decodes to about 1.2 GiB. This is above the chart's
+1 GiB controller memory limit. With the default chart, memory runs out before
+the byte budget does for a collection of large reports. Size the byte budget
+with the memory limit.
+
+Raise `controller.resources.limits.memory` (and its request) together with
+`maxBytes` or `maxObjects`. Raise it to about 2.4 times `maxBytes` plus the
+controller's baseline. Otherwise a collection that the limits allow can get
+the controller OOM-killed before the byte limit stops it. To keep a controller
+with less memory from reading more than it can hold, lower the limits. The
+affected bindings then report `Incomplete` evidence instead.
 
 For example, for bindings of up to about 300,000 reports of about 3 KiB:
 
@@ -592,10 +613,10 @@ controller:
 Three things are easy to confuse:
 
 - **The narrow reader** is what an adapter can request through its Go
-  interface: `list` of its declared reads, inside the host-frozen scope,
-  bounded by the [collection limits](#collection-limits).
-- **The availability checks** are what the host asks before it collects:
-  discovery of every read and prerequisite, and an access review of each
+  interface. It is the `list` of its declared reads, inside the host-frozen
+  scope and bounded by the [collection limits](#collection-limits).
+- **The availability checks** are what the host asks before it collects. They
+  are discovery of every read and prerequisite, and an access review of each
   read's verbs ([Availability](#availability)).
 - **The controller's effective RBAC** is what its service account may do.
   Every feature of the controller shares that service account, so its RBAC
@@ -661,7 +682,7 @@ Reading the matrix:
   cluster-wide `list` per page, as in `reporttest-collection-requests`
   below.
 - `hostWatches` are the host's cluster-wide watches
-  ([Availability](#availability)). The reporting provider has none: its
+  ([Availability](#availability)). The reporting provider has none, because its
   source is read only during collection.
 - `controllerRole` is what the shipped ClusterRole grants on each resource
   in every namespace. It grants Kyverno's reads in full: `get`, `list` and
@@ -718,9 +739,9 @@ every feature of the controller shares them:
 ```
 
 The ClusterRole's only grant on Nodes is `get`, for the container
-inventory's platform read above. It has no `list` or `watch` on Nodes, so the
-controller starts no Node informer and keeps no Node cache, and it cannot
-write a Node or its status:
+inventory's platform read above. It has no `list` or `watch` on Nodes.
+Therefore the controller starts no Node informer and keeps no Node cache. It
+also cannot write a Node or its status:
 
 <!-- verified: controller-role-node-reads -->
 ```json
@@ -729,13 +750,15 @@ write a Node or its status:
 ]
 ```
 
-RBAC cannot limit `get` on a cluster-scoped resource to some Nodes, so the
-controller can read any Node whose name it knows. Node names are visible in
-the `spec.nodeName` of every Pod the controller already lists, so in effect
-this is cluster-wide Node visibility, one object at a time. The grant is in
-every installation, including those where no provider declares
-`inventory: Containers` (no shipped provider does yet); the controller only
-reads Nodes while freezing a container inventory. A Node object also
+RBAC cannot limit `get` on a cluster-scoped resource to some Nodes. Therefore
+the controller can read any Node whose name it knows. Node names are visible in
+the `spec.nodeName` of every Pod that the controller already lists. Therefore,
+in effect, this is cluster-wide Node visibility, one object at a time.
+
+The
+grant is in every installation. This includes the installations where no
+provider declares `inventory: Containers`. No shipped provider does yet. The
+controller reads Nodes only while it freezes a container inventory. A Node object also
 carries addresses, conditions and versions. The inventory keeps only the
 Node's name, UID, `kubernetes.io/os` and `kubernetes.io/arch` labels and
 `status.nodeInfo.operatingSystem` and `architecture`.
@@ -761,8 +784,8 @@ capability requirements:
 - Reads are checked first, in declaration order, then prerequisites. The
   first unmet requirement is the result.
 
-`capability.Providers` checks every installed provider through the one
-capability monitor, so the existing bounds apply: each discovery or review
+`capability.Providers` checks every provider in the registry through the one
+capability monitor, so the existing bounds apply. Each discovery or review
 request is bounded at 10 seconds, and a result is reused for one poll
 interval. Each provider has its own result:
 
@@ -776,11 +799,11 @@ not a second list. `TestAssessmentIsTheKyvernoDescriptorsPrerequisites`
 pins it to the requirements that were hard-coded before.
 `TestKyvernoAvailabilityIsTheExistingCapabilities` checks that the Kyverno
 provider's evidence and enforcement checks give the same result, reason and
-message as the existing capabilities in every discovery and access state.
+message as the existing capabilities. It does so in every discovery and access state.
 `capability.NewProviders` refuses to start with a Kyverno descriptor whose
 prerequisites differ from the Assessment capability. It also refuses any
-other provider that delivers engine resources: only the Kyverno engine has
-a delivery capability.
+other provider that delivers engine resources, because only the Kyverno engine
+has a delivery capability.
 
 A result's reason says what is wrong. It is never a check outcome or an
 evidence-completeness state:
@@ -810,18 +833,20 @@ with a complete pass, while the reporting source is absent or denied.
 
 **Recovery without restart.** Nothing is decided once. Every check is
 repeated after one poll interval, so a source that is installed, removed,
-denied or allowed again shows up in the next result
+denied or allowed again appears in the next result
 (`TestProviderAvailabilityRecoversWithoutRestart`).
 
 **Watches.** Each read that declares `watch` gets one cluster-wide host
 watch (`providerWatches`). The watch starts once its own provider's
 evidence capability is available, and never because another provider's is.
-It starts at most once, without a restart, and after that the informer
+It starts at most once, without a restart. After that, the informer
 re-lists and re-watches by itself. For the production registry this is
 exactly the existing `assessment-policy-reports` PolicyReport watch
 (`TestProviderWatchesKeepTheKyvernoReportWatch`).
 `TestProviderWatchesStartIndependentlyAndRecover` covers absent and denied
-sources for both providers. A provider without a watchable read, such as
+sources for both providers.
+
+A provider without a watchable read, such as
 the reporting provider, gets no informer. Its source is read only during
 collection. The capability trigger re-reconciles every binding when any
 provider's result changes (`TestCapabilityTriggerFollowsEachProvider`).
@@ -834,15 +859,16 @@ enforcement, and it renders no engine resources.
 Connected to binding status and metrics (provider-neutral, driven by the
 descriptor):
 
-- A binding whose selection resolved to an installed reporting-only provider
-  other than Kyverno reports `ProviderReady` (that provider's evidence
+- A binding whose selection resolved to a reporting-only provider in the
+  registry other than Kyverno reports `ProviderReady` and EngineReady
+  `NotApplicable`. `ProviderReady` is that provider's evidence
   capability, with distinct reasons for a missing API, an unsupported shape
-  and denied access) and EngineReady `NotApplicable`. Kyverno bindings
+  and denied access. Kyverno bindings
   report neither. Delivery is never consulted for such a binding.
 - `konstapel_capability_condition` has a fixed label value per in-tree
-  provider that is not Kyverno (`providerCapabilityLabels`); today only
-  `assessment_trivy`. A provider without an entry adds no series, and a
-  provider that is not installed emits none. Production installs no
+  provider that is not Kyverno (`providerCapabilityLabels`). Today the only
+  value is `assessment_trivy`. A provider without an entry adds no series, and
+  a provider that is not in the registry emits none. Production installs no
   provider besides Kyverno.
 
 ### Reading a reporting-only binding's status
@@ -854,15 +880,20 @@ descriptor):
 >
 > Registration is also blocked upstream. The pinned Trivy Operator (0.36.1,
 > chart 0.38.1, scanner 0.76.1) gives no verifiable link from a
-> VulnerabilityReport to the scan that produced it, or to the configuration
-> that scan used. Reports name no scan Job, and the Job is deleted after the
+> VulnerabilityReport to the scan that produced it. It also gives no
+> verifiable link to the configuration that the scan used. Reports name no
+> scan Job, and the Job is deleted after the
 > operator processes it. The scan Pod reads its filtering settings when it
 > starts, and nothing records the values it read. Settings can also reach the
-> scanner from outside the operator's scanner ConfigMap. The report's scanner
+> scanner from outside the operator's scanner ConfigMap.
+>
+> The report's scanner
 > version is the configured tag at processing time, not the image that ran. So
 > a report shows that an image has reported scan evidence (coverage), but not
 > that its findings are complete. A finding at or above the threshold can fail
-> exposure. No findings stays incomplete, never a pass. Watching the
+> exposure. No findings stays incomplete, never a pass.
+>
+> A watch on the
 > configuration can invalidate evidence or diagnose unsupported settings. It
 > cannot prove which settings a scan used. An administrator's statement about
 > the configuration is not technical proof either. See the change design's
@@ -960,10 +991,12 @@ provider's payload:
 }
 ```
 
-Every field is required, and no other field is accepted, so a field added
-later needs a new version instead of being ignored. The one exception is
-`registration`, which was added within version 3 before any release wrote or
-read an envelope (below). A Kyverno envelope holds
+Every field is required, and no other field is accepted. Therefore a field
+that is added later needs a new version. It is never ignored. The one
+exception is `registration`. It was added within version 3 before any release
+wrote or read an envelope (below).
+
+A Kyverno envelope holds
 payload 2 only: a complete CaptureV2 document, decoded strictly and
 validated with `CaptureV2.Validate`. Kyverno payload 1 exists only as a
 version 1 document. Another provider's payload is that provider's to decode
@@ -988,18 +1021,20 @@ contract, payload and evaluator versions.
 
 Every field of `registration` is required. It holds identities only, never
 endpoint configuration or credentials. It is required exactly for a
-registered provider: the built-in registry refuses any capture that records
-one, and the readers of a registered provider (`external.Frozen.CaptureReaders`)
-refuse a capture without it, or one frozen to another registration UID,
-revision or release (`TestRegisteredCaptureIdentity`). It was added to
-version 3, not as a version 4
-([external providers design Decision 10](../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#10-frozen-registration-identity-in-the-capture-envelope)),
-because no retained capture can depend on the earlier shape:
+registered provider. The built-in registry refuses any capture that records
+one. The readers of a registered provider (`external.Frozen.CaptureReaders`)
+refuse a capture without it. They also refuse a capture that is frozen to
+another registration UID, revision or release (`TestRegisteredCaptureIdentity`).
+
+The `registration` field was added to
+version 3 and not as a version 4
+([external providers design Decision 10](../openspec/changes/archive/2026-12-08-add-external-assessment-providers/design.md#10-frozen-registration-identity-in-the-capture-envelope)).
+The reason is that no retained capture can depend on the earlier shape:
 
 - 0.3.0 and earlier read versions 1 and 2 only, so they refuse every version
-  3 document, with or without the field;
-- nothing writes an envelope, and no saved capture is version 3;
-- the builds before the field decode the envelope strictly, so they refuse
+  3 document, with or without the field.
+- Nothing writes an envelope, and no saved capture is version 3.
+- The builds before the field decode the envelope strictly, so they refuse
   it as an unknown field (`TestEarlierReadersRefuseRegisteredCaptures`).
 
 `collector.EncodeEnvelope` writes an envelope that keeps the payload's bytes
@@ -1034,35 +1069,37 @@ used with, so a package alone re-evaluates to its closure evaluation
 
 - `capture` is a complete CaptureV2 document, unchanged and closed. The
   evaluation time is its `window.closed`, as before.
-- The inputs are frozen at the run's closure: when the closing run
-  evaluates its capture and writes `closed.json`, it records the limit it
-  read from the binding and the boundaries it passed, in that file. Export,
-  including an export repeated after a crash, takes them from there. A
-  binding edited later, a restarted controller with an empty continuity
-  tracker, or the clock cannot change them. A `closed.json` staged without
+- The inputs are frozen at the run's closure. The closing run
+  evaluates its capture and writes `closed.json`. In that file, it records the
+  limit that it read from the binding and the boundaries that it passed.
+  Export reads them from that file. This includes an export that is repeated
+  after a crash. A binding edited later, a restarted controller with an empty
+  continuity tracker, or the clock cannot change them. A `closed.json` staged without
   inputs is exported as payload 2, never completed from current state.
 - `maxEvidenceAge` is the effective limit the closure used, in the
   canonical `time.Duration` form. Another spelling, zero or a negative
   value is refused.
-- `boundaries` are exactly the boundaries the closure evaluation was
-  given: at most one per frozen workload, only for the state the capture
-  froze, each with a time. It is `[]` when the host had none, never
-  absent. A boundary for another workload or state is refused, so a
+- `boundaries` are exactly the boundaries that the closure evaluation was
+  given. There is at most one per frozen workload, only for the state that the
+  capture froze, and each has a time. The value is `[]` when the host had none,
+  never absent. A boundary for another workload or state is refused, so a
   namespace package cannot disclose a sibling workload through it.
 - The payload is decoded strictly at both levels. The stored
   `evaluation.json` must be exactly the re-evaluation of these inputs
-  (`collector.ReadSnapshot`); export refuses to record inputs that do not
-  reproduce the evaluation it writes.
+  (`collector.ReadSnapshot`). Export refuses to record inputs that do not
+  reproduce the evaluation that it writes.
 
 The inputs live in the capture's payload, not in the package descriptor.
 They are inputs of the Kyverno evaluator, and only a capture reader can
 interpret them. The reporting payload already carries its own
 `maxEvidenceAge` the same way. A payload version is the boundary that the
-readers which interpret a capture already check. The descriptor is read by
-every package reader, including retention, downloads and signing, which
-need none of this; a descriptor change would break those readers on
+readers that interpret a capture already check.
+
+The package descriptor is read by
+every package reader, including retention, downloads and signing. These
+readers need none of this. A descriptor change would break those readers on
 rollback for no gain. The `registration` of an external provider's envelope
-is unaffected: payload 3 is the Kyverno provider's, and an envelope of
+is unaffected. Payload 3 is the Kyverno provider's, and an envelope of
 another provider never carries it.
 
 It is a new payload version, not optional fields, because a reader that
@@ -1103,19 +1140,21 @@ boundaries, they report (`TestDocumentedExamples`,
 `collector.ReadCapture(raw, registry)` is the boundary. It returns the
 header and the payload as read, or an error that wraps
 `collector.ErrUnsupportedCapture`. A rejection by the registry also carries
-its [selection reason](#selection). It rejects:
+its [selection reason](#selection). `ReadCapture` rejects:
 
 - a document without a version, or with a version other than 1, 2 or 3
 - a version 1 or 2 document with an envelope field (`provider`,
   `payloadVersion`, `evaluatorVersion`, `registration` or `payload`). Older readers would
   ignore the field and read the document as Kyverno's
-- an envelope with a missing or unknown field, an empty provider (never
-  the registry default), a version below 1, or a payload that is not a
-  JSON object
+- an envelope with a missing or unknown field
+- an envelope with an empty provider (never the registry default)
+- an envelope with a version below 1
+- an envelope with a payload that is not a JSON object
 - a provider that is not installed, or a payload version it does not read
-- a `registration` that is incomplete or read by readers of built-in
-  providers only, and, for readers of registered providers, a registered
-  provider's capture without one or with another registration
+- a `registration` that is incomplete
+- a `registration` that is read by readers of built-in providers only
+- for readers of registered providers, a registered provider's capture
+  without one or with another registration
 - a Kyverno envelope payload that is not exactly a valid CaptureV2
   (payload 2) or CaptureV3 (payload 3)
 
@@ -1191,8 +1230,8 @@ The guarantees and their tests:
 
 - The saved captures are pinned by digest and never rewritten. Through the
   boundary, the saved CaptureV2 decodes and evaluates exactly as on the
-  direct path: 30 expected, 28 attributable, 2 missing, 24 pass and 4
-  fail (`TestLegacyCapturesReadUnchanged`). Legacy decoding is not
+  direct path (`TestLegacyCapturesReadUnchanged`). The result is 30 expected,
+  28 attributable, 2 missing, 24 pass and 4 fail. Legacy decoding is not
   tightened (`TestLegacyDecodingIsNotTightened`), and the production
   registry reads and evaluates both captures
   (`TestProductionRegistryReadsLegacyCaptures`).
@@ -1212,7 +1251,7 @@ The guarantees and their tests:
 
 | Reader | Reads |
 | --- | --- |
-| Storage backend validation before archiving (`s3store.ValidatePackage`) | Through `ReadCapture` and `CheckEvaluator` with the production registry. Only Kyverno captures have package verification, so another installed provider's capture is refused, not archived unverified. A version 1 capture is accepted as before: only in a binding-scope package, without engine-policy verification. Payload 2, legacy or envelope, gets engine-policy verification and, in a namespace package, projection checks, exactly as before. Payload 3 gets the same checks on its CaptureV2, and its frozen inputs must re-evaluate to the stored `evaluation.json`. |
+| Storage backend validation before archiving (`s3store.ValidatePackage`) | Through `ReadCapture` and `CheckEvaluator` with the production registry. Only Kyverno captures have package verification, so the capture of another provider in the registry is refused, not archived unverified. A version 1 capture is accepted as before: only in a binding-scope package, without engine-policy verification. Payload 2, legacy or envelope, gets engine-policy verification and, in a namespace package, projection checks, exactly as before. Payload 3 gets the same checks on its CaptureV2, and its frozen inputs must re-evaluate to the stored `evaluation.json`. |
 | Engine-policy verification (`collector.VerifyPackage`) | Kyverno payload 2, legacy or envelope, or payload 3 (its CaptureV2). Anything else is an explicit error. It used to decode any capture as a CaptureV2. |
 | Controller staging (`capture.json` and `closed.json` of a run in progress) | Unchanged: CaptureV2 only. `CaptureV2.Validate` refuses any other version. Staging is an `emptyDir`, so with the chart a staged capture never outlives the controller version that wrote it. |
 | Prototype `konstapel convert` | Version 1 only. It refuses any other version before converting, and `assessment.Reconcile` refuses it too. |
@@ -1220,16 +1259,17 @@ The guarantees and their tests:
 | Package replay (`c2p.ReplayPackage`, `konstapel replay`) | The package's own files, through `ReadCapture` and `ReadSnapshot` with the production registry ([Replay](#replay-retrieval-and-re-evaluation)). Payload 3 is re-evaluated from its inputs. Payload 2 returns the stored evaluation with re-evaluation `Unavailable`. Anything else is an explicit error. |
 
 `TestStorageValidationOfCapturePackages` validates binding and namespace
-packages: legacy ones unchanged, with their bytes kept; Kyverno envelope
-ones with the same descriptor meaning; and refuses unknown providers,
-payloads, evaluators and versions.
+packages. It validates legacy packages unchanged, with their bytes kept. It
+validates Kyverno envelope packages with the same descriptor meaning. It
+refuses unknown providers, payloads, evaluators and versions.
 `TestStorageValidationOfFrozenInputPackages` validates binding and
 namespace payload 3 packages, and refuses one whose recorded inputs do not
 reproduce its stored evaluation.
+
 `TestPackageVerificationReadsBothForms` checks that an envelope's payload
-is verified against the packaged content like a legacy capture, and
-`TestPackageCaptureRefusesProvidersWithoutVerification` covers an
-installed provider without package verification.
+is verified against the packaged content like a legacy capture.
+`TestPackageCaptureRefusesProvidersWithoutVerification` covers a
+provider in the registry without package verification.
 
 ### Run content
 
@@ -1237,7 +1277,7 @@ A run's content set (`collector.RunContent`) stays owned by the collector
 and the controller that freezes it (see
 [policy bundles](policy-bundles.md)). A provider never resolves, fetches or
 caches content. A capture uses the set in one of two roles, decided by its
-installed provider (`CaptureDocument.ContentUse(registry)`):
+provider in the registry (`CaptureDocument.ContentUse(registry)`):
 
 | Capture | Role | Content it is evaluated and exported from |
 | --- | --- | --- |
@@ -1259,23 +1299,24 @@ explicit content failure that makes the package a Diagnostic:
 - `Selected`: the run must have frozen exactly one member, not applied, and
   that member must be the selection it recorded when it started. Applied
   content is never read as a selection, and no selection is invented. A
-  binding that changes after the freeze affects the next run; this run keeps
+  binding that changes after the freeze affects the next run. This run keeps
   its frozen copy. Its descriptor records the selection as the frozen
   desired bundle (`DesiredNotApplied`), with no applied identity.
-- A selection change the controller observes after the freeze is reported
-  on the run only, as `status.observedSelectionChange`: the frozen and the
-  observed bundle reference (`observed` is absent when the binding's profile
-  was not found) and `observedTime`, the observation at which the controller
-  first read a selection other than the frozen one. Observations happen at
-  each collection poll until the window closes. The field is written once
-  and never updated or removed. It reports only what was observed: its
-  absence does not mean nothing changed, a change reverted between two
-  observations is not reported, and a run started by a controller that did
-  not stage its frozen bundle records nothing. The frozen content, capture
-  and package descriptor are unchanged
+- The controller reports a selection change that it observes after the
+  freeze only on the run, as `status.observedSelectionChange`. The field holds
+  the frozen bundle reference and the observed bundle reference. `observed` is
+  absent when the binding's profile was not found. The field also holds
+  `observedTime`. This is the observation at which the controller first read a
+  selection other than the frozen one. Observations happen at each collection
+  poll until the window closes. The field is written once and never updated
+  or removed. It reports only what was observed. Its absence does not mean
+  nothing changed. A change that is reverted between two observations is not
+  reported. A run that is started by a controller that did not stage its
+  frozen bundle records nothing. The frozen content, capture and package
+  descriptor are unchanged
   (`TestOCIRunObservedSelectionChangeKeepsFrozenDescriptor`).
-- Identity is the bundle name and manifest digest, never the digest alone:
-  another name for a frozen digest is a `ContentMismatch`.
+- Identity is the bundle name and manifest digest, never the digest alone.
+  Another name for a frozen digest is a `ContentMismatch`.
 
 Replay reads a retained package alone. It retrieves and validates the
 evaluation stored at closure, and re-evaluates only a package that records
@@ -1285,15 +1326,17 @@ its evaluation inputs
 descriptor)` returns the members packaged under their recorded paths,
 verified against the descriptor's record (`VerifyContent`). It never reads
 the cache, a registry or this image's vendored content. A packaged vendored
-member is the copy the run packaged. A missing, altered or renamed member is
-`ContentLost`, and a bundle a Diagnostic package did not carry is
+member is the copy the run packaged.
+
+A missing, altered or renamed member is
+`ContentLost`. A bundle that a Diagnostic package did not carry is
 `ContentUnavailable`. A vendored run has no content record, so its content
 is its own `content/` tree. The tests are `TestResolve*`,
 `TestPackageContent*`, `TestCaptureContentUseByProvider`,
 `TestReportingCaptureUsesFrozenSelection` and
 `TestOCIRunReplaysFromPackageAfterEviction`.
 
-No wire format changes. The controller still writes CaptureV2 and the same
+The wire format does not change. The controller still writes CaptureV2 and the same
 content record, and the descriptor's `revisions.content` is unchanged. A
 reporting-only capture is not exported or collected yet. No provider other
 than Kyverno has a C2P conversion, so the plugin refuses such a capture
