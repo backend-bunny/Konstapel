@@ -297,3 +297,5 @@ Not verified, on purpose:
 - The Grafana Operator (task 2.4).
 
 Environment notes from development runs (2026-12-13, a shared, loaded host): the first start of the Grafana container needs several minutes (database migrations), and the node pulls the Grafana, sidecar and browser images from `docker.io` and `quay.io` in the test itself. The wait for the pods is 20 minutes. The `monitoring` budget (`timeoutMinutes`) is raised from 35 to 50 and the `charts` workflow timeout from 260 to 275 minutes. This is a provisional value, not a measurement. Task 3.1 replaces it with 1.5 times the longest successful run.
+
+Finding of the browser check (first CI run, 2026-12-13): the tables "Assessment interval" and "Evidence age limit" of the operational-health dashboard were 4 grid columns wide. At 1600 pixels the browser rendered only the binding, job and namespace columns, so the value column needed a horizontal scroll. Both panels are now 12 columns wide, in their own row. The query text is unchanged, so no promtool scenario changes.

@@ -617,7 +617,7 @@ func (g *grafanaAPI) compare(panels []gPanel, rows map[string]panelResult, texts
 			out = append(out, p.Title+": the datasource has rows but the panel says No data")
 		}
 		if r.Rows > 0 && p.Unit == "s" && (!durationText.MatchString(text) && !strings.Contains(text, "Expired") || epochDigits.MatchString(text)) {
-			out = append(out, p.Title+": a panel with the unit s does not show durations: "+clip(text, 160))
+			out = append(out, p.Title+": a panel with the unit s does not show durations: "+clip(text, 400))
 		}
 		for _, mp := range p.Mappings {
 			if mp["type"] != "value" || len(r.Values) == 0 {
