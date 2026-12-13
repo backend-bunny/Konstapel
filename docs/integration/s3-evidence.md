@@ -1,10 +1,11 @@
 # S3 evidence backend
 
 `add-s3-evidence-publishing` stores assessment packages in an S3-compatible
-bucket. This guide covers the parts implemented so far: the platform-controlled
-destination, setup and permissions, the compatibility probe that decides whether
-a backend may be used, package kinds, the publisher's commit protocol, recovery,
-the download service, retention, and teardown.
+bucket. This guide covers the parts implemented so far. These are the
+platform-controlled destination, setup and permissions, and the compatibility
+probe. The probe decides whether a backend may be used. The guide also covers
+package kinds, the commit protocol of the publisher, recovery, the download
+service, retention, and teardown.
 
 ## EvidenceDestination (API)
 
@@ -40,14 +41,15 @@ spec:
 - **Access.** Only `konstapel-compliance-admin` can create or change
   destinations, and `konstapel-compliance-viewer` can read them. Only the
   controller writes status. Application teams and the assessment operator
-  cannot create, read or change destinations, or read Secrets in the
-  controller namespace. `scripts/check-assessment-access.sh` verifies this
+  cannot create, read or change destinations. They also cannot read Secrets in
+  the controller namespace. `scripts/check-assessment-access.sh` verifies this
   against a real API server.
 - **Status.** Status reports the observed generation, the `Ready` and
-  `Retiring` conditions, outstanding run and package counts, runs whose
-  expiry is still unknown, the latest retained expiry, and cleanup blockers.
+  `Retiring` conditions, and outstanding run and package counts. It also
+  reports runs whose expiry is still unknown, the latest retained expiry, and
+  cleanup blockers.
 - **Signing.** The optional `spec.signing` sets the destination's evidence
-  signing policy and key Secret; with it, status adds `signing` and a
+  signing policy and key Secret. With it, status adds `signing` and a
   `SigningReady` condition. Without it nothing changes. See
   [evidence signing](evidence-signing.md#set-up-signing-for-a-destination).
 
@@ -86,8 +88,8 @@ before anything reaches storage:
 2. **Confirmation.** The destination is re-read without the cache. It must
    have the same UID and must not be retiring. The finalizer
    `compliance.erenius.io/destination` is added with an update conditioned on
-   the destination's resourceVersion, so a deletion racing the confirmation
-   conflicts and the start retries.
+   the destination's resourceVersion. A deletion that races the confirmation
+   therefore conflicts, and the start retries.
 3. **Recording.** `status.destination` (name, UID, endpoint, bucket, region,
    prefix, source, `pinnedAt`) is written with the run's transition to
    `Collecting`.
@@ -125,14 +127,18 @@ uncached list of runs labelled with its UID:
 
 While deleting, the `Retiring` condition is `Retiring`, or `RetirementBlocked`
 when blockers exist. New runs are refused, because selection reports
-`DestinationRetiring` with no fallback. Pinned runs finish publishing there,
-packages stay downloadable until expiry, and expiry deletion and attempt
-cleanup carry on with the original UID and credentials (which can still
-rotate). Blockers are retried. Unfinished publication is never treated as an
-empty destination. The finalizer is removed only when nothing is outstanding.
+`DestinationRetiring` with no fallback.
+
+Pinned runs finish publishing at the destination, and packages stay
+downloadable until expiry. Expiry deletion and attempt cleanup carry on with
+the original UID and credentials (which can still rotate). Blockers are
+retried. Unfinished publication is never treated as an empty destination. The
+finalizer is removed only when nothing is outstanding.
+
 **Orphan intent.** An administrator can choose to hand the remaining storage
-responsibility to an operator instead of retiring normally, either before
-deleting the destination or as an escalation of a blocked retirement:
+responsibility to an operator instead of retiring normally. The administrator
+can do this either before deleting the destination or as an escalation of a
+blocked retirement:
 
 ```sh
 kubectl patch evidencedestination primary --type=merge \
@@ -147,15 +153,15 @@ kubectl patch evidencedestination primary --type=merge \
   the request is set or its reason changes. A forged actor is overwritten,
   or rejected when the reason is unchanged. Nothing is inferred from
   annotations, managedFields or the controller's account.
-- **Selecting Orphan alone does nothing.** It doesn't delete, move or stop
+- **Selecting Orphan alone does nothing.** It does not delete, move or stop
   anything while the destination exists.
 - **Acceptance is irreversible.** When the destination is deleted, the
   controller records `status.orphanIntent` (reason, actor, actorUID,
   `acceptedAt`), which only it can write. An unattributed request, with no
-  actor because the policy isn't installed, is not accepted, and the
+  actor because the policy is not installed, is not accepted, and the
   `Retiring` condition says so. From acceptance on, admission freezes
-  `deletionPolicy: Orphan` and `spec.orphan`, so the handoff can't be changed
-  or reversed. Credentials can still rotate.
+  `deletionPolicy: Orphan` and `spec.orphan`, so the handoff cannot be
+  changed or reversed. Credentials can still rotate.
 
 **Orphan fence.** From acceptance on, Konstapel issues no remote operation for
 that destination of any kind:
@@ -181,26 +187,28 @@ that destination of any kind:
 **Orphan inventory.** After the fence, the destination reconciler saves an
 independent record of what was handed off. It is a set of immutable
 ConfigMaps in `konstapel-system` with no owner references, so it outlives the
-destination, its runs, and package expiry. Konstapel never deletes it; a
+destination, its runs, and package expiry. Konstapel never deletes it. A
 platform administrator removes it after the external handoff.
 - **Header** `konstapel-orphan-<destination UID>` (written last, so its
-  presence means the record is complete): handoff identity, reason, actor and
-  actorUID, `acceptedAt`, `fencedAt`, whether in-flight work drained, the
-  uncertain operations, the destination UID and location (endpoint, bucket,
-  region, prefix), and the name and SHA-256 of every chunk.
-- **Chunks** `konstapel-orphan-<destination UID>-<n>` (each under 512 KiB):
-  every run pinned to the destination, including records already pending
-  deletion, with binding, cluster and namespace scope UIDs, phase, the run's
-  owned key prefix, and its original publication receipt (owned keys,
-  version and upload IDs, commit manifest and archive versions, package
-  digest and size, `publishedAt`, `expiresAt`, cleanup state).
+  presence means the record is complete). It holds the handoff identity, reason,
+  actor and actorUID. It also holds `acceptedAt`, `fencedAt`, whether in-flight
+  work drained, and the uncertain operations. It further holds the destination
+  UID and location (endpoint, bucket, region, prefix), and the name and SHA-256
+  of every chunk.
+- **Chunks** `konstapel-orphan-<destination UID>-<n>` (each under 512 KiB).
+  They list every run pinned to the destination, including records already
+  pending deletion. Each run has binding, cluster and namespace scope UIDs,
+  phase, and the owned key prefix of the run. It also has its original
+  publication receipt. The receipt has the owned keys, version and upload IDs,
+  commit manifest and archive versions, package digest and size,
+  `publishedAt`, `expiresAt` and cleanup state.
 - **Remote state.** The inventory is built from cluster state only. Under the
-  fence the backend is not contacted, so `remoteState: NotEnumerated` says
-  the objects, versions, and incomplete uploads under each owned prefix must
-  be listed at the destination itself.
+  fence the backend is not contacted. `remoteState: NotEnumerated` therefore
+  says that the objects, versions, and incomplete uploads under each owned
+  prefix must be listed at the destination itself.
 - **No credentials.** Credential references are removed from receipts, and
   no evidence bytes are copied.
-- **Failure.** If the ConfigMaps can't be saved, the fence and every
+- **Failure.** If the ConfigMaps cannot be saved, the fence and every
   finalizer stay in place, `Retiring` reports `OrphanInventoryPending`, and
   the save is retried. Retries are idempotent: an existing inventory is kept,
   never rewritten.
@@ -222,7 +230,7 @@ Nothing here contacts storage.
 - A publication becomes `phase: Orphaned`, `availability: Unavailable`,
   `cleanup.state: Orphaned`. Its original receipt is kept: publication ID,
   commit manifest and archive versions, digests, size, `publishedAt`, and
-  `expiresAt`. The expiry is now historical; Konstapel won't delete the
+  `expiresAt`. The expiry is now historical. Konstapel will not delete the
   package when it passes. Managed downloads answer 410.
 - A publication already verified `Deleted` stays `Deleted`.
 - An unfinished run ends `Failed` with `Published=False`
@@ -238,7 +246,7 @@ the destination is deleted. The inventory ConfigMaps remain.
 orphaned evidence again:
 - **Per-run cleanup only.** Publication, recovery, attempt cleanup,
   integrity checks, and retention deletion run per run, under that run's own
-  key prefix, and only for runs that aren't handed off. No worker sweeps a
+  key prefix. They run only for runs that are not handed off. No worker sweeps a
   destination's bucket or prefix. Probes write and remove only their own
   random `konstapel-probe/` keys.
 - **Recreated destinations.** A destination recreated under the same name, or
@@ -300,7 +308,7 @@ Rules:
 - The bucket must follow S3 naming rules. The prefix must be a clean relative
   key prefix.
 - Exactly one credential source is set. Credentials never appear in the
-  destination file; a file containing `secretAccessKey` without a Secret
+  destination file. A file containing `secretAccessKey` without a Secret
   reference is rejected. Credential values are redacted from errors and
   string output.
 - Konstapel never creates buckets or changes bucket configuration.
@@ -311,8 +319,8 @@ Runs published through the legacy file recorded the file's `id`, endpoint,
 bucket, and prefix in their receipt, but no destination UID or region. After
 the upgrade, a run like that is attached to an EvidenceDestination only after
 three things are verified against each other:
-- the receipt;
-- the preserved legacy file;
+- the receipt,
+- the preserved legacy file,
 - exactly one destination that declares the legacy ID.
 
 Nothing is matched by name or location alone, and nothing is taken from the
@@ -332,8 +340,8 @@ current default.
      --from-file=destination.yaml=<old destination file>
    ```
 4. **Declare the destination.** Create an EvidenceDestination with the same
-   location and a `legacy` declaration. `spec.legacy` can be set only when the
-   destination is created, and it never changes.
+   location and a `legacy` declaration. The field `spec.legacy` can be set only
+   when the destination is created. It never changes.
 
    | Legacy file | EvidenceDestination |
    | --- | --- |
@@ -368,9 +376,9 @@ current default.
 
 **What the controller does with each run that has no pin.** This takes no
 storage action except as noted:
-- **Has a receipt.** The legacy ID must be declared by exactly one destination,
-  and the receipt, the preserved file, and that destination must agree on
-  endpoint, bucket, and prefix. The region comes from the preserved file and
+- **Has a receipt.** Exactly one destination must declare the legacy ID. The
+  receipt, the preserved file, and that destination must agree on endpoint,
+  bucket, and prefix. The region comes from the preserved file and
   must match the destination. The run is then pinned like a starting run:
   labelled, destination finalizer added, and `status.destination` recorded
   with `source: Migrated` and `legacy.destinationID`. That recorded
@@ -382,10 +390,10 @@ storage action except as noted:
   (`DestinationUnavailable`) and a new run starts against the selected
   destination.
 - **Publishing, or terminal, without a receipt.** It may own upload attempts at
-  a location that can't be established. It stays blocked, unless its attempts
+  a location that cannot be established. It stays blocked, unless its attempts
   were already cleaned.
 
-**Blocked runs.** A run that can't be migrated keeps its record and finalizer,
+**Blocked runs.** A run that cannot be migrated keeps its record and finalizer,
 touches no storage, and reports `LegacyMigrated=False`. It is checked again
 every 10 minutes and whenever a destination declaring a legacy ID changes. The
 reasons:
@@ -393,7 +401,7 @@ reasons:
 | Reason | Fix |
 | --- | --- |
 | `NoDestination` | Declare the legacy ID on a destination (step 4). |
-| `AmbiguousDestination` | More than one destination declares it, and none is chosen. Delete the extras. Their `legacy` can't be edited. |
+| `AmbiguousDestination` | More than one destination declares it, and none is chosen. Delete the extras. Their `legacy` cannot be edited. |
 | `ConfigurationUnavailable` | Create the preserved ConfigMap or key (step 3). |
 | `LocationMismatch` | The message names the field and all three values. Recreate the destination with the historical location. Never change the receipt. |
 | `DestinationUnavailable` | The declaring destination is being deleted. Recreate it, or hand off the storage. |
@@ -438,8 +446,8 @@ migrated run. Handed-off (orphaned) evidence stays handed off.
    (`workloadIdentity: true`), or create a Secret in the controller namespace
    and reference it as `credentialSecret`.
 5. Create an EvidenceDestination for the bucket (see EvidenceDestination
-   (API)), select it as the central default or in a binding's
-   `destinationRef`, and start the controller with a persistent
+   (API)). Select it as the central default or in a binding's
+   `destinationRef`. Start the controller with a persistent
    `--evidence-staging-dir`. Bindings show `scheduled snapshots are disabled:
    evidence destination DestinationNotReady: ...` until its probe passes.
 
@@ -463,7 +471,7 @@ it wrote. It needs these semantics:
 | Versions | Version IDs match the bucket's versioning mode, and a specific version can be deleted. |
 
 Any failed check makes the backend not ready. Publication must then fail
-visibly; it never falls back to local storage.
+visibly. It never falls back to local storage.
 
 ## Package kinds
 
@@ -484,10 +492,10 @@ inside it, and nothing depends on another package's lifetime or a live
 cluster object. `TestPublishedPackagesKeepTheirMeaningAfterDownload` publishes
 a complete, an incomplete and a diagnostic package, downloads and unpacks each
 archive, and checks the following:
-- the descriptor is unchanged (kind, completeness, outcomes, diagnostic reason)
-  and has the committed digest;
-- every inventoried file verifies;
-- assessment packages still pass full OSCAL reference validation.
+- The descriptor is unchanged (kind, completeness, outcomes, diagnostic reason)
+  and has the committed digest.
+- Every inventoried file verifies.
+- Assessment packages still pass full OSCAL reference validation.
 
 ## Publisher and commit protocol
 
@@ -503,27 +511,28 @@ workload identities:
 ```
 
 1. **Stage** validates the package directory:
-   - the descriptor and its exact file inventory: no traversal, symlinks, or
-     extra files;
-   - for assessment packages, the OSCAL 1.1.3 schemas (from the packaged
-     content) and reference closure;
-   - for controller (v2) captures, engine-policy re-verification;
-   - for namespace packages, the projection.
+   - The descriptor and its exact file inventory: no traversal, symlinks, or
+     extra files.
+   - For assessment packages, the OSCAL 1.1.3 schemas (from the packaged
+     content) and reference closure.
+   - For controller (v2) captures, engine-policy re-verification.
+   - For namespace packages, the projection.
 
    It then builds a deterministic `tar.gz` archive: sorted entries, fixed
    modes, owners, and times, so the same package always yields the same digest.
    The archive is uploaded in a single request, never multipart, with an
    explicit SHA-256. The stored content is verified from the server checksum,
    or by reading it back. ETags are never used as content hashes.
+
    A retry uploads nothing new. If the run is already committed with the same
    content, or an earlier attempt with the same bytes still verifies, Stage
    returns that staging. This covers a lost upload or commit response and a
    receipt that never reached Kubernetes. An attempt that no longer verifies
    is replaced by a fresh upload.
 2. **Publish** creates `commit.json` with `If-None-Match: *`. It records the
-   run, the package and descriptor digests, the archive key and version, and
-   the retention chosen at that first commit. Its successful creation is the
-   publication commit.
+   run, the package and descriptor digests, and the archive key and version. It
+   also records the retention chosen at that first commit. Its successful
+   creation is the publication commit.
    - If the commit already exists for the same content, as after a lost
      response, a retry, or a concurrent attempt, the original receipt is
      returned.
@@ -579,12 +588,12 @@ chart with a populated `EvidenceDestination` carrying a finalizer. The
 check.
 
 **Upgrading from the legacy file with Helm.** `--evidence-destination` was
-removed, so the chart can't run the legacy file mode. Follow
+removed, so the chart cannot run the legacy file mode. Follow
 [Upgrading from the legacy destination file](#upgrading-from-the-legacy-destination-file)
 with two substitutions:
-- in step 1, install the `konstapel-crds` chart (and keep the old controller
-  stopped) instead of applying `config/crd`;
-- where that procedure starts the new controller, install the `konstapel`
+- In step 1, install the `konstapel-crds` chart (and keep the old controller
+  stopped) instead of applying `config/crd`.
+- Where that procedure starts the new controller, install the `konstapel`
   chart.
 
 Declare the `EvidenceDestination` with `spec.legacy` before the runtime chart
@@ -598,11 +607,13 @@ scheduling disabled, and says why.
 `--evidence-staging-dir` (default `/var/lib/konstapel/staging`, created `0700`)
 must be writable and should survive restarts so staged captures can be
 recovered. `--content-root` must name the vendored `content` directory, which
-the exporter copies into each package. A `credentialSecret` is read from the
-controller's namespace (`POD_NAMESPACE`) with an uncached `get`; the generated
-controller Role grants `get` on Secrets in `konstapel-system` only (any name,
-because the name is chosen here; no `list` or `watch`; see
-[Controller ServiceAccount boundary](../charts.md#controller-serviceaccount-boundary)). Values are
+the exporter copies into each package.
+
+A `credentialSecret` is read from the controller's namespace (`POD_NAMESPACE`)
+with an uncached `get`. The generated controller Role grants `get` on Secrets
+in `konstapel-system` only, with any name, because the name is chosen here. It
+grants no `list` or `watch`. See
+[Controller ServiceAccount boundary](../charts.md#controller-serviceaccount-boundary). Values are
 reused for `s3store.CredentialRefresh` (5 minutes), so a rotated Secret takes
 effect without a restart. Starting the controller never contacts the backend:
 a missing Secret or an unreachable or incompatible endpoint shows up as the
@@ -612,17 +623,18 @@ not-ready limitation below.
 **Retention selection.** When a run closes collection, the executor records
 the binding's resolved retention in the run's `status.retention`. At the first
 commit it uses the binding's current retention if the same binding (same UID)
-still exists, so an edit made before the first commit applies. If the binding
-was deleted, or replaced by a new binding with the same name, the run publishes
-with the retention recorded at closure and says so in
+still exists. An edit made before the first commit therefore applies.
+
+The run publishes with the retention recorded at closure if its binding was
+deleted, or replaced by a new binding with the same name. The run says so in
 `publication.retention.bindingConfiguration`. A replacement binding is never
 adopted. After the first commit, the recorded commit retention is fixed (see
 above).
 
 **Receipt recovery.** If the commit succeeds but the run's status update
 fails, the run stays `Publishing`. The next reconcile, on any leader, stages
-and publishes again. That uploads nothing and returns the original receipt,
-so the run records the original digest, `publishedAt`, `expiresAt` and
+and publishes again. That uploads nothing and returns the original receipt.
+The run therefore records the original digest, `publishedAt`, `expiresAt` and
 namespace scope, and the request completes with the original publication ID.
 
 **Attempt cleanup.** Each attempt directory
@@ -633,8 +645,9 @@ identified. Once a run is `Completed` or `Failed`, the executor calls
 other attempt directories, keeping the committed attempt and `commit.json`. It
 also aborts incomplete multipart uploads under the run's prefix. A directory
 without an owner record naming the run, a key outside an attempt directory,
-and anything outside the run's prefix are never deleted. The run's
-`AttemptsCleaned` condition records the result. A failure is
+and anything outside the run's prefix are never deleted.
+
+The run's `AttemptsCleaned` condition records the result. A failure is
 `CleanupPending` and is retried every minute, and after a restart, since
 terminal runs are re-listed. Cleanup needs `ListBucketVersions` (or
 `ListBucket`), `GetObject`, `DeleteObject`/`DeleteObjectVersion`,
@@ -650,8 +663,8 @@ destination is ready again.
 
 Credentials for a `credentialSecret` destination are read from that Secret in
 the controller's own namespace (keys `accessKeyID` and `secretAccessKey` by
-default) each time a client is built, so a rotated Secret takes effect. A
-missing Secret or key names the Secret and key, never their values. TLS
+default) each time a client is built. A rotated Secret therefore takes
+effect. A missing Secret or key names the Secret and key, never their values. TLS
 verification cannot be disabled: an untrusted endpoint fails until its CA is in
 `caBundle`.
 
@@ -665,12 +678,14 @@ currently valid, covers those names and chains to that CA), and `--audience`
 serves a rotated certificate once it passes the same checks. `GET /readyz`
 fails while the files are invalid or the served certificate has expired, and
 `GET /healthz` reports only that the process is serving. Neither probe needs a
-token. Its service account needs
+token.
+
+The service account of the download server needs
 `config/rbac/evidence-download.yaml`. That file holds a ClusterRole with
 TokenReview and SubjectAccessReview `create` plus read on requests, runs,
-namespaces, destinations and supporting-evidence attachments, and for a
-`credentialSecret` destination a Role reading that Secret. Bind both to the
-download service account only.
+namespaces, destinations and supporting-evidence attachments. It also holds,
+for a `credentialSecret` destination, a Role reading that Secret. Bind both to
+the download service account only.
 
 | Route | Caller needs (SubjectAccessReview) | Serves |
 | --- | --- | --- |
@@ -688,10 +703,10 @@ Each request is checked as follows:
    revoking a role stops the next download. Bytes already received cannot be
    revoked.
 3. The object is resolved and checked:
-   - the request UID must match `?uid=`;
-   - the namespace's current UID must equal the request's recorded
-     `namespaceUID`, so a recreated namespace is refused;
-   - the run must be that request's namespace-scoped run, and its publication
+   - The request UID must match `?uid=`.
+   - The current UID of the namespace must equal the recorded `namespaceUID` of
+     the request, so a recreated namespace is refused.
+   - The run must be that request's namespace-scoped run, and its publication
      must be the request's `artifactRef`.
 
    A team permission never reaches a full-binding run, a sibling namespace, or
@@ -699,11 +714,11 @@ Each request is checked as follows:
    accepted as addresses.
 4. The committed archive is fetched into bounded temporary storage
    (`--max-temp-bytes`, `--max-concurrent`). Its size and SHA-256 are checked
-   against the run's receipt and the stored commit before any byte is sent, and
-   the temporary file is always removed.
+   against the run's receipt and the stored commit before any byte is sent.
+   The temporary file is always removed.
 5. For a signed publication, the signature is checked with the archive
-   ([evidence signing](evidence-signing.md#download-a-signed-package)), and
-   neither artifact is served unless the pair verifies.
+   ([evidence signing](evidence-signing.md#download-a-signed-package)).
+   Neither artifact is served unless the pair verifies.
 
 A successful response is `Cache-Control: private, no-store`, with
 `Repr-Digest: sha-256=:…:`, `X-Konstapel-Publication`,
@@ -740,13 +755,13 @@ on a disposable cluster against the pinned S3 test service:
 1. The manager publishes a team request's package through the real
    publisher.
 2. A namespace service account bound to the requester role gets a token for
-   the `konstapel-download` audience and downloads the package. The archive
-   unpacks into a namespace-scoped package of the team's own namespace UID,
-   and it passes the publisher's full validation (inventory, OSCAL schemas and
-   references, engine-policy provenance, namespace projection).
-3. The same token gets 403 for the full-binding run, for its own run through
-   the platform route, for a sibling namespace, and for a wrong request UID.
-   A token for the API server audience gets 401.
+   the `konstapel-download` audience. It then downloads the package. The
+   archive unpacks into a namespace-scoped package of the team's own namespace
+   UID. The package passes the publisher's full validation (inventory, OSCAL
+   schemas and references, engine-policy provenance, namespace projection).
+3. The same token gets 403 for the full-binding run and for its own run through
+   the platform route. It also gets 403 for a sibling namespace and for a wrong
+   request UID. A token for the API server audience gets 401.
 4. After the RoleBinding is deleted, the next download gets 403.
 
 Error bodies never contain storage locations, credentials, tokens, or another
@@ -773,15 +788,15 @@ records the suite against the pinned test service:
 All modes used server SHA-256 checksums and enforced create-if-absent. The
 same run publishes a complete package to each mode (`TestPublisherRoundTrip`):
 
-- stage and commit;
-- an idempotent retry returning the original receipt;
-- refusal of conflicting content;
-- the downloaded archive matching its committed SHA-256;
-- `publishedAt` within clock tolerance of the server's commit time;
-- deletion after expiry, leaving no owned versions or delete markers;
-- no re-upload on retry, receipt recovery by a new leader, and attempt cleanup
-  (an interrupted attempt and a real incomplete multipart upload are removed,
-  an unrelated object in the same bucket survives).
+- Stage and commit.
+- An idempotent retry returning the original receipt.
+- Refusal of conflicting content.
+- The downloaded archive matching its committed SHA-256.
+- `publishedAt` within clock tolerance of the server's commit time.
+- Deletion after expiry, leaving no owned versions or delete markers.
+- No re-upload on retry, receipt recovery by a new leader, and attempt cleanup.
+  The cleanup removes an interrupted attempt and a real incomplete multipart
+  upload. An unrelated object in the same bucket survives.
 
 | Backend | Status |
 | --- | --- |
@@ -807,17 +822,17 @@ capped at 512 MiB because they are uploaded in a single request.
 CI acceptance: main-branch run [42491849299](https://github.com/backend-bunny/Konstapel/actions/runs/42491849299) for `9f130990a348ea23b1e4fefc02baf3bba6c2415a`. Every
 group passed. The S3 behaviour is exercised by:
 - `storage`: destinations, pins, downloads, retention, orphaning, legacy
-  migration;
-- `recovery`: outages, faults, handover recovery and loss;
-- `charts` and `availability`: publication from the Helm-installed image;
+  migration.
+- `recovery`: outages, faults, handover recovery and loss.
+- `charts` and `availability`: publication from the Helm-installed image.
 - `admission`: the preserved prototype runner validation (`konstapel
   acceptance`/`validate`, the upstream Chainsaw fixtures, the offline replay).
 
 Each group tears down its own cluster and S3 container.
 `TestLiveOrphanFence` closes its intentional orphan handoff through the
-documented operator path ([Removing the inventory](#recovery-and-handoff-walkthrough)):
-it keeps the inventory as evidence (run identities, keys and receipts, no
-credentials), then deletes the handoff's ConfigMaps by label.
+documented operator path ([Removing the inventory](#recovery-and-handoff-walkthrough)).
+It keeps the inventory as evidence (run identities, keys and receipts, no
+credentials). It then deletes the handoff's ConfigMaps by label.
 
 Run the suite against a disposable, test-owned instance:
 
@@ -825,11 +840,11 @@ Run the suite against a disposable, test-owned instance:
 devbox run -- scripts/s3-compat.sh /tmp/konstapel-s3-compat
 ```
 
-The script starts the pinned image with random credentials on a loopback port,
-creates one test bucket per versioning mode inside that container, writes
-`s3-compat.json` and the log to the output directory, and always removes the
-container. Renovate updates the image pin; `task deps:check` requires it to
-carry a full digest.
+The script starts the pinned image with random credentials on a loopback port.
+It creates one test bucket per versioning mode inside that container. It writes
+`s3-compat.json` and the log to the output directory. It always removes the
+container. Renovate updates the image pin. The command `task deps:check`
+requires the pin to carry a full digest.
 
 The suite refuses to run unless the endpoint is the loopback service the
 script started (`requireTestOwned`), because it creates buckets. Its objects
@@ -854,13 +869,13 @@ write to storage. Runs carry no owner reference to their binding or request.
   owned object version and delete marker under the run's prefix. Then it
   verifies that none remain and records `publication.phase: Deleted`,
   `availability: Expired` and `cleanup.state: Deleted`. Only then is the
-  finalizer removed. A run that was marked for deletion then goes away; one
-  that wasn't keeps that small tombstone.
+  finalizer removed. A run that was marked for deletion then goes away. A run
+  that was not marked for deletion keeps that small tombstone.
 - **Failures are truthful and retried.** Storage refusing deletion (object
   lock, legal hold, `AccessDenied`) is `RetentionBlocked`. Other errors, or
   versions that remain after deletion, are `DeletionFailed`. Either way the
-  run keeps its commit and ownership metadata, records attempts and the
-  last error, and retries with backoff from one minute to one hour. Konstapel
+  run keeps its commit and ownership metadata and records attempts and the
+  last error. The run retries with backoff from one minute to one hour. Konstapel
   never requests bypass permissions. An administrator resolves the lock or
   permission.
 - **Availability before expiry** is re-checked at most once a day
@@ -868,7 +883,7 @@ write to storage. Runs carry no owner reference to their binding or request.
   check reads only the archive's metadata: it must exist with its committed
   size and, where the service returns it, its committed SHA-256. A missing
   archive gives `availability: Unavailable` with failure reason
-  `ObjectMissing`; a size or checksum mismatch gives `IntegrityFailed`. The
+  `ObjectMissing`. A size or checksum mismatch gives `IntegrityFailed`. The
   assessment summary, receipt and expiry never change. If the same bytes are
   restored, availability returns to `Available`. A storage outage leaves the
   last known availability. Downloads verify the full SHA-256 on every request
@@ -912,7 +927,9 @@ committed before the edit keeps its original expiry wherever it is stored.
 storage means creating a new `EvidenceDestination` and switching the
 binding's `destinationRef` or the central default. Runs already started stay
 pinned to the old destination, and their packages are downloaded, checked and
-deleted there until expiry. Later runs use the new one. Then delete the old
+deleted there until expiry. Later runs use the new one.
+
+Then delete the old
 destination. It retires (see Retirement): it refuses new runs, finishes its
 obligations, and is released when none remain. A name recreated for a
 different location is a new UID and never serves the old packages.
@@ -951,18 +968,18 @@ days:
 `TestLiveDestinationPins` covers destination pinning, retirement and
 finalization in the same short-duration way:
 1. Two destinations on the test service are probed `Ready`.
-2. A run pins the default destination. The default switches mid-run, the run
+2. A run pins the default destination. The default switches mid-run. The run
    still commits at its pinned prefix, and the next run commits at the new
    one.
 3. dp-primary's credential Secret reference is pointed at a missing Secret. It
    reports `Ready=False`, naming the Secret but no credential material, and
-   doesn't fall back to dp-secondary's Secret. It is then pointed at a rotated
+   does not fall back to dp-secondary's Secret. It is then pointed at a rotated
    Secret and its original Secret is deleted.
 4. Both destinations are then deleted with a 150s binding retention, on a
    bucket with versioning enabled. Each stays `Retiring` with its retained
-   package counted. It is released only after that package expires and every
-   version and delete marker of it is gone. dp-primary's is removed through
-   the rotated credentials.
+   package counted. Each is released only after that package expires, and only
+   when every version and delete marker of it is gone. The package of dp-primary
+   is removed through the rotated credentials.
 
 `TestLiveIntegratedAssessments` runs continuous assessments end to end
 through destinations on the S3 test service:
@@ -992,14 +1009,14 @@ through a pinned destination:
    version and leaves a `Deleted` tombstone.
 4. **Binding deleted during an outage.** A binding is deleted while its run
    publishes against a storage outage. The run publishes with its recorded
-   retention when storage returns, and a binding recreated under the same
+   retention when storage returns. A binding recreated under the same
    name never adopts it.
 5. **RBAC revoked.** Revoking a platform operator's binding makes downloads
    answer 403.
 
 ## Recovery and handoff walkthrough
 
-Two different mechanisms deal with storage that Konstapel can't finish
+Two different mechanisms deal with storage that Konstapel cannot finish
 normally. They never overlap:
 
 | | Automatic abandoned-attempt cleanup | Explicit Orphan handoff |
@@ -1018,7 +1035,7 @@ newer evidence under an old run's identity.
 
 - **Backend outage while publishing.** The run stays `Publishing`, with
   `Published=False` (`Retrying`) and the cause. Its frozen package
-  (`status.descriptorSha256`) doesn't change. Retries continue for 5 minutes
+  (`status.descriptorSha256`) does not change. Retries continue for 5 minutes
   after collection closes. If the backend returns in time, the same package
   is committed exactly once. Otherwise the run ends `Failed`
   (`PublicationFailed`, with the cause). Its assessment summary is kept, and
@@ -1043,7 +1060,7 @@ newer evidence under an old run's identity.
   (`TestCleanupAttemptsKeepsCommittedAndUnowned`, `TestCleanupAttemptsWithoutCommit`).
 - **Destination change.** Runs keep their pinned destination, and history is
   served and deleted there (see Changing the destination). A destination that
-  can't finish retiring is `RetirementBlocked` with named blockers (see
+  cannot finish retiring is `RetirementBlocked` with named blockers (see
   Blocked retirement). If its storage will never be reachable or cleanable
   again, the remedy is an Orphan handoff, not deleting the prefix by hand.
 - **Orphaned evidence.** None of the automatic paths above runs for it, at
@@ -1072,9 +1089,9 @@ as described under Recovery.
 
 **2. Choosing Orphan.** Hand the storage off when Konstapel should stop
 managing it, for example:
-- the backend is decommissioned or permanently unreachable;
-- the bucket is transferred to another owner or retention regime;
-- a lock blocks deletion and won't be lifted.
+- The backend is decommissioned or permanently unreachable.
+- The bucket is transferred to another owner or retention regime.
+- A lock blocks deletion and will not be lifted.
 
 Request it with a reason, before deletion or as an escalation of a
 terminating destination. Admission records you as the actor.
@@ -1087,13 +1104,13 @@ kubectl delete evidencedestination primary --wait=false                       # 
 ```
 
 Acceptance on deletion is irreversible. Konstapel then:
-- fences the destination;
-- saves the inventory;
-- marks every pinned run (see Orphaned disposition);
+- fences the destination,
+- saves the inventory,
+- marks every pinned run (see Orphaned disposition),
 - releases the destination.
 
 None of this needs the backend. If `Retiring` shows `OrphanInventoryPending`,
-the inventory couldn't be saved yet. Typical causes are ConfigMap quota or
+the inventory could not be saved yet. Typical causes are ConfigMap quota or
 RBAC in `konstapel-system`. The fence and finalizers hold until it succeeds.
 
 **3. Export the inventory.** The header is complete once it exists:
@@ -1111,25 +1128,25 @@ kubectl -n konstapel-system get configmap konstapel-orphan-$uid -o jsonpath='{.d
 - **Chunks.** Each run entry has its `ownedPrefix` and, where it published,
   its original receipt: commit manifest and archive keys and versions,
   `packageSha256`, `packageSize`, `publishedAt` and `expiresAt`.
-- **Lost UID.** If you didn't note the UID, list the labels:
+- **Lost UID.** If you did not note the UID, list the labels:
   `kubectl -n konstapel-system get configmap -l compliance.erenius.io/orphan-handoff -L compliance.erenius.io/orphan-handoff`.
 
 **4. What users see.**
 - **Completed runs:** `publication.phase: Orphaned`, `availability:
   Unavailable`, `cleanup.state: Orphaned`, with the original receipt. Managed
-  downloads answer 410. Bytes already downloaded aren't revoked.
+  downloads answer 410. Bytes already downloaded are not revoked.
 - **Interrupted runs:** they end `Failed`, `Published=False`
   (`DestinationOrphaned`), and never claim success.
 - **Deleted records:** they stay `Deleted`.
 - **New runs:** bindings that selected the destination need a new one.
-- **Supporting-evidence attachments:** they aren't in the inventory yet.
+- **Supporting-evidence attachments:** they are not in the inventory yet.
   Their transfers answer 410, and they keep the destination from being
   released until an administrator takes over their storage and releases
   them ([supporting evidence](../supporting-evidence.md#a-destination-handed-off-to-an-operator)).
 
 **5. External recovery and cleanup are the operator's job.**
 - **Unreachable storage.** The inventory's `remoteState` is `NotEnumerated`,
-  because Konstapel didn't contact the backend. When the storage is
+  because Konstapel did not contact the backend. When the storage is
   reachable, enumerate each run's `ownedPrefix`, including every version,
   delete marker and incomplete upload:
 
@@ -1142,7 +1159,7 @@ kubectl -n konstapel-system get configmap konstapel-orphan-$uid -o jsonpath='{.d
   prefixes is still there, and object locks still apply.
 - **Uncertain operations.** These were in flight at the fence (for example a
   publication), and their outcome is unknown. A `commit.json` under the
-  run's prefix means that commit completed, even if the run doesn't record
+  run's prefix means that commit completed, even if the run does not record
   it.
 - **Moving evidence.** Copy the receipt's archive version and check it
   against `packageSha256` and `packageSize`.
@@ -1154,8 +1171,8 @@ kubectl -n konstapel-system get configmap konstapel-orphan-$uid -o jsonpath='{.d
   `kubectl -n konstapel-system delete configmap -l compliance.erenius.io/orphan-handoff=$uid`.
 
 **6. Last resort: removing finalizers by hand.** Use this only when the
-controller can't finish, for example because it is uninstalled, or the
-inventory can never be saved. Export first, because removing a finalizer
+controller cannot finish. Examples are an uninstalled controller and an
+inventory that can never be saved. Export first, because removing a finalizer
 deletes the record Konstapel would otherwise keep:
 
 ```sh
@@ -1212,7 +1229,7 @@ Every replica counts its own publication and cleanup attempts in
 (`operation="evidence_publication"` and `"evidence_cleanup"`):
 
 - Publication: a failed stage, or each commit result, is one attempt.
-- Cleanup: each expiry deletion is one attempt; a package that is already gone
+- Cleanup: each expiry deletion is one attempt. A package that is already gone
   counts as success.
 - The counters reset when the process restarts.
 
