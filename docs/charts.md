@@ -466,7 +466,7 @@ Deployments; the chart adds no permission. It doesn't follow a download
 service deployed outside the chart. Rolling the download service back below
 this version while protected packages are retained remains unsupported.
 
-`TestLiveHelmSupportingEvidence` (the `charts` group) installs both charts
+`TestLiveHelmSupportingEvidence` (the `chart-integrations` group) installs both charts
 with non-default `download.attachments` values and checks them on every
 ready download replica. A document above the chart's upload limit is refused
 with 413, and one uploaded through the installed Service by the shipped
@@ -941,7 +941,7 @@ configuration, the non-chart order and these effects are documented in
     gated ClusterRole.
   - The `testdata/charts/konstapel/*exception*.yaml` fixtures check the
     refusals and the schema.
-- `TestLiveHelmExceptionWebhooks` (the `charts` group) runs the cert-manager
+- `TestLiveHelmExceptionWebhooks` (the `chart-integrations` group) runs the cert-manager
   mode on the packaged image, in order:
   1. A default install has nothing of the feature.
   2. The webhooks are enabled. They pass `VerifyProtection`, the injected CA
@@ -1004,7 +1004,7 @@ reported as `500 invalid bearer token`. If the API server cannot be reached,
 any request without a cached answer is refused: failures close, never open.
 Check these bounds again when upgrading controller-runtime.
 
-`TestLiveHelmMetrics` (the `charts` group) installs the chart with
+`TestLiveHelmMetrics` (the `chart-integrations` group) installs the chart with
 cert-manager TLS and a reader in another namespace, and checks:
 
 - the reader scrapes;
@@ -1013,8 +1013,8 @@ cert-manager TLS and a reader in another namespace, and checks:
 - a certificate reissued by cert-manager is served without a pod restart;
 - deleting the reader binding stops scraping within the 5-minute bound.
 
-`TestLiveHelmMonitoring` (the `monitoring` group) repeats the reader and
-revocation checks as a real Prometheus, while a replica is replaced (see
+`TestLiveHelmMonitoringFailover` (the `monitoring-failover` group) repeats the
+reader and revocation checks as a real Prometheus, while a replica is replaced (see
 [Verified Operator setup](#verified-operator-setup)).
 
 Credential access, rotation and reader identities for the monitoring system
@@ -1171,16 +1171,18 @@ monitoring acceptance, described next.
 
 #### Verified Operator setup
 
-`TestLiveHelmMonitoring` (the `monitoring` group) runs the setup above against a
-real Prometheus Operator, so the documented values are exercised rather than
-only rendered. `scripts/acceptance.sh` installs the Operator from its pinned
+`TestLiveHelmMonitoring` (the `monitoring` group) and
+`TestLiveHelmMonitoringFailover` (the `monitoring-failover` group) use the setup
+above with a real Prometheus Operator. Thus the tests use the documented values,
+and do not only render them. `scripts/acceptance.sh` installs the Operator from its pinned
 release bundle (`scripts/fetch-operator-crds.sh --bundle`: `bundle.yaml`
 checked against `KONSTAPEL_PROMETHEUS_OPERATOR_BUNDLE_SHA256`, with the
 operator and config-reloader images replaced by their digest-pinned
 `KONSTAPEL_PROMETHEUS_OPERATOR_IMAGE` and
 `KONSTAPEL_PROMETHEUS_CONFIG_RELOADER_IMAGE`). The Prometheus it manages runs
 `KONSTAPEL_PROMTOOL_IMAGE`, the same pinned image as the rule tests.
-`task deps:check` keeps those pins on one Operator release. The test then:
+`task deps:check` keeps those pins on one Operator release. Each test does
+these steps on its own disposable cluster:
 
 1. installs the chart with `metrics.readers` naming a ServiceAccount in another
    namespace and `metrics.serviceMonitor.labels` / `metrics.prometheusRule.labels`
@@ -1202,13 +1204,16 @@ operator and config-reloader images replaced by their digest-pinned
    `serviceAccountToken` mode, which uses `bearerTokenFile`, is rejected and its
    targets vanish; `helm upgrade` to `authorization.mode=secret` with a token
    Secret in the release namespace brings them back up;
-7. runs the [integrated acceptance](integration/metrics.md#integrated-acceptance)
-   on the same release and Prometheus: tuned rules through `helm upgrade`,
-   real producer failures and recoveries evaluated by the starter alerts,
-   binding recreation, leader loss and restart, certificate and token
-   rotation, and finally deletes the `konstapel-metrics-reader` binding while
-   a replica is replaced, measuring how long until every Prometheus target
-   reports `403`, and restores it;
+7. runs a part of the
+   [integrated acceptance](integration/metrics.md#integrated-acceptance) on
+   the same release and Prometheus. Both tests set tuned rules through
+   `helm upgrade`. `TestLiveHelmMonitoring` then causes real producer failures
+   and recoveries, which the starter alerts evaluate, and recreates a binding.
+   `TestLiveHelmMonitoringFailover` then stops and restarts the leader, and
+   rotates the certificate and the token. Then it deletes the
+   `konstapel-metrics-reader` binding and replaces a replica. It measures
+   the time until every Prometheus target reports `403`, and then it restores
+   the binding;
 8. deletes the Prometheus and fails if any of its Pods remain. The disposable
    cluster, and with it the Operator, is removed by the acceptance teardown;
    the test S3 service and fault proxy containers are removed by the test.

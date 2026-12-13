@@ -992,7 +992,7 @@ and status.
 - **Failover measurements are not service levels.** Only two replicas, the
   listed failure cases and short windows are covered
   ([availability](integration/availability.md#failover-under-traffic)). The
-  three-node `availability` group starves on a shared small host. CI and the
+  three-node `availability` and `failover` groups starve on a shared small host. CI and the
   release workflow are the gate.
 - **Upgrade probed once by hand.** The 0.5.0 to 0.6.0 upgrade was run once
   by hand on kind ([upgrading from 0.5.0](#upgrading-from-050)). It is not

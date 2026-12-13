@@ -3,7 +3,7 @@
 package controller
 
 // Failover under traffic on the Helm-installed controller
-// (add-controller-high-availability 5.3, 5.6; group "availability", one control
+// (add-controller-high-availability 5.3, 5.6; group "failover", one control
 // plane running Kyverno and two workers). Both charts run the packaged
 // image with two replicas, operator TLS and authenticated metrics. Traffic
 // runs for the whole test, and each event is judged by what clients,

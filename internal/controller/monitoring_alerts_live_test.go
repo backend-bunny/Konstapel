@@ -3,8 +3,9 @@
 package controller
 
 // Integrated monitoring acceptance (add-prometheus-observability 6.2, 6.3).
-// TestLiveHelmMonitoring (monitoring_helm_live_test.go) runs these phases on
-// its Helm-installed controller and its real Prometheus: every signal below
+// TestLiveHelmMonitoring (6.2) and TestLiveHelmMonitoringFailover (6.3), in
+// monitoring_helm_live_test.go, run these phases on their Helm-installed
+// controller and their real Prometheus: every signal below
 // is produced by the controller from a real failure, scraped over verified
 // TLS by Prometheus and evaluated by Prometheus's rule engine against the
 // chart's rendered PrometheusRule. Alert states come from the Prometheus

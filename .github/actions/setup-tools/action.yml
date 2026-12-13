@@ -7,6 +7,11 @@ inputs:
   user-namespaces:
     description: Allow and smoke-test unprivileged user namespaces on disposable CI runners
     default: 'false'
+  go-cache:
+    description: >-
+      "save" restores the Go module and build caches and saves them under a new
+      per-commit key at the end of the job; anything else only restores them
+    default: 'restore'
 runs:
   using: composite
   steps:
@@ -14,18 +19,37 @@ runs:
       with:
         devbox-version: '0.23.0'
         enable-cache: 'true'
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Go keys cached cgo output by compiler version, not by its Nix store
+    # path, and runtime/cgo records the C toolchain's glibc loader path. A
+    # build cache from another devbox.lock links test binaries against a
+    # loader this runner may not have (fork/exec ...test: no such file or
+    # directory), so only reuse caches made with the same lock.
+    #
+    # A cache entry is never overwritten, so the key ends with the commit: a
+    # saving job stores a fresh entry and every job restores the newest one
+    # by prefix. Only jobs that pass go-cache: save (the full checks on main)
+    # store an entry, about 1 GB each; the others restore only, so the
+    # repository's cache quota is not filled by every PR and matrix job.
+    - if: inputs.go-cache == 'save'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/go/pkg/mod
           ~/.cache/go-build
-        # Go keys cached cgo output by compiler version, not by its Nix store
-        # path, and runtime/cgo records the C toolchain's glibc loader path. A
-        # build cache from another devbox.lock links test binaries against a
-        # loader this runner may not have (fork/exec ...test: no such file or
-        # directory), so only reuse caches made with the same lock.
-        key: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-${{ hashFiles('go.sum') }}
-        restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-${{ hashFiles('go.sum') }}-
+          go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-
+    - if: inputs.go-cache != 'save'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-${{ hashFiles('go.sum') }}-
+          go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devbox.lock') }}-
     - name: Allow unprivileged user namespaces
       if: inputs.image == 'true' || inputs.user-namespaces == 'true'
       shell: bash
