@@ -82,7 +82,7 @@ Every changed path goes through the rules in `scripts/ci/scope-rules.json`. A ru
 | Other `docs/` files and OpenSpec files | The Python tests (they read some `openspec/` and `docs/` files) |
 | `README.md`, root prose, `docs/research/`, `docs/architecture/`, `site/` sources | Nothing, apart from the documentation site build |
 | `site/package.json`, `site/package-lock.json` | `deps:check` |
-| `charts/konstapel/dashboards/**`, `charts/konstapel/templates/*dashboard*`, the `KONSTAPEL_GRAFANA_*` and `KONSTAPEL_BROWSER_*` pins of `scripts/runtime.env`, `scripts/fetch-grafana-operator.sh`, `testdata/charts/grafana-operator/`, `testdata/observability/dashboard-*.test.yml` and the Grafana live test files | The Go tests that read the file, the Python tests, the promtool tests and live acceptance of the `monitoring` group only. A pin change also runs `deps:check`. The change of `scripts/runtime.env` must touch only these pins |
+| `charts/konstapel/dashboards/**`, `charts/konstapel/templates/*dashboard*`, the `KONSTAPEL_GRAFANA_*` and `KONSTAPEL_BROWSER_*` pins of `scripts/runtime.env`, `scripts/fetch-grafana-operator.sh`, `testdata/charts/grafana-operator/`, `testdata/observability/dashboard-*.test.yml` and the Grafana live test files | The Go tests that read the file, the Python tests, the promtool tests and live acceptance (all groups). A pin change also runs `deps:check`. The change of `scripts/runtime.env` must touch only these pins |
 | `go.mod`, `go.sum`, `api/**`, `proto/**`, `.github/**`, `scripts/**` (except `scripts/docs-site.sh`), `Taskfile.yml`, `devbox.*`, other chart files, other `scripts/runtime.env` lines, `config/`, `content/`, `testdata/`, bundles, and any path no rule covers | Everything |
 | An empty diff, an unreadable diff, missing revisions, a main push, a schedule, a manual run | Everything |
 
@@ -110,9 +110,7 @@ The default revision is `HEAD`. `--worktree` shows tests that you did not commit
 
 In CI, the `checks` job summary shows the selection. A "Selection reasons" table has one row for each changed path. The row shows the rule that matched, what it runs, and the selected packages, each with the revision that named it. A "Diagnostics" list says why the classifier widened a run and how to fix it. The `image` job summary shows the same diagnostics.
 
-The classifier writes these as the job outputs `reasons`, `diagnostics` and `acceptance-groups`. Each output is on one line. It has at most 50 paths and 20 diagnostics, with a count of the items that the classifier left out.
-
-A rule can name `groups`. Then a change that the rule matches runs only these live groups, and only if the rule itself requires acceptance. Acceptance that code, a test reader or an unresolved read requires always runs every group. An unknown group name also runs every group. The output `acceptance-groups` is the matrix of the `acceptance-live` job. The output `scoped-acceptance-groups` shows the selection in shadow mode.
+The classifier writes these as the job outputs `reasons`, `diagnostics` and `acceptance-groups`. Each output is on one line. It has at most 50 paths and 20 diagnostics, with a count of the items that the classifier left out. The acceptance groups are all of them or none, because acceptance is not narrowed per group.
 
 `SCOPE_ENFORCE` is a repository variable that only the maintainer sets. While it is not `true` (shadow mode), the whole suite runs as before, and live acceptance follows the original prose allowlist. The classifier still computes its selection, and the `checks` job summary shows it. `::warning::` annotations name any failing step or Go package that the selection would skip. When `SCOPE_ENFORCE` is `true`, pull requests run only the selected steps. Unset the variable to return to shadow mode. No code change is necessary.
 
@@ -131,7 +129,7 @@ Live acceptance is binary for now. It runs all groups or none. In shadow mode, t
 
 The allowlist inspects the complete Git diff, including deletions and both sides of renames. The system cancels only superseded PR runs. Main runs remain available for publication.
 
-The `acceptance-live` matrix runs every group in `scripts/acceptance-groups.json` concurrently. A pull request with an enforced selection can run fewer groups. Main pushes, releases and shadow mode always run every group. Each group has its own runner, its own disposable kind cluster, and test-owned S3 and registry services:
+The `acceptance-live` matrix runs every group in `scripts/acceptance-groups.json` concurrently. Each group has its own runner, its own disposable kind cluster, and test-owned S3 and registry services:
 
 | Group | Coverage |
 | --- | --- |

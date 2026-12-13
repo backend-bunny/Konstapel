@@ -16,9 +16,7 @@ Writes key=value lines for $GITHUB_OUTPUT:
   reasons           per changed path: the rule that matched, the steps it feeds
                     and the readers selected (with the revision that named each)
   diagnostics       why the run was widened, and how to fix it
-  acceptance-groups the live acceptance groups that will run (all, a rule's
-                    narrower list when selection is enforced, or none)
-  scoped-acceptance-groups the groups the rules selected, whatever the mode
+  acceptance-groups the live acceptance groups that will run (all, or none)
   scoped-*          the selection the rules computed, whatever the mode
   enforce           true when selection is applied; otherwise (shadow) the
                     legacy decision is applied and everything still runs
@@ -27,13 +25,10 @@ Writes key=value lines for $GITHUB_OUTPUT:
 
 `--print-map [--rev REV | --worktree]` prints the derived input map instead.
 
-A rule may name `groups`: then a change it matches requires only those live groups,
-and only when the rule itself demands acceptance. A change that needs acceptance for
-any other reason (code, a reader found in the input map, an unresolved read), a path
-that needs no rule groups, or a group name that does not exist selects every group.
-A rule may also name `variables`: it then applies to a KEY=value file only when every
+A rule may name `variables`: it then applies to a KEY=value file only when every
 changed line sets a variable that one of the patterns matches. Any other line, or a
-diff that cannot be read, leaves the rule unmatched, so the full run follows.
+diff that cannot be read, leaves the rule unmatched, so the full run follows. It
+never changes which live groups run: acceptance stays all-or-nothing.
 
 Fails closed: an unreadable or empty diff, missing revisions, any event but a
 pull request, a path that no rule covers, and any error computing the Go closure
@@ -93,8 +88,6 @@ class Result:
         self.full = None  # reason, when everything must run
         self.steps = dict.fromkeys(STEPS, False)
         self.acceptance = False
-        self.groups = set()  # live groups named by the rules that alone demanded acceptance
-        self.all_groups = False  # acceptance was needed for a reason no rule narrows
         self.closure = set()  # code changed here: these packages and everything importing them
         self.direct = set()  # data read here: only these packages' own tests are affected
         self.wildcard = set()  # packages selected because their reads cannot be resolved
@@ -181,16 +174,10 @@ def classify_paths(paths, rules, inputs, pins=None):
         wildcard = inputs.get("wildcard", {}) if non_inert else {}
         result.direct.update(wildcard)
         result.wildcard.update(wildcard)
-        wildcard_tagged = any(f["tagged"] for entry in wildcard.values() for f in findings_of(entry))
-        if wildcard_tagged:
+        if any(f["tagged"] for entry in wildcard.values() for f in findings_of(entry)):
             acceptance_needed = True  # a live test may read the changed path
         if acceptance_needed:
             result.acceptance = True
-            rule_groups = matched.get("groups") if matched else None
-            if rule_groups and needs.get("acceptance") is True and not wildcard_tagged:
-                result.groups.update(rule_groups)
-            else:
-                result.all_groups = True
         result.reasons.append({
             "path": path,
             "rule": (matching_pattern(path, matched["match"]) if matched
@@ -295,7 +282,10 @@ def changed_paths(base, head, root):
 
 def full_selection(reason, diagnostics=(), reasons=()):
     return {"required": True, "reason": reason, "steps": dict.fromkeys(STEPS, True), "packages": "./...",
-            "reasons": list(reasons), "diagnostics": list(diagnostics), "groups": None}
+            "reasons": list(reasons), "diagnostics": list(diagnostics)}
+
+
+REVISION_PRIORITY = {"tested": 0, "head": 1, "base": 2}
 
 
 def pin_changes(root, base, head, paths, rules):
@@ -322,14 +312,6 @@ def pin_changes(root, base, head, paths, rules):
             names.add(name.group(1))
         found[path] = names
     return found
-
-
-def scoped_groups(result):
-    """The live groups the rules selected: a list, or None for every group."""
-    return sorted(result.groups) if result.acceptance and not result.all_groups and result.groups else None
-
-
-REVISION_PRIORITY = {"tested": 0, "head": 1, "base": 2}
 
 
 def build_inputs(root, base, head):
@@ -427,7 +409,7 @@ def decide(root, env):
             note = f"{go_note} Run all Go tests here; run the classifier in the pinned Devbox environment to select packages."
             return {"required": result.acceptance, "reason": "No usable Go to select packages; run all Go tests.",
                     "steps": steps, "packages": "./...", "reasons": result.reasons,
-                    "diagnostics": [*diagnostics, note], "groups": scoped_groups(result)}, legacy, needs_go
+                    "diagnostics": [*diagnostics, note]}, legacy, needs_go
         try:
             selected, example = go_closure(result.closure, result.direct, root, rules["code"]["example-when-selected"])
         except (RuntimeError, subprocess.TimeoutExpired, OSError) as error:
@@ -443,7 +425,7 @@ def decide(root, env):
         packages = ""
     reason = "Selected by path rules: " + (", ".join(k for k, v in steps.items() if v) or "no checks")
     return {"required": result.acceptance, "reason": reason, "steps": steps, "packages": packages,
-            "reasons": result.reasons, "diagnostics": diagnostics, "groups": scoped_groups(result)}, legacy, needs_go
+            "reasons": result.reasons, "diagnostics": diagnostics}, legacy, needs_go
 
 
 MAX_REASONS, MAX_DIAGNOSTICS, MAX_DIAGNOSTIC_LENGTH = 50, 20, 600
@@ -471,21 +453,7 @@ def capped_diagnostics(diagnostics):
     return shown
 
 
-def narrowed_groups(scoped, groups):
-    """(groups the selection names, note). A name that is not a known group, or no
-    name at all, selects every group."""
-    named = scoped.get("groups")
-    if not named:
-        return list(groups), None
-    unknown = sorted(set(named) - set(groups))
-    if unknown:
-        return list(groups), f"Unknown acceptance group {', '.join(unknown)} in the scope rules; every group runs."
-    return list(named), None
-
-
 def emit(scoped, legacy, needs_go, enforce, groups=(), groups_note=None):
-    chosen, narrow_note = narrowed_groups(scoped, groups)
-    groups_note = groups_note or narrow_note
     # In shadow mode everything still runs and acceptance follows the legacy rule.
     effective_steps = scoped["steps"] if enforce else dict.fromkeys(STEPS, True)
     effective_packages = scoped["packages"] if enforce else "./..."
@@ -508,10 +476,7 @@ def emit(scoped, legacy, needs_go, enforce, groups=(), groups_note=None):
         "reasons": json.dumps(capped_reasons(scoped.get("reasons", [])), separators=(",", ":")),
         "diagnostics": json.dumps(capped_diagnostics([*scoped.get("diagnostics", []),
                                                        *([groups_note] if groups_note else [])]), separators=(",", ":")),
-        # Shadow mode runs every group; only an enforced selection narrows the matrix.
-        "acceptance-groups": json.dumps((chosen if enforce else list(groups)) if required else [],
-                                        separators=(",", ":")),
-        "scoped-acceptance-groups": json.dumps(chosen if scoped["required"] else [], separators=(",", ":")),
+        "acceptance-groups": json.dumps(list(groups) if required else [], separators=(",", ":")),
     }
     for key, value in lines.items():
         # $GITHUB_OUTPUT is line-based and file names may hold newlines: one line per output.

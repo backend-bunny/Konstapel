@@ -27,7 +27,6 @@ scope_inputs = load("scope_inputs", "scope_inputs.py")
 RULES = json.loads((HERE / "scope-rules.json").read_text())
 INPUTS = scope_inputs.scan()  # derived from the tree under test; there is no stored copy
 FULL = dict.fromkeys(classify.STEPS, True)
-RULES_GROUPS = json.loads((ROOT / "scripts" / "acceptance-groups.json").read_text())
 
 
 class Repo:
@@ -217,40 +216,37 @@ class RuleTests(unittest.TestCase):
 
 
 class DashboardRuleTests(unittest.TestCase):
-    """Dashboard sources, templates and pins select the dashboard tests and the monitoring group only."""
+    """Dashboard sources, templates and pins select the dashboard tests and keep live acceptance (all groups)."""
 
     def classify(self, *paths, pins=None):
         return classify.classify_paths(list(paths), RULES, INPUTS, pins)
 
-    def assert_monitoring_only(self, result):
+    def assert_dashboard_selection(self, result):
         self.assertIsNone(result.full)
-        self.assertTrue(result.acceptance)
-        self.assertFalse(result.all_groups)
-        self.assertEqual(classify.scoped_groups(result), ["monitoring"])
-        self.assertTrue(set(RULES_GROUPS) >= result.groups)
+        self.assertTrue(result.acceptance)  # all-or-nothing: the monitoring group checks these inputs
 
-    def test_a_dashboard_source_selects_the_query_and_chart_tests_and_the_monitoring_group(self):
+    def test_a_dashboard_source_selects_the_query_and_chart_tests_and_acceptance(self):
         result = self.classify("charts/konstapel/dashboards/operational-health.json")
-        self.assert_monitoring_only(result)
+        self.assert_dashboard_selection(result)
         self.assertTrue(result.steps["promtool"] and result.steps["python"])
         self.assertFalse(result.steps["image"] or result.steps["build"])
         self.assertLessEqual({"internal/observability", "internal/charttest"}, result.direct)
 
     def test_a_dashboard_template_selects_the_same_work(self):
         result = self.classify("charts/konstapel/templates/dashboards.yaml")
-        self.assert_monitoring_only(result)
+        self.assert_dashboard_selection(result)
         self.assertLessEqual({"internal/charttest"}, result.direct)
 
-    def test_dashboard_query_fixtures_run_promtool_and_the_monitoring_group(self):
+    def test_dashboard_query_fixtures_run_promtool_and_acceptance(self):
         result = self.classify("testdata/observability/dashboard-scope.test.yml")
-        self.assert_monitoring_only(result)
+        self.assert_dashboard_selection(result)
         self.assertTrue(result.steps["promtool"])
 
-    def test_grafana_pins_select_the_monitoring_group_only(self):
+    def test_grafana_pins_stop_being_unknown_and_keep_acceptance(self):
         pins = {"scripts/runtime.env": {"KONSTAPEL_GRAFANA_IMAGE", "KONSTAPEL_GRAFANA_OPERATOR_VERSION",
                                         "KONSTAPEL_BROWSER_IMAGE"}}
         result = self.classify("scripts/runtime.env", pins=pins)
-        self.assert_monitoring_only(result)
+        self.assert_dashboard_selection(result)
         self.assertTrue(result.steps["deps"])
 
     def test_any_other_pin_or_an_unreadable_diff_runs_everything(self):
@@ -260,59 +256,36 @@ class DashboardRuleTests(unittest.TestCase):
             with self.subTest(pins=pins):
                 self.assertIsNotNone(self.classify("scripts/runtime.env", pins=pins).full)
 
-    def test_the_operator_script_and_live_test_files_select_the_monitoring_group_only(self):
-        self.assert_monitoring_only(self.classify("scripts/fetch-grafana-operator.sh"))
+    def test_the_operator_script_crd_and_live_test_files_keep_acceptance(self):
+        self.assert_dashboard_selection(self.classify("scripts/fetch-grafana-operator.sh"))
+        self.assert_dashboard_selection(
+            self.classify("testdata/charts/grafana-operator/grafana.integreatly.org_grafanadashboards.yaml"))
         for name in ("grafana_dashboards_live_test.go", "grafana_operator_live_test.go",
                      "grafana_browser_live_test.go"):
             with self.subTest(name=name):
                 result = self.classify(f"internal/controller/{name}")
-                self.assert_monitoring_only(result)
+                self.assert_dashboard_selection(result)
                 self.assertTrue(result.steps["lint"])
                 self.assertFalse(result.steps["image"])
 
-    def test_the_vendored_operator_crd_selects_the_monitoring_group_only(self):
-        result = self.classify("testdata/charts/grafana-operator/grafana.integreatly.org_grafanadashboards.yaml")
-        self.assert_monitoring_only(result)
-        self.assertTrue(result.steps["deps"])
+    def test_other_chart_files_keep_the_fail_safe_full_run(self):
+        for path in ("charts/konstapel/templates/controller.yaml", "charts/konstapel/values.yaml"):
+            self.assertIsNotNone(self.classify(path).full)
 
-    def test_other_changes_keep_every_group(self):
-        for path in ("internal/controller/helm_install_live_test.go", "internal/s3store/attempts.go",
-                     "docs/charts.md", "docs/examples/charts/development.yaml"):
-            with self.subTest(path=path):
-                result = self.classify(path)
-                self.assertTrue(result.acceptance and result.all_groups, path)
-                self.assertIsNone(classify.scoped_groups(result))
-        # Dashboards together with code that needs every group need every group.
-        mixed = self.classify("charts/konstapel/dashboards/operational-health.json", "internal/s3store/attempts.go")
-        self.assertIsNone(classify.scoped_groups(mixed))
-        # A chart file that is not a dashboard keeps the fail-safe full run.
-        self.assertIsNotNone(self.classify("charts/konstapel/templates/controller.yaml").full)
-        self.assertIsNotNone(self.classify("charts/konstapel/values.yaml").full)
-
-    def test_documentation_only_selects_no_group(self):
-        result = self.classify("docs/development.md")
-        self.assertFalse(result.acceptance)
-        self.assertIsNone(classify.scoped_groups(result))
-
-    def test_every_group_a_rule_names_exists(self):
-        for rule in RULES["rules"]:
-            for group in rule.get("groups", ()):
-                self.assertIn(group, RULES_GROUPS)
+    def test_documentation_only_requires_no_acceptance(self):
+        self.assertFalse(self.classify("docs/development.md").acceptance)
 
     def test_the_monitoring_group_runs_the_grafana_live_tests(self):
-        monitoring = RULES_GROUPS["monitoring"]["goTests"]
-        self.assertIn("TestLiveHelmMonitoring", monitoring)
-        for path in ("internal/controller/grafana_dashboards_live_test.go",
-                     "internal/controller/grafana_operator_live_test.go"):
-            self.assertIn("TestLiveHelmMonitoring", (ROOT / path).read_text() + (ROOT / "internal/controller/monitoring_helm_live_test.go").read_text())
+        groups = json.loads((ROOT / "scripts" / "acceptance-groups.json").read_text())
+        self.assertIn("TestLiveHelmMonitoring", groups["monitoring"]["goTests"])
 
 
 class DashboardSelectionOutputTests(unittest.TestCase):
-    """The classifier output: pins read from the real diff, groups narrowed only when enforced."""
+    """The classifier output: pins read from the real diff; the group list is never narrowed."""
 
     ENV = "KONSTAPEL_GRAFANA_IMAGE=a\nKONSTAPEL_S3_IMAGE=s\nKONSTAPEL_BROWSER_IMAGE=b\n# renovate: x\n"
 
-    def pr(self, edits, enforce):
+    def pr(self, edits):
         repo = Repo(self)
         repo.write("README.md")
         repo.write("scripts/runtime.env", self.ENV)
@@ -321,45 +294,34 @@ class DashboardSelectionOutputTests(unittest.TestCase):
         for name, content in edits.items():
             repo.write(name, content)
         repo.commit()
-        out = repo.classify(base, enforce=enforce)
-        return {k: (json.loads(v) if k.endswith("acceptance-groups") else v) for k, v in out.items()}
+        out = repo.classify(base, enforce=True)
+        return {k: (json.loads(v) if k == "acceptance-groups" else v) for k, v in out.items()}
 
-    def test_a_dashboard_change_runs_only_the_monitoring_group_when_enforced(self):
-        out = self.pr({"charts/konstapel/dashboards/x.json": "{}\n"}, enforce=True)
-        self.assertEqual((out["required"], out["acceptance-groups"]), ("true", ["monitoring"]))
-        self.assertEqual(out["scoped-acceptance-groups"], ["monitoring"])
+    def test_a_dashboard_change_runs_every_group(self):
+        out = self.pr({"charts/konstapel/dashboards/x.json": "{}\n"})
+        self.assertEqual((out["required"], out["acceptance-groups"]), ("true", ["admission", "monitoring", "storage"]))
+        self.assertFalse(out["steps"]["image"])
 
-    def test_shadow_mode_still_runs_every_group(self):
-        out = self.pr({"charts/konstapel/dashboards/x.json": "{}\n"}, enforce=False)
+    def test_a_grafana_pin_change_reads_the_diff_and_selects_the_dashboard_work(self):
+        out = self.pr({"scripts/runtime.env": self.ENV.replace("GRAFANA_IMAGE=a", "GRAFANA_IMAGE=c")})
+        self.assertEqual(out["required"], "true")
         self.assertEqual(out["acceptance-groups"], ["admission", "monitoring", "storage"])
-        self.assertEqual(out["scoped-acceptance-groups"], ["monitoring"])
-
-    def test_a_grafana_pin_change_reads_the_diff_and_selects_the_monitoring_group(self):
-        out = self.pr({"scripts/runtime.env": self.ENV.replace("GRAFANA_IMAGE=a", "GRAFANA_IMAGE=c")}, enforce=True)
-        self.assertEqual(out["acceptance-groups"], ["monitoring"])
-        self.assertEqual(out["steps"]["deps"], True)
+        self.assertTrue(out["steps"]["deps"])
+        self.assertNotEqual(out["steps"], FULL)
 
     def test_a_pin_change_next_to_another_pin_or_a_comment_runs_everything(self):
         for edit in (self.ENV.replace("GRAFANA_IMAGE=a", "GRAFANA_IMAGE=c").replace("S3_IMAGE=s", "S3_IMAGE=t"),
                      self.ENV.replace("renovate: x", "renovate: y"), self.ENV.replace("S3_IMAGE=s", "S3_IMAGE=t")):
             with self.subTest(edit=edit):
-                out = self.pr({"scripts/runtime.env": edit}, enforce=True)
-                self.assertEqual(out["acceptance-groups"], ["admission", "monitoring", "storage"])
-                self.assertEqual(out["steps"], FULL)
+                self.assertEqual(self.pr({"scripts/runtime.env": edit})["steps"], FULL)
 
     def test_an_unrelated_docs_change_selects_no_group(self):
-        out = self.pr({"docs/development.md": "changed\n"}, enforce=True)
+        out = self.pr({"docs/development.md": "changed\n"})
         self.assertEqual((out["required"], out["acceptance-groups"]), ("false", []))
 
-    def test_a_rule_naming_a_missing_group_runs_every_group(self):
-        scoped = {"required": True, "groups": ["nonexistent"]}
-        chosen, note = classify.narrowed_groups(scoped, ["admission", "monitoring"])
-        self.assertEqual(chosen, ["admission", "monitoring"])
-        self.assertIn("nonexistent", note)
-
-    def test_the_matrix_follows_the_selected_groups(self):
+    def test_the_matrix_stays_on_the_full_group_list(self):
         workflow = (ROOT / ".github/workflows/test.yml").read_text()
-        self.assertIn("group: ${{ fromJSON(needs.acceptance-scope.outputs.acceptance-groups) }}", workflow)
+        self.assertIn("group: ${{ fromJSON(needs.acceptance-scope.outputs.groups) }}", workflow)
 
 
 class OutputTests(unittest.TestCase):
