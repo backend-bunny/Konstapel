@@ -586,8 +586,8 @@ the byte budget does for a collection of large reports. Size the byte budget
 with the memory limit.
 
 Raise `controller.resources.limits.memory` (and its request) together with
-`maxBytes` or `maxObjects`. Raise it to about 2.4 times `maxBytes` plus the
-controller's baseline. Otherwise a collection that the limits allow can get
+`maxBytes` or `maxObjects`. Raise the memory limit to about 2.4 times
+`maxBytes` plus the controller's baseline. Otherwise a collection that the limits allow can get
 the controller OOM-killed before the byte limit stops it. To keep a controller
 with less memory from reading more than it can hold, lower the limits. The
 affected bindings then report `Incomplete` evidence instead.
