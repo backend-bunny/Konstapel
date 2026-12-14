@@ -3897,13 +3897,13 @@ contract then applies:
 
 Exception admission records the contribution revisions of each acceptance. After
 a digest upgrade or rollback, no earlier acceptance contains the current
-revision. Thus each new revision needs a new acceptance. A mirror or a
+revision. Therefore each new revision needs a new acceptance. A mirror or a
 credential change keeps the revision, and the acceptance stays current.
 
 Konstapel does not create native exception grants yet (see
-[Helm charts](charts.md#exception-admission-webhooks)). Thus no acceptance
-authorizes an engine policy today. A test of that grant path will come with the
-grant path.
+[Helm charts](charts.md#exception-admission-webhooks)). Therefore no acceptance
+authorizes an engine policy today. The grant path will need its own test of
+this rule.
 
 The tests in `internal/bundle/stack/upgrade_test.go` show this behavior. They
 use the real verifier, resolver, cache and router, and the real profile and
