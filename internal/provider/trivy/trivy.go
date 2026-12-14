@@ -2,10 +2,12 @@
 // (add-trivy-vulnerability-assessment): the konstapel-trivy/v1 contract that
 // bundle descriptors name as compatibility.provider, with two reporting-only
 // check kinds, one per logical check. The package holds the descriptor
-// (task 2.1) and the read-only collection adapter Collect (task 3.2, partial:
+// (task 2.1), the read-only collection adapter Collect (task 3.2, partial:
 // it keeps the scanner configuration only as an unattributed observation,
-// because the pinned operator proves no scan provenance). The capture payload
-// and evaluation are later tasks of that change.
+// because the pinned operator proves no scan provenance) and the strict
+// reader of the capture payload, ReadCapture (task 3.3, partial: readers
+// before writers, so nothing in production writes the payload). The
+// evaluation is a later task of that change.
 //
 // The descriptor is deliberately not part of the production registry
 // (internal/provider/installed). Task 2.1 registers it in installed.Registry()
@@ -42,10 +44,11 @@ const (
 	// evaluator ships with.
 	EvaluatorVersion = 1
 	// CaptureVersion is the konstapel-trivy/v1 capture payload version
-	// (task 3.3). It is declared readable and written because the shared
-	// descriptor rules require capture.read to include capture.write; no
-	// writer or reader exists until task 3.3, and the descriptor is not
-	// registered before then.
+	// (task 3.3, Payload): the descriptor's capture.read and capture.write.
+	// ReadCapture reads it. No production code writes it: the descriptor
+	// is not registered, no registry installs a Trivy in-tree
+	// implementation, and the payload encoder has no caller outside tests
+	// until task 3.4 (readers before writers).
 	CaptureVersion = 1
 
 	// CheckAPIVersion is the group/version of Trivy check definitions in
