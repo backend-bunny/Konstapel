@@ -14,6 +14,9 @@ package stack_test
 //   - B: A with a semantic rule change (bundletest.TightenPolicy), signed by
 //     the same publisher key;
 //   - C: B under another version, signed only by a rotated publisher key.
+//
+// A is also re-signed by the rotated key (the same manifest digest with
+// other proofs), as a publisher re-signs its content after a key rotation.
 
 import (
 	"context"
@@ -21,6 +24,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -41,6 +45,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
 	"github.com/backend-bunny/Konstapel/internal/bundle/stack"
 	"github.com/backend-bunny/Konstapel/internal/controller"
+	"github.com/backend-bunny/Konstapel/internal/exception"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -56,6 +61,8 @@ type revisions struct {
 	a, b, c          *bundle.Archive
 	key, rotated     *bundletest.Signer
 	resA, resB, resC *registry.Result
+	// resARotated is A (the same manifest digest) signed by the rotated key.
+	resARotated *registry.Result
 }
 
 var (
@@ -96,6 +103,7 @@ func signedRevisions(t testing.TB) revisions {
 			return r
 		}
 		revs.resA, revs.resB, revs.resC = sign(revs.key, revs.a), sign(revs.key, revs.b), sign(revs.rotated, revs.c)
+		revs.resARotated = sign(revs.rotated, revs.a)
 	})
 	if revErr != nil {
 		t.Fatal(revErr)
@@ -229,7 +237,54 @@ func (u *upgradeWorld) coldRestart(set func(*stack.Router)) {
 	set(u.router())
 }
 
+// selfService is the official bundle's first policy with self-service
+// exceptions, so exception admission resolves an acceptable contribution.
+func (u *upgradeWorld) selfService() []v1alpha1.ProfilePolicy {
+	u.T.Helper()
+	c, err := u.router().Content(context.Background(), ref(u.a))
+	if err != nil {
+		u.T.Fatal(err)
+	}
+	return []v1alpha1.ProfilePolicy{{Name: c.Bundle.Policies[0].Name, Exceptions: v1alpha1.ExceptionSettings{
+		Eligibility: v1alpha1.ExceptionsSelfService, MaxLifetime: &metav1.Duration{Duration: time.Hour}}}}
+}
+
 // --- cluster helpers --------------------------------------------------------
+
+// admissionEligibility is what exception admission freezes into an
+// acceptance made now for policy in namespace app (Acceptance.Eligibility):
+// the resolution of exception.ClusterResolver over the same Router, as
+// NewManager wires the exception webhooks.
+func (cl *cluster) admissionEligibility(policy string) targeting.Eligibility {
+	cl.t.Helper()
+	r := &exception.ClusterResolver{Reader: cl.c, Content: cl.router, Cluster: cl.binding.Cluster}
+	res, err := r.Resolve(context.Background(), targeting.NamespaceRef{Name: "app", UID: "uid-app"}, policy)
+	if err != nil {
+		cl.t.Fatal(err)
+	}
+	if res.Eligibility == nil {
+		cl.t.Fatalf("no eligibility for %s in app", policy)
+	}
+	return *res.Eligibility
+}
+
+// requireAcceptable fails unless el is self-service with exactly one
+// contribution, of the given enforcement revision.
+func requireAcceptable(t *testing.T, el targeting.Eligibility, revision, what string) {
+	t.Helper()
+	if el.Effective != v1alpha1.ExceptionsSelfService || len(el.Errors) != 0 || len(el.Contributors) != 1 || el.Contributors[0].Revision != revision {
+		t.Fatalf("%s: admission eligibility %+v, want self-service at revision %s", what, el, revision)
+	}
+}
+
+// acceptedRevisions are the contribution revisions an acceptance names.
+func acceptedRevisions(el targeting.Eligibility) []string {
+	var out []string
+	for _, c := range el.Contributors {
+		out = append(out, c.Revision)
+	}
+	return out
+}
 
 // editBundle pins the profile to r as a new generation.
 func (cl *cluster) editBundle(r v1alpha1.BundleReference) {
@@ -404,16 +459,22 @@ func TestOCIProfileDigestUpgradeAndRollback(t *testing.T) {
 	cl.requirePreserved(cl.snapshot(), "rolled back")
 }
 
-// A mirror move (the same digest from another repository) and credential
-// rotation change neither the enforcement revision nor any engine policy,
-// with a warm cache and after a cold restart that must fetch through the
-// changed rule.
+// A mirror move (the same digest from another repository), credential
+// rotation and a publisher key rotation over the same digest change neither
+// the enforcement revision nor any engine policy, with a warm cache and
+// after a cold restart that must fetch through the changed rule. What
+// exception admission would freeze for an acceptance (its eligibility and
+// contribution revisions) is unchanged too, so none of these changes makes
+// an earlier acceptance stale or needs a new one.
 func TestOCISourceChangesKeepRevisions(t *testing.T) {
 	u := newUpgradeWorld(t)
-	cl := newClusterOver(t, u.World, u.router(), ref(u.a), nil)
+	pols := u.selfService()
+	cl := newClusterOver(t, u.World, u.router(), ref(u.a), pols)
 	before := cl.applyOnce()
 	pa := cl.only("initial")
 	revision := cl.bindingStatus().ConfigurationRevision
+	accepted := cl.admissionEligibility(pols[0].Name)
+	requireAcceptable(t, accepted, pa.revision, "initial")
 	u.fetch.take()
 
 	check := func(what string, wantFetch *fetchCall) {
@@ -430,6 +491,9 @@ func TestOCISourceChangesKeepRevisions(t *testing.T) {
 		}
 		if got := cl.bindingStatus().ConfigurationRevision; got != revision {
 			t.Fatalf("%s: configuration revision %s, was %s", what, got, revision)
+		}
+		if got := cl.admissionEligibility(pols[0].Name); !reflect.DeepEqual(got, accepted) {
+			t.Fatalf("%s: admission eligibility %+v, was %+v", what, got, accepted)
 		}
 		calls := u.fetch.take()
 		if wantFetch != nil && !slices.Contains(calls, *wantFetch) {
@@ -474,6 +538,21 @@ func TestOCISourceChangesKeepRevisions(t *testing.T) {
 	check("credential replaced (warm cache)", nil)
 	u.coldRestart(cl.setRouter)
 	check("credential replaced (cold cache)", &fetchCall{upgradeRepo, u.a.ManifestDigest, "pull-b"})
+
+	// Publisher key rotated: the registry serves A re-signed by the rotated
+	// key (and B still signed by the old key only), and the rule trusts only
+	// the rotated key. The retained proofs no
+	// longer satisfy the rule, so A is fetched and verified again; its digest
+	// is the same, so nothing applied changes.
+	u.fetch.serve(upgradeRepo, u.resARotated, u.resB)
+	u.SetSources(u.source(upgradeRepo, "rotated", &bundle.ObjectRef{Kind: bundle.KindSecret, Name: "pull-b"}))
+	u.Sync()
+	check("publisher key rotated (warm cache)", &fetchCall{upgradeRepo, u.a.ManifestDigest, "pull-b"})
+	u.coldRestart(cl.setRouter)
+	check("publisher key rotated (cold cache)", &fetchCall{upgradeRepo, u.a.ManifestDigest, "pull-b"})
+	if _, err := cl.router.Content(context.Background(), ref(u.b)); targeting.ContentErrorClassOf(err) != targeting.ContentErrorUntrusted {
+		t.Fatalf("content signed only by the old key after the rotation: %v", err)
+	}
 }
 
 // Publisher rotation: content signed by another key than the configured
@@ -521,6 +600,76 @@ func TestOCIPublisherRotation(t *testing.T) {
 	if _, err := cl.router.Content(context.Background(), ref(u.a)); targeting.ContentErrorClassOf(err) != targeting.ContentErrorUntrusted {
 		t.Fatalf("content signed by the old key after rotation: %v", err)
 	}
+}
+
+// An exception acceptance freezes the contribution revisions it was made
+// under (Acceptance.Eligibility, from exception admission's resolver over
+// the same Router), and a later grant may only be compared with current
+// contributions by revision (add-self-service-policy-exceptions 4.3).
+// Native exception grants do not exist yet (that change's 3.2 and 4.1 wait
+// on an upstream Kyverno fix), so nothing authorizes from an acceptance
+// today. This test pins what that comparison will see across profile
+// digest changes: an upgrade to untrusted content resolves Forbidden with no
+// acceptable revision; a digest upgrade, while the old policy still
+// enforces, and the rollback to the earlier digest each resolve only a
+// revision that no earlier acceptance names, so each needs a fresh
+// acceptance. That an earlier acceptance is not re-recorded by later
+// configuration is exception admission's own contract
+// (TestMetadataEditsKeepTheAcceptance in internal/exception).
+func TestOCIDigestChangesNeedAFreshExceptionAcceptance(t *testing.T) {
+	u := newUpgradeWorld(t)
+	pols := u.selfService()
+	policy := pols[0].Name
+	cl := newClusterOver(t, u.World, u.router(), ref(u.a), pols)
+	cl.applyOnce()
+	pa := cl.only("initial")
+	acceptedA := cl.admissionEligibility(policy)
+	requireAcceptable(t, acceptedA, pa.revision, "A")
+	earlier := acceptedRevisions(acceptedA)
+
+	// Upgrade to C, signed only by a key the rule does not trust.
+	cl.editBundle(ref(u.c))
+	cl.reconcile()
+	if el := cl.admissionEligibility(policy); el.Effective != v1alpha1.ExceptionsForbidden || len(el.Errors) == 0 ||
+		slices.ContainsFunc(acceptedRevisions(el), func(r string) bool { return slices.Contains(earlier, r) }) {
+		t.Fatalf("untrusted upgrade: admission eligibility %+v", el)
+	}
+	if got := cl.only("untrusted upgrade"); got.name != pa.name || got.revision != pa.revision {
+		t.Fatalf("untrusted upgrade: applied %+v, was %+v", got, pa)
+	}
+
+	// Upgrade to B while B's policy is not engine-ready: A's policy keeps
+	// enforcing, but admission resolves only B's new revision.
+	cl.readyOnly(pa.name)
+	cl.editBundle(ref(u.b))
+	cl.reconcile()
+	var pb appliedPolicy
+	for n, p := range cl.applied() {
+		if n != pa.name {
+			pb = p
+		}
+	}
+	if pb.digest != u.b.ManifestDigest || slices.Contains(earlier, pb.revision) {
+		t.Fatalf("pending upgrade: B's policy %+v, earlier acceptances %v", pb, earlier)
+	}
+	requireAcceptable(t, cl.admissionEligibility(policy), pb.revision, "pending upgrade")
+	earlier = append(earlier, pb.revision)
+	cl.readyOnly()
+	cl.reconcile()
+	if got := cl.only("upgraded"); got.name != pb.name {
+		t.Fatalf("upgraded: applied %+v", got)
+	}
+
+	// Rollback to A: the same content and settings as the first acceptance,
+	// but a new profile generation, so a revision neither acceptance names.
+	cl.editBundle(ref(u.a))
+	cl.reconcile()
+	cl.reconcile()
+	pa2 := cl.only("rolled back")
+	if pa2.digest != u.a.ManifestDigest || slices.Contains(earlier, pa2.revision) {
+		t.Fatalf("rolled back: applied %+v, earlier acceptances %v", pa2, earlier)
+	}
+	requireAcceptable(t, cl.admissionEligibility(policy), pa2.revision, "rolled back")
 }
 
 func (rc *runCluster) policyNames() []string {
