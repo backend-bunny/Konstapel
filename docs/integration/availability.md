@@ -650,7 +650,7 @@ untested, not known to fail. Inputs live in `scripts/runtime.env`,
 | cert-manager (optional TLS mode) | v1.21.3 | `runtime.env` |
 | S3-compatible backend | RustFS 1.0.3. Other services, including AWS S3, are untested | `KONSTAPEL_S3_IMAGE` |
 | OCI registry for bundles | registry 3.1.2 (tag-schema fallback) and zot v2.1.23 (referrers API) | `runtime.env` |
-| Prometheus Operator / promtool | v0.95.2 / v3.16.0 (monitoring and monitoring-failover groups) | `runtime.env` |
+| Prometheus Operator / promtool | v0.96.0 / v3.16.0 (monitoring and monitoring-failover groups) | `runtime.env` |
 
 - **Replicas.** Two controller and two download replicas is the tested default
   (`replicaCount: 2`, PodDisruptionBudget `minAvailable: 1`, rolling update
