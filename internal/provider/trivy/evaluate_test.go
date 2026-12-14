@@ -1,0 +1,817 @@
+package trivy_test
+
+// Task 4.1: the pure evaluator trivy.Evaluate, the in-tree reporting
+// evaluator of the shared seam (design Decision 4 and its aggregation
+// rules). Under the current contract (payload version 1, design seam row
+// 13) exposure can fail, stay incomplete or stay unknown, and never
+// passes; coverage is never attributable.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider"
+	"github.com/backend-bunny/Konstapel/internal/provider/external"
+	"github.com/backend-bunny/Konstapel/internal/provider/projection"
+	"github.com/backend-bunny/Konstapel/internal/provider/trivy"
+)
+
+// The reports of vulnerabilityReport were processed at 10:00; evalAt is
+// within the default 2h maxEvidenceAge of that, staleAt is not.
+var (
+	evalAt  = time.Date(2026, 12, 14, 11, 0, 0, 0, time.UTC)
+	staleAt = time.Date(2026, 12, 14, 12, 0, 1, 0, time.UTC)
+)
+
+// onOS declares the operating system on every Pod spec and template of
+// the listed objects, so the frozen platform is resolved (task 3.1).
+func onOS(os string) func(collector.ListedObject) {
+	return func(l collector.ListedObject) {
+		spec := assessment.Map(l.Object["spec"])
+		if t := assessment.Map(assessment.At(l.Object, "spec", "jobTemplate", "spec", "template", "spec")); t != nil {
+			spec = t
+		} else if t := assessment.Map(assessment.At(l.Object, "spec", "template", "spec")); t != nil {
+			spec = t
+		}
+		spec["os"] = assessment.Object{"name": os}
+	}
+}
+
+// withEphemeral adds an ephemeral debug container to every Pod.
+func withEphemeral(l collector.ListedObject) {
+	if l.Resource == "/v1/pods" {
+		spec := assessment.Map(l.Object["spec"])
+		spec["ephemeralContainers"] = []any{assessment.Object{"name": "debug", "image": "busybox:1"}}
+	}
+}
+
+// freezeWith freezes the phases' inventory after changing the listed
+// objects.
+func freezeWith(t *testing.T, change []func(collector.ListedObject), ps ...phase) collector.ContainerInventory {
+	t.Helper()
+	var workloads, host []collector.ListedObject
+	for _, p := range ps {
+		w, h := hostListing(p)
+		workloads, host = append(workloads, w...), append(host, h...)
+	}
+	for _, l := range append(slices.Clone(workloads), host...) {
+		for _, c := range change {
+			c(l)
+		}
+	}
+	inv, err := collector.FreezeContainers(workloads, host, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inv
+}
+
+// summarized gives a report the summary its findings have, as the
+// operator writes it.
+func summarized(r object) object {
+	counts := map[string]int{}
+	for _, f := range r["report"].(object)["vulnerabilities"].([]any) {
+		counts[f.(object)["severity"].(string)]++
+	}
+	r["report"].(object)["summary"] = object{"criticalCount": counts["CRITICAL"], "highCount": counts["HIGH"], "mediumCount": counts["MEDIUM"],
+		"lowCount": counts["LOW"], "unknownCount": counts["UNKNOWN"], "noneCount": 0}
+	return r
+}
+
+// report is a well-formed report of container in namespace ns.
+func report(ns, name, container, digest string, fs ...vuln) object {
+	return summarized(vulnerabilityReport(ns, name, container, digest, fs...))
+}
+
+// payloadOf collects lists for the inventory and returns the payload a
+// capture would retain.
+func payloadOf(t *testing.T, inv collector.ContainerInventory, scope provider.Scope, lists map[string][]object, errs map[string]error) json.RawMessage {
+	t.Helper()
+	c, _, err := trivy.Collect(context.Background(), collectionOf(t, inv, scope), stubSources{lists: lists, errs: errs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encode(t, c)
+}
+
+// inputOf is the frozen evaluation input of a run over inv that expects
+// the coverage check and the exposure check (with parameters exposure)
+// for every workload.
+func inputOf(t *testing.T, inv collector.ContainerInventory, payload json.RawMessage, at time.Time, exposure string) provider.ReportingInput {
+	t.Helper()
+	raw, err := json.Marshal(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := provider.ReportingInput{PayloadVersion: trivy.CaptureVersion, EvaluatorVersion: trivy.EvaluatorVersion, Payload: payload, At: at,
+		Containers: raw, MaxEvidenceAge: 2 * time.Hour,
+		Checks: []provider.ReportingCheck{
+			{Name: "coverage", Kind: trivy.CoverageKind, CheckRevision: "r1"},
+			{Name: "exposure", Kind: trivy.ExposureKind, CheckRevision: "r2"},
+		}}
+	if exposure != "" {
+		in.Checks[1].Parameters = json.RawMessage(`{"minimumSeverity":"` + exposure + `"}`)
+	}
+	for _, s := range collectionOf(t, inv, provider.Scope{}).Subjects {
+		s.Checks = []string{"coverage", "exposure"}
+		in.Subjects = append(in.Subjects, s)
+	}
+	return in
+}
+
+// observe evaluates in and returns its observations by subject UID and
+// check, requiring exactly one per expectation and nothing that the
+// shared seam would refuse (external.AssessInTree).
+func observe(t *testing.T, in provider.ReportingInput) map[string]provider.ReportingObservation {
+	t.Helper()
+	ev, err := trivy.Evaluate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := external.Inventory{}
+	n := 0
+	for _, s := range in.Subjects {
+		inv.Subjects = append(inv.Subjects, external.Subject{UID: s.UID, NamespaceUID: s.NamespaceUID, Resource: s.Resource, Name: s.Name, Checks: s.Checks})
+		n += len(s.Checks)
+	}
+	if _, err := external.AssessInTree(inv, in.At, ev); err != nil {
+		t.Fatalf("the shared seam refuses the evaluation: %v", err)
+	}
+	out := map[string]provider.ReportingObservation{}
+	for _, o := range ev.Observations {
+		out[o.Subject+"/"+o.Check] = o
+		if o.Outcome == "pass" {
+			t.Errorf("%s/%s passed: %+v", o.Subject, o.Check, o)
+		}
+	}
+	if len(out) != n || ev.StaleScopes != 0 {
+		t.Fatalf("%d observations for %d expectations (stale scopes %d)", len(out), n, ev.StaleScopes)
+	}
+	return out
+}
+
+func reasonsOf(o provider.ReportingObservation) string { return strings.Join(o.Reasons, "\n") }
+
+// reasonLine is the reason that names the container, or "".
+func reasonLine(o provider.ReportingObservation, container string) string {
+	for _, r := range o.Reasons {
+		if strings.Contains(r, " container "+container+" of ") {
+			return r
+		}
+	}
+	return ""
+}
+
+// shop is the shop phase with resolved Linux platforms and its frozen
+// inventory.
+func shop(t *testing.T) (phase, collector.ContainerInventory) {
+	t.Helper()
+	p := shopPhase("shop", "registry.example/init@"+digestInit)
+	return p, freezeWith(t, []func(collector.ListedObject){onOS("linux")}, p)
+}
+
+func evalShop(t *testing.T, at time.Time, exposure string, rs ...object) map[string]provider.ReportingObservation {
+	t.Helper()
+	p, inv := shop(t)
+	return observe(t, inputOf(t, inv, payloadOf(t, inv, scopeOf(p), map[string][]object{"shop": rs}, nil), at, exposure))
+}
+
+var (
+	high     = vuln{"CVE-1", "openssl", "HIGH", ""}
+	critical = vuln{"CVE-2", "zlib", "CRITICAL", ""}
+	medium   = vuln{"CVE-3", "musl", "MEDIUM", "1.2.5"}
+	low      = vuln{"CVE-4", "busybox", "LOW", "1.36.2"}
+	unknown  = vuln{"CVE-5", "curl", "UNKNOWN", ""}
+)
+
+// Both workload associations of the Pod (the Deployment and the Pod)
+// share its uses and get the same observations.
+func sameForEveryAssociation(t *testing.T, got map[string]provider.ReportingObservation) {
+	t.Helper()
+	for _, c := range []string{"coverage", "exposure"} {
+		d, p := got["shop-deploy/"+c], got["shop-pod/"+c]
+		d.Subject, p.Subject = "", ""
+		if !reflect.DeepEqual(d, p) {
+			t.Errorf("%s: the Deployment's %+v differs from the Pod's %+v", c, d, p)
+		}
+	}
+}
+
+// ---- Outcomes ----
+
+// Every container has attributable evidence and nothing at or above the
+// threshold: exposure is still not a pass. The scan provenance is not
+// recorded (ScannerConfigurationUnknown), and freshness needs operator
+// settings no report records (OperatorConfigurationUnknown), so both
+// checks are unresolved and name every container.
+func TestEvaluateCleanEvidenceNeverPasses(t *testing.T) {
+	got := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, low), report("shop", "replicaset-web-1-init", "init", digestInit))
+	sameForEveryAssociation(t, got)
+	exp, cov := got["shop-pod/exposure"], got["shop-pod/coverage"]
+	if exp.State != string(collector.Unresolved) || exp.Outcome != "" || exp.Evaluated != nil {
+		t.Errorf("exposure %+v, want unresolved", exp)
+	}
+	for _, c := range []string{"app", "init"} {
+		if l := reasonLine(exp, c); !strings.Contains(l, "(Correlated)") || !strings.Contains(l, trivy.ReasonScannerConfigurationUnknown) ||
+			!strings.Contains(l, trivy.ReasonOperatorConfigurationUnknown) || strings.Contains(l, "fails") {
+			t.Errorf("exposure reason for %s: %q", c, l)
+		}
+		// Coverage never reads filtering: its reasons are attribution and
+		// freshness only.
+		if l := reasonLine(cov, c); !strings.Contains(l, trivy.ReasonOperatorConfigurationUnknown) || strings.Contains(l, trivy.ReasonScannerConfigurationUnknown) {
+			t.Errorf("coverage reason for %s: %q", c, l)
+		}
+	}
+	if cov.State != string(collector.Unresolved) || cov.Outcome != "" {
+		t.Errorf("coverage %+v, want unresolved", cov)
+	}
+}
+
+// One container fails: exposure fails for the workload and names that
+// container; the clean container stays named with its limitation, and
+// the unverified filtering provenance is stated on the failing one too.
+func TestEvaluateOneContainerFails(t *testing.T) {
+	got := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, high, low), report("shop", "replicaset-web-1-init", "init", digestInit))
+	sameForEveryAssociation(t, got)
+	exp := got["shop-pod/exposure"]
+	want := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	if exp.State != string(collector.Attributable) || exp.Outcome != "fail" || exp.Evaluated == nil || !exp.Evaluated.Equal(want) {
+		t.Fatalf("exposure %+v, want a failure evaluated at the report's processing time", exp)
+	}
+	if l := reasonLine(exp, "app"); !strings.Contains(l, "fails: 1 findings at or above High (CVE-1)") || !strings.Contains(l, trivy.ReasonScannerConfigurationUnknown) {
+		t.Errorf("failing reason %q", l)
+	}
+	if l := reasonLine(exp, "init"); strings.Contains(l, "fails") || !strings.Contains(l, trivy.ReasonScannerConfigurationUnknown) {
+		t.Errorf("clean container's reason %q", l)
+	}
+	if got["shop-pod/coverage"].State != string(collector.Unresolved) {
+		t.Errorf("coverage %+v", got["shop-pod/coverage"])
+	}
+}
+
+// A failure and a missing container: exposure fails rather than becoming
+// unknown, and names the missing container; coverage is incomplete and
+// names it too.
+func TestEvaluateFailurePlusMissing(t *testing.T) {
+	got := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, critical))
+	exp, cov := got["shop-pod/exposure"], got["shop-pod/coverage"]
+	if exp.Outcome != "fail" || !strings.Contains(reasonLine(exp, "app"), "CVE-2") {
+		t.Errorf("exposure %+v", exp)
+	}
+	for _, o := range []provider.ReportingObservation{exp, cov} {
+		if l := reasonLine(o, "init"); !strings.Contains(l, "(Missing): "+trivy.ReasonReportMissing) {
+			t.Errorf("missing init container not named: %q", l)
+		}
+	}
+	if cov.State != string(collector.Unresolved) || cov.Outcome != "" {
+		t.Errorf("coverage %+v, want incomplete", cov)
+	}
+}
+
+// Only missing evidence: both checks are Missing and name each container.
+func TestEvaluateMissingOnly(t *testing.T) {
+	got := evalShop(t, evalAt, "")
+	for _, c := range []string{"coverage", "exposure"} {
+		o := got["shop-pod/"+c]
+		if o.State != string(collector.Missing) || o.Outcome != "" || len(o.Reasons) != 2 {
+			t.Errorf("%s: %+v", c, o)
+		}
+		for _, name := range []string{"app", "init"} {
+			if !strings.Contains(reasonLine(o, name), trivy.ReasonReportMissing) {
+				t.Errorf("%s: %s not named: %v", c, name, o.Reasons)
+			}
+		}
+	}
+}
+
+// Stale evidence: a stale report for the running digest still fails
+// exposure (an image's content does not change with age), but never makes
+// coverage or a clean exposure; a report for an old digest or an old
+// workload UID never fills the gap and never fails.
+func TestEvaluateStaleOrReplacedImageEvidence(t *testing.T) {
+	t.Run("stale violation", func(t *testing.T) {
+		got := evalShop(t, staleAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, high), report("shop", "replicaset-web-1-init", "init", digestInit))
+		if o := got["shop-pod/exposure"]; o.Outcome != "fail" || !strings.Contains(reasonLine(o, "app"), trivy.ReasonOlderThanMaxEvidenceAge) {
+			t.Errorf("exposure %+v", o)
+		}
+		if o := got["shop-pod/coverage"]; o.State != string(collector.Rejected) || !strings.Contains(reasonsOf(o), trivy.ReasonOlderThanMaxEvidenceAge) ||
+			strings.Contains(reasonsOf(o), trivy.ReasonOperatorConfigurationUnknown) {
+			t.Errorf("coverage %+v, want rejected as stale", o)
+		}
+	})
+	t.Run("stale clean", func(t *testing.T) {
+		got := evalShop(t, staleAt, "", report("shop", "replicaset-web-1-app", "app", digestApp), report("shop", "replicaset-web-1-init", "init", digestInit))
+		for _, c := range []string{"coverage", "exposure"} {
+			if o := got["shop-pod/"+c]; o.State != string(collector.Rejected) || o.Outcome != "" {
+				t.Errorf("%s: %+v", c, o)
+			}
+		}
+	})
+	t.Run("old digest", func(t *testing.T) {
+		got := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestOld, critical), report("shop", "replicaset-web-1-init", "init", digestInit))
+		o := got["shop-pod/exposure"]
+		if o.Outcome == "fail" || o.State != string(collector.Unresolved) || !strings.Contains(reasonLine(o, "app"), "(Rejected): "+trivy.ReasonReportDigestMismatch) {
+			t.Errorf("exposure %+v: an old image's finding decided it", o)
+		}
+	})
+	t.Run("old workload UID", func(t *testing.T) {
+		old := report("shop", "replicaset-web-1-app", "app", digestApp, critical)
+		old["metadata"].(object)["ownerReferences"].([]any)[0].(object)["uid"] = "shop-rs-old"
+		got := evalShop(t, evalAt, "", old)
+		o := got["shop-pod/exposure"]
+		if o.Outcome == "fail" || o.State != string(collector.Rejected) || !strings.Contains(reasonLine(o, "app"), "(Rejected): "+trivy.ReasonOwnerUIDMismatch) {
+			t.Errorf("exposure %+v: an old workload's finding decided it", o)
+		}
+	})
+}
+
+// Regular and init containers are each in the denominator: an init
+// container's finding fails the workload, and a report counts only for
+// its own container.
+func TestEvaluateRegularAndInitContainers(t *testing.T) {
+	got := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp), report("shop", "replicaset-web-1-init", "init", digestInit, high))
+	o := got["shop-pod/exposure"]
+	if o.Outcome != "fail" || !strings.Contains(reasonLine(o, "init"), "fails") || strings.Contains(reasonLine(o, "app"), "fails") {
+		t.Errorf("init failure: %+v", o)
+	}
+	if !strings.HasPrefix(reasonLine(o, "init"), "init container init of Pod shop/web-1-x") || !strings.HasPrefix(reasonLine(o, "app"), "regular container app of Pod shop/web-1-x") {
+		t.Errorf("container labels: %v", o.Reasons)
+	}
+	// The regular container's report never stands in for the init
+	// container's.
+	got = evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp))
+	if l := reasonLine(got["shop-pod/coverage"], "init"); !strings.Contains(l, "(Missing)") {
+		t.Errorf("init container without a report: %q", l)
+	}
+}
+
+// Reports for different containers are never pooled: a report for a
+// container that is not in the inventory names no use and decides
+// nothing, and two containers' clean reports never make a pass.
+func TestEvaluateNeverPoolsContainers(t *testing.T) {
+	got := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-sidecar", "sidecar", digestApp, critical),
+		report("shop", "replicaset-web-1-app", "app", digestApp))
+	o := got["shop-pod/exposure"]
+	if o.Outcome == "fail" || strings.Contains(reasonsOf(o), "sidecar") || !strings.Contains(reasonLine(o, "init"), "(Missing)") {
+		t.Errorf("exposure %+v", o)
+	}
+	// The init container's report is not evidence for the app container,
+	// even with the same digest.
+	got = evalShop(t, evalAt, "", report("shop", "replicaset-web-1-init", "app", digestInit, critical))
+	if o := got["shop-pod/exposure"]; o.Outcome == "fail" {
+		t.Errorf("a report of another digest failed the app container: %+v", o)
+	}
+}
+
+// Conflicting duplicate reports for one container: exposure fails if
+// either holds a disallowed finding, in any order, and is otherwise
+// unresolved; the passing report is never chosen. Identical duplicates
+// count once.
+func TestEvaluateCompetingReports(t *testing.T) {
+	clean := report("shop", "replicaset-web-1-app-a", "app", digestApp)
+	vulnerable := report("shop", "replicaset-web-1-app-b", "app", digestApp, high)
+	later := report("shop", "replicaset-web-1-app-c", "app", digestApp)
+	later["report"].(object)["updateTimestamp"] = "2026-12-14T10:30:00Z"
+	init := report("shop", "replicaset-web-1-init", "init", digestInit)
+	for name, c := range map[string]struct {
+		rs    []object
+		fail  bool
+		state collector.ObservationState
+	}{
+		"clean and vulnerable":     {[]object{clean, vulnerable, init}, true, collector.Attributable},
+		"vulnerable and clean":     {[]object{vulnerable, init, clean}, true, collector.Attributable},
+		"two clean, differing":     {[]object{later, clean, init}, false, collector.Unresolved},
+		"two clean, differing rev": {[]object{init, clean, later}, false, collector.Unresolved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := evalShop(t, evalAt, "", c.rs...)
+			o := got["shop-pod/exposure"]
+			if (o.Outcome == "fail") != c.fail || o.State != string(c.state) {
+				t.Errorf("exposure %+v", o)
+			}
+			if l := reasonLine(o, "app"); !strings.Contains(l, "(Competing)") || !strings.Contains(l, trivy.ReasonCompetingReports) {
+				t.Errorf("competing container reason %q", l)
+			}
+			if cov := got["shop-pod/coverage"]; cov.State != string(collector.Unresolved) || !strings.Contains(reasonLine(cov, "app"), trivy.ReasonCompetingReports) {
+				t.Errorf("coverage %+v", cov)
+			}
+		})
+	}
+	// Order never matters: every permutation gives the same answer.
+	var want []provider.ReportingObservation
+	rs := []object{clean, vulnerable, later, init}
+	for _, perm := range permutations(len(rs)) {
+		var listed []object
+		for _, i := range perm {
+			listed = append(listed, rs[i])
+		}
+		p, inv := shop(t)
+		ev, err := trivy.Evaluate(inputOf(t, inv, payloadOf(t, inv, scopeOf(p), map[string][]object{"shop": listed}, nil), evalAt, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == nil {
+			want = ev.Observations
+		} else if !reflect.DeepEqual(ev.Observations, want) {
+			t.Fatalf("order %v changes the evaluation", perm)
+		}
+	}
+	// Identical duplicates are one piece of evidence.
+	copyOf := report("shop", "replicaset-web-1-app-copy", "app", digestApp, high)
+	got := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, high), copyOf, init)
+	if o := got["shop-pod/exposure"]; o.Outcome != "fail" || !strings.Contains(reasonLine(o, "app"), "(Correlated): fails: 1 findings") {
+		t.Errorf("identical duplicates: %+v", o)
+	}
+}
+
+// The threshold comes from the frozen parameters (default High); unfixed
+// findings participate; findings of unknown severity are never ranked
+// and keep exposure unresolved at every threshold.
+func TestEvaluateThresholds(t *testing.T) {
+	findings := []vuln{medium, low}
+	for threshold, fail := range map[string]bool{"": false, "Critical": false, "High": false, "Medium": true, "Low": true} {
+		got := evalShop(t, evalAt, threshold, report("shop", "replicaset-web-1-app", "app", digestApp, findings...), report("shop", "replicaset-web-1-init", "init", digestInit))
+		if o := got["shop-pod/exposure"]; (o.Outcome == "fail") != fail {
+			t.Errorf("threshold %q: %+v", threshold, o)
+		}
+	}
+	got := evalShop(t, evalAt, "Critical", report("shop", "replicaset-web-1-app", "app", digestApp, high, critical))
+	if l := reasonLine(got["shop-pod/exposure"], "app"); !strings.Contains(l, "1 findings at or above Critical (CVE-2)") {
+		t.Errorf("Critical threshold: %q", l)
+	}
+	// A Critical finding without a fix fails the default threshold.
+	got = evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, critical))
+	if o := got["shop-pod/exposure"]; o.Outcome != "fail" {
+		t.Errorf("unfixed Critical finding: %+v", o)
+	}
+	for _, threshold := range []string{"Low", "Critical"} {
+		got := evalShop(t, evalAt, threshold, report("shop", "replicaset-web-1-app", "app", digestApp, unknown), report("shop", "replicaset-web-1-init", "init", digestInit))
+		if o := got["shop-pod/exposure"]; o.Outcome == "fail" || o.State != string(collector.Unresolved) || !strings.Contains(reasonLine(o, "app"), trivy.ReasonUnknownSeverity) {
+			t.Errorf("unknown severity at %s: %+v", threshold, o)
+		}
+	}
+	// A failing reason names at most five findings and counts the rest.
+	var many []vuln
+	for i := range 7 {
+		many = append(many, vuln{"CVE-10" + strconv.Itoa(i), "pkg", "HIGH", ""})
+	}
+	got = evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, many...))
+	if l := reasonLine(got["shop-pod/exposure"], "app"); !strings.Contains(l, "7 findings at or above High (CVE-100, CVE-101, CVE-102, CVE-103, CVE-104 and 2 more)") {
+		t.Errorf("bounded finding list: %q", l)
+	}
+}
+
+// Each attribution status maps to an outcome: a Correlated or Unresolved
+// use's own reports can fail exposure; Rejected, Missing and Unresolved
+// uses otherwise leave both checks incomplete, unresolved first, then
+// rejected, then missing.
+func TestEvaluateAttributionStatuses(t *testing.T) {
+	inv, c, _ := mixedCollection(t, mixedReports())
+	got := observe(t, inputOf(t, inv, encode(t, c), evalAt, ""))
+	for ns, want := range map[string]struct {
+		exposure, coverage collector.ObservationState
+		fail               bool
+	}{
+		"shop":  {collector.Attributable, collector.Unresolved, true},
+		"cart":  {collector.Rejected, collector.Rejected, false},
+		"edge":  {collector.Unresolved, collector.Unresolved, false},
+		"noisy": {collector.Unresolved, collector.Unresolved, false},
+		"gone":  {collector.Unresolved, collector.Unresolved, false},
+	} {
+		exp, cov := got[ns+"-pod/exposure"], got[ns+"-pod/coverage"]
+		if exp.State != string(want.exposure) || (exp.Outcome == "fail") != want.fail || cov.State != string(want.coverage) {
+			t.Errorf("%s: exposure %+v coverage %+v", ns, exp, cov)
+		}
+		// The inventory froze no platform (no Node, none declared): an
+		// unresolved platform is stated and never passing evidence.
+		if !strings.Contains(reasonsOf(cov), string(collector.ReasonPlatformUnknown)) {
+			t.Errorf("%s: platform limitation not stated: %v", ns, cov.Reasons)
+		}
+	}
+	if l := reasonLine(got["cart-pod/exposure"], "app"); !strings.Contains(l, "(Rejected): ") || !strings.Contains(l, trivy.ReasonReportDigestMismatch) || strings.Contains(l, "fails") {
+		t.Errorf("rejected report decided: %q", l)
+	}
+	if l := reasonLine(got["gone-pod/exposure"], "app"); !strings.Contains(l, "(Unresolved): ") || !strings.Contains(l, trivy.ReasonSourceUnavailable) {
+		t.Errorf("unavailable source: %q", l)
+	}
+	// An Unresolved use (an unidentified report in its namespace) still
+	// fails on its own correlated report's finding.
+	p := shopPhase("noisy", "registry.example/init@"+digestInit)
+	unidentified := report("noisy", "replicaset-web-1-other", "app", digestApp)
+	delete(unidentified["metadata"].(object), "uid")
+	inv = freezeWith(t, []func(collector.ListedObject){onOS("linux")}, p)
+	got = observe(t, inputOf(t, inv, payloadOf(t, inv, scopeOf(p), map[string][]object{"noisy": {report("noisy", "replicaset-web-1-app", "app", digestApp, high), unidentified}}, nil), evalAt, ""))
+	if o := got["noisy-pod/exposure"]; o.Outcome != "fail" || !strings.Contains(reasonLine(o, "app"), "(Unresolved): fails") {
+		t.Errorf("unresolved use with a correlated finding: %+v", o)
+	}
+}
+
+// Freshness follows the task 1.3 rule from the frozen inputs: a future,
+// missing or foreign-written processing time is unknown, never fresh, and
+// a failure keeps its finding with an evaluation time no later than the
+// evaluation.
+func TestEvaluateFreshnessReasons(t *testing.T) {
+	future := report("shop", "replicaset-web-1-app", "app", digestApp, high)
+	future["report"].(object)["updateTimestamp"] = "2026-12-14T12:00:00Z"
+	missing := report("shop", "replicaset-web-1-app", "app", digestApp)
+	delete(missing["report"].(object), "updateTimestamp")
+	foreign := report("shop", "replicaset-web-1-app", "app", digestApp)
+	foreign["metadata"].(object)["managedFields"].([]any)[0].(object)["manager"] = "kubectl-create"
+	for name, c := range map[string]struct {
+		r      object
+		reason string
+	}{
+		"future":  {future, trivy.ReasonEvaluationTimeInFuture},
+		"missing": {missing, trivy.ReasonEvaluationTimeMissing},
+		"foreign": {foreign, trivy.ReasonForeignReportWriter},
+	} {
+		got := evalShop(t, evalAt, "", c.r, report("shop", "replicaset-web-1-init", "init", digestInit))
+		cov := got["shop-pod/coverage"]
+		if cov.State != string(collector.Unresolved) || !strings.Contains(reasonLine(cov, "app"), c.reason) {
+			t.Errorf("%s: coverage %+v", name, cov)
+		}
+		if exp := got["shop-pod/exposure"]; exp.Outcome == "fail" && (exp.Evaluated == nil || !exp.Evaluated.Equal(evalAt)) {
+			t.Errorf("%s: a failure without a usable processing time is evaluated at %v, want the evaluation time", name, exp.Evaluated)
+		}
+	}
+}
+
+// Windows and unsupported uses are outside the denominator and stay
+// visible as scope limitations; a workload with no included use is
+// unresolved and never decided by a report.
+func TestEvaluateWindowsAndUnsupportedExclusions(t *testing.T) {
+	p := shopPhase("shop", "registry.example/init@"+digestInit)
+	inv := freezeWith(t, []func(collector.ListedObject){onOS("windows")}, p)
+	got := observe(t, inputOf(t, inv, payloadOf(t, inv, scopeOf(p), map[string][]object{"shop": {report("shop", "replicaset-web-1-app", "app", digestApp, critical)}}, nil), evalAt, ""))
+	for _, c := range []string{"coverage", "exposure"} {
+		o := got["shop-pod/"+c]
+		if o.State != string(collector.Unresolved) || o.Outcome != "" || o.Reasons[0] != trivy.ReasonNoIncludedContainerUse ||
+			!strings.Contains(reasonLine(o, "app"), "(Excluded): "+string(collector.ReasonWindows)) {
+			t.Errorf("windows %s: %+v", c, o)
+		}
+	}
+	inv = freezeWith(t, []func(collector.ListedObject){onOS("linux"), withEphemeral}, p)
+	got = observe(t, inputOf(t, inv, payloadOf(t, inv, scopeOf(p), map[string][]object{"shop": {report("shop", "replicaset-web-1-app", "app", digestApp, high),
+		report("shop", "replicaset-web-1-debug", "debug", digestApp, critical)}}, nil), evalAt, ""))
+	o := got["shop-pod/exposure"]
+	if o.Outcome != "fail" || !strings.Contains(reasonLine(o, "debug"), "(Unsupported): ") || !strings.Contains(reasonLine(o, "debug"), string(collector.ReasonUnsupportedContainerKind)) ||
+		strings.Contains(reasonLine(o, "debug"), "fails") || strings.Contains(reasonsOf(o), "CVE-2") {
+		t.Errorf("ephemeral container: %+v", o)
+	}
+}
+
+// ---- Determinism, purity and the seam ----
+
+// The evaluation is a function of the frozen inputs: the same input gives
+// the same bytes, the payload read back from its capture envelope gives
+// the same answer, and the evaluation time is the only time it uses.
+func TestEvaluateIsDeterministicAndReplayCompatible(t *testing.T) {
+	inv, c, _ := mixedCollection(t, mixedReports())
+	in := inputOf(t, inv, encode(t, c), evalAt, "Medium")
+	first, err := trivy.Evaluate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := trivy.Evaluate(in)
+	if err != nil || !reflect.DeepEqual(first, again) {
+		t.Fatalf("evaluation is not repeatable: %v", err)
+	}
+	_, p, err := trivy.ReadCapture(envelope(t, trivyHeader(), in.Payload), trivyRegistry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed := in
+	replayed.Payload = encode(t, p.Collection)
+	if got, err := trivy.Evaluate(replayed); err != nil || !reflect.DeepEqual(got, first) {
+		t.Fatalf("the payload read back evaluates differently: %v", err)
+	}
+	// Reversed listing order of every namespace gives the same answer.
+	lists := mixedReports()
+	for ns := range lists {
+		slices.Reverse(lists[ns])
+	}
+	inv, c, _ = mixedCollection(t, lists)
+	if got, err := trivy.Evaluate(inputOf(t, inv, encode(t, c), evalAt, "Medium")); err != nil || !reflect.DeepEqual(got, first) {
+		t.Fatalf("listing order changes the evaluation: %v", err)
+	}
+}
+
+// evalReporting is a test-only in-tree implementation that evaluates with
+// trivy.Evaluate, so the evaluator is exercised through the shared seam
+// lookup without installing anything in production.
+type evalReporting struct{}
+
+func (evalReporting) Collect(context.Context, provider.ReportingCollection, provider.Sources) (json.RawMessage, []string, error) {
+	return nil, nil, errors.New("not used")
+}
+
+func (evalReporting) Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) {
+	return trivy.Evaluate(in)
+}
+
+func (evalReporting) Extractor(int) projection.Extractor { return nil }
+
+// Through the shared seam (Registry.Reporting, then the host's
+// AssessInTree) the evaluation is accepted as is.
+func TestEvaluateServesTheSharedSeam(t *testing.T) {
+	r, err := trivyRegistry(t).WithReporting(map[string]provider.Reporting{trivy.Contract: evalReporting{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	impl, err := r.Reporting(trivy.Contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, c, _ := mixedCollection(t, mixedReports())
+	in := inputOf(t, inv, encode(t, c), evalAt, "")
+	ev, err := impl.Evaluate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, _ := trivy.Evaluate(in)
+	if !reflect.DeepEqual(ev, direct) {
+		t.Fatal("the seam's evaluation differs from trivy.Evaluate")
+	}
+	observe(t, in)
+}
+
+// The evaluator fails, never guesses, for what it does not implement or
+// what does not belong to the frozen inputs.
+func TestEvaluateRefusesWhatItCannotEvaluate(t *testing.T) {
+	p, inv := shop(t)
+	good := inputOf(t, inv, payloadOf(t, inv, scopeOf(p), map[string][]object{"shop": {report("shop", "replicaset-web-1-app", "app", digestApp)}}, nil), evalAt, "")
+	otherInv := freezeWith(t, nil, shopPhase("cart", "registry.example/init@"+digestInit))
+	decoded, err := trivy.DecodePayload(trivy.CaptureVersion, good.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Valid on its own, but not the correlation rule's attribution of the
+	// frozen inventory (Payload.CheckInventory).
+	notTheInventorys := encode(t, changeStatus(decoded).Collection)
+	for name, change := range map[string]func(*provider.ReportingInput){
+		"no time":                         func(in *provider.ReportingInput) { in.At = time.Time{} },
+		"evaluator version 2":             func(in *provider.ReportingInput) { in.EvaluatorVersion = 2 },
+		"payload version 2":               func(in *provider.ReportingInput) { in.PayloadVersion = 2 },
+		"no maxEvidenceAge":               func(in *provider.ReportingInput) { in.MaxEvidenceAge = 0 },
+		"no container list":               func(in *provider.ReportingInput) { in.Containers = nil },
+		"another inventory":               func(in *provider.ReportingInput) { in.Containers, _ = json.Marshal(otherInv) },
+		"attribution not the inventory's": func(in *provider.ReportingInput) { in.Payload = notTheInventorys },
+		"garbage payload":                 func(in *provider.ReportingInput) { in.Payload = json.RawMessage(`{}`) },
+		"unknown kind":                    func(in *provider.ReportingInput) { in.Checks[0].Kind = "trivy.konstapel.io/v1/Other" },
+		"coverage threshold": func(in *provider.ReportingInput) {
+			in.Checks[0].Parameters = json.RawMessage(`{"minimumSeverity":"High"}`)
+		},
+		"bad threshold": func(in *provider.ReportingInput) {
+			in.Checks[1].Parameters = json.RawMessage(`{"minimumSeverity":"high"}`)
+		},
+		"empty parameters": func(in *provider.ReportingInput) { in.Checks[1].Parameters = json.RawMessage(`{}`) },
+		"other parameter": func(in *provider.ReportingInput) {
+			in.Checks[1].Parameters = json.RawMessage(`{"minimumSeverity":"High","x":1}`)
+		},
+		"duplicate check":   func(in *provider.ReportingInput) { in.Checks[1].Name = "coverage" },
+		"unfrozen check":    func(in *provider.ReportingInput) { in.Subjects[0].Checks = []string{"other"} },
+		"use of no subject": func(in *provider.ReportingInput) { in.Subjects = in.Subjects[:1] },
+		"duplicate subject": func(in *provider.ReportingInput) { in.Subjects = append(in.Subjects, in.Subjects[0]) },
+		"data after parameter": func(in *provider.ReportingInput) {
+			in.Checks[1].Parameters = json.RawMessage(`{"minimumSeverity":"High"} 1`)
+		},
+	} {
+		in := good
+		in.Checks = slices.Clone(good.Checks)
+		in.Subjects = slices.Clone(good.Subjects)
+		in.Subjects[0].Checks = slices.Clone(good.Subjects[0].Checks)
+		change(&in)
+		if _, err := trivy.Evaluate(in); err == nil {
+			t.Errorf("%s: evaluated", name)
+		}
+	}
+	if _, err := trivy.Evaluate(good); err != nil {
+		t.Fatalf("the unchanged input: %v", err)
+	}
+}
+
+// ---- The blocked criterion: no exposure pass ----
+
+// Under the current contract (payload version 1 records no scan
+// provenance, design seam row 13) no input yields a passing result. Every
+// retained real report (tasks 1.1, 1.2 and 1.4), as the running image's
+// only report beside a clean one, at every threshold and at a fresh, a
+// stale and a future evaluation time, either fails exposure exactly when
+// it lists a disallowed finding (the scanner_rules_test oracle) or leaves
+// it incomplete with the provenance limitation and every oracle reason
+// stated; coverage is never attributable.
+func TestNoExposurePassUnderTheCurrentContract(t *testing.T) {
+	reports := allRetainedReports(t)
+	if len(reports) < 20 {
+		t.Fatalf("only %d retained reports", len(reports))
+	}
+	fails, incomplete := 0, 0
+	for name, real := range reports {
+		body := deepCopy(t, real)["report"].(object)
+		body["artifact"].(object)["digest"] = digestApp
+		body["updateTimestamp"] = "2026-12-14T10:00:00Z"
+		r := report("shop", "replicaset-web-1-app", "app", digestApp)
+		r["report"] = body
+		for _, at := range []time.Time{evalAt, staleAt, evalAt.Add(-2 * time.Hour)} {
+			for _, threshold := range []string{"Low", "Medium", "High", "Critical"} {
+				got := evalShop(t, at, threshold, r, report("shop", "replicaset-web-1-init", "init", digestInit))
+				exp := got["shop-pod/exposure"]
+				oracle := evaluateExposure(scanEvidence{report: real}, strings.ToUpper(threshold))
+				switch disallowed := disallowedFindings(real, strings.ToUpper(threshold)) > 0; {
+				case disallowed && exp.Outcome != "fail":
+					t.Errorf("%s at %s, %s: disallowed findings but %+v", name, threshold, at, exp)
+				case !disallowed && exp.State == string(collector.Attributable):
+					t.Errorf("%s at %s, %s: attributable without a failure: %+v", name, threshold, at, exp)
+				case disallowed:
+					fails++
+				default:
+					incomplete++
+				}
+				line := reasonLine(exp, "app")
+				for _, reason := range oracle.reasons {
+					if !strings.Contains(line, reason) {
+						t.Errorf("%s at %s: the oracle's reason %s is not stated: %q", name, threshold, reason, line)
+					}
+				}
+				if cov := got["shop-pod/coverage"]; cov.State == string(collector.Attributable) {
+					t.Errorf("%s at %s: coverage attributable: %+v", name, at, cov)
+				}
+			}
+		}
+	}
+	if fails == 0 || incomplete == 0 {
+		t.Fatalf("fixtures no longer exercise both sides: %d failures, %d incomplete", fails, incomplete)
+	}
+}
+
+// The evaluator's source holds no passing outcome: a pass needs a new
+// payload version that records scan provenance and a new evaluator
+// version, never an edit of this one.
+func TestEvaluatorHasNoPassingOutcome(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), filepath.Join("evaluate.go"), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcomes := 0
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			v, _ := strconv.Unquote(lit.Value)
+			switch v {
+			case "pass", "skip", "unknown", "error":
+				t.Errorf("evaluate.go states the outcome %q", v)
+			case "fail":
+				outcomes++
+			}
+		}
+		return true
+	})
+	if outcomes != 1 {
+		t.Errorf("evaluate.go states the failing outcome %d times, want once", outcomes)
+	}
+}
+
+// The real 1.1 rollout: the Deployment's Pod has Critical findings in its
+// app and init-os images, so exposure fails and names both; the no-OS
+// init-wait image stays named as not detected; coverage is unresolved.
+func TestEvaluateRetainedRollout(t *testing.T) {
+	p := rolloutPhase(t)
+	inv := freeze(t, p)
+	payload := payloadOf(t, inv, scopeOf(p), map[string][]object{"fixtures": operatorWritten(t, rawReports(t, "vulnerabilityreports.json"))}, nil)
+	var processed time.Time
+	for _, r := range rawReports(t, "vulnerabilityreports.json") {
+		if ts, _ := time.Parse(time.RFC3339, str(t, r, "report", "updateTimestamp")); ts.After(processed) {
+			processed = ts
+		}
+	}
+	got := observe(t, inputOf(t, inv, payload, processed.Add(time.Minute), "Critical"))
+	found := 0
+	for key, o := range got {
+		if !strings.HasSuffix(key, "/exposure") {
+			if o.State == string(collector.Attributable) {
+				t.Errorf("%s: %+v", key, o)
+			}
+			continue
+		}
+		found++
+		if o.Outcome != "fail" || !strings.Contains(reasonLine(o, "app"), "fails") || !strings.Contains(reasonLine(o, "init-os"), "fails") ||
+			!strings.Contains(reasonLine(o, "init-wait"), trivy.ReasonOSNotDetected) {
+			t.Errorf("%s: %+v", key, o)
+		}
+	}
+	if found == 0 {
+		t.Fatal("no exposure observation")
+	}
+}
