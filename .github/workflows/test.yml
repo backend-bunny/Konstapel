@@ -73,6 +73,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The documentation lint needs the merge base of the PR.
+          fetch-depth: 0
           persist-credentials: false
       - name: Check Conventional Commit PR title
         if: github.event_name == 'pull_request'
@@ -110,6 +112,16 @@ jobs:
           SCOPE_STEP_LOG: ${{ runner.temp }}/scope-steps.log
           SCOPE_TEST_LOG: ${{ runner.temp }}/scope-go-test.log
         run: python3 -I scripts/ci/scope_report.py
+      # The STE documentation lint (ASD-STE100 rule in AGENTS.md) in ratchet mode: a changed
+      # in-scope document must not have more hard findings than the baseline. It is not part
+      # of `task check`, because publish.yml runs that task. It runs on every PR, also when only
+      # documentation changed, and it is not selected by the PR classifier. If the diff cannot
+      # be computed, the lint checks every in-scope file.
+      - name: Lint changed documentation (ASD-STE100 ratchet)
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 -I scripts/docs-lint/docs_lint.py --ratchet scripts/docs-lint/baseline.json --base "$PR_BASE_SHA"
       # The documentation site (model validation, build, strict link and anchor checks)
       # runs on every PR through the helper contributors use locally. It is deliberately
       # not part of `task check`, and publish.yml, which builds and signs the release

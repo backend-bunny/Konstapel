@@ -436,6 +436,30 @@ class ScopeTests(unittest.TestCase):
         self.assertNotIn("docs-site", publish)
         self.assertNotIn("npm", publish)
 
+    def test_documentation_lint_ratchet_runs_in_checks_but_not_in_task_check_or_publish(self):
+        checks = job("test.yml", "checks")
+        name = "Lint changed documentation (ASD-STE100 ratchet)"
+        step = re.search(r"- name: " + re.escape(name) + r"\n(?P<body>(?:        .*\n)+)", checks)
+        self.assertIsNotNone(step, "the checks job must run the documentation lint ratchet")
+        body = step.group("body")
+        self.assertIn('python3 -I scripts/docs-lint/docs_lint.py --ratchet scripts/docs-lint/baseline.json --base "$PR_BASE_SHA"', body)
+        self.assertIn("PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}", body)
+        self.assertNotRegex(body, r"(?m)^        if: (?!github\.event_name == 'pull_request'$)", "only the PR event condition is allowed")
+        self.assertNotIn("SCOPE_STEPS", body, "the PR classifier must not skip the lint")
+        self.assertRegex(checks, r"fetch-depth: 0", "the lint needs the merge base")
+        # Place: after the selected checks and before the site build and the lock check.
+        order = [checks.index(x) for x in ("scripts/ci/run-checks.sh", "- name: " + name,
+                                           "- name: Build the documentation site", "- name: Verify checks did not modify")]
+        self.assertEqual(order, sorted(order))
+        self.assertNotRegex(job("test.yml", "acceptance-scope"), "docs_lint")
+        # Neither `task check`, the Taskfile, run-checks.sh nor the release workflow runs it.
+        root = HERE.parents[1]
+        self.assertNotIn("docs-lint", (root / "Taskfile.yml").read_text())
+        self.assertNotIn("docs_lint", (root / "Taskfile.yml").read_text())
+        self.assertNotIn("docs_lint", (root / "scripts/ci/run-checks.sh").read_text())
+        self.assertNotIn("docs_lint", (root / ".github/workflows/publish.yml").read_text())
+        self.assertNotIn("docs-lint", (root / ".github/workflows/publish.yml").read_text())
+
     def test_publish_relies_on_the_full_checks_of_the_tested_commit(self):
         # publish.yml does not run `task check` again. That is safe only while it
         # requires the main run's `checks` job, and main runs never scope checks.

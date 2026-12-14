@@ -217,6 +217,19 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(len(docs_lint.ratchet_failures(current, data, [name])), 1)
 
 
+class RatchetCommandTests(unittest.TestCase):
+    run_cli = CommandLineTests.run_cli
+
+    def test_the_committed_baseline_covers_every_in_scope_file(self):
+        data = json.loads((ROOT / "scripts/docs-lint/baseline.json").read_text())
+        self.assertEqual(set(data["files"]), set(docs_lint.in_scope_files()))
+
+    def test_an_unknown_base_fails_closed_and_checks_all_files(self):
+        result = self.run_cli("--ratchet", str(ROOT / "scripts/docs-lint/baseline.json"), "--base", "no-such-revision")
+        self.assertIn("checking all in-scope files", result.stderr)
+        self.assertIn(f"{len(docs_lint.in_scope_files())} changed in-scope file(s)", result.stdout)
+
+
 class WordListTests(unittest.TestCase):
     def test_without_a_list_no_word_is_checked(self):
         self.assertNotIn("unapproved-word", rules("The controller reads a zzyzx.\n"))
