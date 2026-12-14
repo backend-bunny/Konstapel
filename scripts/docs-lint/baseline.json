@@ -1,0 +1,378 @@
+{
+  "dictionary_check": {
+    "message": "Dictionary check: not performed (the environment variable STE_WORDLIST is not set). The words were not checked against any approved-word list.",
+    "performed": false
+  },
+  "files": {
+    "ARCHITECTURE.md": {
+      "advisory": 7,
+      "counts": {
+        "passive-voice": 7,
+        "synonym-rotation": 2
+      },
+      "hard": 2,
+      "total": 9,
+      "words": 1844
+    },
+    "README.md": {
+      "advisory": 4,
+      "counts": {
+        "passive-voice": 4
+      },
+      "hard": 0,
+      "total": 4,
+      "words": 703
+    },
+    "docs/README.md": {
+      "advisory": 2,
+      "counts": {
+        "passive-voice": 2
+      },
+      "hard": 0,
+      "total": 2,
+      "words": 976
+    },
+    "docs/architecture/README.md": {
+      "advisory": 8,
+      "counts": {
+        "passive-voice": 7,
+        "present-perfect": 1,
+        "synonym-rotation": 1
+      },
+      "hard": 1,
+      "total": 9,
+      "words": 2107
+    },
+    "docs/assessment-providers.md": {
+      "advisory": 161,
+      "counts": {
+        "long-sentence": 4,
+        "paragraph-long": 1,
+        "passive-voice": 159,
+        "present-perfect": 2,
+        "semicolon": 12,
+        "synonym-rotation": 6
+      },
+      "hard": 23,
+      "total": 184,
+      "words": 16168
+    },
+    "docs/charts.md": {
+      "advisory": 146,
+      "counts": {
+        "long-sentence": 11,
+        "passive-voice": 146,
+        "semicolon": 65,
+        "synonym-rotation": 4
+      },
+      "hard": 80,
+      "total": 226,
+      "words": 15471
+    },
+    "docs/control-coverage.md": {
+      "advisory": 36,
+      "counts": {
+        "paragraph-long": 1,
+        "passive-voice": 35,
+        "present-perfect": 1,
+        "synonym-rotation": 2
+      },
+      "hard": 3,
+      "total": 39,
+      "words": 5408
+    },
+    "docs/development.md": {
+      "advisory": 29,
+      "counts": {
+        "long-sentence": 1,
+        "passive-voice": 28,
+        "present-perfect": 1,
+        "synonym-rotation": 5
+      },
+      "hard": 6,
+      "total": 35,
+      "words": 5678
+    },
+    "docs/glossary.md": {
+      "advisory": 6,
+      "counts": {
+        "passive-voice": 6
+      },
+      "hard": 0,
+      "total": 6,
+      "words": 1153
+    },
+    "docs/images.md": {
+      "advisory": 2,
+      "counts": {
+        "passive-voice": 2,
+        "synonym-rotation": 2
+      },
+      "hard": 2,
+      "total": 4,
+      "words": 1396
+    },
+    "docs/integration/alert-runbooks.md": {
+      "advisory": 4,
+      "counts": {
+        "passive-voice": 4,
+        "synonym-rotation": 2
+      },
+      "hard": 2,
+      "total": 6,
+      "words": 2364
+    },
+    "docs/integration/assessment-contract.md": {
+      "advisory": 113,
+      "counts": {
+        "long-sentence": 3,
+        "passive-voice": 112,
+        "present-perfect": 1,
+        "semicolon": 7,
+        "synonym-rotation": 6
+      },
+      "hard": 16,
+      "total": 129,
+      "words": 10663
+    },
+    "docs/integration/assessment-loop.md": {
+      "advisory": 6,
+      "counts": {
+        "passive-voice": 6
+      },
+      "hard": 0,
+      "total": 6,
+      "words": 1964
+    },
+    "docs/integration/assessment-workflows.md": {
+      "advisory": 4,
+      "counts": {
+        "passive-voice": 4,
+        "synonym-rotation": 2
+      },
+      "hard": 2,
+      "total": 6,
+      "words": 711
+    },
+    "docs/integration/availability.md": {
+      "advisory": 119,
+      "counts": {
+        "long-sentence": 25,
+        "passive-voice": 109,
+        "present-perfect": 10,
+        "semicolon": 91,
+        "synonym-rotation": 6
+      },
+      "hard": 122,
+      "total": 241,
+      "words": 8476
+    },
+    "docs/integration/bundle-audit-walkthrough.md": {
+      "advisory": 5,
+      "counts": {
+        "passive-voice": 5,
+        "synonym-rotation": 1
+      },
+      "hard": 1,
+      "total": 6,
+      "words": 1324
+    },
+    "docs/integration/evidence-signing.md": {
+      "advisory": 93,
+      "counts": {
+        "long-sentence": 5,
+        "passive-voice": 89,
+        "present-perfect": 4,
+        "procedural-long": 3,
+        "semicolon": 6,
+        "synonym-rotation": 6
+      },
+      "hard": 20,
+      "total": 113,
+      "words": 6672
+    },
+    "docs/integration/external-provider-authoring.md": {
+      "advisory": 2,
+      "counts": {
+        "passive-voice": 2,
+        "synonym-rotation": 3
+      },
+      "hard": 3,
+      "total": 5,
+      "words": 1481
+    },
+    "docs/integration/external-provider-chart.md": {
+      "advisory": 14,
+      "counts": {
+        "passive-voice": 14,
+        "synonym-rotation": 5
+      },
+      "hard": 5,
+      "total": 19,
+      "words": 4395
+    },
+    "docs/integration/external-provider-protocol.md": {
+      "advisory": 77,
+      "counts": {
+        "long-sentence": 3,
+        "passive-voice": 77,
+        "semicolon": 5,
+        "synonym-rotation": 3
+      },
+      "hard": 11,
+      "total": 88,
+      "words": 8921
+    },
+    "docs/integration/external-provider-quickstart.md": {
+      "advisory": 23,
+      "counts": {
+        "passive-voice": 23,
+        "synonym-rotation": 2
+      },
+      "hard": 2,
+      "total": 25,
+      "words": 2452
+    },
+    "docs/integration/kyverno-rbac.md": {
+      "advisory": 3,
+      "counts": {
+        "passive-voice": 3,
+        "synonym-rotation": 2
+      },
+      "hard": 2,
+      "total": 5,
+      "words": 1810
+    },
+    "docs/integration/linux-hardening.md": {
+      "advisory": 51,
+      "counts": {
+        "long-sentence": 1,
+        "passive-voice": 50,
+        "present-perfect": 1,
+        "semicolon": 1,
+        "synonym-rotation": 5
+      },
+      "hard": 7,
+      "total": 58,
+      "words": 6149
+    },
+    "docs/integration/metrics.md": {
+      "advisory": 63,
+      "counts": {
+        "long-sentence": 1,
+        "passive-voice": 59,
+        "present-perfect": 4,
+        "semicolon": 49,
+        "synonym-rotation": 4
+      },
+      "hard": 54,
+      "total": 117,
+      "words": 4598
+    },
+    "docs/integration/policy-exceptions.md": {
+      "advisory": 39,
+      "counts": {
+        "passive-voice": 39,
+        "synonym-rotation": 4
+      },
+      "hard": 4,
+      "total": 43,
+      "words": 5296
+    },
+    "docs/integration/reconciliation.md": {
+      "advisory": 2,
+      "counts": {
+        "passive-voice": 2,
+        "synonym-rotation": 1
+      },
+      "hard": 1,
+      "total": 3,
+      "words": 477
+    },
+    "docs/integration/s3-evidence.md": {
+      "advisory": 154,
+      "counts": {
+        "long-sentence": 1,
+        "passive-voice": 150,
+        "present-perfect": 4,
+        "semicolon": 2,
+        "synonym-rotation": 5
+      },
+      "hard": 8,
+      "total": 162,
+      "words": 8443
+    },
+    "docs/integration/targeting-api.md": {
+      "advisory": 30,
+      "counts": {
+        "passive-voice": 30,
+        "synonym-rotation": 6
+      },
+      "hard": 6,
+      "total": 36,
+      "words": 5051
+    },
+    "docs/policy-bundles.md": {
+      "advisory": 540,
+      "counts": {
+        "long-sentence": 17,
+        "paragraph-long": 1,
+        "passive-voice": 540,
+        "procedural-long": 1,
+        "semicolon": 60,
+        "synonym-rotation": 9
+      },
+      "hard": 88,
+      "total": 628,
+      "words": 36688
+    },
+    "docs/policy-preview.md": {
+      "advisory": 65,
+      "counts": {
+        "long-sentence": 7,
+        "paragraph-long": 1,
+        "passive-voice": 63,
+        "present-perfect": 2,
+        "semicolon": 16,
+        "synonym-rotation": 4
+      },
+      "hard": 28,
+      "total": 93,
+      "words": 7096
+    },
+    "docs/releases.md": {
+      "advisory": 7,
+      "counts": {
+        "passive-voice": 7,
+        "synonym-rotation": 1
+      },
+      "hard": 1,
+      "total": 8,
+      "words": 2002
+    },
+    "docs/supporting-evidence.md": {
+      "advisory": 100,
+      "counts": {
+        "long-sentence": 4,
+        "passive-voice": 97,
+        "present-perfect": 3,
+        "semicolon": 32,
+        "synonym-rotation": 8
+      },
+      "hard": 44,
+      "total": 144,
+      "words": 7182
+    },
+    "vision.md": {
+      "advisory": 1,
+      "counts": {
+        "passive-voice": 1,
+        "synonym-rotation": 1
+      },
+      "hard": 1,
+      "total": 2,
+      "words": 661
+    }
+  },
+  "note": "Per-file findings of scripts/docs-lint/docs_lint.py. Lower the numbers when you fix a file. A baseline never includes the optional word-list check."
+}
