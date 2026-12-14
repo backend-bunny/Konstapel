@@ -1,0 +1,13 @@
+{
+  "version": "konstapel.provider-conformance/v1",
+  "provider": "konstapel-trivy/v1",
+  "description": "Only the saved real task 1.1 reports of the superseded ReplicaSet are served for the rolled-out Deployment. An old revision never fills a gap: every container use is missing evidence, nothing is attributable and nothing passes.",
+  "evaluationTime": "2026-12-09T10:24:25Z",
+  "input": {
+    "workloads": "testdata/trivy-operator/workloads.json",
+    "reports": [
+      "testdata/trivy-operator/vulnerabilityreports-before-rollout.json"
+    ],
+    "maxEvidenceAge": "2h"
+  }
+}
