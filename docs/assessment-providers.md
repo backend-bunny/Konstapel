@@ -1130,7 +1130,9 @@ The binding has a `maxEvidenceAge` limit. The default is 2 hours. The evaluator 
 - A report that is not stale gives `OperatorConfigurationUnknown`. The evaluator cannot compute the earliest scan time without the settings of the scan. No report records them.
 - When no container lacks evidence, the evaluator adds `ScanProvenanceUnavailable`. Nothing can pass.
 
-Konstapel never requests a rescan. It reads the reports that the Trivy Operator wrote. The Trivy Operator settings must keep the reports younger than `maxEvidenceAge`. The operator decides when it makes a report again, for example when the report time to live (TTL) ends. A `reportTTL` longer than `maxEvidenceAge` can leave a report stale before the operator replaces it. Set the TTL and the rescan settings of the operator. A new report must exist before the old report is older than `maxEvidenceAge`.
+Konstapel never requests a rescan. It reads the reports that the Trivy Operator wrote. The Trivy Operator settings must keep the reports younger than `maxEvidenceAge`.
+
+The operator decides when it makes a report again, for example when the report time to live (TTL) ends. A `reportTTL` longer than `maxEvidenceAge` can leave a report stale before the operator replaces it. Set the TTL and the rescan settings of the operator. A new report must exist before the old report is older than `maxEvidenceAge`.
 
 The binding schedule and the operator rescan are independent. A frequent Konstapel run does not make a report newer.
 
