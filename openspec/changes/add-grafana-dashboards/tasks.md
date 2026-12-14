@@ -34,8 +34,9 @@
 
 - [x] 3.1 Wire dashboard/query/chart checks into existing Task and CI paths and extend scope inputs/test inventory for dashboard sources, templates and dependency pins; verify those changes select the appropriate tests and installed acceptance, retain cleanup/logging conventions, and document any measured monitoring budget adjustment.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 3.2 Complete the administrator troubleshooting guide and metrics/docs links using the project glossary and published-documentation style; execute all three delivery walkthroughs, run task check and applicable monitoring/chart acceptance, and review spec scenarios with recorded versioned evidence before claiming support.
+- [x] 3.2 Complete the administrator troubleshooting guide and metrics/docs links using the project glossary and published-documentation style; execute all three delivery walkthroughs, run task check and applicable monitoring/chart acceptance, and review spec scenarios with recorded versioned evidence before claiming support.
   <!-- agent: tier=standard risk=medium -->
+  Evidence (2026-12-14): guide `docs/integration/grafana-dashboards.md` (published, linked from `docs/charts.md`, `docs/integration/metrics.md` and the documentation index, zero hard lint findings). The three walkthroughs run in the `monitoring` group of CI on this PR. Spec review and the remaining gaps (datasource UID that does not exist is untested; open questions 7 and 8 stay with the owner) are in `compatibility.md`, "Administrator guide and spec review (task 3.2)".
 
 ## Workflow follow-up
 

@@ -1293,6 +1293,8 @@ change: Prometheus Operator v0.95.2 and Prometheus v3.16.0.
 
 ### Grafana dashboards
 
+The [Grafana dashboards guide](integration/grafana-dashboards.md) is the administrator guide. It covers the tested versions, the reading of the dashboards and troubleshooting. This section has the values and the prerequisites.
+
 The runtime chart can deliver two Grafana dashboards. The two delivery modes are off by default. You can enable only one mode. The chart does not install Grafana, the dashboard sidecar, the Grafana Operator or their CRDs. The chart adds no RBAC.
 
 | Values | Result |
