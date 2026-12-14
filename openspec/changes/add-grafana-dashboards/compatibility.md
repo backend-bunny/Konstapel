@@ -361,3 +361,19 @@ Not tested: an in-place change of `uidPrefix` alone (the old UID goes and a new 
 ### Delivery-mode migration
 
 Documented route: disable, upgrade, check Grafana, enable the new mode with the same `uidPrefix`, upgrade. Tested from ConfigMap mode to operator mode. The reverse direction and a one-step switch are not tested. The guide says so.
+
+## Administrator guide and spec review (task 3.2)
+
+Guide: `docs/integration/grafana-dashboards.md` (published, in `site/publish-allowlist.txt` and the documentation index). It links to `docs/charts.md` for values, prerequisites, manual import and retention, and does not repeat them. It adds the tested versions and limits, denominators, missing-data semantics, and a troubleshooting walkthrough. `docs/charts.md` and `docs/integration/metrics.md` link to it. The guide keeps "disable, upgrade, enable" as the only supported route (open question 7 stays with the owner).
+
+Delivery walkthroughs: the three methods run in CI in the `monitoring` group (`TestLiveHelmMonitoring`, phases 2.3 and 2.4: manual import with the exact `docs/charts.md` block, sidecar ConfigMaps, Grafana Operator). The guide adds only read-only `kubectl get` commands. They ran on a disposable kind cluster (rendered ConfigMaps, and `GrafanaDashboard` objects against the vendored CRD, no operator): the list by label shows two ConfigMaps, and the `jsonpath` of `DashboardSynchronized` prints the names with an empty status when no operator runs. The status value `True` is asserted by the operator phase.
+
+Spec review (requirement: evidence):
+- Administrator artifacts, import without Kubernetes: 2.3 manual import test. Met.
+- Optional exclusive delivery, default install, reject ambiguous or unsupported delivery: `internal/charttest` and 2.3/2.4. Met.
+- Identity and datasource isolation, two releases, no cluster label: 2.1/2.4 (two releases, upgrade keeps UIDs), 1.4. Met. Gap: no test of a datasource UID that does not exist (Grafana may fall back to another Prometheus). Documented.
+- States preserve meaning, producer unavailable: promtool fixtures from Hubs, browser No data check. Met.
+- Aggregation, overlapping bindings, replica transition: 1.4 fixtures. Met.
+- Access and detail boundaries: the operational health panels link to public runbooks. Gap found: the overview had no link to the retrieval workflow for detailed assessments. Task 3.2 adds a text-panel link to the guide section "A binding shows failures". The link is text in the canonical JSON, not a per-run link.
+- Compatibility and executable validation: versions named in the guide, CI inputs wired in 3.1. Met. Version limits: stated in the guide.
+Remaining owner items: open question 7 (selector-only change removes a dashboard until resync) and open question 8 (a manual import that shares a UID with a release). The guide documents both and states no fix.

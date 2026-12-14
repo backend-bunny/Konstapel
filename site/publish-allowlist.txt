@@ -35,6 +35,7 @@ docs/integration/evidence-signing.md
 docs/integration/external-provider-authoring.md
 docs/integration/external-provider-chart.md
 docs/integration/external-provider-protocol.md
+docs/integration/grafana-dashboards.md
 docs/integration/external-provider-quickstart.md
 docs/integration/kyverno-rbac.md
 docs/integration/linux-hardening.md

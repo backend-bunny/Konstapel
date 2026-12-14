@@ -21,6 +21,7 @@ bundle resolution publish projections. See [Producers](#producers).
 [Monitoring integration](../charts.md#monitoring-integration) describes the
 optional ServiceMonitor and PrometheusRule. [Alert runbooks](alert-runbooks.md)
 describes the starter alerts with their runbooks.
+The [Grafana dashboards guide](grafana-dashboards.md) describes two dashboards that read these metrics.
 
 The documented setup is verified against a real, pinned Prometheus Operator
 and a Prometheus in another namespace ([Verified Operator

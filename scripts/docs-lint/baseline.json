@@ -30,7 +30,7 @@
       },
       "hard": 0,
       "total": 2,
-      "words": 976
+      "words": 1007
     },
     "docs/architecture/README.md": {
       "advisory": 8,
@@ -67,7 +67,7 @@
       },
       "hard": 80,
       "total": 226,
-      "words": 15471
+      "words": 15499
     },
     "docs/control-coverage.md": {
       "advisory": 36,
@@ -233,6 +233,13 @@
       "total": 25,
       "words": 2452
     },
+    "docs/integration/grafana-dashboards.md": {
+      "advisory": 0,
+      "counts": {},
+      "hard": 0,
+      "total": 0,
+      "words": 1534
+    },
     "docs/integration/kyverno-rbac.md": {
       "advisory": 3,
       "counts": {
@@ -267,7 +274,7 @@
       },
       "hard": 54,
       "total": 117,
-      "words": 4598
+      "words": 4609
     },
     "docs/integration/policy-exceptions.md": {
       "advisory": 39,
