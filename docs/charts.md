@@ -896,11 +896,13 @@ replicas without the flag. Only then turn the webhooks off. Before
 **What Helm guarantees.** Helm 4.3, the pinned version, applies resources in
 a fixed kind order (`InstallOrder` in Helm's
 `pkg/release/v1/util/kind_sorter.go`). It finishes each kind's requests
-before it starts the next: ClusterRole, ClusterRoleBinding, and so on through
-Service and Deployment, then MutatingWebhookConfiguration and
-ValidatingWebhookConfiguration, then kinds Helm doesn't know, such as
-cert-manager's. Only hooks could order resources differently, and the charts
-have none (`TestChartsHaveNoHooksOrCleanupJobs`). So:
+before it starts the next kind. The order is ClusterRole,
+ClusterRoleBinding, and so on through Service and Deployment, then
+MutatingWebhookConfiguration and ValidatingWebhookConfiguration. Last come
+kinds that Helm does not know, such as the kinds of cert-manager.
+
+Only hooks could order resources differently. The charts have none
+(`TestChartsHaveNoHooksOrCleanupJobs`). So:
 
 | Operation | What Helm does | Effect on the grant |
 | --- | --- | --- |
@@ -926,7 +928,7 @@ The controller itself writes no exception in any of these windows:
 - Registered webhooks fail closed while unserved and before their CA is
   injected.
 
-Helm can't stop another identity that can act as the controller
+Helm cannot stop another identity that can act as the controller
 ServiceAccount from using a bound grant during such a window. That includes
 anyone who can create its tokens or Pods in `konstapel-system`, or
 impersonate it. This is why the two-step order exists, and why processing
@@ -941,13 +943,16 @@ other than status, and every revocation record. A ServiceAccount
 over-granted by hand (the gated role, or any `update`/`patch` on exceptions
 bound without the flag) therefore still sees no exception write from the
 controller. `TestRevocationDisabledSendsNoExceptionWrite` checks this in
-unit tests, `TestLiveRevocationHistory` on the manager's own transport, and
-`TestLiveHelmExceptionWebhooks` through the API server's request counts on
-the installed chart. This isn't an authorization control. It can't revoke a
-grant bound by hand, and without the flag the validating webhook doesn't
-restrict the controller identity, so anything else using that ServiceAccount
+unit tests, and `TestLiveRevocationHistory` checks it on the manager's own
+transport. `TestLiveHelmExceptionWebhooks` checks it through the API server's
+request counts on the
+installed chart.
+
+This enforcement is not an authorization control. It cannot revoke a grant
+bound by hand. Without the flag, the validating webhook does not restrict the
+controller identity. Therefore anything else that uses that ServiceAccount
 could use such a grant. RBAC and the admission webhooks remain the controls,
-so don't bind the gated role yourself.
+so do not bind the gated role yourself.
 
 With processing off, revoked exceptions keep their finalizer. Their
 `RevocationRecorded` condition reports `RevocationProcessingDisabled`, and a
@@ -975,18 +980,18 @@ configuration, the non-chart order and these effects are documented in
 - `TestLiveHelmExceptionWebhooks` (the `chart-integrations` group) runs the cert-manager
   mode on the packaged image, in order:
   1. A default install has nothing of the feature.
-  2. The webhooks are enabled. They pass `VerifyProtection`, the injected CA
-     verifies the served certificate for the Service name, every ready
-     replica reports the `webhook` check and is an endpoint, an acceptance
+  2. The webhooks are enabled. They pass `VerifyProtection`. The injected CA
+     verifies the served certificate for the Service name. Every ready
+     replica reports the `webhook` check and is an endpoint. An acceptance
      records the caller, and a revocation is held.
   3. The ServiceAccount is over-granted `update`/`patch` on exceptions with
      processing off. Across a new revocation, a deletion and a restart, the
      API server counts no exception write but the test's own.
   4. With no ready replica, creates and updates are denied for everyone.
-  5. Processing is enabled. The binding is created after the webhooks, the
-     held revocations are recorded and released, a new one runs end to end,
-     the controller identity can't edit, and a removed validating webhook
-     stops processing.
+  5. Processing is enabled. The binding is created after the webhooks. The
+     held revocations are recorded and released. A new revocation runs end to
+     end. The controller identity cannot edit, and a removed validating
+     webhook stops processing.
   6. Processing is disabled. The binding goes while the webhooks stay.
   7. The webhooks are disabled.
   8. Both are enabled in one upgrade, then disabled in one, with the orders
@@ -1013,11 +1018,11 @@ self-signed fallback:
   TokenReview and authorized with a SubjectAccessReview for `get` on
   `/metrics`, by controller-runtime's filter.
 - **Who may scrape.** The `konstapel-metrics-reader` ClusterRole grants only
-  that `get`. `metrics.readers` binds it to the ServiceAccounts you list;
-  with an empty list, bind it yourself.
+  that `get`. `metrics.readers` binds it to the ServiceAccounts you list.
+  With an empty list, bind it yourself.
 - **Namespace roles cannot scrape.** The exception editor and assessment
-  requester roles do not include `/metrics`: these are platform-wide
-  summaries, not a namespace self-service API.
+  requester roles do not include `/metrics`. The reason is that the metrics
+  are platform-wide summaries, not a namespace self-service API.
 
 **Revocation is bounded, not immediate.** The pinned controller-runtime
 v0.25.2 filter caches decisions:
@@ -1029,20 +1034,20 @@ v0.25.2 filter caches decisions:
 | Denied authorization | 30 seconds |
 
 Each replica caches separately. Removing a reader's binding, or deleting its
-ServiceAccount, therefore stops its scrapes within about 5 minutes; the
+ServiceAccount, therefore stops its scrapes within about 5 minutes, and the
 token's own expiry also applies. A token the API server rejects is refused,
 reported as `500 invalid bearer token`. If the API server cannot be reached,
-any request without a cached answer is refused: failures close, never open.
-Check these bounds again when upgrading controller-runtime.
+any request without a cached answer is refused. Failures close, never open.
+Check these bounds again when you upgrade controller-runtime.
 
 `TestLiveHelmMetrics` (the `chart-integrations` group) installs the chart with
 cert-manager TLS and a reader in another namespace, and checks:
 
-- the reader scrapes;
-- a namespace ServiceAccount gets 403 and an anonymous client 401;
-- another service name or CA fails the TLS handshake;
-- a certificate reissued by cert-manager is served without a pod restart;
-- deleting the reader binding stops scraping within the 5-minute bound.
+- The reader scrapes.
+- A namespace ServiceAccount gets 403, and an anonymous client gets 401.
+- Another service name or CA fails the TLS handshake.
+- A certificate that cert-manager reissues is served without a pod restart.
+- Deleting the reader binding stops scraping within the 5-minute bound.
 
 `TestLiveHelmMonitoringFailover` (the `monitoring-failover` group) repeats the
 reader and revocation checks as a real Prometheus, while a replica is replaced (see
@@ -1056,13 +1061,15 @@ the optional ServiceMonitor and PrometheusRule.
 
 Both integrations are off by default, independent of each other, and need
 `metrics.enabled`. Neither chart installs Prometheus, the Prometheus Operator
-or their CRDs, and neither declares a dependency on them. Konstapel's own
-chart tests (`internal/charttest`) validate every rendered object against the
-CRD schemas of the Operator version pinned by
-`KONSTAPEL_PROMETHEUS_OPERATOR_VERSION` in `scripts/runtime.env` (vendored in
-`testdata/charts/prometheus-operator`; `task deps:check` verifies the
-checksum, and `scripts/fetch-operator-crds.sh --refresh` renews the files
-after Renovate bumps the version). The objects use `monitoring.coreos.com/v1`.
+or their CRDs, and neither declares a dependency on them.
+
+Konstapel's own chart tests (`internal/charttest`) validate every rendered
+object against the CRD schemas of the Operator version pinned by
+`KONSTAPEL_PROMETHEUS_OPERATOR_VERSION` in `scripts/runtime.env`. Vendored
+copies of these schemas are in `testdata/charts/prometheus-operator`.
+`task deps:check` verifies the checksum.
+`scripts/fetch-operator-crds.sh --refresh` renews the files after Renovate
+bumps the version. The objects use `monitoring.coreos.com/v1`.
 
 | Values | Result |
 | --- | --- |
@@ -1074,15 +1081,15 @@ after Renovate bumps the version). The objects use `monitoring.coreos.com/v1`.
 Rendering rules:
 
 - The cluster must serve each enabled resource. `helm install` checks the live
-  cluster; an offline `helm template` (and tools that render without a cluster)
-  need `--api-versions monitoring.coreos.com/v1/ServiceMonitor` and
+  cluster. An offline `helm template` (and tools that render without a
+  cluster) need `--api-versions monitoring.coreos.com/v1/ServiceMonitor` and
   `--api-versions monitoring.coreos.com/v1/PrometheusRule`. A missing API,
   or an integration without `metrics.enabled`, fails the render with a message
-  naming the value. With both integrations disabled, no API is needed.
+  that names the value. With both integrations disabled, no API is needed.
 - `metrics.serviceMonitor.interval` (default `30s`, at most `2m`) and
   `scrapeTimeout` (default `10s`, shorter than the interval) are whole
   seconds or minutes. Zero, unitless or longer values are refused.
-- `insecureSkipVerify` is not a value; unknown values fail schema validation.
+- `insecureSkipVerify` is not a value. Unknown values fail schema validation.
 
 **ServiceMonitor.** It selects only this release's `konstapel-controller-metrics`
 Service: `matchLabels` of `app.kubernetes.io/name`, `app.kubernetes.io/instance`
@@ -1107,46 +1114,53 @@ Service: `matchLabels` of `app.kubernetes.io/name`, `app.kubernetes.io/instance`
   ServiceMonitors rejects it. Use
   `mode: secret` with a Secret holding a token for the reader ServiceAccount
   in the release namespace, which the Operator reads. You create and rotate
-  that Secret; the chart never creates a long-lived token.
+  that Secret. The chart never creates a long-lived token.
 
 **Reader access.** Prometheus's ServiceAccount, which need not live in the
 release namespace, must be listed in `metrics.readers` (or bound to
 `konstapel-metrics-reader` by you). ServiceAccount tokens are projected and
-rotated by the kubelet; a file-based token follows rotation, a Secret
+rotated by the kubelet. A file-based token follows rotation, and a Secret
 token follows whatever rotation you run. The controller accepts a rotated
 token within the cache bounds in [Controller metrics](#controller-metrics).
-To rotate a Secret token without a gap, put the new token into the Secret,
-wait until the Operator and the kubelet have delivered it to Prometheus (the
-acceptance waits 150 seconds; the Secret mode took about 100 to 150 seconds
-to take effect there), then revoke the old token. The controller refuses a
-revoked token once its 1-minute authentication cache expires. Acceptance
-binds the token to a Secret (TokenRequest `boundObjectRef`), so deleting
-that Secret revokes it; the kubelet's rotation of projected tokens (about an
-hour) is not shortened there.
+
+To rotate a Secret token without a gap, put the new token into the Secret.
+Wait until the Operator and the kubelet deliver it to Prometheus. The
+acceptance waits 150 seconds, and there the Secret mode took about 100 to 150
+seconds to take effect. Then revoke the old token. The controller refuses a
+revoked token once its 1-minute authentication cache expires.
+
+Acceptance binds the token to a Secret (TokenRequest `boundObjectRef`), so
+deleting that Secret revokes it. Acceptance does not shorten the kubelet's
+rotation of projected tokens (about an hour).
 
 **Discovery is not guaranteed by the object.** Prometheus selects
-ServiceMonitors by its `serviceMonitorSelector` (labels; put them in
+ServiceMonitors by its `serviceMonitorSelector` (labels, which you put in
 `metrics.serviceMonitor.labels`, for example
-`release: kube-prometheus-stack`) and `serviceMonitorNamespaceSelector`
-(which must admit `konstapel-system`). The same two settings exist for rules
-(`ruleSelector`, `ruleNamespaceSelector`; `metrics.prometheusRule.labels`).
-Check the Prometheus object's selectors and its Targets page; creating the
-object does not prove discovery. Labels under `app.kubernetes.io/` cannot be
-set through these values: the chart owns them.
+`release: kube-prometheus-stack`). It also selects them by
+`serviceMonitorNamespaceSelector`, which must admit `konstapel-system`. The
+same two settings exist for rules (`ruleSelector` and `ruleNamespaceSelector`,
+with the labels in `metrics.prometheusRule.labels`).
+
+Check the Prometheus object's selectors and its Targets page. The creation of
+the object does not prove discovery. Labels under `app.kubernetes.io/` cannot
+be set through `metrics.serviceMonitor.labels` or
+`metrics.prometheusRule.labels`, because the chart owns them.
 
 **External scrape jobs.** Without a ServiceMonitor (VictoriaMetrics, a
 hand-written scrape config, a different Operator), scrape
 `https://konstapel-controller-metrics.<namespace>.svc:443/metrics` with a
-bearer token of a listed reader, the CA from the certificate Secret and the
-server name above. Rules still work: set `metrics.prometheusRule.scope.matchers`
-to labels your job puts on its series (exact values only, no regular
-expressions), for example `{job: konstapel, cluster: prod}`. Without
+bearer token of a listed reader. Also use the CA from the certificate Secret
+and the server name above. Rules still work. Set
+`metrics.prometheusRule.scope.matchers` to labels your job puts on its series (exact values only, no regular
+expressions), for example `{job: konstapel, cluster: prod}`.
+
+Without
 a ServiceMonitor and without matchers, the scope is
-`job="konstapel-controller-metrics", namespace="<namespace>"`; with one it
-also adds the release instance label.
+`job="konstapel-controller-metrics", namespace="<namespace>"`. With a
+ServiceMonitor, the scope also adds the release instance label.
 
 **Rules.** `metrics.prometheusRule.groups` is a map of group name to
-`{enabled, interval, rules}`, and `rules` a map of alert name to `{enabled,
+`{enabled, interval, rules}`. `rules` is a map of alert name to `{enabled,
 expr, for, threshold, window, severity, labels, annotations, runbookURL}`.
 Maps merge across values files, so one value tunes one rule
 (`--set metrics.prometheusRule.groups.<group>.rules.<Alert>.for=15m`). In
@@ -1160,11 +1174,12 @@ Maps merge across values files, so one value tunes one rule
 | `__owner(<domain>)__` | the one scrape target whose `<domain>` projection is ready and younger than `metrics.prometheusRule.maxProjectionAge` (default `4m`; at least 2m plus the scrape interval); nothing when no target or several do. Join gauges to it with `and on (__scope_labels__, instance)` |
 | `__owners__` | the same for every domain, keeping the `domain` label |
 
-`severity` is `info`, `warning` (default) or `critical`; a `severity` or
+`severity` is `info`, `warning` (default) or `critical`. A `severity` or
 `alertname` label is refused. The `runbook_url` annotation is `runbookURL`,
 or `runbookBaseURL/<Alert>` for rules without one. Scope matchers may not
-name `instance` or a Konstapel metric label. Tuning rules changes only the
-PrometheusRule: workload, RBAC and assessment settings render identically.
+name `instance` or a Konstapel metric label. When you tune rules, only the
+PrometheusRule changes. Workload, RBAC and assessment settings render
+identically.
 
 **Starter alerts.** The default groups `konstapel-availability`
 (`KonstapelMetricsUnavailable`, `KonstapelObservationUnavailable`) and
@@ -1173,32 +1188,37 @@ PrometheusRule: workload, RBAC and assessment settings render identically.
 `KonstapelPublicationFailing`, `KonstapelCleanupBlocked`) are described,
 with their defaults and what to do, in the
 [alert runbooks](integration/alert-runbooks.md). Each sets its own
-`runbookURL` there; set it per rule to point at your own copy. Disable a
-group with `metrics.prometheusRule.groups.<group>.enabled=false`, or one
-alert with `....rules.<Alert>.enabled=false`. With every group disabled the
-chart renders no PrometheusRule. When one ruler evaluates several
-clusters, put the cluster label into `scope.matchers` so that each
-release's alerts read only its own series.
+`runbookURL` there. To point at your own copy, set `runbookURL` per rule.
+Disable a group with `metrics.prometheusRule.groups.<group>.enabled=false`,
+or one alert with `....rules.<Alert>.enabled=false`. With every group
+disabled the chart renders no PrometheusRule.
+
+When one ruler evaluates several clusters, put the cluster label into
+`scope.matchers` so that each release's alerts read only its own series.
 
 **Disabling and uninstalling.** Set the integration's `enabled` to `false` and
-upgrade: Helm deletes only the ServiceMonitor or PrometheusRule it owns.
-Metrics keep being served and the reader bindings stay; `metrics.enabled=false`
-removes those too (the integrations must be disabled first, or in the same
-upgrade). `helm uninstall` removes all of them. Prometheus keeps the series
-it already stored under its own retention. The Operator, its CRDs and your
-Prometheus are never touched.
+upgrade. Helm then deletes only the ServiceMonitor or PrometheusRule it owns.
+Metrics continue to be served, and the reader bindings stay.
+`metrics.enabled=false` removes those too (the integrations must be disabled
+first, or in the same upgrade). `helm uninstall` removes all of them.
 
-`internal/charttest` covers the defaults, incompatible options, each missing
-API, rendering with both integrations disabled and no monitoring CRDs, both
-certificate modes, other release names, the schema of every rendered object,
-and that threshold, window, hold, severity, runbook, scope, projection age
-and enablement change the rendered rule content. It also keeps
-`testdata/observability/rules/*.rules.yml` identical to the `spec.groups`
-of the PrometheusRule an enabled default install renders (two release
-names), and generates the promtool rule tests from `*.cases.yaml`. `task
+Prometheus keeps the series that it already stored under its own retention.
+The Operator, its CRDs and your Prometheus are never touched.
+
+`internal/charttest` covers the defaults, incompatible options and each
+missing API. It covers rendering with both integrations disabled and no
+monitoring CRDs, both certificate modes and other release names. It covers the
+schema of every rendered object. It also checks that threshold, window, hold,
+severity, runbook, scope, projection age and enablement change the rendered
+rule content.
+
+`internal/charttest` also keeps `testdata/observability/rules/*.rules.yml`
+identical to the `spec.groups` of the PrometheusRule that an enabled default
+install renders (two release names). It also generates the promtool rule tests
+from `*.cases.yaml`. `task
 test` runs `promtool check rules` and `promtool test rules` on those files
-with the pinned promtool image. A live scrape through a real Operator is the end-to-end
-monitoring acceptance, described next.
+with the pinned promtool image. The end-to-end monitoring acceptance is a live
+scrape through a real Operator. The next subsection describes it.
 
 #### Verified Operator setup
 
@@ -1206,58 +1226,65 @@ monitoring acceptance, described next.
 `TestLiveHelmMonitoringFailover` (the `monitoring-failover` group) use the setup
 above with a real Prometheus Operator. Thus the tests use the documented values,
 and do not only render them. `scripts/acceptance.sh` installs the Operator from its pinned
-release bundle (`scripts/fetch-operator-crds.sh --bundle`: `bundle.yaml`
-checked against `KONSTAPEL_PROMETHEUS_OPERATOR_BUNDLE_SHA256`, with the
-operator and config-reloader images replaced by their digest-pinned
+release bundle with `scripts/fetch-operator-crds.sh --bundle`. This command
+checks `bundle.yaml` against `KONSTAPEL_PROMETHEUS_OPERATOR_BUNDLE_SHA256`. It
+replaces the operator and config-reloader images with their digest-pinned
 `KONSTAPEL_PROMETHEUS_OPERATOR_IMAGE` and
-`KONSTAPEL_PROMETHEUS_CONFIG_RELOADER_IMAGE`). The Prometheus it manages runs
-`KONSTAPEL_PROMTOOL_IMAGE`, the same pinned image as the rule tests.
+`KONSTAPEL_PROMETHEUS_CONFIG_RELOADER_IMAGE`. The Prometheus that the Operator
+manages runs `KONSTAPEL_PROMTOOL_IMAGE`, the same pinned image as the rule
+tests.
 `task deps:check` keeps those pins on one Operator release. Each test does
 these steps on its own disposable cluster:
 
-1. installs the chart with `metrics.readers` naming a ServiceAccount in another
-   namespace and `metrics.serviceMonitor.labels` / `metrics.prometheusRule.labels`
-   set to `release: monitoring-acceptance`;
-2. creates a `Prometheus` in that other namespace, running as the listed reader
-   ServiceAccount, with `serviceMonitorSelector`, `ruleSelector` and both
-   namespace selectors limited to that label and the release namespace;
-3. waits for every controller replica to be an active target of
-   `serviceMonitor/<namespace>/konstapel-controller/0`, healthy over verified
-   TLS with the Pod's own token, labelled with the release, and queries a
-   Konstapel metric through the Prometheus HTTP API;
-4. checks that the seven starter alerts are loaded and evaluating healthily;
-5. checks denial: an identity without the reader binding gets
-   `403 Forbidden`, a wrong `serverName` fails with an `x509` error, and a
-   ServiceMonitor or PrometheusRule without the selector label is never
-   discovered or loaded;
-6. sets the Prometheus `arbitraryFSAccessThroughSMs.deny: true` (the Operator's
-   policy on file access from ServiceMonitors): the default
-   `serviceAccountToken` mode, which uses `bearerTokenFile`, is rejected and its
-   targets vanish; `helm upgrade` to `authorization.mode=secret` with a token
-   Secret in the release namespace brings them back up;
-7. runs a part of the
+1. The test installs the chart with `metrics.readers` naming a ServiceAccount
+   in another namespace. It sets `metrics.serviceMonitor.labels` /
+   `metrics.prometheusRule.labels` to `release: monitoring-acceptance`.
+2. The test creates a `Prometheus` in that other namespace. This Prometheus
+   runs as the listed reader ServiceAccount. Its `serviceMonitorSelector`,
+   `ruleSelector` and both namespace selectors are limited to that label and
+   the release namespace.
+3. The test waits until every controller replica is an active target of
+   `serviceMonitor/<namespace>/konstapel-controller/0`. The target is healthy
+   over verified TLS with the Pod's own token, and it is labelled with the
+   release. The test also queries a Konstapel metric through the Prometheus
+   HTTP API.
+4. The test checks that the seven starter alerts are loaded and evaluating
+   healthily.
+5. The test checks denial in three cases. An identity without the reader
+   binding gets `403 Forbidden`. A wrong `serverName` fails with an `x509`
+   error. A ServiceMonitor or PrometheusRule without the selector label is
+   never discovered or loaded.
+6. The test sets the Prometheus `arbitraryFSAccessThroughSMs.deny: true` (the
+   Operator's policy on file access from ServiceMonitors). As a result, the
+   default `serviceAccountToken` mode, which uses `bearerTokenFile`, is
+   rejected and its targets vanish. A `helm upgrade` to
+   `authorization.mode=secret` with a token Secret in the release namespace
+   brings these targets back up.
+7. The test runs a part of the
    [integrated acceptance](integration/metrics.md#integrated-acceptance) on
    the same release and Prometheus. Both tests set tuned rules through
-   `helm upgrade`. `TestLiveHelmMonitoring` then causes real producer failures
+   `helm upgrade`. Then `TestLiveHelmMonitoring` causes real producer failures
    and recoveries, which the starter alerts evaluate, and recreates a binding.
-   `TestLiveHelmMonitoringFailover` then stops and restarts the leader, and
+   Next, `TestLiveHelmMonitoringFailover` stops and restarts the leader, and
    rotates the certificate and the token. Then it deletes the
    `konstapel-metrics-reader` binding and replaces a replica. It measures
    the time until every Prometheus target reports `403`, and then it restores
-   the binding;
-8. deletes the Prometheus and fails if any of its Pods remain. The disposable
-   cluster, and with it the Operator, is removed by the acceptance teardown;
-   the test S3 service and fault proxy containers are removed by the test.
+   the binding.
+8. The test deletes the Prometheus and fails if any of its Pods remain. The
+   acceptance teardown removes the disposable cluster, and with it the
+   Operator. The test removes its S3 service and fault proxy containers.
 
-Local measurements (one run, kind, 15s scrape interval): all replicas up 9s
-after the Prometheus API answered; the file-access policy rejected the default
-mode 66s after it was set and the Secret mode scraped again 153s after the
-`helm upgrade`; scrapes failed with `403` 313s (CI: 315s) after the binding was deleted,
-which is the 5-minute allow cache plus a scrape interval, as documented in
-[Controller metrics](#controller-metrics). In the integrated run, which replaces
-a replica during the revocation, every target was refused after 135s: the new
-replica has no cached answer, and the other's cached answer was older. Expect
-up to about 5 minutes and 30 seconds, never longer.
+Local measurements (one run, kind, 15s scrape interval) are as follows. All
+replicas were up 9s after the Prometheus API answered. The file-access policy
+rejected the default mode 66s after it was set. The Secret mode scraped again
+153s after the `helm upgrade`. Scrapes failed with `403` 313s (CI: 315s) after
+the binding was deleted. This time is the 5-minute allow cache plus a scrape
+interval, as documented in [Controller metrics](#controller-metrics).
+
+In the integrated run, which replaces a replica during the revocation, every
+target was refused after 135s. The reason is that the new replica has no cached
+answer, and the cached answer of the other replica was older. Expect up to about
+5 minutes and 30 seconds, never longer.
 
 The dependency versions of every run (Operator, config-reloader, Prometheus
 and controller images, the running Prometheus version) are recorded in
@@ -1395,15 +1422,16 @@ The `monitoring` acceptance group tests these steps from the ConfigMap mode to t
 ### OCI policy bundles
 
 Profiles can pin verified OCI bundles from configured registries
-([Policy bundles](policy-bundles.md)). The chart only wires the controller;
-you create the configuration:
+([Policy bundles](policy-bundles.md)). The chart only wires the controller.
+You create the configuration:
 
 1. In `konstapel-system`, create the sources ConfigMap (data key
-   `sources.yaml`, see [Central source configuration](policy-bundles.md#central-source-configuration))
-   and every Secret and ConfigMap it references: registry credentials, custom
-   CAs, public keys and trusted roots
+   `sources.yaml`, see [Central source configuration](policy-bundles.md#central-source-configuration)).
+   Also create every Secret and ConfigMap that the sources ConfigMap
+   references. These are registry credentials, custom CAs, public keys and
+   trusted roots
    ([Private registry setup](policy-bundles.md#private-registry-setup)). The
-   chart never renders or changes them.
+   chart never renders or changes any of these objects.
 2. Install or upgrade with `bundles.sourcesConfigMap` naming that ConfigMap
    and every referenced object listed by kind
    (`docs/examples/charts/oci-bundles.yaml`):
@@ -1422,28 +1450,35 @@ The `konstapel-controller-bundles` Role grants, in `konstapel-system` only:
 | Secrets in `bundles.referencedSecrets` | `get` | read by name every refresh interval |
 
 A rule whose list is empty is not rendered (an empty `resourceNames` would
-grant every object of the kind), and names are validated, so no rule is a
+grant every object of the kind). Names are validated, so no rule is a
 wildcard. List every reference `sources.yaml` makes, and upgrade the
 release when you add one.
 
-RBAC is additive, and the bundle Role is not the only grant: the
-controller's generated `konstapel-controller` Role (from
+RBAC is additive, and the bundle Role is not the only grant. The
+controller's generated `konstapel-controller` Role is another grant (from
 `+kubebuilder:rbac` markers for evidence destinations, exceptions and the
-orphan inventory) already grants `get` on every Secret and ConfigMap in
+orphan inventory). It already grants `get` on every Secret and ConfigMap in
 `konstapel-system` (see
 [Controller ServiceAccount boundary](#controller-serviceaccount-boundary)).
 So today the bundle Role's effective new privilege is the named,
-field-selected `list`/`watch` of the sources ConfigMap, and a reference
-missing from these lists is still readable rather than `Forbidden`. Its `get` rules record exactly what bundles need and become the
-operative grant if those broader rules are narrowed. `TestLiveHelmBundles`
-checks the watch against the API server: allowed with the bundle RoleBinding,
-forbidden without it, and forbidden unselected, for other ConfigMaps, for
-Secrets and in other namespaces.
+field-selected `list`/`watch` of the sources ConfigMap. A reference that is
+missing from the `bundles.referencedConfigMaps` and
+`bundles.referencedSecrets` lists is still readable, and the read is not
+`Forbidden`.
+
+The `get` rules of the bundle Role record exactly what bundles need. They
+become the operative grant if the broader rules of the `konstapel-controller`
+Role are narrowed.
+
+`TestLiveHelmBundles` checks the watch against the API server. The API server
+allows the watch with the bundle RoleBinding. It forbids the watch without the
+RoleBinding, without the field selector, for other ConfigMaps, for Secrets and
+in other namespaces.
 
 Each replica has its own cache (`bundles.cache.capacity`, default `1Gi`, in
 an `emptyDir` of `bundles.cache.sizeLimit`, default `1536Mi`). A replaced pod
-starts empty and fetches again; while the registry is unreachable, its
-profiles report `ContentUnavailable` and bindings keep the policies they
+starts empty and fetches again. While the registry is unreachable, its
+profiles report `ContentUnavailable` and bindings keep the policies that they
 applied. `bundles.refreshInterval` (`30s`, at most `5m`) bounds how late a
 rotated or revoked referenced object is noticed. `TestLiveHelmBundles`
 installs these values against a disposable TLS registry (see
@@ -1454,20 +1489,23 @@ installs these values against a disposable TLS registry (see
 `AssessmentProvider` registrations
 ([registration, selection and status](integration/external-provider-protocol.md#registration-selection-and-status))
 need the controller's mutual TLS client. The chart wires that client only
-with `externalProviders.enabled` (off by default). With the client enabled,
-the controller probes registrations and reports their conditions, and runs
-of bound reporting-only content whose contract names a Ready registration
-collect at its endpoint and are evaluated at its evaluator endpoint
+with `externalProviders.enabled` (off by default). with the client enabled,
+the controller probes registrations and reports their conditions. With the
+client enabled, runs of bound reporting-only content collect at the endpoint
+of a registration and are evaluated at its evaluator endpoint. This applies
+when the contract of the content names a Ready registration
 ([protocol](integration/external-provider-protocol.md)). The release-required
 acceptance group `external-providers` proves this end to end against the
 Helm-installed controller and the reference provider chart, with
-`docs/examples/charts/external-providers.yaml`. Scans have no chart value
+`docs/examples/charts/external-providers.yaml`.
+
+Scans have no chart value
 and no controller flag. Only a binding's `spec.assessment.scan` authorizes
 a scan
 ([scan authorization](integration/assessment-contract.md#scan-authorization)).
 A binding without the block, or with `mode: Disabled`, never scans. The
-same acceptance group runs scans with the chart's defaults, through the
-reference chart's disposable Jobs. No Konstapel release has scans yet.
+`external-providers` acceptance group runs scans with the chart's defaults,
+through the reference chart's disposable Jobs. No Konstapel release has scans yet.
 
 With `externalProviders.enabled: false` (the default), the render is
 byte-identical to a chart without this section. The controller has no
@@ -1476,19 +1514,20 @@ registrations, and every provider contract that is not built in resolves to
 `UnknownProvider`. Enabling it adds exactly three things to the controller
 Deployment (`docs/examples/charts/external-providers.yaml`):
 
-- the flag `--external-provider-client-cert-dir=/etc/konstapel/external-provider-client-tls`;
-- a read-only mount at that path;
-- a `secret` volume of `externalProviders.clientCertSecretName`.
+- The flag `--external-provider-client-cert-dir=/etc/konstapel/external-provider-client-tls`.
+- A read-only mount at that path.
+- A `secret` volume of `externalProviders.clientCertSecretName`.
 
 No other object changes. In particular:
 
 - **No provider is installed.** The chart renders no provider Deployment,
   Service, image or chart, and the controller does not download or start
-  one. Providers have their own charts; the
+  one. Providers have their own charts. The
   [reference provider chart](integration/external-provider-chart.md) of the
   example reporting provider shows the shape (separate source-worker and
   evaluator identities, mutual TLS from rotated Secrets, a digest-pinned
-  image) and is a test/demo artifact that no Konstapel chart refers to.
+  image). The reference chart is a test/demo artifact that no Konstapel chart
+  refers to.
 - **No registration role is bound.** The chart ships
   `konstapel-assessment-provider-admin` and
   `konstapel-assessment-provider-viewer` but binds neither.
@@ -1530,7 +1569,7 @@ The platform issues every certificate. You need three pieces:
      issuerRef: {name: platform-ca, kind: ClusterIssuer}
    ```
 
-   The chart's own `konstapel-ca` Issuer is internal to the release, so don't
+   The chart's own `konstapel-ca` Issuer is internal to the release, so do not
    make providers trust it. The controller checks the certificate at startup
    and refuses to start if it is missing, invalid or expired. Without the
    Secret, the pod does not start. The certificate is re-read on every probe
@@ -1544,9 +1583,9 @@ The platform issues every certificate. You need three pieces:
    These roots alone verify the provider, and system roots are never used.
    It is read on every connection, so you can rotate it in place.
 3. **The provider's serving certificates.** A provider has a source
-   endpoint (`spec.endpoint`, which serves Collect and Scan) and, when it
-   evaluates, a separate evaluator endpoint (`spec.evaluatorEndpoint`,
-   Evaluate only). The two have different Services and different server
+   endpoint (`spec.endpoint`, which serves Collect and Scan). When the
+   provider evaluates, it also has a separate evaluator endpoint
+   (`spec.evaluatorEndpoint`, Evaluate only). The two have different Services and different server
    names. Each serving certificate's extended key usage must be server
    authentication, or it must have none. Its DNS SAN must equal that
    endpoint's `serverName` exactly. The controller dials
@@ -1565,7 +1604,7 @@ sent.
 platform subjects only:
 
 - `konstapel-assessment-provider-admin` for administrators who create,
-  change and delete registrations;
+  change and delete registrations.
 - `konstapel-assessment-provider-viewer` for auditors.
 
 Neither role is aggregated into `admin`, `edit` or `view`, or into
@@ -1583,15 +1622,16 @@ kubectl create clusterrolebinding platform-assessment-provider-admins \
 platform operators install it with its own Helm chart. That chart deploys
 the provider's Service, its TLS configuration, its own ServiceAccount and
 its scoped source permissions. Install signed images and charts pinned by
-digest, and verify their signatures and provenance before installing, as
-for Konstapel's own artifacts ([images](images.md)); the reference
-provider's guide shows the procedure
+digest. Verify their signatures and provenance before you install them, as
+for Konstapel's own artifacts ([images](images.md)). The guide of the
+reference provider shows the procedure
 ([Verify and install](integration/external-provider-chart.md#verify-and-install)).
+
 Konstapel is not Helm,
 a container runtime or a plugin downloader. It only dials the registered
 Service. A registration's `releaseDigest` must match what the endpoint
 reports, but that is the endpoint's own claim and not attestation.
-Verifying the deployment is the installation boundary.
+The verification of the deployment is the installation boundary.
 
 **Enabling.**
 
@@ -1602,7 +1642,7 @@ Verifying the deployment is the installation boundary.
    `Compatible` and `Ready`.
 
 **Upgrading a provider release.** `releaseDigest` is immutable, so a new
-release is a new registration. Don't enable it next to the old one: two
+release is a new registration. Do not enable it next to the old one, because two
 enabled registrations of a contract are `AmbiguousProvider`. Use this
 sequence instead:
 
@@ -1675,22 +1715,22 @@ cluster stay. In detail:
 | releasing deleted `EvidenceAttachment` records and expiring their source documents | records pending deletion keep their retention finalizer, storage pin and commitment until a controller runs again; their documents stay in S3 |
 
 With revocation processing enabled, first upgrade with
-`exceptions.revocationProcessing.enabled=false`: `helm uninstall` deletes the
-webhook configurations before the gated binding
+`exceptions.revocationProcessing.enabled=false`. The reason is that
+`helm uninstall` deletes the webhook configurations before the gated binding
 ([what Helm guarantees](#exception-revocation-processing)).
 
 To remove Konstapel completely, keep the controller running while you remove
 its work:
-1. delete the bindings, so their Kyverno policies are garbage-collected;
-2. let retention delete what has expired, or hand storage off as described
-   in [S3 evidence](integration/s3-evidence.md);
-3. uninstall the runtime chart, then the CRD chart;
-4. delete the CRDs explicitly if their data should go too.
+1. Delete the bindings, so their Kyverno policies are garbage-collected.
+2. Let retention delete what is expired, or transfer storage as described
+   in [S3 evidence](integration/s3-evidence.md).
+3. Uninstall the runtime chart, then the CRD chart.
+4. Delete the CRDs explicitly if their data should go too.
 
-Reinstalling the runtime chart resumes all of the above from the retained
-objects.
-`TestLiveHelmInstall` checks this: after `helm uninstall konstapel`, the
-binding's delivered policies are unchanged and Kyverno still denies, and the
+When you reinstall the runtime chart, it resumes all of the above from the
+retained objects.
+`TestLiveHelmInstall` checks this as follows. After `helm uninstall konstapel`,
+the binding's delivered policies are unchanged and Kyverno still denies. The
 reinstalled runtime becomes ready on the same policy revisions and serves the
 earlier run's package.
 
@@ -1702,7 +1742,7 @@ retention.
 
 - **`image`:**
   - `repository`
-  - `digest`: `sha256:<64 hex>`. It is empty only in source charts; release packaging fills it in.
+  - `digest`: `sha256:<64 hex>`. It is empty only in source charts. Release packaging fills it in.
   - `pullPolicy`
 - **`replicaCount`:** controller replicas, at least 1, default 2. 1 is for development and omits the controller PodDisruptionBudget.
 - **`podDisruptionBudget`:** `enabled` (true) and `minAvailable` (1), which must be below each replica count. Rendered only for Deployments with more than one replica.
@@ -1714,7 +1754,7 @@ retention.
     - `maxRequests` (20000, `--collection-max-requests`): list requests, 1 to 1000000 and at least `maxObjects` / `pageSize`, rounded up.
     - `maxObjects` (100000, `--collection-max-objects`): objects read, 1 to 10000000.
     - `maxBytes` (536870912, 512 MiB, `--collection-max-bytes`): bytes of object JSON read, 1572864 (1.5 MiB) to 68719476736 (64 GiB) and at least `pageSize` × 4096. Decoded objects take about 2.4 times this in controller memory: raise `resources.limits.memory` together with `maxBytes` or `maxObjects`.
-  - `resources`, `affinity` (empty means preferred hostname anti-affinity; a value replaces it), `nodeSelector`, `tolerations`.
+  - `resources`, `affinity` (empty means preferred hostname anti-affinity, and a value replaces it), `nodeSelector`, `tolerations`.
 - **`tls.mode`:** exactly one of the following.
   - `certManager` (default), optionally with `certManager.issuerRef {name, kind: Issuer|ClusterIssuer}`.
   - `secret` with `secret.name`. Setting both, or `secret` without a name, is rejected.
@@ -1725,42 +1765,43 @@ retention.
   - `shutdownDrainSeconds` (20): must be below the grace period.
   - `attachments`: supporting-evidence transfers ([supporting evidence](supporting-evidence.md#uploading-and-downloading)). The defaults are the server's own, and the render refuses what the server would refuse at startup.
     - `maxBytes` (33554432, 32 MiB): the largest registered document accepted for upload, 1 byte to 1 GiB and at most `maxTempBytes`.
-    - `timeout` (5m): one transfer's deadline, receiving and storing included; whole seconds or minutes, 1s to 1h.
+    - `timeout` (5m): one transfer's deadline, receiving and storing included. The value is whole seconds or minutes, 1s to 1h.
     - `maxConcurrent` (2): uploads and downloads together per replica, 1 to 64.
-    - `retention` (2160h): central source retention frozen into each new commitment; whole seconds, minutes or hours. Changing it applies to new commitments only.
+    - `retention` (2160h): central source retention frozen into each new commitment. The value is whole seconds, minutes or hours. If you change it, the change applies to new commitments only.
   - `resources`.
 
 - **`metrics`:** authenticated controller metrics, off by default.
   - `enabled` (false).
   - `readers`: monitoring ServiceAccounts `{namespace, name}` bound to `konstapel-metrics-reader`. Explicit names only. Set only with `enabled`.
-  - `tls.secretName`: required with `tls.mode=secret`; a `kubernetes.io/tls` Secret for `konstapel-controller-metrics.<namespace>.svc`.
-  - `serviceMonitor`, `prometheusRule`: independent optional Prometheus Operator objects, off by default; each needs `enabled` metrics and its API. Timing, CA, authorization, scope matchers and rule groups: [Monitoring integration](#monitoring-integration).
+  - `tls.secretName`: required with `tls.mode=secret`. It names a `kubernetes.io/tls` Secret for `konstapel-controller-metrics.<namespace>.svc`.
+  - `serviceMonitor`, `prometheusRule`: independent optional Prometheus Operator objects, off by default. Each needs `enabled` metrics and its API. Timing, CA, authorization, scope matchers and rule groups: [Monitoring integration](#monitoring-integration).
 - **`dashboards`:** optional Grafana dashboards, off by default. See [Grafana dashboards](#grafana-dashboards).
   - `datasource.uid`: the Prometheus datasource UID. Required with a mode.
   - `uidPrefix`: the dashboard UID prefix, at most 20 characters. Empty means the release name.
   - `cluster`: the label that tells clusters apart in an aggregated datasource. Empty (the default) means no cluster selection.
   - `configMap`: `enabled` (false), `labels` (`grafana_dashboard: "1"`), `folder` and `folderAnnotation` (`grafana_folder`).
   - `grafanaOperator`: `enabled` (false), `instanceSelector` (`matchLabels` or `matchExpressions`, required), `folder` and `folderUID`.
-- **`exceptions`:** off by default; neither switch enables native exception grants.
+- **`exceptions`:** off by default. Neither switch enables native exception grants.
   - `webhooks.enabled` (false): the [exception admission webhooks](#exception-admission-webhooks), failing closed.
   - `webhooks.tls.secretName` and `webhooks.tls.caBundle` (PEM): both required with `tls.mode=secret`, both rejected with `certManager`.
-  - `revocationProcessing.enabled` (false): [exception revocation processing](#exception-revocation-processing). `true` needs `webhooks.enabled`; enable it in a later upgrade than the webhooks, and disable it first.
+  - `revocationProcessing.enabled` (false): [exception revocation processing](#exception-revocation-processing). `true` needs `webhooks.enabled`. Enable it in a later upgrade than the webhooks, and disable it first.
 - **`bundles`:** verified OCI policy bundles, off while `sourcesConfigMap` is empty (the default).
   - `sourcesConfigMap`: the operator-created sources ConfigMap in `konstapel-system`.
   - `cache.capacity` (1Gi) and `cache.sizeLimit` (1536Mi, must be larger): the per-pod content cache and its `emptyDir`.
   - `refreshInterval` (30s, at most 5m): re-read interval for referenced objects.
-  - `referencedSecrets`, `referencedConfigMaps`: the names `sources.yaml` references; the controller may `get` only these. Set only with `sourcesConfigMap`.
+  - `referencedSecrets`, `referencedConfigMaps`: the names that `sources.yaml` references. The controller may `get` only these. Set only with `sourcesConfigMap`.
 - **`externalProviders`:** the controller's client for registered external assessment providers, off by default ([External assessment providers](#external-assessment-providers)). It installs no provider, binds no registration role and grants nothing.
   - `enabled` (false): mount the client certificate and pass `--external-provider-client-cert-dir`.
-  - `clientCertSecretName`: required with `enabled`, rejected without it; a `kubernetes.io/tls` Secret (`tls.crt`, `tls.key`) in `konstapel-system` that you create and rotate.
+  - `clientCertSecretName`: required with `enabled`, and rejected without it. It names a `kubernetes.io/tls` Secret (`tls.crt`, `tls.key`) in `konstapel-system` that you create and rotate.
 
-There are no values for evidence locations, credentials (only the names of
-bundle credential Secrets and the external provider client Secret), external
-provider installation or registration, provider probe timing, Kyverno or cert-manager installation, or native
-exception enablement.
+There are no values for evidence locations or credentials. Only the names of
+bundle credential Secrets and of the external provider client Secret are
+values. There are also no values for external provider installation or
+registration, provider probe timing, Kyverno or cert-manager installation, or
+native exception enablement.
 
 The CRD chart accepts no values. Its definitions are generated, and retention
-can't be turned off.
+cannot be disabled.
 
 ## Versions
 
@@ -1790,20 +1831,20 @@ python3 scripts/charts/manifest.py verify --archives out/charts --manifest out/c
 ```
 
 **What it records:**
-- the source commit and tag;
-- each chart's name, version, `appVersion`, archive file name and SHA-256;
-- a content identity of the CRD chart's templates;
-- the runtime chart's default image digest;
-- the packaging tool versions.
+- The source commit and tag.
+- The name, version, `appVersion`, archive file name and SHA-256 of each chart.
+- A content identity of the CRD chart's templates.
+- The default image digest of the runtime chart.
+- The packaging tool versions.
 
 **What it rejects:**
-- a non-SHA source, a malformed tag, or an image reference that isn't a
-  digest;
-- a missing, extra or duplicate chart archive;
-- changed archive bytes or CRD content;
-- a source or image digest other than the frozen one;
-- a runtime chart that doesn't default to that digest;
-- chart versions that aren't the aligned pair for the tag.
+- A non-SHA source, a malformed tag, or an image reference that is not a
+  digest.
+- A missing, extra or duplicate chart archive.
+- Changed archive bytes or CRD content.
+- A source or image digest other than the frozen one.
+- A runtime chart that does not default to that digest.
+- Chart versions that are not the aligned pair for the tag.
 
 An existing manifest is never overwritten. `scripts/ci/test_chart_manifest.py`
 packages real archives with the pinned Helm and exercises each rejection.
@@ -1816,63 +1857,71 @@ rebuilt or re-rendered between acceptance and the registry.
 1. **Package.** `task charts:package OUT=… IMAGE_DIGEST=sha256:…`
    (`scripts/charts/package.sh`) needs a clean checkout, because
    `publication.json` records `HEAD` as the source. It works on an isolated
-   copy of both charts, sets the runtime chart's default `image.digest` to
-   the verified published image, adds `LICENSE` and `NOTICE`, lints, packages,
-   and refuses archives containing key material or registry credentials. It
-   then freezes the archives with the [publication manifest](#publication-manifest).
-   The output directory must not exist: frozen inputs are never replaced.
+   copy of both charts. It sets the runtime chart's default `image.digest` to
+   the verified published image, adds `LICENSE` and `NOTICE`, lints and
+   packages. It refuses archives that contain key material or registry
+   credentials. It then freezes the archives with the
+   [publication manifest](#publication-manifest). The output directory must
+   not exist, because frozen inputs are never replaced.
 2. **Accept those bytes.** `task charts:acceptance OUTPUT=… ARCHIVES=… IMAGE=ghcr.io/backend-bunny/konstapel@sha256:…`
    (`scripts/charts/acceptance.sh`) needs a clean checkout of the frozen
-   source. It verifies the manifest against `HEAD` and the image digest, then
-   runs every **release-required group**: those marked `"release": true` in
-   `scripts/acceptance-groups.json` as committed at `HEAD`, today `charts`
-   (CRD chart lifecycle, installed controller, both TLS modes, downloads),
-   `monitoring` (the installed controller under a real Prometheus Operator
-   and Prometheus, with its starter alerts through real failures) and
-   `availability` (multi-node placement, disruption budgets, upgrades,
-   leader, pod and node loss, and recovery). Each group runs through
+   source. It verifies the manifest against `HEAD` and the image digest. Then
+   it runs every **release-required group**. These are the groups marked
+   `"release": true` in `scripts/acceptance-groups.json` as committed at
+   `HEAD`. Today they are `charts`, `monitoring` and `availability`. The
+   `charts` group covers CRD chart lifecycle, installed controller, both TLS
+   modes and downloads. The `monitoring` group covers the installed controller
+   under a real Prometheus Operator and Prometheus, with its starter alerts
+   through real failures. The `availability` group covers multi-node
+   placement, disruption budgets, upgrades, leader, pod and node loss, and
+   recovery. Each group runs through
    `scripts/acceptance.sh` on its own fresh disposable cluster, one after
    another, in `OUTPUT/groups/<group>/`, bounded by the group's
-   `timeoutMinutes` at `HEAD`. A group that exceeds it is stopped, collects
-   diagnostics, tears down and fails (`timed-out`); later groups do not run
-   and no record is written:
-   - every kind node pulls the image by its registry digest (`crictl pull`)
-     instead of building one (`image-ref.txt` records it);
-   - the tests install the frozen `.tgz` files, and the runtime chart's own
+   `timeoutMinutes` at `HEAD`. A group that exceeds the timeout is stopped,
+   collects diagnostics, tears down and fails (`timed-out`). Later groups do
+   not run, and no record is written. In each group:
+   - Every kind node pulls the image by its registry digest (`crictl pull`)
+     instead of building one (`image-ref.txt` records it).
+   - The tests install the frozen `.tgz` files, and the runtime chart's own
      default digest, with no image override.
 
    A failed group stops the run. `scripts/charts/evidence.py` then derives
-   each test's result from the group's real `go test -v` log: a test passes
-   only if its own top-level `--- PASS:` line appears exactly once, with no
-   `FAIL` or `SKIP` for it or its subtests. A failed, skipped, missing or
-   duplicated result, a failed package, a panic, an unexpected test, a
-   nonzero exit status, or a cluster that ran another image fails the gate.
-   Only if every required group fully passed does it write
-   `chart-acceptance.json` (`konstapel.dev/chart-acceptance/v2`): the source
-   commit and tag, both archive checksums, the CRD content identity, the
-   image, and for each group its tests and their results, its exit status
-   and the SHA-256 of its log, result and image reference, plus the kind,
-   node, Kyverno, cert-manager and S3 versions.
+   each test's result from the group's real `go test -v` log. The rule is that
+   a test passes only if its own top-level `--- PASS:` line appears exactly
+   once, with no `FAIL` or `SKIP` for it or its subtests. A failed, skipped,
+   missing or duplicated result fails the gate. A failed package, a panic, an
+   unexpected test, a nonzero exit status, or a cluster that ran another image
+   also fails the gate.
+
+   `scripts/charts/evidence.py` writes `chart-acceptance.json`
+   (`konstapel.dev/chart-acceptance/v2`) only if every required group fully
+   passed. The record holds the source commit and tag, both archive checksums,
+   the CRD content identity and the image. For each group, it holds its tests
+   and their results, its exit status and the SHA-256 of its log, result and
+   image reference. It also holds the kind, node, Kyverno, cert-manager and S3
+   versions.
 
    The other groups (`admission`, `assessments`, `storage`, `capabilities`,
    `recovery`) run in-process managers against a disposable cluster and
-   install no chart or image, so the release does not repeat them; it
-   requires their full main-branch pass for the tagged commit instead
-   (`scripts/ci/require-acceptance.py`). `task test` keeps the split honest:
-   every group must state `release`, release groups are exactly the groups
-   that install the image, and a live test that installs the charts or the
+   install no chart or image, so the release does not repeat them. Instead,
+   the release requires their full main-branch pass for the tagged commit
+   (`scripts/ci/require-acceptance.py`). `task test` keeps the split honest.
+   Every group must state `release`. Release groups are exactly the groups
+   that install the image. A live test that installs the charts or the
    image must belong to one.
 3. **Publish write-once.** `scripts/charts/publish.py --archives … --acceptance chart-acceptance.json --registry oci://ghcr.io/backend-bunny/charts --out release.json`
-   checks two things before any registry write: the frozen manifest, and an
-   acceptance record that passed for exactly those inputs. It reads the
+   checks two things before any registry write. These are the frozen manifest,
+   and an acceptance record that passed for exactly those inputs. It reads the
    required groups and tests from `scripts/acceptance-groups.json` at the
-   frozen source commit (`git show`), never from the record, and refuses a
-   record that is missing, unreadable, of another `apiVersion`, for another
-   source, tag, image, archive, chart version or CRD content, that lacks a
-   required group or has an extra one, or whose group did not pass, exited
-   nonzero, lacks its evidence digests, or lists other tests than the frozen
-   source or any result other than `pass`. Then, CRD chart first:
-   - If the version doesn't exist, the frozen archive is pushed.
+   frozen source commit (`git show`), and never from the record. It refuses a
+   record that is missing, unreadable, or of another `apiVersion`. It refuses
+   a record for another source, tag, image, archive, chart version or CRD
+   content. It refuses a record that lacks a required group or has an extra
+   one. It refuses a record whose group did not pass, exited nonzero or lacks
+   its evidence digests. It also refuses a record whose group lists other
+   tests than the frozen source or any result other than `pass`. Then it
+   publishes each chart, the CRD chart first:
+   - If the version does not exist, the frozen archive is pushed.
    - If it exists, its chart layer must be byte-identical to the frozen
      archive. A released version is never replaced, and different content
      stops the publication.
@@ -1885,18 +1934,19 @@ rebuilt or re-rendered between acceptance and the registry.
 
 `scripts/ci/test_chart_publish.py` runs the publisher against an in-process
 OCI registry (`scripts/ci/oci_fake.py`) with the pinned Helm. It covers:
-- publication and read-back;
-- republishing as a no-op;
-- refusal, before any write, of a changed archive and of every class of bad
-  acceptance evidence above (missing, partial, failed, cancelled, skipped,
-  stale or for other inputs), with the requirements taken from the frozen
-  source commit;
-- a failed second push that a retry resumes;
-- an existing version with other bytes, which is never replaced.
+- Publication and read-back.
+- Republishing as a no-op.
+- Refusal, before any write, of a changed archive.
+- Refusal, before any write, of every class of bad acceptance evidence above
+  (missing, partial, failed, cancelled, skipped, stale or for other inputs).
+  The requirements come from the frozen source commit.
+- A failed second push that a retry resumes.
+- An existing version with other bytes, which is never replaced.
 
-`scripts/ci/test_chart_evidence.py` covers deriving results from `go test -v`
-logs, reading the required groups from a commit rather than the working
-tree, and writing no record unless every required group fully passed.
+`scripts/ci/test_chart_evidence.py` covers the derivation of results from
+`go test -v` logs. It also covers the reading of the required groups from a
+commit, and not from the working tree. In addition, it covers that no record
+is written unless every required group fully passed.
 
 Signing, attestations, remote verification and the release workflow are
 described in [Releases](releases.md#chart-publication).
@@ -1912,11 +1962,11 @@ devbox run -- python3 -m unittest scripts/ci/test_chart_versions.py
 ```
 
 `scripts/charts/check.sh` checks:
-- each chart's name, `apiVersion: v2` and the `compliance.erenius.io/v1alpha1`
-  contract annotation;
-- that no dependencies are declared or vendored (`dependencies`, `Chart.lock`,
-  `charts/`);
-- `helm lint --strict`;
+- Each chart's name, `apiVersion: v2` and the `compliance.erenius.io/v1alpha1`
+  contract annotation.
+- The absence of declared or vendored dependencies (`dependencies`,
+  `Chart.lock`, `charts/`).
+- `helm lint --strict`.
 - every values fixture under `testdata/charts/<chart>/`. The first line,
   `# expect: ok` or `# expect: <error text>`, states whether the render must
   succeed, or which schema error it must fail with. An optional second line,
@@ -1938,15 +1988,19 @@ Fixtures stay outside `charts/` so they are never packaged.
 The exception webhooks render only with `exceptions.webhooks.enabled`
 ([Exception admission webhooks](#exception-admission-webhooks)). Native
 exception grants stay out of the chart until add-self-service-policy-exceptions
-passes its gates; their activation then consumes the exceptions capability.
+passes its gates. Their activation then consumes the exceptions capability.
 On the runtime side, every replica serves the webhook,
 re-reads its certificate, and leaves its Service while the mounted
-certificate is invalid or expired. `TestLiveReplicaAdmission` rotates the
+certificate is invalid or expired.
+
+`TestLiveReplicaAdmission` rotates the
 webhook CA against the real API server. A leaf from a CA that the webhook
-configurations don't trust yet fails admission closed and stores nothing.
+configurations do not trust yet fails admission closed and stores nothing.
 Trusting the old and new CA, then only the new one, admits through both
 rotated replicas with the caller's attribution. A replica left on the
-retired CA is refused, never bypassed. The chart's CA injection must
+retired CA is refused, never bypassed.
+
+The chart's CA injection must
 therefore reach the `caBundle` before a leaf from a new CA is served. In
 `secret` mode the documented bundle order guarantees that. In `certManager`
 mode the injector usually wins, but a chart CA rotation can briefly fail
