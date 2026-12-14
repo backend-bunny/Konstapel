@@ -1,17 +1,20 @@
 // Package trivy declares the in-tree Trivy vulnerability evidence provider
 // (add-trivy-vulnerability-assessment): the konstapel-trivy/v1 contract that
 // bundle descriptors name as compatibility.provider, with two reporting-only
-// check kinds, one per logical check. Collection, the capture payload and
-// evaluation are later tasks of that change; this package so far holds only
-// the descriptor (task 2.1).
+// check kinds, one per logical check. The package holds the descriptor
+// (task 2.1) and the read-only collection adapter Collect (task 3.2, partial:
+// it keeps the scanner configuration only as an unattributed observation,
+// because the pinned operator proves no scan provenance). The capture payload
+// and evaluation are later tasks of that change.
 //
 // The descriptor is deliberately not part of the production registry
 // (internal/provider/installed). Task 2.1 registers it in installed.Registry()
 // only in the change where the live acceptance group of task 6.2 is
 // required and green; until then a binding cannot select Trivy content and
 // the production compatibility check refuses konstapel-trivy/v1 bundles, so
-// no partial Trivy support is advertised. Registration lands with the
-// collection work of group 3.
+// no partial Trivy support is advertised. Collect is not an in-tree
+// reporting implementation (provider.Reporting) and no registry installs
+// one, so no production run calls it.
 //
 // Selection, parameter validation and the binding reasons are the shared
 // ones: Registry.Select and Registry.TargetingSelector judge Trivy
