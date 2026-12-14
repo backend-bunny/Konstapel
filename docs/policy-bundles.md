@@ -3579,10 +3579,10 @@ modules that it finds no declared license for.
 ## Controller wiring
 
 `konstapel controller` builds the bundle machinery only when
-`--bundle-sources-configmap` is set. **It is off by default**: without the
-flag no cache directory is created, no informer, watcher, trigger or pinner
-runs, no Secret or ConfigMap is read and no extra RBAC is used, and the
-vendored bundle is served by `LocalContent` exactly as before.
+`--bundle-sources-configmap` is set. **It is off by default**. Without the
+flag, the controller creates no cache directory. No informer, watcher, trigger
+or pinner runs. The controller reads no Secret or ConfigMap and uses no extra
+RBAC. `LocalContent` serves the vendored bundle exactly as before.
 
 ### Flags
 
@@ -3594,55 +3594,72 @@ vendored bundle is served by `LocalContent` exactly as before.
 | `--bundle-refresh-interval` | `30s` | How often referenced Secrets and ConfigMaps are re-read; at most `5m`. |
 
 The namespace comes from `POD_NAMESPACE`, as for the other namespaced
-features. Startup fails with a clear error when the feature is enabled without
-a namespace or cache directory, with a relative directory, an invalid name,
-capacity or interval, and when any of the other bundle flags is given without
-`--bundle-sources-configmap`. It also fails when the cache cannot be opened:
-an unwritable directory, or another process holding its `.lock`.
+features. Startup fails with a clear error in these cases:
 
-The controller's version is set at build time from `VERSION`
-(`-ldflags -X main.version`, `scripts/build.sh`) and used for the
-[compatibility check](#compatibility). A development build without it reports
-`dev`, which is not SemVer: startup still succeeds and logs the problem, every
-OCI bundle is then a `Config` content error, and the vendored bundle is
-unaffected.
+- The feature is enabled without a namespace.
+- The feature is enabled without a cache directory.
+- The feature is enabled with a relative directory.
+- The feature is enabled with an invalid name, capacity or interval.
+- You give any of the other bundle flags without `--bundle-sources-configmap`.
+
+Startup also fails when the cache cannot be opened. This happens when the
+directory is not writable. It also happens when another process holds its
+`.lock`.
+
+The build sets the version of the controller at build time from `VERSION`
+(`-ldflags -X main.version`, `scripts/build.sh`). The controller uses it for
+the [compatibility check](#compatibility). A development build without it
+reports `dev`, which is not SemVer. Startup still succeeds and logs the
+problem. Every OCI bundle is then a `Config` content error. The vendored bundle
+is unaffected.
 
 ### Router
 
-One `stack.Router` instance is `Options.Content` for every consumer: the
-profile, binding and assessment reconcilers and the exception admission
-webhooks.
+One `stack.Router` instance is `Options.Content` for every consumer. The
+consumers are the profile, binding and assessment reconcilers and the exception
+admission webhooks.
 
-- The vendored bundle name (`konstapel-vendored`) is always served by
-  `LocalContent`, with or without the feature. Its digest is the sha256 of
-  `content/SHA256SUMS`. That name is reserved for the image's own content: a
-  source of that name in the ConfigMap is never consulted, so a profile naming
-  the vendored bundle keeps working unchanged and its digest is never
-  confused with an OCI manifest digest.
-- Every other name is resolved by `OCIContent` (the OCI manifest digest) when
-  the feature is enabled. When it is not, the result is a
+- `LocalContent` always serves the vendored bundle name (`konstapel-vendored`),
+  with or without the feature. Its digest is the sha256 of
+  `content/SHA256SUMS`. That name is reserved for the image's own content. The
+  controller never consults a source of that name in the ConfigMap. Therefore a
+  profile that names the vendored bundle keeps working unchanged. Its digest is
+  never confused with an OCI manifest digest.
+- `OCIContent` resolves every other name (the OCI manifest digest) when the
+  feature is enabled. When the feature is not enabled, the result is a
   `*targeting.ContentError` of class `Config` ("no source is configured: OCI
-  bundle sources are not enabled in this controller") that still
-  `Is(ErrContentUnavailable)`: profiles report `ContentUnavailable` as before,
-  now with the class in the message, and are not retried on a timer.
+  bundle sources are not enabled in this controller"). This error still
+  `Is(ErrContentUnavailable)`. Profiles report `ContentUnavailable` as before,
+  now with the class in the message. The controller does not retry the profiles
+  on a timer.
 
 ### Construction
 
-When enabled, the controller builds, in this order: a
-`kubeaccess.ClientReader` over the manager's **uncached** API reader restricted
-to the controller namespace (objects are read by name with `get`); a
-`kubeaccess.Provider` (refresh interval as its object cache bound) and the
-registry client from `kubeaccess.NewClient`, with the provider as transport and
-credential source; `verify.New` over the same reader; `resolve.NewAcceptances`;
-`content.Compatibility{Controller: <version>}` with the default provider
-allowlist; the `sources.Watcher` reading the ConfigMap from a dedicated cache
-(`sources.ConfigMapCacheOptions`: that namespace, field selector
-`metadata.name=<name>`) with `ConfigMapHandler` on its informer; then the cache
-(`cache.Open`, with `OnRemove` dropping the removed digest's acceptances), the
-resolver (`Revisions` = the Watcher, `Compatible` = the compatibility check)
-and `OCIContent`. The cache is opened last, so a configuration error creates
-nothing on disk. Both reconcilers get `ValidateParameters` (it is a no-op for
-`LocalContent`, so it is set whether or not the feature is on).
+When the feature is enabled, the controller builds these parts in this order:
+
+1. A `kubeaccess.ClientReader` over the **uncached** API reader of the manager,
+   restricted to the controller namespace. The controller reads objects by name
+   with `get`.
+2. A `kubeaccess.Provider`, with the refresh interval as its object cache
+   bound.
+3. The registry client from `kubeaccess.NewClient`, with the provider as
+   transport and credential source.
+4. `verify.New` over the same reader.
+5. `resolve.NewAcceptances`.
+6. `content.Compatibility{Controller: <version>}` with the default provider
+   allowlist.
+7. The `sources.Watcher`. It reads the ConfigMap from a dedicated cache
+   (`sources.ConfigMapCacheOptions`: that namespace, field selector
+   `metadata.name=<name>`) with `ConfigMapHandler` on its informer.
+8. The cache (`cache.Open`), with `OnRemove` that drops the acceptances of the
+   removed digest.
+9. The resolver (`Revisions` = the Watcher, `Compatible` = the compatibility
+   check) and `OCIContent`.
+
+The controller opens the cache last. Therefore a configuration error creates
+nothing on disk. Both reconcilers get `ValidateParameters`. It is a no-op for
+`LocalContent`. Therefore the controller sets it whether or not the feature is
+on.
 
 ### Runnables and leader election
 
@@ -3654,15 +3671,15 @@ nothing on disk. Both reconcilers get `ValidateParameters` (it is a no-op for
 | Pinner | every replica | each replica has its own cache and serves webhooks, so it pins what it may serve |
 
 If the ConfigMap cannot be listed (the RBAC is missing), the Watcher never
-starts and OCI content stays a `Config` error; nothing else waits for it.
+starts. OCI content stays a `Config` error. Nothing else waits for the Watcher.
 
 ### Pins
 
-The Pinner keeps cache leases for what cluster state needs, so that content is
-not evicted while it is desired, applied or assessed. Each pass computes the
-set from cluster objects and applies set semantics per holder and owner: it
-acquires missing pins (`OCIContent.Pin`, which resolves under the current
-acceptance) and releases stale ones.
+The Pinner keeps cache leases for what cluster state needs. The purpose is that
+the cache does not evict content while it is desired, applied or assessed. Each
+pass computes the set from cluster objects and applies set semantics per holder
+and owner. It acquires missing pins (`OCIContent.Pin`, which resolves under the
+current acceptance) and releases stale ones.
 
 | Holder | Owner | From |
 | --- | --- | --- |
@@ -3671,180 +3688,244 @@ acceptance) and releases stale ones.
 | `assessment` | `run/<name>` | for every AssessmentRun that may still snapshot (no phase yet, `Pending`, `Collecting`, `Exporting`), its binding's profile `spec.bundle`. A started run does not need this pin for export: it uses its [frozen copy](#assessment-runs-freeze-their-bundle). |
 
 The vendored bundle is never pinned (it is not in the cache). A holder whose
-state cannot be read in a pass keeps its pins; a pin that fails (registry down,
-no source) is retried on the next pass. Passes run at startup, on every
-profile, binding and AssessmentRun event (which only kicks a coalescing
-channel) and every minute, in the Pinner's own goroutine: reconciles never
-wait for it. Leases live in memory, so a restarted process re-pins from cluster
-state on its first pass; with retained evidence this works with the registry
-down. Stopping releases every pin. A pin keeps bytes only; every use is still
-decided by `Content`.
+state cannot be read in a pass keeps its pins. A pin that fails (registry down,
+no source) is retried on the next pass.
+
+Passes run at startup and every minute. They also run on every profile, binding
+and AssessmentRun event. Such an event only kicks a coalescing channel. The
+passes run in the own goroutine of the Pinner. Reconciles never wait for the
+Pinner.
+
+Leases live in memory. Therefore a restarted process re-pins from cluster state
+on its first pass. With retained evidence, this works with the registry down.
+Stopping releases every pin. A pin keeps bytes only. `Content` still decides
+every use.
 
 ### Assessment runs freeze their bundle
 
-An assessment run's content is the set of bundles its contributions were
-*applied* from, keyed by manifest digest. The applied bundle of a
-contribution is the `bundle` and `bundle-digest` annotation of its engine
-policy: every engine policy of the binding that is delivered and verifies
-is assessed, including a previous revision still enforcing while an update
-rolls out (see the
+An assessment run's content is the set of bundles that its contributions were
+*applied* from, keyed by manifest digest. The applied bundle of a contribution
+is the `bundle` and `bundle-digest` annotation of its engine policy. Every
+engine policy of the binding that is delivered and verifies is assessed. This
+includes a previous revision that still enforces while an update rolls out (see
+the
 [assessment contract](integration/assessment-contract.md#capture-revisions-correlation-and-engine-limits)).
-The profile's selection, the *desired* bundle, is recorded separately; it is
-the run's content only when nothing was applied (the plan then names every
-mapping of it). Desired or vendored content is never substituted for applied
-content.
+
+The profile's selection, the *desired* bundle, is recorded separately. It is the
+run's content only when nothing was applied (the plan then names every mapping
+of it). The controller never substitutes desired or vendored content for
+applied content.
 
 When the run starts, the run reconciler freezes each OCI bundle of the set
 with `Router.Freeze`:
 
-- the vendored bundle is reported as vendored and not copied. A run whose
-  applied and desired content is only the vendored bundle stages nothing
-  and exports from the runtime's content root exactly as before (vendored
-  packages are unchanged). A vendored member of any other run is packaged
-  from the runtime's content root when its digest is this image's, and is
-  `ContentUnavailable` (at start) or `ContentLost` (at export) otherwise;
-- any other name is resolved exactly as `Content` resolves it (current source
-  rule, trust and compatibility) under an `assessment` lease
-  (owner `assessment-freeze/<n>`), and `OCIContent.Freeze` copies the
-  digest-checked manifest and layer out of the cache with
-  `bundle.WriteFrozen`. The lease is held from resolution until the copy is
-  written, so the entry cannot be evicted mid-freeze, and is released before
-  `Freeze` returns. Applied bundles are also pinned while applied (the
-  `applied` holder of the [pins](#pins)).
+- The run reconciler reports the vendored bundle as vendored and does not copy
+  it. A run whose applied and desired content is only the vendored bundle
+  stages nothing. It exports from the runtime's content root exactly as before
+  (vendored packages are unchanged). A vendored member of any other run is
+  packaged from the runtime's content root when its digest is the digest of
+  this image. Otherwise it is `ContentUnavailable` (at start) or `ContentLost`
+  (at export).
+- Any other name is resolved exactly as `Content` resolves it (current source
+  rule, trust and compatibility) under an `assessment` lease (owner
+  `assessment-freeze/<n>`). Then `OCIContent.Freeze` copies the digest-checked
+  manifest and layer out of the cache with `bundle.WriteFrozen`. The freeze
+  holds the lease from resolution until the copy is written. Therefore the
+  cache cannot evict the entry during the freeze. The freeze releases the lease
+  before `Freeze` returns. The Pinner also pins applied bundles while they are
+  applied (the `applied` holder of the [pins](#pins)).
 
 Each copy is staged at `frozen-bundles/<hex digest>/` in the run's staging
-area and holds `bundle/manifest.json`, `bundle/layer.tar.gz`,
-`bundle/bundle.json`, `bundle/identity.json` (`bundle.FrozenIdentity`: name,
-version, the four digests, source, compatibility verdict and the verification
-receipt the content was resolved under) and the layer's payload.
-`bundle.ReadFrozen` re-derives the layer, descriptor and every `content/`
-file from the manifest digest and rejects any difference, missing or extra
-file. The staged `content.json` (version 2) records the desired bundle and
-every member with its failure, if any; a record of another version is
-`ContentLost`.
+area. A copy holds these items:
 
-Export and every replay of an interrupted export read only those copies,
-after `ReadFrozen`. Each bundle yields its own OSCAL result, derived from its
-own component definitions (its declared OSCAL entry points), policies,
-catalog and profile for the observations of the contributions applied from
-it; the plan joins the bundles' plans. Overlapping old and new revisions of a
-policy in one run are therefore attributed to their own bundle identities and
-never collapsed. The bundles' OSCAL schemas must be byte-identical to the
-controller's, which validate every input and output. The package carries
-each bundle's `content/` and `bundle/` proofs under `bundles/<hex digest>/`
-(one copy of content per applied bundle; the official bundle's content is a
-few hundred kilobytes), the controller's schemas at `content/schemas/`, and
-results that name each bundle (`bundle-name`, `bundle-version`,
-`bundle-digest`, `bundle-content-digest`, `mapping-sha256` on each result,
-and links to each `identity.json`). The descriptor records
-`revisions.content` with `applied`, `desired` and the explicit
-`differences` (see the
+- `bundle/manifest.json`
+- `bundle/layer.tar.gz`
+- `bundle/bundle.json`
+- `bundle/identity.json` (`bundle.FrozenIdentity`: name, version, the four
+  digests, source, compatibility verdict and the verification receipt that the
+  content was resolved under)
+- The payload of the layer.
+
+`bundle.ReadFrozen` re-derives the layer, descriptor and every `content/` file
+from the manifest digest. It rejects any difference. It also rejects any
+missing file and any extra file. The staged `content.json` (version 2) records
+the desired bundle and every member with its failure, if any. A record of
+another version is `ContentLost`.
+
+Export and every replay of an interrupted export read only those copies, after
+`ReadFrozen`. Each bundle yields its own OSCAL result. The result is derived
+from the own component definitions of the bundle (its declared OSCAL entry
+points), policies, catalog and profile. It covers the observations of the
+contributions applied from the bundle. The plan joins the plans of the bundles.
+Therefore overlapping old and new revisions of a policy in one run are
+attributed to their own bundle identities and never collapsed.
+
+The OSCAL schemas of the bundles must be byte-identical to the schemas of the
+controller. The schemas of the controller validate every input and output. The
+package carries these items:
+
+- The `content/` and `bundle/` proofs of each bundle, under
+  `bundles/<hex digest>/`. There is one copy of content for each applied
+  bundle. The content of the official bundle is a few hundred kilobytes.
+- The schemas of the controller, at `content/schemas/`.
+- Results that name each bundle (`bundle-name`, `bundle-version`,
+  `bundle-digest`, `bundle-content-digest` and `mapping-sha256` on each result,
+  and links to each `identity.json`).
+
+The descriptor records `revisions.content` with `applied`, `desired` and the
+explicit `differences` (see the
 [assessment contract](integration/assessment-contract.md#package-export)).
 `collector.VerifyPackage` and `s3store.ValidatePackage` verify every packaged
-bundle. Cache eviction, registry loss or trust revocation after the run
-started do not affect its package; the live change still affects evidence
-collected afterwards (the configuration change is recorded and the
-observation is not attributed across it).
+bundle. Cache eviction, registry loss or trust revocation after the run started
+do not affect its package. The live change still affects evidence that is
+collected afterwards. The configuration change is recorded. The observation is
+not attributed across the change.
 
-Applied content that cannot be frozen at start (no source configured,
-untrusted, incompatible, missing from cache and registry) is retried once
-more when the collection window closes, always for the members recorded at
-start; if any applied bundle is still unavailable, the package is a
-`Diagnostic` with reason `ContentUnavailable` and each failed bundle's
-classified detail, even when the desired bundle is available. A frozen copy
-lost or altered before export is `ContentLost` and is never re-resolved. A
-capture naming a bundle the run did not freeze is `ContentMismatch`, and a
-bundle the controller cannot export (different OSCAL schemas, no component
-definition, a check without a mapping) is `ContentIncompatible` or
-`ExportFailed`. None of them contains OSCAL.
+The controller cannot freeze some applied content at start (no source
+configured, untrusted, incompatible, missing from cache and registry). This
+content is retried once more when the collection window closes. The retry is
+always for the members recorded at start. If any applied bundle is still unavailable, the package is a
+`Diagnostic` with reason `ContentUnavailable` and the classified detail of each
+failed bundle. This is true even when the desired bundle is available.
 
-Verified by `internal/bundle/stack/assessment_export_test.go` and
-`internal/bundle/stack/applied_content_test.go`: the real binding, assessment
-and run reconcilers over the complete stack with the signed revisions A, B
-(same key, tightened rules) and C (rotated key). An update A→B while A
-remains applied packages and exports A and records B as desired with both
-differences, after cache eviction with registry loss and after trust
-revocation, with and without a replayed export; unavailable A (evicted with
-the registry down at start and closure, A alone lost from the registry while
-B resolves, A untrusted while C is desired and trusted) is a
-`ContentUnavailable` diagnostic, and A restored before closure is exported;
-overlapping A and B policies are both frozen and packaged, with one result
-per bundle, and replay after cache and registry loss; a removed or edited
-copy of either is `ContentLost`; vendored runs are unchanged, and a vendored
-policy still applied while the profile moved to an OCI bundle exports the
-vendored content. The crafted bundle whose catalog and mapping differ from the
-vendored content covers eviction, revocation, every unfrozen-content class
-and lost or edited copies. `internal/bundle/content`
-`TestFreezeLeasesEntryUntilCopied` checks the freeze lease. Freezing the
-desired instead of the applied bundle, collapsing overlapping revisions,
-substituting the desired bundle or dropping a failed member, and releasing the
-freeze lease before copying each fail these tests.
+A frozen copy that is lost or changed before export is `ContentLost`. It is
+never re-resolved. A capture that names a bundle that the run did not freeze is
+`ContentMismatch`. A bundle that the controller cannot export (different OSCAL
+schemas, no component definition, a check without a mapping) is
+`ContentIncompatible` or `ExportFailed`. None of these outcomes contains OSCAL.
 
-Not covered: retained signature and attestation bytes are not packaged; the
-receipt records their digests. A desired bundle's policy that is delivered
-but never becomes engine-ready is assessed as an applied contribution
-(missing evidence) beside the revision still enforcing. The generated
-context SSP imports only the first bundle's profile.
+These tests verify the behavior: `internal/bundle/stack/assessment_export_test.go`
+and `internal/bundle/stack/applied_content_test.go`. They run the real binding,
+assessment and run reconcilers over the complete stack. They use the signed
+revisions A, B (same key, tightened rules) and C (rotated key). The tests cover
+these cases:
+
+- An update A→B while A remains applied packages and exports A and records B as
+  desired with both differences. This holds after cache eviction with registry
+  loss and after trust revocation, with and without a replayed export.
+- Unavailable A is a `ContentUnavailable` diagnostic. A is unavailable in these
+  cases:
+  - A is evicted with the registry down at start and closure.
+  - A alone is lost from the registry while B resolves.
+  - A is untrusted while C is desired and trusted.
+- A restored before closure is exported.
+- Overlapping A and B policies are both frozen and packaged, with one result
+  per bundle, and they replay after cache and registry loss.
+- A removed or edited copy of either is `ContentLost`.
+- Vendored runs are unchanged.
+- A vendored policy that is still applied while the profile moved to an OCI
+  bundle exports the vendored content.
+
+The crafted bundle whose catalog and mapping differ from the vendored content
+covers eviction, revocation, every unfrozen-content class and lost or edited
+copies. `internal/bundle/content` `TestFreezeLeasesEntryUntilCopied` checks the
+freeze lease. Each of these defects fails these tests:
+
+- The code freezes the desired bundle instead of the applied bundle.
+- The code collapses overlapping revisions.
+- The code substitutes the desired bundle.
+- The code drops a failed member.
+- The code releases the freeze lease before it copies.
+
+These items are not covered:
+
+- The package does not include the retained signature and attestation bytes.
+  The receipt records their digests.
+- A policy of a desired bundle that is delivered but never becomes
+  engine-ready is assessed as an applied contribution (missing evidence). The
+  assessment treats it beside the revision that still enforces.
+- The generated context SSP imports only the profile of the first bundle.
 
 ### Memo and the adoption guard
 
-**Adoption guard (TOCTOU).** Between the binding reconciler's read of content
-for rendering and its apply, trust can be revoked, the source removed or the
-entry evicted. The router implements `Confirm(ref)`: `Resolver.Confirm`, an
-in-memory check that an acceptance for exactly that name and digest exists
-under the revisions current now (nil for the vendored bundle). The binding
-reconciler adds it to `Delivery.Current`, the snapshot check `Delivery.Sync`
-runs before its first write and again before any delete, so a withdrawn
-acceptance stops the Sync as a stale snapshot: nothing new is written,
-nothing is deleted, applied policies stay, and the binding resolves again
-after a second. What remains is the time between that check and the API
-write, the same window the snapshot check itself has.
+**Adoption guard (TOCTOU).** The binding reconciler reads content for
+rendering. It later applies the result. Between the read and the apply, trust
+can be revoked, the source can be removed or the entry can be evicted.
 
-**Memo.** The admission webhook and every reconcile call `Content`, which
-costs two full layer scans (about a second for the official bundle). The
-router memoizes successful OCI results per name and digest (at most 16
-entries, deep-copied on store and on every hit) and serves an entry only if
-`Confirm` passes at that moment; otherwise the entry is dropped and `Content`
-runs. Every invalidation (a source, rule, trust or compatibility change, the
-configuration becoming unavailable, an entry removed by eviction or found
-corrupt through `OnRemove`) removes or re-keys the acceptance, so the memo
-cannot serve content past an invalidation, and content for a digest is fully
-determined by its verified bytes. One difference remains by design: a memo hit
-does not re-hash the files on disk, so on-disk corruption is noticed on the
-next miss rather than on that call; the memo only ever serves the copy read
-from verified bytes. Failed and cancelled calls are never memoized or served.
+The router implements `Confirm(ref)` with `Resolver.Confirm`. This check runs in
+memory. It checks that an acceptance for exactly that name and digest exists
+under the revisions that are current now (nil for the vendored bundle).
+
+The binding reconciler adds `Confirm` to `Delivery.Current`. This is the
+snapshot check that `Delivery.Sync` runs before its first write and again
+before any delete. Therefore a withdrawn acceptance stops the Sync as a stale
+snapshot.
+
+In this case, nothing new is written and nothing is deleted. Applied policies
+stay. The binding resolves again after a second. What remains is the time between
+that check and the API write. The snapshot check itself has the same window.
+
+**Memo.** The admission webhook and every reconcile call `Content`. A call
+costs two full layer scans (about a second for the official bundle). The router
+memoizes successful OCI results per name and digest (at most 16 entries,
+deep-copied on store and on every hit). It serves an entry only if `Confirm`
+passes at that moment. Otherwise it drops the entry and `Content` runs.
+
+Every invalidation removes or re-keys the acceptance. These events are
+invalidations:
+
+- A change of the source, the rule, trust or compatibility.
+- The configuration becomes unavailable.
+- An entry is removed by eviction or found corrupt, through `OnRemove`.
+
+Therefore the memo cannot serve content past an invalidation. The verified
+bytes fully determine the content for a digest.
+
+One difference remains by design. A memo hit does not re-hash the files on disk. Therefore the router
+notices on-disk corruption on the next miss and not on that call. The memo only
+ever serves the copy that was read from verified bytes. Failed and cancelled
+calls are never memoized or served.
 
 ### What has and has not been verified
 
-Unit tests (`-race`, repeated, also with `-cpu 1`, no sleeps for ordering) in
-`internal/bundle/stack`, `internal/controller` and `cmd/konstapel` cover the
-flags and their combinations, options validation, construction failures
-(nothing on disk for a disabled or invalid configuration, a held lock, an
-unwritable directory), a development version, the router (vendored content and
-errors identical to `LocalContent`, OCI routing, the disabled `Config` error,
-the memo and its bound, deep copies, cancellation), the `OnRemove` wiring, the
-wiring added to the manager (runnables, leader semantics, the dedicated
-ConfigMap cache options, the Trigger feeding both channels, the Watcher waiting
-for its cache, parameter validators), the binding's adoption guard, the Pinner
-(set semantics, unknown holders, retries, restart, events, release on stop),
-pins against a real cache under capacity pressure, and the cluster-state pin
-set. End-to-end tests run the real stack (the Watcher over a fake API server,
-the real verifier and cache, the Cosign-signed fixture bundle behind a fake
-registry) under the real profile and binding reconcilers: an OCI profile
-resolves and renders, trust revocation keeps the applied policy and reports
-`ContentUnavailable`, recovery creates no duplicate, a revocation between the
-render and the write is refused, and pins survive a restart with the registry
-down. The cluster, the chart, the real registry client from the controller and
-the field-selected watch against a real API server are covered by
-[live acceptance](#helm-installation-and-live-acceptance).
+Unit tests in `internal/bundle/stack`, `internal/controller` and
+`cmd/konstapel` run with `-race`. They are repeated, also with `-cpu 1`. They
+use no sleeps for ordering. They cover these areas:
+
+- The flags and their combinations.
+- The validation of options.
+- Construction failures (nothing on disk for a disabled or invalid
+  configuration, a held lock, an unwritable directory).
+- A development version.
+- The router (vendored content and errors identical to `LocalContent`, OCI
+  routing, the disabled `Config` error, the memo and its bound, deep copies,
+  cancellation).
+- The `OnRemove` wiring.
+- The wiring added to the manager:
+  - Runnables.
+  - Leader semantics.
+  - The dedicated ConfigMap cache options.
+  - The Trigger that feeds both channels.
+  - The Watcher that waits for its cache.
+  - Parameter validators.
+- The adoption guard of the binding.
+- The Pinner (set semantics, unknown holders, retries, restart, events, release
+  on stop).
+- Pins against a real cache under capacity pressure.
+- The cluster-state pin set.
+
+End-to-end tests run the real stack under the real profile and binding
+reconcilers. The stack has the Watcher over a fake API server, the real
+verifier and cache, and the Cosign-signed fixture bundle behind a fake registry.
+The tests cover these cases:
+
+- An OCI profile resolves and renders.
+- Trust revocation keeps the applied policy and reports `ContentUnavailable`.
+- Recovery creates no duplicate.
+- A revocation between the render and the write is refused.
+- Pins survive a restart with the registry down.
+
+[Live acceptance](#helm-installation-and-live-acceptance) covers the cluster,
+the chart, the real registry client from the controller, and the field-selected
+watch against a real API server.
 
 ## Central configuration and watches
 
 [`internal/bundle/sources`](../internal/bundle/sources) is the run-time holder of
 the [central source configuration](#central-source-configuration). Its
-`Watcher` implements the resolver's `Revisions` and keeps them current; the
-profile and binding reconcilers report the outcome. It is built from injected
-readers; the controller builds it when bundle sources are enabled (see
+`Watcher` implements the resolver's `Revisions` and keeps them current. The
+profile and binding reconcilers report the outcome. The `Watcher` is built from
+injected readers. The controller builds it when bundle sources are enabled (see
 [Controller wiring](#controller-wiring)).
 
 ### Atomic revisions
@@ -3855,53 +3936,67 @@ whenever what is served changes: availability, the parsed document, or the
 reason it is unavailable. An identical re-read (an informer resync) changes
 nothing.
 
-The configuration is **unavailable as a whole** before the first `Sync`, when
-the ConfigMap is missing or deleted, when `sources.yaml` is missing, when any
-other `data` key or any `binaryData` is present, and when the document is
-invalid in any way (an unsupported `version`, an invalid entry, inline key
-material). While it is unavailable, `Source` fails with
-`sources.ErrUnavailable` for every name and `Trust` fails too: the previous
-revision is **never** served in its place. `State.Reason` explains it
-(bounded to 512 bytes; the ConfigMap holds no secrets, and a document with key
-material or credentials is rejected with a fixed message) and
+The configuration is **unavailable as a whole** in these cases:
+
+- Before the first `Sync`.
+- The ConfigMap is missing or deleted.
+- `sources.yaml` is missing.
+- Any other `data` key or any `binaryData` is present.
+- The document is invalid in any way (an unsupported `version`, an invalid
+  entry, inline key material).
+
+While the configuration is unavailable, `Source` fails with
+`sources.ErrUnavailable` for every name. `Trust` fails too. The previous
+revision is **never** served in its place.
+
+`State.Reason` explains it. It is bounded to 512 bytes. The ConfigMap holds no
+secrets. A document with key material or credentials is rejected with a fixed
+message.
+
 `State.LastGoodRevision` names the last good revision, for diagnostics only.
 Fixing the ConfigMap makes the next `Sync` serve the new revision.
 
-A failure to *read* the ConfigMap other than its absence (the informer cache
-not synced, a cancelled context) is not a configuration change: that `Sync`
-fails, changes nothing and is retried at the next trigger. The informer
-reports a deletion as a deletion.
+A failure to *read* the ConfigMap other than its absence (the informer cache is
+not synced, the context is cancelled) is not a configuration change. That
+`Sync` fails and changes nothing. The next trigger retries that `Sync`. The
+informer reports a deletion as a deletion.
 
 ### Trust revision
 
 `Trust(src)` is `<publisher type>:` followed by
-`verify.Verifier.TrustRevision`, computed by the last `Sync` from the objects
-the publisher rule references, read and parsed exactly as verification reads
-them:
+`verify.Verifier.TrustRevision`. The last `Sync` computes it from the objects
+that the publisher rule references. It reads and parses them exactly as
+verification reads them:
 
-- keyless: the `sha256:` of the trusted root's bytes; without a `trustRoot`
-  reference, the pinned digest of the embedded public-good root;
-- public key: the key's fingerprint (`sha256:` of its DER
-  SubjectPublicKeyInfo), the same value a receipt records as
-  `TrustRevision`. A re-encoding of the same key (whitespace, line breaks)
-  keeps the token; any other key changes it.
+- Keyless: the `sha256:` of the bytes of the trusted root. Without a
+  `trustRoot` reference, it is the pinned digest of the embedded public-good
+  root.
+- Public key: the fingerprint of the key (`sha256:` of its DER
+  SubjectPublicKeyInfo). This is the same value that a receipt records as
+  `TrustRevision`. A re-encoding of the same key (whitespace, line breaks) keeps
+  the token. Any other key changes it.
 
-Credentials, CAs and the repository never contribute. A missing object or
-key, an unreadable object (including a transient read error), malformed or
-oversized material, an unsupported key type or a key whose fingerprint is not
-the rule's makes `Trust` fail (`sources.ErrTrustUnavailable`), so resolution of
-that source is unavailable (`Config`); no earlier token is served. `Trust` also
-fails for a source that is not the one configured now under its name (its
-`verify.RuleRevision` differs). `Compatibility` is the injected
-`content.Compatibility.Revision`.
+Credentials, CAs and the repository never contribute. `Trust` fails
+(`sources.ErrTrustUnavailable`) in these cases:
+
+- An object or key is missing.
+- An object is unreadable (including a transient read error).
+- The material is malformed or oversized.
+- The key type is unsupported.
+- The fingerprint of a key is not the fingerprint of the rule.
+
+In these cases, resolution of that source is unavailable (`Config`). The system
+serves no earlier token. `Trust` also fails for a source that is not the one
+configured now under its name (its `verify.RuleRevision` differs).
+`Compatibility` is the injected `content.Compatibility.Revision`.
 
 ### What changes invalidate
 
-`Sync` builds the complete new state, publishes it (`Source`, `Trust` and
-`Compatibility` answer from it at once) and only then invalidates, which is
-the resolver's protocol: a verification that read the old revisions is refused
-(`ErrStale`) at record or adoption time, and one that begins after
-publication reads the new ones.
+`Sync` builds the complete new state. It publishes the new state (`Source`,
+`Trust` and `Compatibility` answer from it at once). Only then does it
+invalidate. This is the protocol of the resolver. A verification that read the
+old revisions is refused (`ErrStale`) at record or adoption time. A
+verification that starts after publication reads the new revisions.
 
 | Change | Acceptances | Transport (`Provider.Invalidate`) | Profiles requeued |
 | --- | --- | --- | --- |
@@ -3916,59 +4011,63 @@ publication reads the new ones.
 | Anything else (unrelated objects, an unchanged re-read) | none | none | none |
 
 A rotated credential resets the registry tokens through the provider and
-keeps every acceptance: verified content is still reused offline. A deleted
-credential makes the next retrieval fail with `ErrCredentials`, but content
-whose acceptance or retained evidence still satisfies current trust is served
-without the registry. A CA change rebuilds that source's transport.
+keeps every acceptance. Verified content is still reused offline. A deleted
+credential makes the next retrieval fail with `ErrCredentials`. However,
+content whose acceptance or retained evidence still satisfies current trust is
+served without the registry. A CA change rebuilds the transport of that source.
 
 ### Events
 
 The `Watcher` records the affected bundle names. Its `Trigger` (a
 leader-elected runnable) lists the `ComplianceProfile`s whose
-`spec.bundle.name` is affected (`sources.ProfilesFor`) and sends one
-`GenericEvent` per profile to each output channel: one for the profile
-controller (`handler.EnqueueRequestForObject`) and one for the binding
-controller (the existing profile-to-bindings map function). Unrelated
-objects and profiles of other bundles produce nothing. Names affected while no
-trigger runs (a non-leader replica) are kept, at most one entry per bundle
-name, and sent when it starts. The `Watcher` itself runs on every replica,
-because admission webhooks resolve content on every replica.
+`spec.bundle.name` is affected (`sources.ProfilesFor`). It sends one
+`GenericEvent` per profile to each output channel. One channel is for the
+profile controller (`handler.EnqueueRequestForObject`). One channel is for the
+binding controller (the existing profile-to-bindings map function).
 
-`Predicate()` admits the sources ConfigMap and, in the controller namespace
-only, exactly the Secrets and ConfigMaps (by kind) the current configuration
-references; it consults the current configuration on every event.
-`ConfigMapHandler()` is the informer handler for the sources ConfigMap: it only
-asks for a `Sync`, so the informer is never blocked.
+Unrelated objects and profiles of other bundles produce nothing. Names affected
+while no trigger runs (a non-leader replica) are kept, at most one entry per
+bundle name. They are sent when the trigger starts. The `Watcher` itself runs
+on every replica, because admission webhooks resolve content on every replica.
+
+`Predicate()` admits the sources ConfigMap. In the controller namespace only,
+it also admits exactly the Secrets and ConfigMaps (by kind) that the current
+configuration references. It consults the current configuration on every
+event. `ConfigMapHandler()` is the informer handler for the sources ConfigMap.
+It only asks for a `Sync`. Therefore the informer is never blocked.
 
 ### RBAC and informers
 
-Informers need `list` and `watch`, and RBAC `resourceNames` restricts those only
-for requests that carry a `metadata.name` field selector. So:
+Informers need `list` and `watch`. RBAC `resourceNames` restricts those only
+for requests that carry a `metadata.name` field selector. Therefore these rules
+apply:
 
-- **The sources ConfigMap** is the only watched object, through a dedicated
-  cache that holds just that object (`sources.ConfigMapCacheOptions(namespace,
+- **The sources ConfigMap** is the only watched object. A dedicated cache holds
+  just that object (`sources.ConfigMapCacheOptions(namespace,
   name)`: ConfigMaps of the controller namespace with the field selector
-  `metadata.name=<name>`). Its `list` and `watch` carry the selector, so they
-  can be granted by name. Changes are noticed at once.
+  `metadata.name=<name>`). The `list` and `watch` of this cache carry the
+  selector. Therefore RBAC can grant them by name. Changes are noticed at once.
 - **Referenced Secrets and ConfigMaps** (credentials, CAs, public keys, trusted
   roots) are never listed or watched. `Sync` reads each by name with `get`,
   through an uncached reader (`kubeaccess.NewClientReader` over the manager's
   API reader), at most once per `Sync`. `Sync` runs on every ConfigMap event and
-  every `Options.Interval`: `kubeaccess.DefaultCacheFor` (30 s) by default, at
-  most `kubeaccess.MaxCacheFor` (5 min). **A rotation, revocation or removal
-  of a referenced object is therefore noticed within one interval**, and the
-  transport provider's own object cache uses the same bound. Until then a
-  previously accepted digest can still be served under the old key; any new
+  every `Options.Interval`. The default interval is `kubeaccess.DefaultCacheFor`
+  (30 s). The interval is at most `kubeaccess.MaxCacheFor` (5 min). **A rotation, revocation or removal
+  of a referenced object is therefore noticed within one interval**. The
+  transport provider's own object cache uses the same bound. Until then, a
+  previously accepted digest can still be served under the old key. Any new
   verification reads the objects directly.
 
 Per-object field-selected watchers for referenced objects would notice changes
-sooner, but the referenced set changes with the configuration, controller-runtime
-cannot stop a watch it started, and the chart's `resourceNames` must be static
-anyway; polling by name keeps the grant to `get` and the design to one cache.
+sooner. But the referenced set changes with the configuration. Also,
+controller-runtime cannot stop a watch that it started. In addition, the
+`resourceNames` of the chart must be static anyway. Polling by name keeps the
+grant to `get`. It also keeps the design to one cache.
 
-The grants the chart adds (`konstapel-controller-bundles`, rendered only when
-`bundles.sourcesConfigMap` is set), in the controller namespace only, in a
-namespaced `Role`; no `ClusterRole` and no namespace-wide Secret access:
+The chart adds the grants below (`konstapel-controller-bundles`, rendered only
+when `bundles.sourcesConfigMap` is set). They are in the controller namespace
+only, in a namespaced `Role`. There is no `ClusterRole` and no namespace-wide
+Secret access. The grants are:
 
 ```yaml
 - apiGroups: [""]
@@ -3986,40 +4085,63 @@ namespaced `Role`; no `ClusterRole` and no namespace-wide Secret access:
 ```
 
 Because `resourceNames` are static, the referenced names come from chart
-values (`bundles.referencedSecrets`, `bundles.referencedConfigMaps`); an empty
-list renders no rule rather than an unrestricted one. RBAC is additive: the
-generated `konstapel-controller` Role already grants `get` on every Secret and
-ConfigMap in the controller namespace for other features (S3 credentials, CA
-trust, snapshots and inventories whose names come from CR specs or are derived
-at runtime; see
-[Controller ServiceAccount boundary](charts.md#controller-serviceaccount-boundary)),
-so today the bundle Role's effective new privilege is the named `list`/`watch`
-of the sources ConfigMap, and a reference missing from the values is still readable rather than
-`Forbidden`. If those broader rules are narrowed, a missing reference becomes
-`Forbidden`, which makes its source unavailable (never a fallback).
+values (`bundles.referencedSecrets`, `bundles.referencedConfigMaps`). An empty
+list renders no rule. It does not render an unrestricted rule.
 
-Against a real API server (`TestLiveHelmBundles`), acting as the controller's
-ServiceAccount: the field-selected `watch` of the sources ConfigMap is allowed
-with the chart's RoleBinding and forbidden once that RoleBinding is deleted
-(no other grant allows it); an unselected ConfigMap watch, a field-selected
-watch of another ConfigMap or of a Secret, a Secret `list`, a ConfigMap
-`update` and the same watch in another namespace are all forbidden. The same
-step asserts the controller's effective Secret/ConfigMap boundary: a Secret no
-bundle value lists is readable (the generated Role), while an unselected
-ConfigMap `list`, Secret `watch`, writes and deletes of either kind, and reads
-in other namespaces are forbidden.
+RBAC is additive. The generated `konstapel-controller` Role already grants
+`get` on every Secret and ConfigMap in the controller namespace. The Role grants
+it for these other features:
+
+- S3 credentials.
+- CA trust.
+- Snapshots and inventories whose names come from CR specs or are derived at
+  runtime.
+
+See
+[Controller ServiceAccount boundary](charts.md#controller-serviceaccount-boundary).
+Therefore, today, the effective new privilege of the bundle Role is the named
+`list`/`watch` of the sources ConfigMap. A reference that is missing from the
+values is still readable, and it is not `Forbidden`.
+
+If those broader rules are narrowed, a missing reference becomes `Forbidden`.
+This makes its source unavailable. There is never a fallback.
+
+`TestLiveHelmBundles` runs against a real API server and acts as the
+ServiceAccount of the controller. It checks these results:
+
+- The field-selected `watch` of the sources ConfigMap is allowed with the
+  RoleBinding of the chart. It is forbidden once that RoleBinding is deleted
+  (no other grant allows it).
+- These requests are all forbidden:
+  - An unselected ConfigMap watch.
+  - A field-selected watch of another ConfigMap or of a Secret.
+  - A Secret `list`.
+  - A ConfigMap `update`.
+  - The same watch in another namespace.
+
+The same step asserts the effective Secret/ConfigMap boundary of the
+controller:
+
+- A Secret that no bundle value lists is readable (the generated Role).
+- These requests are forbidden:
+  - An unselected ConfigMap `list`.
+  - A Secret `watch`.
+  - Writes and deletes of either kind.
+  - Reads in other namespaces.
 
 ### Conditions and requeue
 
-A profile whose content is unavailable keeps the existing boundary:
+A profile whose content is unavailable keeps the existing boundary. This is
 `Resolved=False` with reason `ContentUnavailable` and `observedGeneration` set.
-For a classified error the message is
-`bundle content unavailable (<Class>): <detail>`, where the detail is the
-`ContentError`'s bounded, credential-free detail; the whole message is bounded
-(1024 bytes). Recovery sets `Resolved=True` with reason `Resolved` again.
-`LocalContent` errors are reported exactly as before. Bindings report the same
-message on their `Resolved` condition, including when content resolved for the
-snapshot but not when it was read for rendering.
+For a classified error, the message is
+`bundle content unavailable (<Class>): <detail>`. The detail is the bounded,
+credential-free detail of the `ContentError`. The whole message is bounded
+(1024 bytes).
+
+Recovery sets `Resolved=True` with reason `Resolved` again. `LocalContent`
+errors are reported exactly as before. Bindings report the same message on
+their `Resolved` condition. This includes the case in which content resolved
+for the snapshot, but did not resolve when it was read for rendering.
 
 | Class | Retried after |
 | --- | --- |
@@ -4029,50 +4151,73 @@ snapshot but not when it was read for rendering.
 | `Config`, `Incompatible`, `DigestMismatch`, `Malformed`, unclassified | not on a timer |
 
 Configuration, trust and object changes re-trigger the affected profiles and
-bindings through events, and profile edits through their generation, so no
-class loops; a binding uses the shorter of this and its own engine requeue.
+bindings through events. Profile edits re-trigger through their generation.
+Therefore no class loops. A binding uses the shorter of this requeue and its
+own engine requeue.
 
-On failed update or trust revocation a binding retains the policies it
-applied, reports `EngineReady=False/StaleRevision` ("last applied policies
-kept"), renders and applies nothing from the rejected content (it does not
-reapply a policy that disappears meanwhile), and exception eligibility is
-`Forbidden` while it is unresolved. Recovery delivers the current revision
-through the normal create-before-retire path without duplicates. If the
-binding's applied policies cannot be listed while content is unavailable, the
-reconcile fails and retries rather than holding nothing (holding nothing would
-let delivery remove applied policies).
+On a failed update or a trust revocation, a binding does these things:
 
-With `ValidateParameters` set (`content.ValidateParameters`), parameters of
-content that declares a parameter contract are rejected with
-`InvalidConfiguration` and a precise message on the profile and the binding
-(an unknown property, a wrong type, parameters for a policy without a schema,
-or valid parameters that the renderer does not render yet). Content without a
-contract (`LocalContent`) keeps the resolver's generic rejection on bindings
-and no parameter check on profiles.
+- It retains the policies that it applied.
+- It reports `EngineReady=False/StaleRevision` ("last applied policies kept").
+- It renders and applies nothing from the rejected content. It does not reapply
+  a policy that disappears meanwhile.
+- Exception eligibility is `Forbidden` while the binding is unresolved.
+
+Recovery delivers the current revision through the normal create-before-retire
+path without duplicates. If the applied policies of the binding cannot be
+listed while content is unavailable, the reconcile fails and retries. It does
+not hold nothing. If it held nothing, that would let delivery remove applied
+policies.
+
+If `ValidateParameters` is set (`content.ValidateParameters`), the controller
+rejects parameters of content that declares a parameter contract. It rejects
+them with `InvalidConfiguration` and a precise message on the profile and the
+binding. These cases are rejected:
+
+- An unknown property.
+- A wrong type.
+- Parameters for a policy without a schema.
+- Valid parameters that the renderer does not render yet.
+
+Content without a contract (`LocalContent`) keeps the generic rejection of the resolver
+on bindings. It has no parameter check on profiles.
 
 ### What the manager wiring adds
 
-Done; see [Controller wiring](#controller-wiring). The runtime chart adds the
-RBAC above and the cache volume; see
+Done. See [Controller wiring](#controller-wiring). The runtime chart adds the
+RBAC above and the cache volume. See
 [Helm installation and live acceptance](#helm-installation-and-live-acceptance).
 
 ### What has and has not been verified
 
-Unit tests (`-race`, repeated, also with `-cpu 1`, no sleeps for ordering)
-cover atomic configuration (invalid update after a good one, deletion, extra,
-missing and `binaryData` keys, version 2, recovery, revision numbering), the
-trust token (key and root bytes, re-encoding, credential/CA/mirror
-independence, every unusable-material case), the full invalidation matrix
-including transport invalidations and acceptance survival, the
-publish-before-invalidate ordering at a deterministic hook, the real resolver,
-cache and verifier with the signed fixture bundle (a rule change during a
-retrieval is `ErrStale` and records nothing; credential rotation and deletion
-and a mirror keep acceptance and offline reuse; trust revocation is
-`Untrusted`; a missing key is `Config`; recovery), predicates and the informer
-handler, the trigger, per-class conditions and requeues with planted secrets,
-and the binding scenarios above. Thirteen safeguards were removed one at a
-time to confirm a test fails for each. Not verified: anything in a cluster,
-the field-selected watch against a real API server, and the RBAC above.
+Unit tests run with `-race`. They are repeated, also with `-cpu 1`. They use no
+sleeps for ordering. They cover these areas:
+
+- Atomic configuration (invalid update after a good one, deletion, extra,
+  missing and `binaryData` keys, version 2, recovery, revision numbering).
+- The trust token (key and root bytes, re-encoding, credential/CA/mirror
+  independence, every unusable-material case).
+- The full invalidation matrix, including transport invalidations and
+  acceptance survival.
+- The publish-before-invalidate ordering at a deterministic hook.
+- The real resolver, cache and verifier with the signed fixture bundle:
+  - A rule change during a retrieval is `ErrStale` and records nothing.
+  - Credential rotation and deletion and a mirror keep acceptance and offline
+    reuse.
+  - Trust revocation is `Untrusted`.
+  - A missing key is `Config`.
+  - Recovery.
+- Predicates and the informer handler.
+- The trigger.
+- Per-class conditions and requeues with planted secrets.
+- The binding scenarios above.
+
+Thirteen safeguards were removed one at a time to check that a test fails for
+each. These items are not verified:
+
+- Anything in a cluster.
+- The field-selected watch against a real API server.
+- The RBAC above.
 
 ## Metrics
 
@@ -4091,129 +4236,151 @@ contract.
 Labels never carry repositories, digests, identities or error text. Counters
 are per replica and reset when the process restarts.
 
-Producer tests: `TestObserveAttempts`, `TestLastSync` and `TestBundleProjection`.
+The producer tests are `TestObserveAttempts`, `TestLastSync` and
+`TestBundleProjection`.
 
 ## Helm installation and live acceptance
 
-The runtime chart enables OCI bundle content with `bundles.sourcesConfigMap`
-(off by default, which renders exactly the chart without it). It then adds the
-four `--bundle-*` flags, a per-pod `emptyDir` cache of
-`bundles.cache.sizeLimit` at `/var/lib/konstapel/bundles`, `POD_NAMESPACE`
-from the downward API (already set for other features), and the
-`konstapel-controller-bundles` Role and RoleBinding described in
-[RBAC and informers](#rbac-and-informers). The chart never renders the sources
-ConfigMap or the objects it references: a platform administrator creates them
-([Private registry setup](#private-registry-setup)) and lists the referenced
-names in the values ([Helm charts](charts.md#oci-policy-bundles)).
+The runtime chart enables OCI bundle content with `bundles.sourcesConfigMap`.
+The value is off by default. This renders exactly the chart without it. When
+the value is set, the chart adds these items:
+
+- The four `--bundle-*` flags.
+- A per-pod `emptyDir` cache of `bundles.cache.sizeLimit` at
+  `/var/lib/konstapel/bundles`.
+- `POD_NAMESPACE` from the downward API (already set for other features).
+- The `konstapel-controller-bundles` Role and RoleBinding described in
+  [RBAC and informers](#rbac-and-informers).
+
+The chart never renders the sources ConfigMap or the objects that it
+references. A platform administrator creates them
+([Private registry setup](#private-registry-setup)). The administrator also
+lists the referenced names in the values
+([Helm charts](charts.md#oci-policy-bundles)).
 
 **Cache directory modes.** A pod `fsGroup` makes the `emptyDir` a setgid
-directory, and Linux copies that bit to every directory created beneath it.
-The cache sets each directory's mode explicitly after creating it, so its own
-check that no stored file or directory carries a setuid, setgid or sticky bit
-still holds there (`TestPutUnderSetgidRoot`). Live acceptance found this:
-before the fix, every OCI bundle in the chart failed to store.
+directory, and Linux copies that bit to every directory that is created beneath
+it. The cache sets the mode of each directory explicitly after it creates the
+directory. Therefore its own check that no stored file or directory carries a
+setuid, setgid or sticky bit still holds there (`TestPutUnderSetgidRoot`). Live
+acceptance found this problem. Before the fix, every OCI bundle in the chart
+failed to store.
 
-**Live acceptance.** `TestLiveHelmBundles` (the `charts` acceptance group, so
-it also runs in release acceptance on the frozen archives) installs the chart
-with `docs/examples/charts/oci-bundles.yaml` on two replicas of the image
-built from the checkout. A disposable distribution registry
-(`KONSTAPEL_REGISTRY_IMAGE`: TLS from a throwaway CA, htpasswd users, no
-referrers API, so the tag-schema fallback) on the kind network serves the
-checked-in Cosign organization-key fixture (the official bundle's content,
+**Live acceptance.** `TestLiveHelmBundles` installs the chart with
+`docs/examples/charts/oci-bundles.yaml` on two replicas of the image built from
+the checkout. The test is in the `charts` acceptance group. Therefore it also
+runs in release acceptance on the frozen archives.
+
+A disposable distribution registry on the kind network serves the checked-in
+Cosign organization-key fixture (the official bundle's content,
 `internal/bundle/verify/testdata/provenance`) under a primary and a mirror
-repository; the test pushes it with the retrieval adapter's session and the
-mirror tool. It verifies, in order:
+repository. The registry is `KONSTAPEL_REGISTRY_IMAGE`, with TLS from a
+throwaway CA and htpasswd users. It has no referrers API. Therefore the
+tag-schema fallback applies. The test pushes the fixture with the session of
+the retrieval adapter and the mirror tool. The test verifies these steps, in
+order:
 
-1. RBAC against the API server as the controller's ServiceAccount (see
-   [RBAC and informers](#rbac-and-informers)), including that the
-   field-selected watch fails without the chart's RoleBinding.
+1. RBAC against the API server as the ServiceAccount of the controller (see
+   [RBAC and informers](#rbac-and-informers)). This includes the check that
+   the field-selected watch fails without the RoleBinding of the chart.
 2. Each replica's Watcher loads the configuration through that watch (its
-   logged revision), and both observe a later change.
-3. An Audit binding over a profile pinning the fixture digest is delivered
-   from the verified bundle (policy annotated with that digest).
-4. A mirror (repository change) is seen by both replicas and changes nothing
-   applied: same policy UID, same binding revision.
+   logged revision). Both replicas observe a later change.
+3. An Audit binding over a profile that pins the fixture digest is delivered
+   from the verified bundle. The policy is annotated with that digest.
+4. Both replicas see a mirror (repository change). It changes nothing that is
+   applied. The policy UID and the binding revision stay the same.
 5. Invalid configuration (`version: 2`) and a deleted ConfigMap report
-   `ContentUnavailable (Config)` on the profile, the binding keeps its policy
-   (`EngineReady=False/StaleRevision`), and both recover with the same
+   `ContentUnavailable (Config)` on the profile. The binding keeps its policy
+   (`EngineReady=False/StaleRevision`). Both cases recover with the same
    revision.
-6. Trust revocation (the key Secret and rule moved to another key) reports
-   `ContentUnavailable (Untrusted)`; the applied policy stays; a new binding of
-   the same profile stays unresolved with no policies; after restoring trust
-   both resolve.
-7. Follower pins, and trust rotated during the handover: trust is rotated
-   to another key (as in step 6) and the registry paused; then the leader is
-   removed (scaled away, so no fresh pod races for the Lease). The former
-   follower, which reconciled nothing and serves no webhook, holds the
-   content and its proofs in its own cache, yet a new binding stays
-   unresolved (`ContentUnavailable`) with no policies and the applied policy
-   keeps its UID and digest. With trust rotated back and the registry still
-   paused, it delivers that binding from the content its own Pinner fetched
-   and verified.
-8. Controller upgrade (a changed value rolls both pods) after rotating the
-   credential Secret to another registry user: the new pods fetch with the
-   new credential (seen in the registry log) and the applied revision is
-   unchanged.
-9. `helm rollback` during a registry outage: the replaced pods cannot fetch,
-   the profile reports `ContentUnavailable (ContentUnavailable)`, the binding
-   keeps its policy, and after the registry returns the same revision
-   resolves again.
+6. Trust revocation (the key Secret and rule are moved to another key) reports
+   `ContentUnavailable (Untrusted)`. The applied policy stays. A new binding of
+   the same profile stays unresolved with no policies. After trust is
+   restored, both bindings resolve.
+7. Follower pins, and trust rotated during the handover. First, trust is
+   rotated to another key (as in step 6) and the registry is paused. Then the
+   leader is removed. It is scaled away, so no fresh pod races for the Lease.
+   The former follower reconciled nothing and serves no webhook. It holds the
+   content and its proofs in its own cache. However, a new binding stays
+   unresolved (`ContentUnavailable`) with no policies. The applied policy
+   keeps its UID and digest. Then trust is rotated back, and the registry is
+   still paused. The former follower delivers that binding from the content
+   that its own Pinner fetched and verified.
+8. Controller upgrade (a changed value rolls both pods) after the credential
+   Secret is rotated to another registry user. The new pods fetch with the new
+   credential (seen in the registry log). The applied revision is unchanged.
+9. `helm rollback` during a registry outage. The replaced pods cannot fetch.
+   The profile reports `ContentUnavailable (ContentUnavailable)`. The binding
+   keeps its policy. After the registry returns, the same revision resolves
+   again.
 
-Hand-broken checks: a chart Role without `watch` fails step 1, an image whose
-Pinner runs only on the leader fails step 7, and the image without the cache
-mode fix fails step 3.
+These hand-broken checks fail the steps named:
 
-**Not covered live:** exception admission webhooks (off by default in the
-chart and not enabled by this test, so no admission path on a non-leader
-exists to test); a profile digest
-upgrade to a different, semantically changed signed bundle (only one signed
-subject exists as a fixture; the revision advance by another manifest digest
-is unit-tested in `internal/bundle/content`); keyless signatures on the
-packaged controller (the fixture is public-key signed; the official keyless
-bundle runs on an in-process controller in the
-[`bundles` group](#bundle-acceptance), and on the packaged one by hand in the
-[Audit walkthrough](integration/bundle-audit-walkthrough.md)); and
-bearer-token registries.
-Assessment export of an OCI-bundle run uses the frozen content of each
-bundle its contributions were applied from, not the image's vendored tree
-(see
+- A chart Role without `watch` fails step 1.
+- An image whose Pinner runs only on the leader fails step 7.
+- The image without the cache mode fix fails step 3.
+
+**Not covered live:**
+
+- Exception admission webhooks. They are off by default in the chart and this
+  test does not enable them. Therefore no admission path on a non-leader exists
+  to test.
+- A profile digest upgrade to a different, semantically changed signed bundle.
+  Only one signed subject exists as a fixture. `internal/bundle/content` has a
+  unit test for the revision advance by another manifest digest.
+- Keyless signatures on the packaged controller. The fixture is public-key
+  signed. The official keyless bundle runs on an in-process controller in the
+  [`bundles` group](#bundle-acceptance). It runs on the packaged controller by
+  hand in the [Audit walkthrough](integration/bundle-audit-walkthrough.md).
+- Bearer-token registries.
+
+Assessment export of an OCI-bundle run uses the frozen content of each bundle
+that its contributions were applied from. It does not use the vendored tree of
+the image (see
 [Assessment runs freeze their bundle](#assessment-runs-freeze-their-bundle)).
 
 ## Bundle acceptance
 
 The `add-policy-bundle-distribution` change names a `bundles:acceptance`
 workflow. In this repository it is the `bundles` group of the one acceptance
-task, not a task of its own (the Taskfile keeps one acceptance workflow with
-groups; see [development](development.md#commands)):
+task. It is not a task of its own. The Taskfile keeps one acceptance workflow
+with groups (see [development](development.md#commands)). The command is:
 
 ```sh
 task acceptance GROUP=bundles OUTPUT=/absolute/fresh/path
 ```
 
-It creates the disposable kind cluster with the pinned Kyverno
-(`scripts/environment.sh`), runs `TestLiveBundlesOfficial`,
-`TestLiveBundlesOrganization` and `TestLiveBundlesHardening`
-(`internal/controller/bundles_live_test.go`) and the hardening migration
-`TestLiveBundlesHardeningMigration`
-(`internal/controller/bundles_migration_live_test.go`) and the split outcome
-matrix `TestLiveBundlesHardeningSplitMatrix`
-(`internal/controller/bundles_split_live_test.go`) sequentially, then the
-policy-change preview cases `TestLivePolicyPreviewPrivateBundle`
-and `TestLivePolicyPreviewCLI` ([policy preview](policy-preview.md#local-and-ci-use)),
-tears the cluster down and then checks that no cluster and no
-test-labelled container is left. CI runs it as `acceptance-live (bundles)` on
-every PR that is not prose-only, and on every main push. The controller runs
-in-process from the checkout with bundle sources enabled, exactly as
-`cmd/konstapel` wires it (`--bundle-sources-configmap`, an empty cache
-directory, a 5 s refresh interval, the controller version from `VERSION`;
-the hardening case sets it explicitly, see below).
-Admission is real: server-side dry-run Pods are sent to the API server and
-Kyverno decides them. The packaged image and chart over the same
-content are `TestLiveHelmBundles` in the `charts` group
+The command does these steps in order:
+
+1. It creates the disposable kind cluster with the pinned Kyverno
+   (`scripts/environment.sh`).
+2. It runs these tests sequentially:
+   - `TestLiveBundlesOfficial`, `TestLiveBundlesOrganization` and
+     `TestLiveBundlesHardening` (`internal/controller/bundles_live_test.go`).
+   - The hardening migration `TestLiveBundlesHardeningMigration`
+     (`internal/controller/bundles_migration_live_test.go`).
+   - The split outcome matrix `TestLiveBundlesHardeningSplitMatrix`
+     (`internal/controller/bundles_split_live_test.go`).
+3. It runs the policy-change preview cases `TestLivePolicyPreviewPrivateBundle`
+   and `TestLivePolicyPreviewCLI`
+   ([policy preview](policy-preview.md#local-and-ci-use)).
+4. It tears the cluster down.
+5. It checks that no cluster and no test-labelled container is left.
+
+CI runs the group as `acceptance-live (bundles)` on every PR that is not
+prose-only, and on every main push. The controller runs in-process from the
+checkout with bundle sources enabled, exactly as `cmd/konstapel` wires it. The
+settings are `--bundle-sources-configmap`, an empty cache directory, a 5 s
+refresh interval and the controller version from `VERSION`. The hardening case
+sets the controller version explicitly (see below).
+
+Admission is real. Server-side dry-run Pods are sent to the API server, and
+Kyverno decides them. `TestLiveHelmBundles` in the `charts` group covers the
+packaged image and chart over the same content
 ([above](#helm-installation-and-live-acceptance)).
 
-The group needs anonymous HTTPS access to `ghcr.io`. It checks it first and
-fails, never skips, when the registry cannot be reached.
+The group needs anonymous HTTPS access to `ghcr.io`. It checks this access
+first. It fails, and never skips, when the registry cannot be reached.
 
 | Scenario | What the test does | What it proves |
 | --- | --- | --- |
@@ -4230,64 +4397,69 @@ fails, never skips, when the registry cannot be reached.
 | Linux hardening bundle, Deny and Audit | The controller restarted with an empty cache at the bundle's declared minimum (`0.2.0`); the same `Deny` binding and an `Audit` binding | Both bindings are ready with all five policies, each the binding mode's rendering annotated with the bundle name and digest, and binding status names the digest. Under `Deny` a compliant Pod is admitted, a privileged Pod is rejected by the privileged policy and each of the four hardening violations is rejected by its own policy only; under `Audit` all of them are admitted, repeatedly |
 | Cleanup | Every test removes its bindings, profiles, namespaces, sources objects and registry container, then asserts that each is gone and no managed policy of its bindings remains; after the cluster is deleted the task asserts that no cluster and no container labelled for it remain | The group leaves nothing behind on success or failure (a leftover fails the run) |
 
-Hand-broken checks (run locally against a disposable cluster, not committed):
-each of these, applied by hand, made the group fail at the step named:
+These hand-broken checks ran locally against a disposable cluster. They are not
+committed. Each check, applied by hand, made the group fail at the step named:
 
-- Signature verification skipped (both sigstore-go checks in
-  `internal/bundle/verify` ignored): the wrong-key bundle resolves, and the
-  invalid-signature step times out waiting for `Untrusted`.
-- `Deny` rendered as `Audit` (`internal/targeting/render.go`): the official
-  `Deny` binding's policy is not the `Deny` rendering; with that test check
-  also removed, the admission check fails because the privileged Pod is
-  admitted.
-- Kept policies reported ready while the configuration does not resolve
-  (`engineCondition` in `internal/controller/binding.go`): the cold-cache step
-  times out waiting for `StaleRevision`.
-- Minimum-version check skipped (`compat.go` `Check`): the hardening case times
-  out waiting for `Incompatible` at 0.1.0.
-- One of the hardening bundle's five policies not delivered (dropped in the
-  bundle content mapping): the hardening case fails on the delivered policy
-  count.
-- `Deny` rendered as `Audit` for this bundle: the hardening case fails on the
-  delivered rendering; with that check also removed, on admission of the
-  privileged Pod.
+- Signature verification is skipped (both sigstore-go checks in
+  `internal/bundle/verify` are ignored). The wrong-key bundle resolves, and the
+  invalid-signature step times out when it waits for `Untrusted`.
+- The code renders `Deny` as `Audit` (`internal/targeting/render.go`). The
+  policy of the official `Deny` binding is not the `Deny` rendering. With that
+  test check also removed, the admission check fails, because the privileged
+  Pod is admitted.
+- The code reports kept policies as ready while the configuration does not
+  resolve (`engineCondition` in `internal/controller/binding.go`). The
+  cold-cache step times out when it waits for `StaleRevision`.
+- The minimum-version check is skipped (`compat.go` `Check`). The hardening
+  case times out when it waits for `Incompatible` at 0.1.0.
+- One of the five policies of the hardening bundle is not delivered (it is
+  dropped in the bundle content mapping). The hardening case fails on the
+  delivered policy count.
+- `Deny` is rendered as `Audit` for this bundle. The hardening case fails on
+  the delivered rendering. With that check also removed, it fails on admission
+  of the privileged Pod.
 
-The hardening case sets the controller version itself, because `VERSION` on
-`main` stays `0.1.0` until release-please releases 0.2.0, the first release
-with bundle support (see
-[Minimum controller release](#minimum-controller-release)). It proves the
-bundle content and the controller code on `main` at the version the bundle
-requires, not a released controller: consumers need a 0.2.0 controller, and
-the packaged-image path is to be re-verified with it after that release.
+The hardening case sets the controller version itself. The reason is that
+`VERSION` on `main` stays `0.1.0` until release-please releases 0.2.0, the first
+release with bundle support (see
+[Minimum controller release](#minimum-controller-release)). The case proves the
+bundle content and the controller code on `main` at the version that the bundle
+requires. It does not prove a released controller. Consumers need a 0.2.0
+controller. The packaged-image path is to be re-verified with that controller
+after that release.
 
 The "not kept" step proves that no *usable* rejected content stays (bytes
 with retained evidence that a later rule could recheck offline). A
-resolver that stored rejected bytes without their proofs would still pass it;
-`internal/bundle/resolve` unit tests own that ordering.
+resolver that stored rejected bytes without their proofs would still pass this
+step. The unit tests of `internal/bundle/resolve` own that ordering.
 
-**What it does not prove.** The controller here is in-process, not the
-packaged image (the `charts` group covers that path with the organization
-fixture, including follower pins, upgrade and rollback). Only one released
-official digest exists, so a digest upgrade between official releases is not
-exercised; registry content is never tampered with in place (a registry
-refuses bytes that do not match their digest), so tampering is modeled as a
-different subject or a modified proof. A real credential revocation on the
-registry side is modeled by a wrong password; bearer-token registries, keyless
-signatures under a private trust root and the `Audit` assessment path of these
-bindings are not part of this group. The hardening case covers delivery and admission only: its
-exception lifecycle, background assessment and OSCAL export through the OCI
-path, and keyless release signing for that bundle are not part of this group.
+**What it does not prove.** The controller here is in-process. It is not the
+packaged image. The `charts` group covers that path with the organization
+fixture, including follower pins, upgrade and rollback. Only one released
+official digest exists. Therefore a digest upgrade between official releases is
+not exercised.
+
+Registry content is never tampered with in place (a registry refuses bytes that
+do not match their digest). Therefore tampering is modeled as a different
+subject or a modified proof. A real credential revocation on the registry side
+is modeled by a wrong password.
+
+Bearer-token registries, keyless signatures under a private trust root and the
+`Audit` assessment path of these bindings are not part of this group. The
+hardening case covers delivery and admission only. Its exception lifecycle,
+background assessment and OSCAL export through the OCI path, and keyless
+release signing for that bundle are not part of this group.
 
 ## Create and package a bundle
 
 1. Add `bundles/<name>/definition.json` (the name is a DNS label and must equal
    the directory). Start from `bundles/konstapel-privileged-containers/` and
    edit the policies, checks, scope, compatibility and `include` list. Every
-   included source must already be in the repository; keep upstream licenses,
+   included source must already be in the repository. Keep upstream licenses,
    provenance, the NIST catalog and profile, and the OSCAL schemas in the
-   bundle, and keep `Rule_Id`/`Check_Id` values from the existing C2P mapping.
+   bundle. Keep `Rule_Id`/`Check_Id` values from the existing C2P mapping.
 2. Commit it. Packaging reads the committed tree and records `HEAD` as the
-   source, so it refuses a dirty tracked tree.
+   source. Therefore it refuses a dirty tracked tree.
 3. Package it:
 
    ```sh
@@ -4295,91 +4467,106 @@ path, and keyless release signing for that bundle are not part of this group.
    ```
 
    `OUT` must not exist. It receives an OCI image layout (`oci-layout`,
-   `index.json`, `blobs/sha256/…`) holding the exact manifest and layer bytes
-   that would be pushed, and `package.json` recording name, version, source
-   revision and time, both digests and the Go version. The layout is verified
-   after writing: blob digests and sizes, manifest shape, descriptor, and every
-   inventoried file. Packaging the same commit again gives the same digests.
-4. `task check` builds and verifies every `bundles/*/definition.json`, so a
-   malformed definition fails there rather than at release time.
+   `index.json`, `blobs/sha256/…`). The layout holds the exact manifest and
+   layer bytes that would be pushed. `OUT` also receives `package.json`. This
+   file records the name, version, source revision and time, both digests and
+   the Go version.
 
-The produced layout can be inspected with any OCI tool. A locally packaged
-layout is neither signed nor published; the controller consumes only bundles it
+   After the layout is written, it is verified. The verification covers blob
+   digests and sizes, manifest shape, descriptor, and every inventoried file.
+   Packaging the same commit again gives the same digests.
+4. `task check` builds and verifies every `bundles/*/definition.json`.
+   Therefore a malformed definition fails there. It does not fail at release
+   time.
+
+Any OCI tool can inspect the produced layout. A locally packaged layout is
+neither signed nor published. The controller consumes only bundles that it
 retrieves by digest from a registry and verifies under a publisher rule (see
 [Release a bundle](#release-a-bundle)).
 
 ## Release a bundle
 
 Bundles are released independently of the application, the controller image
-and the Helm charts. A bundle release needs no release-please release, does
-not read the application `VERSION` file and never runs the image or chart
+and the Helm charts. A bundle release needs no release-please release. It does
+not read the application `VERSION` file. It never runs the image or chart
 publishers.
 
 - **Version.** The `version` in `bundles/<name>/definition.json` is the bundle's
   own SemVer, written bare (`1.2.0`, not `v1.2.0`). Pre-release versions such as
-  `1.2.0-rc.1` are allowed. Build metadata (`1.2.0+x`) is rejected because SemVer
-  ignores it for precedence and OCI tags cannot contain `+`. Bump the version in
-  a reviewed PR before releasing changed content.
+  `1.2.0-rc.1` are allowed. Build metadata (`1.2.0+x`) is rejected, because
+  SemVer ignores it for precedence and OCI tags cannot contain `+`. Bump the
+  version in a reviewed PR before you release changed content.
 - **Tag.** The release is marked by the Git tag `bundle/<name>/v<version>`, for
   example `bundle/konstapel-privileged-containers/v0.1.0`. Application releases
-  use bare `vX.Y.Z` tags, so the namespaces never overlap. A bundle tag is
-  created once and is never moved or deleted.
-- **Source.** The release is built from one reviewed commit: a full 40-character
-  SHA that is an ancestor of `origin/main`. The version is read from that commit,
-  not from the current tip of `main`, so an older reviewed commit can be
-  released or retried later.
+  use bare `vX.Y.Z` tags. Therefore the namespaces never overlap. A bundle tag
+  is created once. It is never moved or deleted.
+- **Source.** The release is built from one reviewed commit. This commit is a
+  full 40-character SHA that is an ancestor of `origin/main`. The version is
+  read from that commit, and not from the current tip of `main`. Therefore an
+  older reviewed commit can be released or retried later.
 
-To release, dispatch the `bundle-release` workflow on `main` (Actions → bundle-release → Run workflow, or
+To release, dispatch the `bundle-release` workflow on `main` (Actions →
+bundle-release → Run workflow, or
 `gh workflow run bundle-release.yml --ref main -f bundle=<name> -f commit=<sha>`).
-Runs for the same bundle are serialized (one concurrency group per bundle) and
-never cancelled. The workflow has four jobs:
+Runs for the same bundle are serialized (one concurrency group per bundle).
+They are never cancelled. The workflow has four jobs:
 
 1. **package** (`contents: read`) validates the request with
-   `cmd/bundlerelease verify`: the name is a DNS label with a
-   `bundles/<name>/definition.json` at that commit whose `name` matches the
-   directory, the commit is on reviewed `main` history, the version is valid,
-   and any fetched tag for that version marks the same commit. It packages
-   exactly that commit with `scripts/bundles/package.sh` from a detached
-   worktree, then **freezes** it (`bundlerelease freeze`, below): the bundle's
-   declarative policy fixtures run against the unpacked frozen layer and a
-   publication record bound to those bytes is written next to the layout. It
-   re-verifies the layout, `package.json` and the record against the request
-   and uploads them as the workflow artifact `bundle-<name>-<version>`.
+   `cmd/bundlerelease verify`. The validation checks these conditions:
+   - The name is a DNS label with a `bundles/<name>/definition.json` at that
+     commit whose `name` matches the directory.
+   - The commit is on reviewed `main` history.
+   - The version is valid.
+   - Any fetched tag for that version marks the same commit.
+
+   The job packages exactly that commit with `scripts/bundles/package.sh` from a
+   detached worktree. Then it **freezes** the package (`bundlerelease freeze`,
+   below). The declarative policy fixtures of the bundle run against the
+   unpacked frozen layer. A publication record that is bound to those bytes is
+   written next to the layout. The job re-verifies the layout, `package.json`
+   and the record against the request. It uploads them as the workflow artifact
+   `bundle-<name>-<version>`.
 2. **tag** (`contents: write`, the only job that may write to the repository)
-   re-validates and runs `cmd/bundlerelease tag`: it pushes the tag when absent
-   (never forced) or verifies that the existing tag marks exactly that commit.
-   A tag at any other commit, or a ref blocking the `bundle/<name>/` namespace,
-   fails the run.
-3. **publish** (`contents: read`, `packages: write`, `id-token: write`; the
-   only job that may write to the registry or request an OIDC token) runs after
-   the tag job, so a registry version is only ever published for a version
-   whose Git tag marks the source commit. It downloads the artifact,
-   re-verifies it, requires the release tag at the source commit, and runs
-   `cmd/bundlerelease publish -signing keyless`: write-once publication to
-   `ghcr.io/backend-bunny/bundles/<name>:<version>`, an anonymous read-back
-   (below), then [signing](#signing-and-provenance-of-the-published-digest) of
-   exactly the published digest for the proofs still missing. It writes a
-   bounded record of the run (`publication.json`: outcome, digests, pushed and
-   existing pieces, read-back, missing and added proofs, and the workflow
-   repository, ref, commit, run and attempt, recorded separately from the
-   source commit) and the publication record in effect (`record.json`). A
-   separate step then runs `cmd/bundlerelease verify-release` on the published
-   digest, with no credential in its environment; only it reports
-   `status=complete`. Both write to the step summary and to the artifact
+   re-validates the request and runs `cmd/bundlerelease tag`. The command pushes
+   the tag when it is absent (never forced). Otherwise it verifies that the
+   existing tag marks exactly that commit. A tag at any other commit, or a ref
+   that blocks the `bundle/<name>/` namespace, fails the run.
+3. **publish** (`contents: read`, `packages: write`, `id-token: write`) is the
+   only job that may write to the registry or request an OIDC token. It runs
+   after the tag job. Therefore a registry version is only ever published for a
+   version whose Git tag marks the source commit. The job downloads the
+   artifact. It re-verifies the artifact. It requires the release tag at the
+   source commit. Then it runs `cmd/bundlerelease publish -signing keyless`. The
+   command does these actions in order:
+   - A write-once publication to `ghcr.io/backend-bunny/bundles/<name>:<version>`.
+   - An anonymous read-back (below).
+   - [Signing](#signing-and-provenance-of-the-published-digest) of exactly the
+     published digest for the proofs that are still missing.
+
+   The job writes two files. `publication.json` is a bounded record of the run.
+   It holds the outcome, digests, pushed and existing pieces, read-back, missing
+   and added proofs, and the workflow repository, ref, commit, run and attempt.
+   The job records the workflow data separately from the source commit.
+   `record.json` is the publication record in effect.
+
+   A separate step then runs `cmd/bundlerelease verify-release` on the published
+   digest, with no credential in its environment. Only that step reports
+   `status=complete`. Both steps write to the step summary and to the artifact
    `bundle-<name>-<version>-publication-<attempt>` (`verification.json` holds
    the receipt).
 
-   Signing happens in this job because proofs are registry writes too: a
-   separate signing job would also need `packages: write` and would leave an
-   unsigned publication reported between jobs. GitHub exposes the OIDC request
-   variables to every step of a job with `id-token: write`; besides the tool,
-   the only steps in this job are the pinned first-party checkout,
-   upload/download-artifact actions and the repository's own setup action.
+   Signing happens in this job because proofs are registry writes too. A
+   separate signing job would also need `packages: write`. It would also leave
+   an unsigned publication that is reported between jobs. GitHub exposes the
+   OIDC request variables to every step of a job with `id-token: write`.
+   Besides the tool, the only steps in this job are the pinned first-party
+   checkout, upload/download-artifact actions and the repository's own setup
+   action.
 4. **release-notes** (`contents: write`, no packages, no OIDC) runs only after
-   publish succeeded, that is after `verify-release` reported the release
-   complete. It downloads the frozen package and the verification record of the
-   same run attempt, renders the notes and creates or updates the GitHub release
-   for the bundle tag ([below](#release-notes-and-the-github-release)).
+   publish succeeded. This means after `verify-release` reported the release
+   complete. The job downloads the frozen package and the verification record of
+   the same run attempt. It renders the notes. It creates or updates the GitHub
+   release for the bundle tag ([below](#release-notes-and-the-github-release)).
 
 The same checks run locally against any full-history checkout:
 
@@ -4387,88 +4574,113 @@ The same checks run locally against any full-history checkout:
 devbox run -- go run ./cmd/bundlerelease verify -name <name> -commit <sha>
 ```
 
-`cmd/bundlerelease` is a build tool; it is not part of the controller image,
-and the packages it uses for publication, signing and release verification
+`cmd/bundlerelease` is a build tool. It is not part of the controller image.
+The packages that it uses for publication, signing and release verification
 (`internal/bundle/publish`, `internal/bundle/sign`, `internal/bundle/release`)
-are not linked into the shipped binaries; the controller links only the
+are not linked into the shipped binaries. The controller links only the
 consumer side (`internal/bundle/registry`, `internal/bundle/verify` and the
-packages in [Controller wiring](#controller-wiring)). `internal/bundle/sign` is the only code that executes Cosign.
+packages in [Controller wiring](#controller-wiring)). `internal/bundle/sign` is
+the only code that executes Cosign.
 
 ### Signing and provenance of the published digest
 
 After the anonymous read-back, `publish` hands the subject (repository,
-digest, size and the publication record in effect) to `publish.Completer`
-with the proof kinds the consumer adapter reported missing:
+digest, size and the publication record in effect) to `publish.Completer`. It
+also hands over the proof kinds that the consumer adapter reported missing.
+These rules apply:
 
 1. **Rule first.** The publisher rule for the bundle is read from
-   `bundles/official-sources.yaml` in the workflow's main checkout, never from
-   the packaged source or the artifact. Signing is refused unless the rule
-   names the repository being published, allows the record's source
-   repository, and, for keyless, its issuer is GitHub's and its identity is
-   both this run's certificate identity (`$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF`)
-   and its provenance builder (`ErrSigningRule`).
+   `bundles/official-sources.yaml` in the main checkout of the workflow. It is
+   never read from the packaged source or the artifact. Signing is refused unless
+   all of these conditions are true (`ErrSigningRule`):
+   - The rule names the repository that is published.
+   - The rule allows the source repository of the record.
+   - For keyless, the issuer of the rule is GitHub's.
+   - For keyless, the identity of the rule is both the certificate identity of
+     this run (`$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF`) and the provenance
+     builder of the rule.
 2. **The subject is re-read.** The completer fetches the digest anonymously
-   through the consumer's adapter and requires the manifest and layer to be
-   exactly the bytes the publication record is bound to; another digest, other
-   bytes or an unbound record is `ErrProofSubject`, and nothing is signed.
-3. **Only missing kinds.** Kinds the adapter now finds are skipped, so a rerun
-   never makes a second signature or attestation.
-4. **Provenance** follows [Bundle provenance v1](#bundle-provenance-v1) and is
-   built from the record alone (`publish.BuildProvenance`): bundle name and
-   version, source repository and commit, the definition digest read from Git
-   at the source commit, the content digest, the fixtures `freeze` ran as
-   `test` materials, and the record's tools plus the Cosign version as `tool`
-   materials. The workflow repository, path, ref and commit (`GITHUB_SHA`, the
-   revision that runs, which a retry may make newer than the source commit) go
-   to `internalParameters.workflow` and the run to `runDetails.metadata`;
-   `runDetails.builder.id` is the rule's builder.
-5. **Signature, then attestation, by digest.** `cosign sign` and `cosign attest
-   --type slsaprovenance1` run on `<repository>@sha256:<digest>`, never a tag
-   (see [Signing, trust roots and rotation](#signing-trust-roots-and-rotation)
-   for the exact invocations). Cosign is executed without a shell; it inherits
-   only an allowlist of environment variables (the OIDC request variables for
-   keyless, `COSIGN_PASSWORD` for key mode, proxy and certificate settings),
-   gets the registry token only through a private temporary Docker config
-   removed after each call, and its output is bounded and redacted.
+   through the consumer's adapter. It requires the manifest and layer to be
+   exactly the bytes that the publication record is bound to. Another digest,
+   other bytes or an unbound record is `ErrProofSubject`. In that case, nothing
+   is signed.
+3. **Only missing kinds.** Kinds that the adapter now finds are skipped.
+   Therefore a rerun never makes a second signature or attestation.
+4. **Provenance** follows [Bundle provenance v1](#bundle-provenance-v1). It is
+   built from the record alone (`publish.BuildProvenance`). It holds these
+   items:
+   - The bundle name and version.
+   - The source repository and commit.
+   - The definition digest, read from Git at the source commit.
+   - The content digest.
+   - The fixtures that `freeze` ran, as `test` materials.
+   - The tools of the record plus the Cosign version, as `tool` materials.
 
-`publish` then reads back again and reports the added proofs, but never
-`complete`: `bundlerelease verify-release` does.
+   The workflow repository, path, ref and commit go to
+   `internalParameters.workflow`. The commit is `GITHUB_SHA`, the revision that
+   runs. A retry may make this revision newer than the source commit. The run
+   goes to `runDetails.metadata`. `runDetails.builder.id` is the builder of the
+   rule.
+5. **Signature, then attestation, by digest.** `cosign sign` and `cosign attest
+   --type slsaprovenance1` run on `<repository>@sha256:<digest>`. They never run
+   on a tag (see [Signing, trust roots and rotation](#signing-trust-roots-and-rotation)
+   for the exact invocations). Cosign is executed without a shell. It inherits
+   only an allowlist of environment variables. These are the OIDC request
+   variables for keyless, `COSIGN_PASSWORD` for key mode, and proxy and
+   certificate settings. It gets the registry token only through a private temporary Docker config that
+   is removed after each call. Its output is bounded and redacted.
+
+`publish` then reads back again and reports the added proofs. It never reports
+`complete`. `bundlerelease verify-release` reports it.
 
 ### Verifying a release
 
 `verify-release` verifies a published digest exactly as a consumer of the
-official source would, so a maintainer can run the same check by hand against
-any published digest:
+official source would. Therefore a maintainer can run the same check by hand
+against any published digest. The command is:
 
 ```sh
 devbox run -- go run ./cmd/bundlerelease verify-release -name <name> -digest sha256:<hex>
 # optionally: -record publication-record.json -out verification.json
 ```
 
-It selects the rule for `<name>` from `bundles/official-sources.yaml` (or
-`-sources`; `-public-key-file` and `-trust-root-file` supply what a non-official
-rule references), retrieves the digest **anonymously** with
-`registry.Client.Fetch` (a source requiring a credential is refused), and runs
-`Verifier.Accept`: the signature and provenance under that one rule with the
-embedded Sigstore public-good root, the layer against the manifest, the
-payload against its inventory, `CheckProvenance` against the unpacked
-descriptor, then `bundle.ValidateContent`. With `-record` the provenance must
-also attest exactly that record's source, definition, content and tests
-(`ErrReleaseRecord`). It prints the digests, signer, signing time, trusted root
-and its revision, rule revision, source and workflow commits, builder and proof
-digests, and `status=complete`; any failure prints `status=incomplete:
-verification failed` and fails.
+The command does these steps:
+
+- It selects the rule for `<name>` from `bundles/official-sources.yaml` (or from
+  `-sources`). `-public-key-file` and `-trust-root-file` supply what a
+  non-official rule references.
+- It retrieves the digest **anonymously** with `registry.Client.Fetch` (a source
+  that requires a credential is refused).
+- It runs `Verifier.Accept`. This checks these items:
+  - The signature and provenance under that one rule with the embedded Sigstore
+    public-good root.
+  - The layer against the manifest.
+  - The payload against its inventory.
+  - `CheckProvenance` against the unpacked descriptor.
+  - Then `bundle.ValidateContent`.
+
+With `-record`, the provenance must also attest exactly the source, definition,
+content and tests of that record (`ErrReleaseRecord`). The command prints the
+digests, signer, signing time, trusted root and its revision, rule revision,
+source and workflow commits, builder and proof digests, and `status=complete`.
+Any failure makes the command print `status=incomplete: verification failed`.
+The command then fails.
 
 ### Freezing: tests and the publication record
 
-`bundlerelease freeze` (`publish.Freeze`) verifies the layout end to end
-(`bundle.VerifyLayout`: blob digests and sizes, manifest shape, descriptor and
-every inventoried file; packaging already ran `ValidateContent`), unpacks the
-**frozen layer** into a temporary directory, and runs `kyverno test
---require-tests` (the pinned Devbox CLI) in every payload directory that holds
-a `kyverno-test.yaml` with role `test`. Each run must report at least one
-passed and zero failed tests; a bundle without such fixtures is refused. Only
-then does it write `publication-record.json`, which is never replaced:
+`bundlerelease freeze` (`publish.Freeze`) does these steps:
+
+1. It verifies the layout end to end (`bundle.VerifyLayout`: blob digests and
+   sizes, manifest shape, descriptor and every inventoried file). Packaging
+   already ran `ValidateContent`.
+2. It unpacks the **frozen layer** into a temporary directory.
+3. It runs `kyverno test --require-tests` (the pinned Devbox CLI) in every
+   payload directory that holds a `kyverno-test.yaml` with role `test`.
+
+Each run must report at least one passed and zero failed tests. A bundle
+without such fixtures is refused. Only then does the command write
+`publication-record.json`. The command never replaces this file. Its content
+is:
 
 ```json
 {"format":"konstapel.policy.bundle.publication/v1","name":"konstapel-privileged-containers","version":"0.1.0",
@@ -4481,28 +4693,30 @@ then does it write `publication-record.json`, which is never replaced:
 ```
 
 The record holds only frozen facts (no run identifiers), in one canonical
-serialization, so identical frozen inputs always give byte-identical records.
-`contentDigest` is `Descriptor.ContentDigest()`, the provenance contract's
-`bundle-content` material; the definition digest is read from Git at the source
-commit; the test files are the provenance `test` materials. Loading a frozen
-bundle (`publish.Load`) refuses a missing, non-canonical or unbound record: the
-name, version, source, all three digests and each test file (present, role
-`test`, same sha256) must match the verified bytes.
+serialization. Therefore identical frozen inputs always give byte-identical
+records. `contentDigest` is `Descriptor.ContentDigest()`, the provenance
+contract's `bundle-content` material. The definition digest is read from Git at
+the source commit. The test files are the provenance `test` materials.
+
+When `publish.Load` loads a frozen bundle, it refuses a missing, non-canonical
+or unbound record. The name, version, source, all three digests and each test
+file (present, role `test`, same sha256) must match the verified bytes.
 
 #### Reporting-only content: pinned evaluator fixtures
 
 The descriptor's `compatibility.provider` chooses the fixtures. The engine
-contract (`konstapel-kyverno/v1`) runs the Kyverno fixtures above, unchanged,
-and its record has no `reporting` field. A bundle under any other contract is
+contract (`konstapel-kyverno/v1`) runs the Kyverno fixtures above, unchanged.
+Its record has no `reporting` field. A bundle under any other contract is
 tested only by the evaluator that `bundlerelease` explicitly supports for
 exactly that `name/vN` contract. There is no default, no other version and no
-fallback to Kyverno or another evaluator. **No reporting contract is supported
-yet**, so freeze refuses every reporting-only bundle, including the
-[Trivy bundle](#trivy-check-bundle-unreleased).
+fallback to Kyverno or another evaluator.
+
+**No reporting contract is supported yet**. Therefore freeze refuses every
+reporting-only bundle, including the [Trivy bundle](#trivy-check-bundle-unreleased).
 
 Each fixture is a `reporting-fixture.json` with role `test`. It contains data
-only and is decoded strictly, so a command, endpoint or unknown field is
-refused:
+only. It is decoded strictly. Therefore a command, endpoint or unknown field is
+refused. The format is:
 
 ```json
 {"format":"konstapel.policy.bundle.reporting-fixture/v1","contract":"<name>/v<N>",
@@ -4515,8 +4729,8 @@ refused:
 ```
 
 The evaluator is a pure function of the input and the evaluation time. It has
-no cluster, scanner, registry or clock access, and it runs twice to prove that
-it is deterministic. Freeze writes no record when any of these is true:
+no cluster, scanner, registry or clock access. It runs twice to prove that it is
+deterministic. Freeze writes no record when any of these is true:
 
 - The contract has no supported evaluator.
 - The bundle has no reporting fixtures, or it has another test file that
@@ -4533,123 +4747,162 @@ it is deterministic. Freeze writes no record when any of these is true:
 The record names the fixtures in `tests`, with the evaluator as `runner` and
 as a tool. It adds
 `"reporting":{"contract":…,"evaluator":{"name":…,"version":…},"results":[{"path":…,"sha256":…,"evidence":{…},"outcomes":{…}}]}`.
-`publish.Load` requires that section for a non-engine contract, refuses it for
-the engine contract, and binds its results to the payload's test files.
+`publish.Load` requires that section for a non-engine contract. It refuses the
+section for the engine contract. It binds the results of the section to the test
+files of the payload.
 
 The shared mechanism is tested with the test-only reporting provider
 (`internal/bundle/stack/release_fixtures_test.go`, synthetic fixtures in
-`internal/provider/reporttest/testdata/release-fixtures`). Those fixtures cover passing,
-failing and incomplete evidence, attribution (tag-only images, conflicting
-verdicts, another digest) and provenance (untimed, stale and future
-evaluations, and the age boundary). They prove evaluator behavior, not what a
-real producer reports. A test-only evaluator freezes only when the caller sets
-`FreezeInput.AllowTestOnly`, which `bundlerelease` never does. The record is
+`internal/provider/reporttest/testdata/release-fixtures`). Those fixtures cover
+these areas:
+
+- Passing, failing and incomplete evidence.
+- Attribution (tag-only images, conflicting verdicts, another digest).
+- Provenance (untimed, stale and future evaluations, and the age boundary).
+
+These fixtures prove evaluator behavior. They do not prove what a real producer
+reports.
+
+A test-only evaluator freezes only when the caller sets
+`FreezeInput.AllowTestOnly`. `bundlerelease` never does this. The record is
 then marked `testOnly`. `publish.Publish`, `BuildProvenance`,
 `release.VerifyRelease` and `bundlerelease` refuse that record. `bundlerelease`
-also refuses a record whose evaluator, identity or version is not one it
+also refuses a record whose evaluator, identity or version is not one that it
 supports.
 
-The Chainsaw tests in the payload need a cluster and are **not** run here. The
-fixtures establish that the packaged policy evaluates its declarative cases;
-they are not live acceptance evidence. An official compatibility claim also
-needs the owning content's live acceptance evidence for these exact source and
-variant inputs, which this workflow does not produce or claim.
+The Chainsaw tests in the payload need a cluster. They are **not** run here. The
+fixtures establish that the packaged policy evaluates its declarative cases.
+They are not live acceptance evidence. An official compatibility claim also
+needs the live acceptance evidence of the owning content for these exact source
+and variant inputs. This workflow does not produce or claim this evidence.
 
 ### Write-once publication
 
 `publish.Publish` pushes with ORAS Go through the same transport, TLS,
 credential scope, redirect rules and redaction as the consumer's adapter
-(`registry.Client.Open`). The writer's source always references a credential,
-so it never writes anonymously; the token reaches the tool only through the
-publish step's environment (`BUNDLE_REGISTRY_USERNAME`,
-`BUNDLE_REGISTRY_PASSWORD`), is removed from the environment once read, never
-appears on a command line, and is redacted from every error, including one a
-registry echoes back. Within a process, publishers of one repository and tag
-are serialized; across runs, the workflow's concurrency group serializes them.
+(`registry.Client.Open`). The writer's source always references a credential.
+Therefore the writer never writes anonymously. The token has these properties:
 
-Order, checked by the tests against every request sent:
+- It reaches the tool only through the environment of the publish step
+  (`BUNDLE_REGISTRY_USERNAME`, `BUNDLE_REGISTRY_PASSWORD`).
+- It is removed from the environment once it is read.
+- It never appears on a command line.
+- It is redacted from every error, including an error that a registry echoes
+  back.
 
-1. the empty config blob and the layer blob, each only if `HEAD` does not find
-   it;
-2. the bundle manifest **by digest**, only if absent;
-3. the publication record as an OCI referrer of the manifest (artifact type
-   `application/vnd.konstapel.policy.bundle.publication.v1+json`, empty
-   config, one layer holding the record, `subject` = the manifest), unless a
-   valid record bound to the subject is already listed. On registries without
-   the referrers API (such as `ghcr.io`) the publisher also maintains the
-   `sha256-<hex>` referrers tag schema index, adding its entry; a superseded
-   index is kept, never deleted;
-4. **last**, the version tag, after re-reading it immediately before the push.
+Within a process, publishers of one repository and tag are serialized. Across
+runs, the concurrency group of the workflow serializes them.
+
+The tests check the order against every request that is sent. The order is:
+
+1. The publisher pushes the empty config blob and the layer blob. It pushes
+   each only if `HEAD` does not find it.
+2. The publisher pushes the bundle manifest **by digest**, only if it is absent.
+3. The publisher pushes the publication record as an OCI referrer of the
+   manifest. The referrer has the artifact type
+   `application/vnd.konstapel.policy.bundle.publication.v1+json`, an empty
+   config, one layer that holds the record, and `subject` = the manifest. The
+   publisher does not push the record if a valid record that is bound to the
+   subject is already listed. On registries without the referrers API (such as
+   `ghcr.io`), the publisher also maintains the `sha256-<hex>` referrers tag
+   schema index. It adds the entry of the record to this index. It keeps a
+   superseded index and never deletes it.
+4. The publisher pushes the version tag **last**. It re-reads the tag
+   immediately before the push.
 
 A tag therefore never names a subject that lacks a blob or its record. The
-version tag means "this version is these bytes" and is written once; it does
-not mean "complete". Then the tag is read again with the writer's credential
-and must name the frozen digest, and the publication is read back
-**anonymously**: the tag, then `registry.Client.Fetch` by digest (the consumer
-adapter), whose manifest and layer must equal the frozen bytes and whose
-referrer listing must include the record. A registry that has not yet made a
-push visible is retried with backoff (six attempts by default); other bytes,
-an integrity failure or a refused anonymous read fail at once. The result lists
-the required proofs (`signature`, `provenance`) that the consumer adapter did
-not find; the [signer](#signing-and-provenance-of-the-published-digest) adds
-exactly those and the subject is read back again. `publish.Publish` sets
-`Complete` when read-back verified and no proof is missing, but the command
-reports that only as `proofs attached; unverified until verify-release passes`:
-a release is **complete** only when `verify-release` accepts it. Missing proofs
-without `-signing` fail the command (`-defer-proofs`, for publishers who sign
-separately, makes it succeed as `incomplete`). A read-back failure fails the
-step.
+version tag means "this version is these bytes". It is written once. It does not
+mean "complete".
 
-Nothing is ever deleted, re-uploaded or replaced: existing blobs and manifests
-are left as they are, and the only tag ever moved is the referrers tag schema
-index, which the OCI distribution specification defines as a client-maintained
-listing (entries are only added). The one exception to "never push an existing
-manifest again" is a record manifest that exists but is missing from that
-listing (an index update that failed after the manifest was stored): it is
-pushed again, byte-identical under the same digest, so the listing includes it
-(`relisted`).
+Then the tag is read again with the credential of the writer. It must name the
+frozen digest. The publication is then read back **anonymously**:
+
+- The tag.
+- Then `registry.Client.Fetch` by digest (the consumer adapter). Its manifest
+  and layer must equal the frozen bytes. Its referrer listing must include the
+  record.
+
+If a registry does not make a push visible yet, the publisher retries with
+backoff (six attempts by default). Other bytes, an integrity failure or a
+refused anonymous read fail at once. The result lists the required proofs
+(`signature`, `provenance`) that the consumer adapter did not find. The
+[signer](#signing-and-provenance-of-the-published-digest) adds exactly those.
+Then the subject is read back again.
+
+`publish.Publish` sets `Complete` when the read-back verified and no proof is
+missing. The command reports that only as
+`proofs attached; unverified until verify-release passes`. A release is
+**complete** only when `verify-release` accepts it.
+
+Missing proofs without `-signing` fail the command. `-defer-proofs`, for
+publishers who sign separately, makes the command succeed as `incomplete`. A
+read-back failure fails the step.
+
+Nothing is ever deleted, re-uploaded or replaced. Existing blobs and manifests
+are left as they are. The only tag ever moved is the referrers tag schema index.
+The OCI distribution specification defines this index as a client-maintained
+listing (entries are only added).
+
+The one exception to "never push an existing manifest again" is a record
+manifest that exists but is missing from that listing. This is the case when an
+index update failed after the manifest was stored. This manifest is pushed
+again, byte-identical under the same digest. Therefore the listing includes it (`relisted`).
 
 **Conflicts.** A version tag that names other bytes is compared before anything
 is written. Different content (another descriptor: version, source commit,
-policies or file inventory) is `ErrConflict`: nothing is written and the tag is
-never moved or deleted. A tag created by another publisher between the first
-check and the push is caught by the re-check (identical bytes are accepted,
-others are `ErrConflict` without a write). A tag moved by someone else right
-after this run pushed it is reported as `ErrConflict` and is not moved back:
-resolve that by hand. OCI registries offer no conditional tag update, so this
-last window can only be detected, not prevented; the per-bundle concurrency
-group and the `packages: write` permission held only by this job keep other
-writers out.
+policies or file inventory) is `ErrConflict`. In this case, nothing is written
+and the tag is never moved or deleted.
 
-**Errors.** `ErrConflict` (other bytes under the version), `ErrIncompleteRemote`
-(a registry request or the proof step failed; rerun with the same frozen
-inputs; wraps the registry's class, a timeout or a cancellation),
-`ErrReadBack` (the remote does not read back as frozen, or not anonymously; not
-complete) and `ErrFrozenInputs` (the frozen layout or record is invalid or
-unbound, or recovery cannot establish the original inputs). The outcome of a
-successful run is `created` (this run wrote the version tag), `completed` (the
-tag already named the subject and only missing pieces or proofs were added) or
-`already-published` (nothing was written).
+The re-check catches a tag that another publisher creates between the first
+check and the push. The re-check accepts identical bytes. Other bytes are
+`ErrConflict` without a write.
+
+A tag moved by someone else right after this run pushed it is reported as
+`ErrConflict`. It is not moved back. Resolve this conflict by hand. OCI
+registries offer no conditional tag update. Therefore this last window can only
+be detected, and not prevented. The per-bundle concurrency group and the
+`packages: write` permission, held only by this job, keep other writers out.
+
+**Errors.** These errors exist:
+
+- `ErrConflict` (other bytes under the version).
+- `ErrIncompleteRemote` (a registry request or the proof step failed). Rerun
+  with the same frozen inputs. The error wraps the class of the registry, a
+  timeout or a cancellation.
+- `ErrReadBack` (the remote does not read back as frozen, or does not read back
+  anonymously). The release is not complete.
+- `ErrFrozenInputs` (the frozen layout or record is invalid or unbound, or
+  recovery cannot establish the original inputs).
+
+The outcome of a successful run is one of these:
+
+- `created` (this run wrote the version tag).
+- `completed` (the tag already named the subject and only missing pieces or
+  proofs were added).
+- `already-published` (nothing was written).
 
 ### Retries and partial publication
 
-Where the frozen inputs live: the frozen bytes are content-addressed, so once a
-subject is in the registry the registry itself is their durable copy, and the
-publication record referrer keeps the facts (source, definition, content
-digest, tools, tests) that a later run needs to attest or recover exactly those
-bytes. Until the version tag exists, nothing is published; the frozen inputs
-are the run's artifact (14 days) and, after that, the reviewed source commit.
+This paragraph describes where the frozen inputs live. The frozen bytes are
+content-addressed. Therefore, once a subject is in the registry, the registry
+itself is their durable copy. The publication record referrer keeps the facts
+(source, definition, content digest, tools, tests) that a later run needs to
+attest or recover exactly those bytes. Until the version tag exists, nothing is
+published. During this period, the frozen inputs are the artifact of the run (14
+days) and, after that, the reviewed source commit.
 
-- **Re-run failed jobs** of the same run reuses that run's artifact, so it
-  pushes exactly the same bytes, and runs the original workflow revision.
+- **Re-run failed jobs** of the same run reuses the artifact of that run.
+  Therefore it pushes exactly the same bytes. It runs the original workflow
+  revision.
 - **A new dispatch** for the same version packages the same commit again.
-  Packaging is deterministic, so with the same tools the digest is the same and
-  the run continues where the last one stopped. If a toolchain change produced
-  different bytes for the same content (identical descriptor and inventory) and
-  the tag already names the original subject, the original bytes and their
-  record are adopted from the registry (`recovered`) and nothing local is
-  pushed. Without a bound record, the original inputs cannot be established and
-  the run fails with `ErrFrozenInputs` rather than replacing anything.
+  Packaging is deterministic. Therefore, with the same tools, the digest is the
+  same and the run continues where the last one stopped. A toolchain
+  change can produce different bytes for the same content (identical descriptor
+  and inventory). If this happens and the tag already names the original subject,
+  the original bytes and their record are adopted from the registry
+  (`recovered`). Nothing local is pushed. Without a bound record, the original
+  inputs cannot be established. In this case, the run fails with
+  `ErrFrozenInputs`. It does not replace anything.
 
 | Found in the registry | A run |
 | --- | --- |
@@ -4665,60 +4918,73 @@ are the run's artifact (14 days) and, after that, the reviewed source commit.
 | the same without a record bound to it | `ErrFrozenInputs`, nothing written |
 | anonymous read-back refused or mismatching | `ErrReadBack`; the run fails and is not complete |
 
-An untagged manifest left by an earlier failed run of different bytes (only
-possible with a toolchain change after the artifact expired) was never
-published; it stays in the registry untagged and is not deleted.
+An earlier failed run of different bytes can leave an untagged manifest (only
+possible with a toolchain change after the artifact expired). This manifest was
+never published. It stays in the registry untagged. It is not deleted.
 
 ### One-time owner steps on `ghcr.io`
 
-The workflow can push a package with its job token, but it cannot change a
-package's visibility or access, and there is no way to create the package
-before its first push. The first push to `ghcr.io/backend-bunny/bundles/<name>`
-creates the package with the organization's default visibility, which is
-private; a private package refuses the anonymous read-back, so **the first
-release run of every new bundle name fails at read-back by design** and is not
-reported complete. An organization owner (or package admin) then, once per
-bundle name:
+The workflow can push a package with its job token. But it cannot change the
+visibility or access of a package. There is no way to create the package before
+its first push.
 
-1. Checks that the organization allows public packages (Organization settings
-   → Packages → package creation: public).
-2. Opens the package (organization → Packages → `bundles/<name>`) → Package
+The first push to `ghcr.io/backend-bunny/bundles/<name>` creates the package
+with the default visibility of the organization, which is private. A private
+package refuses the anonymous read-back. Therefore
+**the first release run of every new bundle name fails at read-back by design**.
+The run is not reported complete. An organization owner (or package admin) then
+does these steps, once per bundle name:
+
+1. Check that the organization allows public packages (Organization settings →
+   Packages → package creation: public).
+2. Open the package (organization → Packages → `bundles/<name>`) → Package
    settings:
-   - under **Manage Actions access**, makes sure `backend-bunny/Konstapel` is
-     listed with the **Write** role (needed for later runs to push new
-     versions or proofs), and connects the repository if it is not linked;
-   - under **Danger Zone → Change visibility**, makes the package **Public**.
+   - Under **Manage Actions access**, make sure that `backend-bunny/Konstapel`
+     is listed with the **Write** role (needed for later runs to push new
+     versions or proofs). Connect the repository if it is not linked.
+   - Under **Danger Zone → Change visibility**, make the package **Public**.
      GitHub does not let a public package become private again.
-3. Re-runs the failed `publish` job (Re-run failed jobs). The subject is
-   already there, so the run writes nothing to it; the anonymous read-back now
-   passes, the job signs and attests the digest (the first run stopped before
-   signing) and `verify-release` reports the release complete.
+3. Re-run the failed `publish` job (Re-run failed jobs). The subject is
+   already there. Therefore the run writes nothing to it. The anonymous
+   read-back now passes. The job signs and attests the digest (the first run
+   stopped before signing). `verify-release` reports the release complete.
 
 Before the first release of a new bundle name, a maintainer also adds its rule
-to `bundles/official-sources.yaml` in a reviewed pull request (a test requires
-an entry for every `bundles/<name>/`); without it the publish job refuses to
-sign. No other owner step is needed for signing: `id-token: write` is granted
-by the workflow itself, keyless signing needs no secret, and the proofs are
-pushed with the same job token and package Write role as the bundle.
+to `bundles/official-sources.yaml` in a reviewed pull request. A test requires
+an entry for every `bundles/<name>/`. Without this rule, the publish job
+refuses to sign.
 
-Never delete a package version or tag to "fix" a run: versions are write-once
-and consumers pin digests.
+No other owner step is needed for signing. The workflow itself grants
+`id-token: write`. Keyless signing needs no secret. The proofs are pushed with
+the same job token and package Write role as the bundle.
+
+Never delete a package version or tag to "fix" a run. The reason is that
+versions are write-once and consumers pin digests.
 
 ### Release notes and the GitHub release
 
-`bundlerelease release-notes` renders the notes of a release and, with
-`-announce`, makes the GitHub release for its tag match them. The notes are a
-pure function of two inputs of the same run: the frozen package (descriptor and
-publication record) and the verification record `verify-release` wrote
-(`verification.json`). They contain the bundle name and version; the registry,
-the manifest digest and the exact `spec.bundle` pin; the source repository and
-commit and, separately, the release workflow's revision; the content and
-archive digests; the builder, signer, signing time and trust root; the declared
-compatibility (provider contract, minimum Konstapel, OSCAL versions, workload
-kinds, operating systems) with the statement that this is not a claim about a
-particular cluster; the policy inventory with rule and check IDs; the fixtures
-that passed against the frozen bytes with their digests; the license and notice
-files; the build tools; and copyable verification commands for the exact digest:
+`bundlerelease release-notes` renders the notes of a release. With `-announce`,
+it also makes the GitHub release for its tag match them. The notes are a pure
+function of two inputs of the same run. These inputs are the frozen package
+(descriptor and publication record) and the verification record that
+`verify-release` wrote (`verification.json`). The notes contain these items:
+
+- The bundle name and version.
+- The registry, the manifest digest and the exact `spec.bundle` pin.
+- The source repository and commit and, separately, the revision of the release
+  workflow.
+- The content and archive digests.
+- The builder, signer, signing time and trust root.
+- The declared compatibility (provider contract, minimum Konstapel, OSCAL
+  versions, workload kinds, operating systems). The notes state that this is
+  not a claim about a particular cluster.
+- The policy inventory with rule and check IDs.
+- The fixtures that passed against the frozen bytes, with their digests.
+- The license and notice files.
+- The build tools.
+- Copyable verification commands for the exact digest.
+
+The verification commands are:
 
 ```sh
 cosign verify "$ref" --certificate-identity '<workflow identity>' --certificate-oidc-issuer '<issuer>' > signature.json
@@ -4727,91 +4993,111 @@ cosign verify-attestation "$ref" --type slsaprovenance1 --certificate-identity '
 ```
 
 The two Cosign commands were run with the pinned Cosign v3.1.3 against the real
-signed `ghcr.io/backend-bunny/konstapel` image under its workflow identity
-(they pass; a different identity fails). Cosign checks who signed, not what the
-provenance says, so the notes also give the `verify-release` command, which
-checks the attested builder, source, name, version and materials as well.
+signed `ghcr.io/backend-bunny/konstapel` image under its workflow identity. They
+pass. A different identity fails.
 
-- **Not announced unless complete.** Rendering refuses a verification whose
-  status is not `complete` (`ErrNotComplete`), a missing record, and any
-  disagreement between the receipt, the publication record and the frozen
-  descriptor on digest, name, version, content digest, source commit or
-  repository (`ErrNotesInput`), a public-key signer (`ErrNotesUnsupported`: the
-  notes describe keyless official releases, organizations publish by hand), and
-  values that would not survive being pasted into a shell command. The workflow
-  job also runs only after publish succeeded.
-- **Idempotent.** The output contains no clock: re-verifying later (a new
-  verification time) renders the same bytes. `EnsureRelease` creates the release
-  when absent, updates it only when its title, notes or pre-release flag differ,
-  and does nothing when they match, so a retry or a re-run writes nothing. A
-  draft release is refused, never edited or published.
+Cosign checks who signed. It does not check
+what the provenance says. Therefore the notes also give the `verify-release`
+command. This command checks the attested builder, source, name, version and
+materials as well.
+
+- **Not announced unless complete.** Rendering refuses these inputs:
+  - A verification whose status is not `complete` (`ErrNotComplete`).
+  - A missing record.
+  - Any disagreement between the receipt, the publication record and the frozen
+    descriptor on digest, name, version, content digest, source commit or
+    repository (`ErrNotesInput`).
+  - A public-key signer (`ErrNotesUnsupported`). The notes describe keyless
+    official releases. Organizations publish by hand.
+  - Values that would not survive when they are pasted into a shell command.
+
+  The workflow job also runs only after publish succeeded.
+- **Idempotent.** The output contains no clock. Therefore a later
+  re-verification (a new verification time) renders the same bytes.
+  `EnsureRelease` creates the release when it is absent. It updates the release
+  only when its title, notes or pre-release flag differ. It does nothing when
+  they match. Therefore a retry or a re-run writes nothing. A draft release is
+  refused. It is never edited or published.
 - **Never the latest release.** Creation uses `--verify-tag` (the tag must
-  already exist; the release never creates it) and `--latest=false`, so a bundle
-  release cannot take the "latest" marker from the application's releases.
-  Versions with a pre-release part are marked as pre-releases.
+  already exist). The release never creates the tag. Creation also uses
+  `--latest=false`. Therefore a bundle release cannot take the "latest" marker
+  from the releases of the application. Versions with a pre-release part are
+  marked as pre-releases.
 - **Credentials.** The token reaches only the announce step, through
-  `GH_TOKEN`, and the tool drops everything else from the GitHub CLI's
-  environment. The notes travel in a private temporary file, never on the
-  command line, and errors never include the token.
+  `GH_TOKEN`. The tool drops everything else from the environment of the GitHub
+  CLI. The notes travel in a private temporary file. They never travel on the
+  command line. Errors never include the token.
 - The notes are also appended to the run's step summary.
 
 ### Release rehearsal: `konstapel-linux-hardening` 0.1.0 and 0.2.0
 
 `TestReleaseRehearsalLinuxHardening` (`cmd/bundlerelease`) runs the
 `bundle-release` workflow's steps without publishing anything. It runs in
-`task test`, so the `checks` CI job runs it through `task check`. It needs the
-pinned Git, Go, Kyverno and Cosign from Devbox. Outside CI it is skipped when
-one is missing; in CI a missing tool fails it. It does not need Docker or a
-cluster.
+`task test`. Therefore the `checks` CI job runs it through `task check`.
 
-The steps and tools are the workflow's own: `bundlerelease verify`,
-`scripts/bundles/package.sh` from a detached worktree of the source commit,
-`freeze` (Kyverno on the frozen layer), `verify -package`, `tag`, `publish
--signing key` with the pinned Cosign CLI, and `verify-release`. 0.1.0 runs
-first, then 0.2.0. Only the environment is disposable:
+The test needs the pinned Git, Go, Kyverno and Cosign from Devbox. Outside CI, it is
+skipped when one is missing. In CI, a missing tool fails it. It does not need
+Docker or a cluster.
+
+The steps and tools are the workflow's own:
+
+- `bundlerelease verify`.
+- `scripts/bundles/package.sh` from a detached worktree of the source commit.
+- `freeze` (Kyverno on the frozen layer).
+- `verify -package`.
+- `tag`.
+- `publish
+  -signing key` with the pinned Cosign CLI.
+- `verify-release`.
+
+The rehearsal runs 0.1.0 first, then 0.2.0. Only the environment is disposable:
 
 - **Source.** A throwaway Git repository copies this checkout's tracked
   files. Its first commit uses the retained `released/0.1.0.json` as the
   definition, and the second commit uses the 0.2.0 definition. Tags go to a
   local bare `origin`. Git runs without user or system configuration.
 - **Registry.** An in-process TLS registry on loopback, not `ghcr.io`.
-  Reads are anonymous, writes need a credential, and there is no referrers
-  API, so proofs use the OCI tag schema, as on `ghcr.io`.
+  Reads are anonymous. Writes need a credential. There is no referrers API.
+  Therefore proofs use the OCI tag schema, as on `ghcr.io`.
 - **Signing.** A per-run Cosign key pair in a temporary directory, verified
   under a public-key rule that names the official builder and source
-  repository. Nothing uploads to a transparency log, outbound HTTP(S) goes to
-  a closed port, and GitHub Actions' variables are removed, so no OIDC token
-  can be requested. Keys never leave the test's temporary directory.
+  repository. Nothing uploads to a transparency log. Outbound HTTP(S) goes to a
+  closed port. The variables of GitHub Actions are removed. Therefore no OIDC
+  token can be requested. Keys never leave the test's temporary directory.
 
-It verifies:
+The test verifies these items:
 
-- **Provenance.** It reads the attestation back from the registry: a SLSA
-  provenance v1 statement over the exact digest, the official builder, the
-  source commit, the workflow record (a newer commit) and the materials
-  (`source` commit, `bundle-definition` with the SHA-256 of the definition
-  at that commit, `bundle-content`, every test file of the publication
-  record, and the Go and Cosign tools). It also checks the verification
-  record.
+- **Provenance.** The test reads the attestation back from the registry. It is
+  a SLSA provenance v1 statement. The test checks that the statement is over the
+  exact digest. It also checks that the statement holds the official builder,
+  the source commit, the workflow record (a newer commit) and these materials:
+  - The `source` commit.
+  - `bundle-definition` with the SHA-256 of the definition at that commit.
+  - `bundle-content`.
+  - Every test file of the publication record.
+  - The Go and Cosign tools.
+
+  The test also checks the verification record.
 - **Signatures.** `verify-release` passes, including its payload check. The
   `cosign sign` statement (`sign/v1`) names exactly the digest. Another
   public key, or the other version's publication record, is refused.
 - **Digests.** 0.1.0 and 0.2.0 differ in manifest digest, content digest
   and checks. Repackaging either commit gives a byte-identical layout.
 - **Documented pins.** The 0.1.0 content digest matches the published
-  content digest. Building the retained definition with the published tag's
-  commit and time reproduces the published manifest digest
+  content digest. The build of the retained definition with the commit and time
+  of the published tag reproduces the published manifest digest
   (`sha256:9f7eb0c4…` in
   [the release table](#verified-against-the-released-020-controller)). The
   pinned 0.2.0 content digest above matches the build. The example
   `docs/examples/bundles/linux-hardening-0.2.0.yaml` keeps the all-zero
-  placeholder digest, names the same content digest and selects exactly the
+  placeholder digest. It names the same content digest. It selects exactly the
   built checks.
 - **Replay of a retained 0.1.0 package.** 0.1.0 is frozen from the verified
   registry bytes before 0.2.0 exists. After 0.2.0 is published to the same
   repository, the frozen package still reads back with its five original
-  checks. The 0.1.0 digest and tag serve the same bytes, `verify-release`
-  still passes, and rerunning the 0.1.0 publication writes nothing. A 0.2.0
-  manifest or layer substituted into the retained package is refused.
+  checks. The 0.1.0 digest and tag serve the same bytes. `verify-release` still
+  passes. A rerun of the 0.1.0 publication writes nothing. A 0.2.0 manifest or
+  layer substituted into the retained package is refused.
 
 The rehearsal does not cover keyless signing or release notes, which
 support only keyless releases. `ghcr.io` and the GitHub release are not
@@ -4820,11 +5106,11 @@ the `bundle-release` workflow.
 
 ### First official release: `konstapel-privileged-containers` 0.1.0
 
-Released on 2026-11-12 from commit `863f4853151bb342a46eefa57c31cb2d46e17cff`
-by the `bundle-release` workflow (dispatched on `main` with the bundle name
-and the full commit; no application, image or chart release was involved).
-The tag is `bundle/konstapel-privileged-containers/v0.1.0`; the GitHub release
-carries the rendered notes.
+The `bundle-release` workflow released the bundle on 2026-11-12 from commit
+`863f4853151bb342a46eefa57c31cb2d46e17cff`. The workflow was dispatched on
+`main` with the bundle name and the full commit. No application, image or chart
+release was involved. The tag is `bundle/konstapel-privileged-containers/v0.1.0`.
+The GitHub release carries the rendered notes.
 
 | | |
 | --- | --- |
@@ -4834,8 +5120,9 @@ carries the rendered notes.
 | Signer | `https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main` (issuer `https://token.actions.githubusercontent.com`) |
 | Trust root | embedded public-good root, revision `sha256:6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66` |
 
-Checked anonymously after the release, from a machine with no registry
-credentials, with the pinned Cosign v3.1.3 and the production verifier:
+The check was run anonymously after the release, from a machine with no registry
+credentials, with the pinned Cosign v3.1.3 and the production verifier. The
+commands are:
 
 ```sh
 ref=ghcr.io/backend-bunny/bundles/konstapel-privileged-containers@sha256:1a2ca25a4856868170fc0059e0e1c8721c6543d9c28c5f07520ba8cdd91f88f8
@@ -4847,81 +5134,125 @@ cosign verify-attestation "$ref" --type slsaprovenance1 --certificate-identity "
 bundlerelease verify-release -name konstapel-privileged-containers -digest sha256:1a2ca25a4856868170fc0059e0e1c8721c6543d9c28c5f07520ba8cdd91f88f8
 ```
 
-Both Cosign commands pass; the same signature checked against another
-identity is refused. `cosign tree` lists the signature, the provenance and the
-publication record as referrers. `verify-release` reports status `complete`
-with referrers retrieved through the OCI tag-schema fallback (ghcr.io does not
-serve the referrers API), source and workflow commit both
-`863f4853151bb342a46eefa57c31cb2d46e17cff`, and the source rule revision
-`sha256:0812f19fc13d0ff42bba7420c2111c81ca9a87dbe11740be79c7e56f5184dcd8`.
+Both Cosign commands pass. The same signature checked against another identity
+is refused. `cosign tree` lists the signature, the provenance and the
+publication record as referrers.
+
+`verify-release` reports status `complete`. The report shows these items:
+
+- The referrers, retrieved through the OCI tag-schema fallback (ghcr.io does
+  not serve the referrers API).
+- The source and workflow commit, both
+  `863f4853151bb342a46eefa57c31cb2d46e17cff`.
+- The source rule revision
+  `sha256:0812f19fc13d0ff42bba7420c2111c81ca9a87dbe11740be79c7e56f5184dcd8`.
+
 The first dispatch with an abbreviated commit was refused by validation before
 any tag or upload, as designed.
 
 [Walkthrough: audit with the official signed bundle](integration/bundle-audit-walkthrough.md)
-uses this release end to end on a disposable cluster, from the sources
-ConfigMap to an assessment package naming this digest. The released 0.2.0
-controller and charts consume it too; see
+uses this release end to end on a disposable cluster. It starts with the
+sources ConfigMap and ends with an assessment package that names this digest.
+The released 0.2.0
+controller and charts consume it too. See
 [Verified against the released 0.2.0 controller](#verified-against-the-released-020-controller).
 
 Its private mirror is verified through the production verifier in
 [Official release and its private mirror](#official-release-and-its-private-mirror).
-Still outstanding for this release: live runtime acceptance
-(`bundles:acceptance`).
+Live runtime acceptance (`bundles:acceptance`) is still outstanding for this
+release.
 
 ### What has and has not been verified
 
-Verified locally: every publication safeguard above against an in-process
-registry with fault injection (failed, dropped, throttled and hung requests;
-partial states; concurrent and moved tags; eventual and mismatching read-back;
-private packages; echoed credentials; racing publishers) in both referrer
-listing modes, and the happy path, idempotent rerun, conflict refusal, proof
-completion, recovery through a fault-injecting TLS proxy and the anonymous
-read-back failure against the real registries of the
-[compatibility suite](#real-registry-compatibility). The real `kyverno test`
-runs the official bundle's fixtures against the frozen layer.
+These items are verified locally:
 
-Signing and release verification, verified locally:
+- Every publication safeguard above against an in-process registry with fault
+  injection, in both referrer listing modes. The fault injection covers these
+  cases:
+  - Failed, dropped, throttled and hung requests.
+  - Partial states.
+  - Concurrent and moved tags.
+  - Eventual and mismatching read-back.
+  - Private packages.
+  - Echoed credentials.
+  - Racing publishers.
+- The happy path, idempotent rerun, conflict refusal and proof completion. Also
+  recovery through a fault-injecting TLS proxy and the anonymous read-back
+  failure. These checks ran against the real registries of the
+  [compatibility suite](#real-registry-compatibility).
 
-- `publish.Completer` against the in-process registry: only missing kinds,
-  signature before attestation, by digest; a rerun after a failed attestation
-  adds only the attestation; nothing is signed twice; another digest, another
-  repository's bytes, a tampered record, a wrong size, a tag and a repository
-  with a tag are refused before anything is signed.
+The real `kyverno test` runs the fixtures of the official bundle against the
+frozen layer.
+
+These items for signing and release verification are verified locally:
+
+- `publish.Completer` against the in-process registry:
+  - Only missing kinds are signed.
+  - The signature comes before the attestation, by digest.
+  - A rerun after a failed attestation adds only the attestation.
+  - Nothing is signed twice.
+  - These inputs are refused before anything is signed:
+    - Another digest.
+    - Bytes of another repository.
+    - A tampered record.
+    - A wrong size.
+    - A tag.
+    - A repository with a tag.
 - The real Cosign CLI in key mode against both real registries (see
   [Real-registry compatibility](#real-registry-compatibility)), followed by
-  `release.VerifyRelease`: publish, sign, attest, anonymous verification under
-  a test rule, recovery of a missing attestation, refusal of another subject,
-  and refusal of a release anonymous consumers cannot read.
-- The provenance generator's output signed by Cosign and accepted by the
-  verifier, with an older source commit and a newer workflow commit recorded
-  apart, and refused for wrong builders, tests, records and a confused source
-  (`internal/bundle/verify/testdata/release`).
-- The Cosign wrapper with a fake executable: exact argv (digest only, fixed
-  flags, key reference never key material), the environment allowlist (no
-  `COSIGN_REPOSITORY`, `GITHUB_TOKEN` or registry token; OIDC variables only
-  for keyless, the key password only for key mode), the temporary Docker
-  config (mode 0600, removed), redaction of tokens and passwords from errors
-  and logs, timeouts, and refusals before anything runs.
-- Keyless argument construction, the run identity derived from GitHub's
-  environment, the pre-signing rule check, the equality of
-  `bundles/official-sources.yaml` with the workflow's identity and builder,
-  and that `verify-release`'s check refuses real keyless Cosign proofs made by
-  another workflow of this repository (`publish.yml`) under the official rule.
-- The workflow's structure (permissions per job, `id-token` only on the
-  publish job, step order, no secrets on command lines, independence from the
-  application release workflows).
+  `release.VerifyRelease`. These cases are covered:
+  - Publish, sign and attest.
+  - Anonymous verification under a test rule.
+  - Recovery of a missing attestation.
+  - Refusal of another subject.
+  - Refusal of a release that anonymous consumers cannot read.
+- The output of the provenance generator is signed by Cosign and accepted by
+  the verifier. It records an older source commit and a newer workflow commit
+  apart. The verifier refuses wrong builders, tests, records and a confused
+  source (`internal/bundle/verify/testdata/release`).
+- The Cosign wrapper with a fake executable. The tests cover these items:
+  - The exact argv (digest only, fixed flags, key reference never key
+    material).
+  - The environment allowlist:
+    - No `COSIGN_REPOSITORY`, `GITHUB_TOKEN` or registry token.
+    - OIDC variables only for keyless.
+    - The key password only for key mode.
+  - The temporary Docker config (mode 0600, removed).
+  - The redaction of tokens and passwords from errors and logs.
+  - Timeouts.
+  - Refusals before anything runs.
+- Keyless argument construction.
+- The run identity derived from the GitHub environment.
+- The pre-signing rule check.
+- The equality of `bundles/official-sources.yaml` with the identity and builder
+  of the workflow.
+- The check of `verify-release` refuses real keyless Cosign proofs that another
+  workflow of this repository (`publish.yml`) made. It refuses them under the
+  official rule.
+- The structure of the workflow:
+  - Permissions per job.
+  - `id-token` only on the publish job.
+  - Step order.
+  - No secrets on command lines.
+  - Independence from the application release workflows.
 
-Not verified, because only a real GitHub run can: keyless signing itself (the
-OIDC token exchange, a Fulcio certificate whose identity is the workflow on
-`main`, Rekor and timestamp evidence from the public-good instance) and
-`verify-release` accepting those proofs with the embedded root; the workflow on
-GitHub (it has not been dispatched); the `ghcr.io` package creation,
-permissions and visibility steps above; Cosign's writes to `ghcr.io` with the
-job token; artifact download across re-run attempts; any write to `ghcr.io`;
-and the GitHub CLI creating or editing the release with the job token
-(including `--verify-tag` and `--latest=false` behaving as documented). Keyless proofs made by this repository's other workflow with the
-same Cosign version verify offline (`internal/bundle/verify/testdata/ghcr`),
-which is the closest local evidence.
+These items are not verified, because only a real GitHub run can verify them:
+
+- Keyless signing itself (the OIDC token exchange, a Fulcio certificate whose
+  identity is the workflow on `main`, Rekor and timestamp evidence from the
+  public-good instance).
+- The acceptance of those proofs by `verify-release` with the embedded root.
+- The workflow on GitHub (it was not dispatched).
+- The `ghcr.io` package creation, permissions and visibility steps above.
+- The writes of Cosign to `ghcr.io` with the job token.
+- Artifact download across re-run attempts.
+- Any write to `ghcr.io`.
+- The creation or editing of the release by the GitHub CLI with the job token
+  (including that `--verify-tag` and `--latest=false` behave as documented).
+
+Keyless proofs that the other workflow of this repository made with the same
+Cosign version verify offline (`internal/bundle/verify/testdata/ghcr`). This
+offline verification is the closest local evidence.
 
 **Not implemented yet.** Live acceptance evidence for official compatibility
 claims beyond the [Audit walkthrough](integration/bundle-audit-walkthrough.md).
