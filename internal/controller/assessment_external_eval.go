@@ -319,6 +319,9 @@ type recordPackage struct {
 	// Sources are a combined package's evidence sources by expected
 	// observation (collector.ExportRequest.Sources); nil otherwise.
 	Sources map[string]collector.EvidenceSource
+	// Coverage asks for the package's control coverage (in-tree runs, which
+	// freeze the profile selection at start).
+	Coverage bool
 	// Expires is appended to an export failure's message.
 	Expires string
 }
@@ -340,11 +343,22 @@ func (r *AssessmentRunReconciler) packageRecord(ctx context.Context, run *v1alph
 	if err := r.exportContent(run, &req); err != nil {
 		return ctrl.Result{}, err
 	}
+	// Control coverage of an in-tree provider's package is the shared
+	// model's, built from the package's frozen content, its frozen profile
+	// selection and its evaluated capture.
+	var packaged func(publication.Descriptor) *publication.CoverageSummary
+	if rp.Coverage {
+		packaged = r.exportCoverage(ctx, run, b, &req, nil)
+	}
 	d, err := collector.Export(ctx, req)
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", err.Error()+rp.Expires)
 	}
-	sum := publication.SummaryToAPI(publication.Summarize(d, publication.Status{Phase: publication.PhasePending}))
+	ps := publication.Summarize(d, publication.Status{Phase: publication.PhasePending})
+	if packaged != nil {
+		ps.Coverage = packaged(d)
+	}
+	sum := publication.SummaryToAPI(ps)
 	sum.OldestEvaluation = metaTime(rp.Evaluation.OldestEvaluated())
 	run.Status.Summary = &sum
 	if _, _, retention, err := bindingDurations(b); err == nil {

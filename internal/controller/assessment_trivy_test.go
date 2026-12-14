@@ -21,6 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider"
@@ -130,6 +131,9 @@ type trivyOptions struct {
 	assessment *v1alpha1.BindingAssessment
 	// bindings are other bindings created beside the Trivy binding.
 	bindings []*v1alpha1.ComplianceBinding
+	// shipped freezes the repository's Trivy check bundle (with its RA-5
+	// mappings) instead of the synthetic reporting bundle.
+	shipped bool
 }
 
 func (e *trivyEnv) updated() time.Time { return e.now.Add(-30 * time.Minute) }
@@ -143,11 +147,39 @@ func defaultTrivyReports(at time.Time) []client.Object {
 	}
 }
 
+// newTrivySource freezes the Trivy checks: the repository's check bundle
+// when shipped, else the synthetic reporting bundle with the real
+// definitions.
+func newTrivySource(t *testing.T, shipped bool) *frozenReporting {
+	t.Helper()
+	kinds := map[string]string{trivyCoverage: trivy.CoverageKind, trivyExposure: trivy.ExposureKind}
+	if !shipped {
+		return newFrozenReportingChecks(t, trivy.Contract, []bundletest.ReportingCheck{
+			{Name: trivyCoverage, Definition: trivyCheckFile(t, trivyCoverage)}, {Name: trivyExposure, Definition: trivyCheckFile(t, trivyExposure)}}, kinds)
+	}
+	root := filepath.Join("..", "..")
+	raw, err := os.ReadFile(filepath.Join(root, "bundles", "konstapel-trivy-image-checks", "definition.unreleased.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, err := bundle.LoadDefinition(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Test-only values: the unreleased definition states no controller
+	// minimum and no revision.
+	def.Compatibility.Konstapel = "1.2.3"
+	def.Source = bundle.Source{Repository: "https://github.com/backend-bunny/Konstapel", Revision: strings.Repeat("f", 40)}
+	a, err := bundle.Build(def, os.DirFS(root), time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return freezeReportingArchive(t, a, trivy.Contract, trivy.CoverageKind, kinds, []string{trivyCoverage, trivyExposure})
+}
+
 func newTrivyEnv(t *testing.T, reg *provider.Registry, o trivyOptions) *trivyEnv {
 	t.Helper()
-	src := newFrozenReportingChecks(t, trivy.Contract, []bundletest.ReportingCheck{
-		{Name: trivyCoverage, Definition: trivyCheckFile(t, trivyCoverage)}, {Name: trivyExposure, Definition: trivyCheckFile(t, trivyExposure)}},
-		map[string]string{trivyCoverage: trivy.CoverageKind, trivyExposure: trivy.ExposureKind})
+	src := newTrivySource(t, o.shipped)
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
 		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Policies: []v1alpha1.ProfilePolicy{{Name: trivyCoverage},
 			{Name: trivyExposure, Parameters: &apiextensionsv1.JSON{Raw: []byte(`{"minimumSeverity":"Medium"}`)}}}}}

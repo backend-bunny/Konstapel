@@ -28,6 +28,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/coverage"
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
@@ -286,6 +287,35 @@ func RewriteCapture(t testing.TB, dir string, h collector.CaptureHeader, payload
 		t.Fatal(err)
 	}
 	RewriteFile(t, dir, collector.CaptureFile, b)
+	rebindCoverage(t, dir, b)
+}
+
+// rebindCoverage keeps a package's coverage report bound to the rewritten
+// capture: it records the capture's new digest as the report's source and
+// re-renders both files, so a test of another check is not stopped by the
+// coverage source check. A package without coverage is unchanged.
+func rebindCoverage(t testing.TB, dir string, capture []byte) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, coverage.JSONFile))
+	if err != nil {
+		return
+	}
+	r, err := coverage.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(capture)
+	for i := range r.Sources {
+		if r.Sources[i].Path == collector.CaptureFile {
+			r.Sources[i].SHA256 = hex.EncodeToString(sum[:])
+		}
+	}
+	f, err := coverage.Render(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	RewriteFile(t, dir, coverage.JSONFile, f.JSON)
+	RewriteFile(t, dir, coverage.TextFile, f.Text)
 }
 
 // RewriteFile replaces a package file and its descriptor entry (size and

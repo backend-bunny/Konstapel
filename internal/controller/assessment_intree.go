@@ -317,6 +317,10 @@ func (r *AssessmentRunReconciler) startInTree(ctx context.Context, run *v1alpha1
 	if err := r.freezeContent(ctx, run, collector.CaptureV2{}, &p.Bundle); err != nil {
 		return ctrl.Result{}, err
 	}
+	// The profile's policy selection is frozen with it, for coverage.
+	if err := r.freezeSelection(run, profile); err != nil {
+		return ctrl.Result{}, err
+	}
 	scope := r.recordScope(run, b, p.Inventory, now)
 	run.Status.Phase = v1alpha1.RunCollecting
 	run.Status.Binding = &v1alpha1.ResolvedBinding{Name: b.Name, UID: string(b.UID)}
@@ -614,7 +618,7 @@ func (r *AssessmentRunReconciler) packageInTree(ctx context.Context, run *v1alph
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the in-tree provider record does not read back: "+err.Error())
 	}
 	a := external.Assessed{Results: rec.Results, StaleScopes: rec.StaleScopes}
-	rp := recordPackage{Closed: c.Closed, Scope: scope, View: rec.View, Evaluation: ev, Registered: &collector.RegisteredCapture{Capture: capture, Record: raw}, Failure: failure}
+	rp := recordPackage{Closed: c.Closed, Scope: scope, View: rec.View, Evaluation: ev, Registered: &collector.RegisteredCapture{Capture: capture, Record: raw}, Failure: failure, Coverage: true}
 	return r.packageRecord(ctx, run, b, rp, func(d publication.Descriptor) string {
 		msg := fmt.Sprintf("%d of %d expected observations attributable after evaluation; %d stale scopes; ", d.Evidence.Attributable, d.Evidence.Expected, d.Evidence.StaleScopes)
 		switch {

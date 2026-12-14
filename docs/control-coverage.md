@@ -607,6 +607,15 @@ produce the report, or its references do not verify. The controller then logs
 the reason and publishes the package without coverage files, exactly as it did
 before coverage existed.
 
+### Packages of in-tree reporting-only providers
+
+The package of an in-tree reporting-only provider carries the same two coverage
+files. The controller builds them from the frozen bundle of the run, the frozen
+selection of the profile and the evaluated capture. The report states
+completeness, raw outcomes and partial mappings separately for each check. A
+combined package and the package of a registered external provider carry no
+coverage files. The report never states that a control passes.
+
 ### Verification
 
 `collector.VerifyCoverage` checks the coverage of a package against its

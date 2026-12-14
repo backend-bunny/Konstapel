@@ -115,7 +115,7 @@ The `Resolved` reason (`ProfileNotFound`, `ContentUnavailable`, `UnknownPolicy`,
 
 ## KonstapelEngineUnavailable
 
-**Meaning.** For 10 minutes, a Kyverno capability that Konstapel uses is unavailable. `capability` is `policy_delivery` (ValidatingPolicy) or `assessment` (PolicyReports). `false` means that the API is missing or that access for the controller is denied. `unknown` means that the controller could not query the dependency (an API server failure, an aggregation failure or a timeout).
+**Meaning.** For 10 minutes, a Kyverno capability that Konstapel uses is unavailable. `capability` is `policy_delivery` (ValidatingPolicy), `assessment` (PolicyReports) or `assessment_trivy` (VulnerabilityReports). The controller emits `assessment_trivy` only for an installation that has the Trivy provider. `false` means that the API is missing or that access for the controller is denied. `unknown` means that the controller could not query the dependency (an API server failure, an aggregation failure or a timeout).
 
 **Impact.** For `policy_delivery`, the controller does not deliver new or changed bindings, but existing policies stay in force. For `assessment`, the controller cannot read reports, so evidence becomes incomplete, but delivery may still work. Neither case implies a workload result.
 
