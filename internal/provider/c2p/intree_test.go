@@ -447,7 +447,7 @@ func TestDispatchConvertsAnInTreePackage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := writeInTree(t, o)
 			pl := policy.Policy{{Rule: extensions.Rule{ID: "posture-rule"}, Checks: []extensions.Check{{ID: intreetest.PackageCheck}}}}
-			direct := &collector.SnapshotProvider{Snapshot: collector.Snapshot{Capture: p.Record.View, Evaluation: storedOf(t, p.Dir)}}
+			direct := &collector.SnapshotProvider{Snapshot: collector.Snapshot{Capture: p.Record.View, Evaluation: storedOf(t, p.Dir), EvaluatorReasons: true}}
 			if err := direct.Configure(ctx, nil); err != nil {
 				t.Fatal(err)
 			}

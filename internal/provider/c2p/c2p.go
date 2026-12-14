@@ -19,6 +19,9 @@
 //     (add-trivy-vulnerability-assessment task 3.8): the same
 //     collector.SnapshotProvider over the record's host-built scope view
 //     and the stored evaluation, the conversion continuous export used.
+//     Each subject also names its observation's reasons
+//     (Snapshot.EvaluatorReasons), as export does for these packages
+//     (task 5.1): for Trivy, the containers that decided it.
 //     The package is read as offline replay reads it (ReplayInTree) and
 //     must be recomputed by the installed provider's pure evaluator to its
 //     stored evaluation. The production registry installs no in-tree
@@ -140,7 +143,7 @@ func inTreeSnapshot(path string, readers collector.CaptureReaders) (policy.Provi
 	if r.Recomputed == nil {
 		return nil, fmt.Errorf("%w: %s is not converted without a recomputation: %w", collector.ErrUnsupportedCapture, p.Capture.Header, r.Reason)
 	}
-	return &collector.SnapshotProvider{Snapshot: collector.Snapshot{Capture: p.Record.View, Evaluation: p.Stored}}, nil
+	return &collector.SnapshotProvider{Snapshot: collector.Snapshot{Capture: p.Record.View, Evaluation: p.Stored, EvaluatorReasons: true}}, nil
 }
 
 // Generate generates with the configured provider: the prototype renders

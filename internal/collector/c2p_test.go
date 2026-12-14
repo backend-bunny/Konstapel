@@ -70,7 +70,7 @@ func TestDispatchedConversionEqualsTheDirectOne(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want, fail := pvpResults(s.Capture, s.Evaluation)
+			want, fail := pvpResults(s.Capture, s.Evaluation, s.EvaluatorReasons)
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("dispatched results differ from the direct conversion:\n%+v\n%+v", got, want)
 			}
@@ -153,7 +153,7 @@ func TestSnapshotProviderConvertsOnlyForItsChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, _ := pvpResults(s.Capture, s.Evaluation); !reflect.DeepEqual([]policy.PVPResult{got}, want) {
+	if want, _ := pvpResults(s.Capture, s.Evaluation, s.EvaluatorReasons); !reflect.DeepEqual([]policy.PVPResult{got}, want) {
 		t.Fatalf("%+v", got)
 	}
 	other := policy.Policy{{Rule: extensions.Rule{ID: "another-policy"}, Checks: []extensions.Check{{ID: "another-policy"}}}}
@@ -183,5 +183,27 @@ func TestConvertRefusesASkippedProvider(t *testing.T) {
 	}
 	if _, err := convert(context.Background(), input, s); err == nil || !strings.Contains(err.Error(), "want one") {
 		t.Fatalf("a skipped provider converted: %v", err)
+	}
+}
+
+// Only an in-tree reporting-only provider's record (provider record
+// version 3) converts its observations' reasons (add-trivy-vulnerability-
+// assessment task 5.1). A registered record (versions 1 and 2), any other
+// version and an unreadable record convert exactly as before.
+func TestOnlyInTreeRecordsConvertEvaluatorReasons(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"version":3,"provider":{}}`: true,
+		`{"version":1}`:               false,
+		`{"version":2}`:               false,
+		`{"version":4}`:               false,
+		`{"version":"3"}`:             false,
+		`{"version":3.5}`:             false,
+		`{}`:                          false,
+		`not json`:                    false,
+		``:                            false,
+	} {
+		if got := inTreeRecord([]byte(raw)); got != want {
+			t.Errorf("%q: %v, want %v", raw, got, want)
+		}
 	}
 }

@@ -58,7 +58,7 @@ import (
 
 // RecordVersionInTree is the provider record version of an in-tree
 // reporting-only provider's package.
-const RecordVersionInTree = 3
+const RecordVersionInTree = collector.InTreeRecordVersion
 
 // The inventory shapes a version 3 record's provider identity records.
 const (

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -142,6 +143,20 @@ type RegisteredCapture struct {
 // RegisteredRecordFile is the provider record of a registered provider's
 // package.
 const RegisteredRecordFile = "provider-record.json"
+
+// InTreeRecordVersion is the provider record version of an in-tree
+// reporting-only provider's package (external.RecordVersionInTree).
+const InTreeRecordVersion = 3
+
+// inTreeRecord reports whether a provider record is of version 3, an
+// in-tree reporting-only provider's. It reads only the version member:
+// the record's readers validate the rest before anything is exported.
+func inTreeRecord(record []byte) bool {
+	var r struct {
+		Version *int `json:"version"`
+	}
+	return json.Unmarshal(record, &r) == nil && r.Version != nil && *r.Version == InTreeRecordVersion
+}
 
 // ExistingCaptureFile is the second capture document of a combined
 // registered package (add-narrow-scan-combined-evidence): the version 3
@@ -616,7 +631,8 @@ func (p *oscalPart) export(ctx context.Context, req ExportRequest) error {
 
 	// The part's results come from the same C2P dispatch the plugin
 	// serves, over the part of the frozen snapshot applied from it.
-	results, err := convertFor(ctx, input, Snapshot{Capture: req.Capture, Evaluation: req.Evaluation}.part(p.capture), p.set.ProviderName())
+	snap := Snapshot{Capture: req.Capture, Evaluation: req.Evaluation, EvaluatorReasons: req.Registered != nil && inTreeRecord(req.Registered.Record)}
+	results, err := convertFor(ctx, input, snap.part(p.capture), p.set.ProviderName())
 	if err != nil {
 		return fmt.Errorf("conversion: %w", err)
 	}
@@ -866,7 +882,13 @@ const ns = "https://konstapel.dev/ns"
 // pvpResults builds one C2P check per logical policy with one subject per
 // expected observation, so overlapping contributions stay distinct subjects
 // of one control mapping instead of multiplying coverage.
-func pvpResults(c CaptureV2, ev Evaluation) ([]policy.PVPResult, bool) {
+//
+// With evaluatorReasons (an in-tree reporting-only provider's snapshot,
+// Snapshot.EvaluatorReasons) each subject also carries one
+// "evaluator-reason" property per reason of its observation, in order and
+// untruncated, and an attributable subject's reason names them too.
+// Without it the results are exactly as before.
+func pvpResults(c CaptureV2, ev Evaluation, evaluatorReasons bool) ([]policy.PVPResult, bool) {
 	byKey := map[string]Observation{}
 	for _, o := range ev.Observations {
 		byKey[o.Key] = o
@@ -920,6 +942,14 @@ func pvpResults(c CaptureV2, ev Evaluation) ([]policy.PVPResult, bool) {
 			}
 			if s.Result == policy.ResultFail {
 				fail = true
+			}
+			if evaluatorReasons && len(o.Reasons) > 0 {
+				s.Reason = strings.TrimSpace(truncate(s.Reason+": "+strings.Join(o.Reasons, "; "), 512))
+			}
+		}
+		if evaluatorReasons {
+			for _, r := range o.Reasons {
+				s.Props = append(s.Props, policy.Property{Name: "evaluator-reason", Value: r})
 			}
 		}
 		obs.Subjects = append(obs.Subjects, s)
