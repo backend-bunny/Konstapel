@@ -76,6 +76,12 @@ func newFrozenReportingChecks(t testing.TB, contract string, rc []bundletest.Rep
 	if err != nil {
 		t.Fatal(err)
 	}
+	return freezeReportingArchive(t, a, contract, kind, kinds, checks)
+}
+
+// freezeReportingArchive serves and freezes the built archive a.
+func freezeReportingArchive(t testing.TB, a *bundle.Archive, contract, kind string, kinds map[string]string, checks []string) *frozenReporting {
+	t.Helper()
 	d := a.Descriptor
 	s := &frozenReporting{ref: v1alpha1.BundleReference{Name: d.Name, Digest: a.ManifestDigest}, contract: contract, kind: kind, kinds: kinds, checks: checks, archive: a,
 		id: bundle.FrozenIdentity{FrozenVersion: bundle.FrozenVersion, Name: d.Name, Version: d.Version, Source: d.Source,
