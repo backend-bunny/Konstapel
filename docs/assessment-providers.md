@@ -899,6 +899,134 @@ descriptor):
 > the configuration is not technical proof either. See the change design's
 > [scan attribution investigation](../openspec/changes/add-trivy-vulnerability-assessment/design.md#scan-attribution-investigation-owner-2026-12-11).
 
+#### Trivy evidence fields (partly implemented)
+
+This text describes the fields of the Trivy capture payload version 1. The provider is not registered. No release writes this payload. The fields show what the producer does not prove. They are not a support claim.
+
+The examples below are parts of the golden capture `internal/provider/trivy/testdata/capture-v1-mixed.json`. The reports in the golden are test reports with test values. The test `TestDocumentedTrivyExamples` compares each example with the golden. The example and the golden cannot differ.
+
+The `provenance` of one report states four things.
+
+| Field | Meaning | Value in payload version 1 |
+| --- | --- | --- |
+| `processedAt` | The time that the operator wrote in `updateTimestamp`. It is the operator clock when it processed the scan output. | Copied without change. It is not the scan time. |
+| `scanTime` | The time of the real scan. | `Unknown` with `ScanTimeNotRecorded`. The operator does not keep it. |
+| `database` | The vulnerability database that the scan used. | `Unknown` with `DatabaseProvenanceNotRecorded`. |
+| `scanner` and `configuration` | What the report shows of the scanner and its settings. | `Unattributed` observations. They are not scan provenance. |
+
+<!-- trivy-example:provenance -->
+```json
+{
+  "processedAt": "2026-12-14T10:00:00Z",
+  "reportWriters": [
+    {
+      "manager": "trivy-operator",
+      "operation": "Update",
+      "time": "2026-12-14T10:00:00Z"
+    }
+  ],
+  "scanTime": {
+    "state": "Unknown",
+    "reason": "ScanTimeNotRecorded"
+  },
+  "scanner": {
+    "name": "Trivy",
+    "vendor": "Aqua Security",
+    "version": "0.76.1",
+    "attribution": "Unattributed",
+    "reason": "ScannerIdentityIsConfiguration"
+  },
+  "configuration": {
+    "reportTTL": "24h0m0s",
+    "attribution": "Unattributed",
+    "reason": "ScannerConfigurationUnknown"
+  },
+  "database": {
+    "state": "Unknown",
+    "reason": "DatabaseProvenanceNotRecorded"
+  }
+}
+```
+
+Read the example in this way:
+
+- Three times are different. The scan time is unknown. The `processedAt` time is a time of the operator. The collection time is the time when Konstapel reads the reports. It is not a field of the report.
+- The `processedAt` time is an upper bound of the scan time. It does not show when the scan ran.
+- The scanner `version` is the configured tag at processing time. It does not name the image that ran.
+- The `reportTTL` value is an observation. It does not show the setting that the scan used.
+- An `Unknown` member is a missing fact. It does not state a good or a bad result.
+
+The `uses` list holds the inventory. Each entry is one container use in a scope namespace. It holds the identity of the container, the resolved image `digest`, the scan `subject` and the `status` of the correlation. A `Correlated` use names its reports.
+
+<!-- trivy-example:use-correlated -->
+```json
+{
+  "namespace": "shop",
+  "namespaceUID": "ns-shop",
+  "podUID": "shop-pod",
+  "container": {
+    "kind": "Regular",
+    "name": "app"
+  },
+  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "subject": {
+    "kind": "ReplicaSet",
+    "name": "web-1",
+    "uid": "shop-rs"
+  },
+  "status": "Correlated",
+  "reports": [
+    {
+      "namespace": "shop",
+      "name": "replicaset-web-1-app",
+      "uid": "uid-replicaset-web-1-app"
+    }
+  ]
+}
+```
+
+A `Correlated` status means that a report names the same owner, container and digest. It does not prove which scan made the report.
+
+The payload also shows scope limitations. A namespace that Konstapel could not read has `"unavailable": true`. Its uses are `Unresolved` with the reason `SourceUnavailable`. A namespace with reports that Konstapel cannot identify has a count in `unidentified`.
+
+<!-- trivy-example:use-unavailable -->
+```json
+{
+  "namespace": "gone",
+  "namespaceUID": "ns-gone",
+  "podUID": "gone-pod",
+  "container": {
+    "kind": "Regular",
+    "name": "app"
+  },
+  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "subject": {
+    "kind": "ReplicaSet",
+    "name": "web-1",
+    "uid": "gone-rs"
+  },
+  "status": "Unresolved",
+  "reasons": [
+    "SourceUnavailable"
+  ]
+}
+```
+
+<!-- trivy-example:namespaces -->
+```json
+[
+  {"name": "shop", "uid": "ns-shop"},
+  {"name": "cart", "uid": "ns-cart"},
+  {"name": "edge", "uid": "ns-edge"},
+  {"name": "noisy", "uid": "ns-noisy", "unidentified": 1},
+  {"name": "gone", "uid": "ns-gone", "unavailable": true}
+]
+```
+
+Two other limitations come from the container inventory. The golden has no example of them. A Windows workload has the reason `WindowsWorkload` and the scope `Excluded`. An ephemeral container has the reason `UnsupportedContainerKind` and the scope `Unsupported`. Both uses stay outside the evidence.
+
+Konstapel does not guess a result for them. A namespace outside the scope has no entry in the payload.
+
 A reporting-only binding answers three questions in three places. The
 answers stay separate. None of them is a compliance verdict.
 
