@@ -35,6 +35,15 @@ const (
 type Snapshot struct {
 	Capture    CaptureV2
 	Evaluation Evaluation
+	// EvaluatorReasons is set only for an in-tree reporting-only
+	// provider's snapshot (provider record version 3,
+	// add-trivy-vulnerability-assessment task 5.1). Each subject then
+	// also names every reason of its observation, so the result explains
+	// what decided it (for Trivy, the deciding containers), whatever its
+	// evidence state. The evaluator is host code and its reasons are part
+	// of the stored evaluation. Kyverno and registered snapshots leave it
+	// false and convert exactly as before.
+	EvaluatorReasons bool `json:"-"`
 }
 
 // Validate checks that the snapshot is one evaluation of its capture: the
@@ -135,7 +144,7 @@ func (s Snapshot) part(c CaptureV2) Snapshot {
 		}
 	}
 	ev.Evidence, ev.Outcomes = Tally(ev.Observations, len(c.Stale))
-	return Snapshot{Capture: c, Evaluation: ev}
+	return Snapshot{Capture: c, Evaluation: ev, EvaluatorReasons: s.EvaluatorReasons}
 }
 
 // SnapshotProvider is the in-tree C2P provider (policy.Provider) of one
@@ -183,7 +192,7 @@ func (p *SnapshotProvider) GetResults(_ context.Context, pl policy.Policy) (poli
 			checks[c.ID] = true
 		}
 	}
-	results, _ := pvpResults(p.Snapshot.Capture, p.Snapshot.Evaluation)
+	results, _ := pvpResults(p.Snapshot.Capture, p.Snapshot.Evaluation, p.Snapshot.EvaluatorReasons)
 	for _, o := range results[0].ObservationsByCheck {
 		if !checks[o.CheckID] {
 			return policy.PVPResult{}, fmt.Errorf("check %s of the frozen snapshot is not a check of the policy it is converted for", o.CheckID)

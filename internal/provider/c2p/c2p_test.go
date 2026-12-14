@@ -613,7 +613,13 @@ func TestConversionPathImportsNoClusterOrRegistryClient(t *testing.T) {
 		"internal/provider/c2p/replay.go", "internal/collector/reevaluation.go", "cmd/konstapel/replay.go",
 		// In-tree replay and conversion (add-trivy-vulnerability-assessment
 		// 3.8) and the record helpers they share.
-		"internal/provider/external/intree.go", "internal/provider/external/record.go"} {
+		"internal/provider/external/intree.go", "internal/provider/external/record.go",
+		// Trivy's in-tree implementation on the conversion path of a
+		// test registry (add-trivy-vulnerability-assessment 5.1): the
+		// descriptor, the payload reader, the pure evaluator and the
+		// namespace extractor. Production installs none of them.
+		"internal/provider/trivy/trivy.go", "internal/provider/trivy/capture.go", "internal/provider/trivy/evaluate.go",
+		"internal/provider/trivy/reporting.go"} {
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, f), nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)

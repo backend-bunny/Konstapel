@@ -2364,6 +2364,17 @@ replays a version 3 package. The plugin converts a version 3 package's
 `capture.json` only under the conditions of `Recomputed`, and never
 generates.
 
+In a version 3 package, each converted subject has one `evaluator-reason`
+property for each reason of its observation. Export and the plugin give
+the same properties. They keep the order of the stored evaluation, and the
+conversion does not shorten them. The `reason` of an attributable subject
+also contains these reasons, up to 512 characters. Thus a Trivy exposure
+failure names the containers that caused it.
+
+Kyverno and registered packages do not get these properties. The test
+`TestKyvernoConversionIsUnchanged` compares their conversion with a golden
+file.
+
 The shared-path matrix runs in `task check` with the other Go tests:
 
 ```sh

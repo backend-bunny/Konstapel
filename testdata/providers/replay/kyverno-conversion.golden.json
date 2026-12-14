@@ -1,0 +1,112 @@
+{
+  "attributable with reasons": {
+    "direct": "7b95200967eaa9c9d240f28f47d17d313fb7df4cf46a7d554904cd174fdcb410"
+  },
+  "payload 2": {
+    "direct": "923d4bdb1399a5e43c53f71813ee8b1cc000d6390572ad0e0d015d98a5b33de2",
+    "dispatched": "923d4bdb1399a5e43c53f71813ee8b1cc000d6390572ad0e0d015d98a5b33de2",
+    "generate": "a frozen snapshot is converted, never regenerated: its engine policies were applied before its capture froze",
+    "results": "ab3d0b1c0821609d8d85d7dda5227e683f2034d4b2184d132e53a5c651018ba3",
+    "files": {
+      "capture.json": "b6dfee9fba0d6f1f7f9a847e8d7fb822c890f90a8e6d7a2ee24565a0b5364a5f",
+      "evaluation.json": "1ae2ff7392498f48e032a051be39303fb02187e3d31d096628924a93a8b93301"
+    },
+    "snapshot": "2b19d0c08bf7d958ced2b30f538c7cd174005b0af01b2c63a3fd888f6d4913fc",
+    "replay": {
+      "capture": {
+        "version": 2,
+        "provider": "konstapel-kyverno/v1",
+        "payloadVersion": 2,
+        "evaluatorVersion": 1
+      },
+      "evaluatedAt": "2026-11-06T21:27:29Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "Incomplete",
+          "expected": 30,
+          "attributable": 28,
+          "missing": 2,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 24,
+          "fail": 4,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Unavailable",
+        "reason": "re-evaluation unavailable: capture version 2 (konstapel-kyverno/v1 payload 2, evaluator 1) records no frozen evaluation inputs (continuity boundaries and maxEvidenceAge); its stored evaluation can be retrieved, not recomputed"
+      }
+    }
+  },
+  "payload 3": {
+    "direct": "923d4bdb1399a5e43c53f71813ee8b1cc000d6390572ad0e0d015d98a5b33de2",
+    "dispatched": "923d4bdb1399a5e43c53f71813ee8b1cc000d6390572ad0e0d015d98a5b33de2",
+    "generate": "a frozen snapshot is converted, never regenerated: its engine policies were applied before its capture froze",
+    "results": "ab3d0b1c0821609d8d85d7dda5227e683f2034d4b2184d132e53a5c651018ba3",
+    "files": {
+      "capture.json": "905ad61c4ee7b4b8f08885fdbe64e73ae9fe5fb9d64ed40bfe0a02468f8407cf",
+      "evaluation.json": "1ae2ff7392498f48e032a051be39303fb02187e3d31d096628924a93a8b93301"
+    },
+    "snapshot": "42270c74eb189cb067e2b1b4f86241629bb8d4240971829da9b0b3a9fce24b9c",
+    "replay": {
+      "capture": {
+        "version": 3,
+        "provider": "konstapel-kyverno/v1",
+        "payloadVersion": 3,
+        "evaluatorVersion": 1
+      },
+      "evaluatedAt": "2026-11-06T21:27:29Z",
+      "stored": {
+        "source": "evaluation.json",
+        "evidence": {
+          "completeness": "Incomplete",
+          "expected": 30,
+          "attributable": 28,
+          "missing": 2,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 24,
+          "fail": 4,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      },
+      "reevaluation": {
+        "status": "Recomputed",
+        "maxEvidenceAge": "2h0m0s",
+        "boundaries": 5,
+        "equivalent": true,
+        "evidence": {
+          "completeness": "Incomplete",
+          "expected": 30,
+          "attributable": 28,
+          "missing": 2,
+          "rejected": 0,
+          "unresolved": 0
+        },
+        "outcomes": {
+          "pass": 24,
+          "fail": 4,
+          "error": 0,
+          "skip": 0,
+          "acceptedRisk": 0,
+          "notApplicable": 0,
+          "unknown": 0
+        }
+      }
+    }
+  }
+}
