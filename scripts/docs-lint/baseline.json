@@ -58,20 +58,16 @@
       "words": 16168
     },
     "docs/charts.md": {
-      "advisory": 148,
+      "advisory": 146,
       "counts": {
-        "contraction": 15,
-        "long-sentence": 46,
-        "paragraph-long": 5,
+        "long-sentence": 11,
         "passive-voice": 146,
-        "present-perfect": 2,
-        "procedural-long": 16,
-        "semicolon": 136,
+        "semicolon": 65,
         "synonym-rotation": 4
       },
-      "hard": 222,
-      "total": 370,
-      "words": 15180
+      "hard": 80,
+      "total": 226,
+      "words": 15471
     },
     "docs/control-coverage.md": {
       "advisory": 36,
