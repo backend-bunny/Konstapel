@@ -201,6 +201,57 @@ The setup action caches Nix packages and Go downloads and build outputs. It does
 
 The same failure happens locally after Nix garbage-collects the previous toolchain. After such an update, run `devbox run -- go clean -cache`.
 
+## Documentation lint
+
+The published documentation follows a writing rule. The rule is in the section "Documentation style" of `AGENTS.md`. It is a summary of the rules of ASD-STE100 Simplified Technical English and some project conventions. It is not the text of the specification. The project has not checked the summary against the official text. The official specification and dictionary are the authority.
+
+The published documentation is `README.md`, `vision.md`, `ARCHITECTURE.md` and the Markdown files in `site/publish-allowlist.txt`. The rule applies to every new or changed sentence in these files.
+
+The summary has these rules:
+
+- Write short sentences. Use at most 20 words in a procedural sentence and 25 words in a descriptive sentence.
+- Use at most six sentences in a paragraph.
+- Write instructions in the active voice, with one instruction in each sentence.
+- Do not use the semicolon. Write two sentences.
+- Use one term for one thing. Use the terms of `docs/glossary.md`.
+- Do not use contractions. This is a project convention and not a rule of ASD-STE100.
+
+### Run the lint
+
+Run `devbox run -- python3 scripts/docs-lint/docs_lint.py` to report the findings of all in-scope files. Add file names to check only those files. The report mode always exits with code 0. A finding is a warning for a reviewer.
+
+The lint calls a vendored structural linter and adds checks for the 20-word limit, the six-sentence limit and contractions. It removes generated blocks before the check. Each finding is hard or advisory. Passive voice and present perfect are advisory, because they are heuristics. All other findings are hard.
+
+### Strict mode
+
+Run `devbox run -- python3 scripts/docs-lint/docs_lint.py --strict scripts/docs-lint/exceptions.json` to check all in-scope files. Add `--base REV` to check only the files that changed since `REV`. The command exits with code 1 in these cases:
+
+- A hard finding has no recorded exception.
+- A recorded exception does not match its findings exactly. This is a stale exception.
+- An entry of the exceptions file is malformed.
+
+Advisory findings never fail the check. The `checks` job in `.github/workflows/test.yml` runs strict mode on every pull request, for the in-scope files that the pull request changes. If the job cannot compute the diff, it checks all in-scope files. The check is not part of `task check`, because `publish.yml` runs that task.
+
+### Add an exception
+
+First, fix the text. Add an exception only when a change of the text would change the technical meaning. Examples are a table cell that a test reads, a quotation, a status notice and a fixed technical name.
+
+To add an exception, edit `scripts/docs-lint/exceptions.json`:
+
+1. Add a reason to `reasons`. The reason states why the text cannot follow the rule.
+2. Add an entry to `exceptions`. Set `file`, `rule` and `line_starts_with`. The value of `line_starts_with` is the start of the source line, up to 70 characters.
+3. Set `count` to the number of findings of the rule on lines that start with that text.
+4. Set `reason` to the key of the reason.
+5. Run strict mode again.
+
+When you fix a finding, remove or lower its exception. Strict mode fails until you do. An entry survives edits of other lines, because it names the start of a line and not a line number.
+
+### Limits
+
+The lint checks measurable rules only. It does not check the approved words, the one meaning of a word, or the meaning of a text. It checks words against a word list only when a maintainer sets the environment variable `STE_WORDLIST` to a local list. The project does not commit the list. Every report says whether this check ran.
+
+A report without findings is not proof of ASD-STE100 compliance. A reviewer must use the official specification and dictionary.
+
 ## Dependency ownership and Renovate
 
 | Input | Source of truth |

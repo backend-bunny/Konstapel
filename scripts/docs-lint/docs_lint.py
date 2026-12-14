@@ -17,16 +17,17 @@ and adds what that linter does not check:
     quote that starts with a bold label or an alert, such as **Status.**, is authored text);
   - generated blocks (<!-- BEGIN GENERATED ... --> to <!-- END GENERATED ... -->)
     are removed before the check;
-  - a per-file ratchet against a baseline;
+  - a strict mode: every hard finding must match a recorded exception with a reason
+    (scripts/docs-lint/exceptions.json), and every exception must match its findings;
   - an optional check against a local word list (never committed), set with the
     environment variable STE_WORDLIST. Every report says whether this dictionary check
     ran. When it did not run, nothing in the report says that the words were checked.
 
 Usage:
   docs_lint.py [--json] [FILE ...]            report; exit 0
-  docs_lint.py --write-baseline FILE          write the counts of all in-scope files
-  docs_lint.py --ratchet FILE --base REV      fail if a changed in-scope file has
-                                              more findings of a rule than the baseline
+  docs_lint.py --strict FILE                  check all in-scope files against the exceptions FILE;
+                                              fail on an unexcepted hard finding or a stale exception
+  docs_lint.py --strict FILE --base REV       the same, for the in-scope files that changed since REV
 """
 import argparse
 import importlib.util
@@ -44,10 +45,10 @@ GLOSSARY = ROOT / "docs/glossary.md"
 ROOT_DOCS = ["README.md", "vision.md", "ARCHITECTURE.md"]
 
 # Findings of these rules are heuristics. The vendored linter calls them advisory.
-# They are reported and reviewed, and they never fail the ratchet. All other
+# They are reported and reviewed, and they never fail the strict check. All other
 # findings are hard: they must reach zero, or have a recorded reason.
 ADVISORY_RULES = frozenset({"passive-voice", "present-perfect"})
-# This rule exists only when a local word list is set. It never enters a shared baseline.
+# This rule exists only when a local word list is set. It never enters the shared exceptions.
 LOCAL_ONLY_RULES = frozenset({"unapproved-word"})
 
 PROCEDURAL_LIMIT = 20
@@ -317,19 +318,71 @@ def summarize(paths):
     return result
 
 
-def ratchet_failures(current, baseline, changed):
-    """Hard findings of a rule that rise above the baseline in a changed file.
+EXCEPTIONS = ROOT / "scripts/docs-lint/exceptions.json"
+LOCATOR_LENGTH = 70
 
-    Advisory rules and the local word-list rule never fail the ratchet.
+
+def load_exceptions(path):
+    """Read the recorded exceptions. Return (entries, problems). A problem is a malformed entry."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    reasons = data.get("reasons", {})
+    scope = set(in_scope_files())
+    problems, seen = [], set()
+    for number, entry in enumerate(data.get("exceptions", []), 1):
+        where = f"exception {number}"
+        missing = [k for k in ("file", "rule", "line_starts_with", "count", "reason") if k not in entry]
+        if missing:
+            problems.append(f"{where}: missing {', '.join(missing)}")
+            continue
+        if entry["file"] not in scope:
+            problems.append(f"{where}: {entry['file']} is not an in-scope file")
+        if entry["rule"] in ADVISORY_RULES or entry["rule"] in LOCAL_ONLY_RULES:
+            problems.append(f"{where}: rule {entry['rule']} never fails the check, so it needs no exception")
+        if not isinstance(entry["count"], int) or entry["count"] < 1:
+            problems.append(f"{where}: count must be a positive integer")
+        if not entry["line_starts_with"].strip():
+            problems.append(f"{where}: line_starts_with is empty")
+        if not str(reasons.get(entry["reason"], "")).strip():
+            problems.append(f"{where}: reason {entry['reason']!r} has no text in reasons")
+        key = (entry["file"], entry["rule"], entry["line_starts_with"])
+        if key in seen:
+            problems.append(f"{where}: duplicate of an earlier exception ({entry['file']}, {entry['rule']})")
+        seen.add(key)
+    return data.get("exceptions", []), problems
+
+
+def strict_failures(current, entries, files, source_lines=None):
+    """Hard findings without an exception, and exceptions that do not match exactly.
+
+    An exception names a file, a rule and the start of the source line. Its count is the
+    number of findings of the rule on lines that start with that text. A different count
+    means a new finding or a stale exception. Advisory rules and the local word-list rule
+    never fail. Only the exceptions of the checked files are matched.
     """
     failures = []
-    for rel in changed:
+    lines_of = {}
+    for rel in files:
         if rel not in current:
             continue
-        allowed = baseline.get("files", {}).get(rel, {}).get("counts", {})
-        for rule, count in current[rel]["counts"].items():
-            if rule not in ADVISORY_RULES and rule not in LOCAL_ONLY_RULES and count > allowed.get(rule, 0):
-                failures.append(f"{rel}: {rule} {count} (baseline {allowed.get(rule, 0)})")
+        if source_lines is not None and rel in source_lines:
+            lines_of[rel] = source_lines[rel]
+        else:
+            lines_of[rel] = (ROOT / rel).read_text(encoding="utf-8").split("\n")
+        mine = [e for e in entries if e.get("file") == rel]
+        found = {id(e): 0 for e in mine}
+        for f in current[rel]["findings"]:
+            if f["rule"] in ADVISORY_RULES or f["rule"] in LOCAL_ONLY_RULES:
+                continue
+            text = lines_of[rel][f["line"] - 1].strip() if 0 < f["line"] <= len(lines_of[rel]) else ""
+            hits = [e for e in mine if e["rule"] == f["rule"] and text.startswith(e["line_starts_with"])]
+            if hits:
+                found[id(max(hits, key=lambda e: len(e["line_starts_with"])))] += 1
+            else:
+                failures.append(f"{rel}:{f['line']} {f['rule']}: {f['message']} [{f['match']}] has no recorded exception")
+        for e in mine:
+            if found[id(e)] != e["count"]:
+                failures.append(f"{rel}: stale exception for {e['rule']} at {e['line_starts_with']!r}: "
+                                f"it records {e['count']} finding(s) and the lint finds {found[id(e)]}")
     return failures
 
 
@@ -356,54 +409,44 @@ def print_report(result, as_json):
         print(f"{rel:60} {data['words']:>7} {data['hard']:>6} {data['advisory']:>9}")
     print(f"{'total':60} {words:>7} {hard:>6} {advisory:>9}")
     print("Hard findings must reach zero or have a recorded reason. Advisory findings (passive voice,")
-    print("present perfect) are reviewed and never fail the ratchet.")
+    print("present perfect) are reviewed and never fail the strict check.")
     print(dictionary_status(load_wordlist())["message"])
     print("These findings are warnings. A report with none is not proof of ASD-STE100 compliance.")
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="ASD-STE100 documentation lint (report only).")
+    parser = argparse.ArgumentParser(description="ASD-STE100 documentation lint.")
     parser.add_argument("files", nargs="*", help="files to check (default: all in-scope files)")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--write-baseline", metavar="FILE")
-    parser.add_argument("--ratchet", metavar="BASELINE")
-    parser.add_argument("--base", metavar="REV", help="with --ratchet: the revision to compare with")
+    parser.add_argument("--strict", metavar="EXCEPTIONS",
+                        help="fail on a hard finding without a recorded exception and on a stale exception")
+    parser.add_argument("--base", metavar="REV", help="with --strict: check only the in-scope files changed since REV")
     args = parser.parse_args(argv)
     scope = in_scope_files()
-    if args.ratchet:
-        if not args.base:
-            parser.error("--ratchet needs --base")
-        try:
-            changed = [f for f in changed_files(args.base) if f in scope and (ROOT / f).exists()]
-        except (subprocess.CalledProcessError, OSError) as exc:
-            # Fail closed: when the diff cannot be computed, check every in-scope file.
-            print(f"ratchet: cannot compute the diff against {args.base} ({exc}); checking all in-scope files",
-                  file=sys.stderr)
-            changed = [f for f in scope if (ROOT / f).exists()]
-        baseline = json.loads(Path(args.ratchet).read_text())
-        failures = ratchet_failures(summarize(changed), baseline, changed) if changed else []
+    if args.strict:
+        entries, problems = load_exceptions(args.strict)
+        if args.base:
+            try:
+                files = [f for f in changed_files(args.base) if f in scope and (ROOT / f).exists()]
+            except (subprocess.CalledProcessError, OSError) as exc:
+                # Fail closed: when the diff cannot be computed, check every in-scope file.
+                print(f"strict: cannot compute the diff against {args.base} ({exc}); checking all in-scope files",
+                      file=sys.stderr)
+                files = [f for f in scope if (ROOT / f).exists()]
+        else:
+            files = [f for f in (args.files or scope) if (ROOT / f).exists()]
+        failures = problems + (strict_failures(summarize(files), entries, files) if files else [])
         for failure in failures:
-            print(f"ratchet: {failure}", file=sys.stderr)
-        print(f"ratchet: {len(changed)} changed in-scope file(s), {len(failures)} rule(s) above the baseline")
-        print("ratchet: " + dictionary_status(load_wordlist())["message"])
+            print(f"strict: {failure}", file=sys.stderr)
+        print(f"strict: {len(files)} in-scope file(s), {len(entries)} recorded exception(s), {len(failures)} failure(s)")
+        print("strict: " + dictionary_status(load_wordlist())["message"])
+        print("strict: A pass is not proof of ASD-STE100 compliance.")
         return 1 if failures else 0
     paths = args.files or scope
     unknown = [p for p in paths if not (ROOT / p).is_file()]
     if unknown:
         parser.error("not a file: " + ", ".join(unknown))
-    result = summarize(paths)
-    if args.write_baseline:
-        if load_wordlist() is not None:
-            parser.error("do not write a baseline with STE_WORDLIST set: a baseline is shared and the word list is local")
-        data = {"note": "Per-file findings of scripts/docs-lint/docs_lint.py. Lower the numbers when you fix a file. "
-                        "A baseline never includes the optional word-list check.",
-                "dictionary_check": dictionary_status(load_wordlist()),
-                "files": {k: {"words": v["words"], "total": v["total"], "hard": v["hard"], "advisory": v["advisory"],
-                                                                  "counts": v["counts"]} for k, v in result.items()}}
-        Path(args.write_baseline).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-        print(f"wrote {args.write_baseline}: {len(result)} files")
-        return 0
-    print_report(result, args.json)
+    print_report(summarize(paths), args.json)
     return 0
 
 

@@ -147,26 +147,7 @@ class SkippedConstructTests(unittest.TestCase):
         self.assertIn("semicolon", rules("| a; b |\n| --- |\n"), "a semicolon in a table cell is a finding")
 
 
-class RatchetTests(unittest.TestCase):
-    baseline = {"files": {"a.md": {"counts": {"semicolon": 2, "contraction": 0}}}}
-
-    def current(self, counts):
-        return {"a.md": {"counts": counts, "total": sum(counts.values())}}
-
-    def test_no_rise_passes(self):
-        self.assertEqual(docs_lint.ratchet_failures(self.current({"semicolon": 2}), self.baseline, ["a.md"]), [])
-        self.assertEqual(docs_lint.ratchet_failures(self.current({"semicolon": 1}), self.baseline, ["a.md"]), [])
-
-    def test_a_rise_of_one_rule_fails_even_if_another_falls(self):
-        failures = docs_lint.ratchet_failures(self.current({"semicolon": 1, "contraction": 1}), self.baseline, ["a.md"])
-        self.assertEqual(len(failures), 1)
-        self.assertIn("contraction", failures[0])
-
-    def test_advisory_rules_never_fail_the_ratchet(self):
-        self.assertEqual(docs_lint.ratchet_failures(self.current({"passive-voice": 9, "present-perfect": 3}),
-                                                    self.baseline, ["a.md"]), [])
-        self.assertEqual({"passive-voice", "present-perfect"}, set(docs_lint.ADVISORY_RULES))
-
+class SummaryTests(unittest.TestCase):
     def test_the_summary_separates_hard_and_advisory_findings(self):
         text = "Stop here; start there. The file is written by the tool.\n"
         findings, _ = lint(text)
@@ -174,11 +155,102 @@ class RatchetTests(unittest.TestCase):
         advisory = sum(n for rule, n in counts.items() if rule in docs_lint.ADVISORY_RULES)
         self.assertEqual(advisory, 1)
         self.assertEqual(len(findings) - advisory, 1)
+        self.assertEqual({"passive-voice", "present-perfect"}, set(docs_lint.ADVISORY_RULES))
 
-    def test_a_file_that_is_not_in_the_baseline_may_have_no_findings(self):
-        current = {"new.md": {"counts": {"semicolon": 1}, "total": 1}}
-        self.assertEqual(len(docs_lint.ratchet_failures(current, self.baseline, ["new.md"])), 1)
-        self.assertEqual(docs_lint.ratchet_failures({"new.md": {"counts": {}, "total": 0}}, self.baseline, ["new.md"]), [])
+
+class StrictTests(unittest.TestCase):
+    TEXT = "# Sample\n\nThe controller reads a file; it stops.\n\n| a | b |\n| --- | --- |\n| Cell; one | Cell; two |\n"
+    LINES = TEXT.split("\n")
+
+    def current(self, text=None):
+        text = self.TEXT if text is None else text
+        findings, words_ = lint(text)
+        counts = docs_lint.counts_of(findings)
+        return {"t.md": {"words": words_, "total": len(findings), "counts": counts, "findings": findings}}, text.split("\n")
+
+    def entry(self, **kw):
+        base = {"file": "t.md", "rule": "semicolon", "line_starts_with": "The controller reads", "count": 1, "reason": "r"}
+        base.update(kw)
+        return base
+
+    def failures(self, entries, text=None):
+        current, lines = self.current(text)
+        return docs_lint.strict_failures(current, entries, ["t.md"], {"t.md": lines})
+
+    def test_an_unexcepted_hard_finding_fails(self):
+        failures = self.failures([self.entry()])
+        self.assertEqual(len(failures), 2, failures)
+        self.assertTrue(all("no recorded exception" in f for f in failures))
+
+    def test_every_finding_with_an_exception_passes(self):
+        entries = [self.entry(), self.entry(line_starts_with="| Cell; one", count=2)]
+        self.assertEqual(self.failures(entries), [])
+
+    def test_an_exception_survives_an_unrelated_edit_but_not_a_change_of_its_line(self):
+        entries = [self.entry(), self.entry(line_starts_with="| Cell; one", count=2)]
+        self.assertEqual(self.failures(entries, "# Sample\n\nNew first paragraph.\n\n" + self.TEXT.split("\n\n", 1)[1]), [])
+        self.assertTrue(self.failures(entries, self.TEXT.replace("The controller reads a file; it stops.", "It stops.")))
+
+    def test_a_stale_exception_fails(self):
+        entries = [self.entry(), self.entry(line_starts_with="| Cell; one", count=2),
+                   self.entry(line_starts_with="A line that no longer exists")]
+        failures = self.failures(entries)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("stale exception", failures[0])
+
+    def test_a_count_that_is_too_high_is_stale_and_too_low_is_a_new_finding(self):
+        entries = [self.entry(count=2), self.entry(line_starts_with="| Cell; one", count=1)]
+        failures = self.failures(entries)
+        self.assertEqual(len([f for f in failures if "stale exception" in f]), 2)
+
+    def test_an_exception_for_another_rule_does_not_match(self):
+        failures = self.failures([self.entry(rule="long-sentence")])
+        self.assertTrue(any("stale exception" in f for f in failures))
+
+    def test_advisory_findings_never_fail(self):
+        text = "The file is written by the tool.\n"
+        self.assertEqual(self.failures([], text), [])
+
+    def test_exceptions_of_files_that_are_not_checked_are_not_matched(self):
+        current, lines = self.current()
+        failures = docs_lint.strict_failures(current, [self.entry(file="other.md")], ["t.md"], {"t.md": lines})
+        self.assertFalse(any("stale" in f for f in failures))
+
+
+class ExceptionFileTests(unittest.TestCase):
+    path = ROOT / "scripts/docs-lint/exceptions.json"
+
+    def load(self, data):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "exceptions.json"
+            path.write_text(json.dumps(data))
+            return docs_lint.load_exceptions(path)
+
+    def entry(self, **kw):
+        base = {"file": "vision.md", "rule": "semicolon", "line_starts_with": "x", "count": 1, "reason": "r"}
+        base.update(kw)
+        return base
+
+    def test_the_committed_file_is_well_formed_and_every_entry_has_a_reason(self):
+        entries, problems = docs_lint.load_exceptions(self.path)
+        self.assertEqual(problems, [])
+        reasons = json.loads(self.path.read_text())["reasons"]
+        self.assertTrue(entries)
+        for entry in entries:
+            self.assertTrue(reasons[entry["reason"]].strip())
+        self.assertEqual(set(reasons), {e["reason"] for e in entries}, "a reason that no entry uses is dead text")
+
+    def test_malformed_entries_are_reported(self):
+        for entry, text in ((self.entry(reason="none"), "no text"), (self.entry(file="no-such.md"), "not an in-scope"),
+                            (self.entry(rule="passive-voice"), "never fails"), (self.entry(count=0), "count"),
+                            (self.entry(line_starts_with=" "), "empty")):
+            with self.subTest(text=text):
+                _, problems = self.load({"reasons": {"r": "A reason."}, "exceptions": [entry]})
+                self.assertTrue(any(text in p for p in problems), problems)
+        _, problems = self.load({"reasons": {"r": "A reason."}, "exceptions": [{"file": "vision.md"}]})
+        self.assertTrue(any("missing" in p for p in problems))
+        _, problems = self.load({"reasons": {"r": "A reason."}, "exceptions": [self.entry(), self.entry()]})
+        self.assertTrue(any("duplicate" in p for p in problems))
 
 
 class CommandLineTests(unittest.TestCase):
@@ -202,32 +274,37 @@ class CommandLineTests(unittest.TestCase):
     def test_an_unknown_file_is_a_usage_error(self):
         self.assertEqual(self.run_cli("no-such-file.md").returncode, 2)
 
-    def test_write_baseline_and_ratchet_round_trip(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            sample = Path(tmp) / "sample.md"
-            sample.write_text("# Sample\n\nThe controller reads a file; it stops.\n")
-            name = str(sample)
-            baseline = Path(tmp) / "baseline.json"
-            self.assertEqual(self.run_cli("--write-baseline", str(baseline), name).returncode, 0)
-            data = json.loads(baseline.read_text())
-            self.assertIn(name, data["files"])
-            current = docs_lint.summarize([name])
-            self.assertEqual(docs_lint.ratchet_failures(current, data, [name]), [])
-            data["files"][name]["counts"]["semicolon"] -= 1
-            self.assertEqual(len(docs_lint.ratchet_failures(current, data, [name])), 1)
 
-
-class RatchetCommandTests(unittest.TestCase):
+class StrictCommandTests(unittest.TestCase):
     run_cli = CommandLineTests.run_cli
+    exceptions = str(ROOT / "scripts/docs-lint/exceptions.json")
 
-    def test_the_committed_baseline_covers_every_in_scope_file(self):
-        data = json.loads((ROOT / "scripts/docs-lint/baseline.json").read_text())
-        self.assertEqual(set(data["files"]), set(docs_lint.in_scope_files()))
+    def test_the_baseline_is_gone(self):
+        self.assertFalse((ROOT / "scripts/docs-lint/baseline.json").exists())
+
+    def test_every_in_scope_file_has_no_unexcepted_hard_finding_and_no_stale_exception(self):
+        result = self.run_cli("--strict", self.exceptions)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"{len(docs_lint.in_scope_files())} in-scope file(s)", result.stdout)
+        self.assertIn("not proof of ASD-STE100 compliance", result.stdout)
 
     def test_an_unknown_base_fails_closed_and_checks_all_files(self):
-        result = self.run_cli("--ratchet", str(ROOT / "scripts/docs-lint/baseline.json"), "--base", "no-such-revision")
+        result = self.run_cli("--strict", self.exceptions, "--base", "no-such-revision")
         self.assertIn("checking all in-scope files", result.stderr)
-        self.assertIn(f"{len(docs_lint.in_scope_files())} changed in-scope file(s)", result.stdout)
+        self.assertIn(f"{len(docs_lint.in_scope_files())} in-scope file(s)", result.stdout)
+
+    def test_a_missing_exception_and_a_stale_exception_fail_the_command(self):
+        data = json.loads(Path(self.exceptions).read_text())
+        victim = data["exceptions"].pop(0)
+        stale = dict(victim, line_starts_with="This line is not in the document")
+        data["exceptions"].append(stale)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "e.json"
+            path.write_text(json.dumps(data))
+            result = self.run_cli("--strict", str(path), victim["file"])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no recorded exception", result.stderr)
+        self.assertIn("stale exception", result.stderr)
 
 
 class WordListTests(unittest.TestCase):
@@ -262,18 +339,13 @@ class WordListTests(unittest.TestCase):
         self.assertTrue(status["performed"])
         self.assertIn("did not verify that the list is the official", status["message"])
 
-    def test_a_baseline_is_never_written_with_a_word_list_and_the_rule_never_fails_the_ratchet(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            words = Path(tmp) / "words.txt"
-            words.write_text("the\n")
-            env = dict(os.environ, STE_WORDLIST=str(words))
-            result = subprocess.run([sys.executable, str(ROOT / "scripts/docs-lint/docs_lint.py"), "--write-baseline",
-                                     str(Path(tmp) / "b.json"), "vision.md"], capture_output=True, text=True,
-                                    cwd=ROOT, env=env, timeout=300)
-            self.assertEqual(result.returncode, 2)
-            self.assertFalse((Path(tmp) / "b.json").exists())
-        current = {"a.md": {"counts": {"unapproved-word": 40}, "total": 40}}
-        self.assertEqual(docs_lint.ratchet_failures(current, {"files": {}}, ["a.md"]), [])
+    def test_the_word_list_rule_never_fails_the_strict_check(self):
+        text = "The controller reads a zzyzx.\n"
+        findings, words_ = docs_lint.lint_text(text, "t.md", VENDORED, {"the"})
+        current = {"t.md": {"words": words_, "total": len(findings), "counts": docs_lint.counts_of(findings),
+                            "findings": findings}}
+        self.assertIn("unapproved-word", current["t.md"]["counts"])
+        self.assertEqual(docs_lint.strict_failures(current, [], ["t.md"], {"t.md": text.split("\n")}), [])
 
     def test_the_list_comes_from_the_environment_and_is_not_in_the_repository(self):
         with tempfile.TemporaryDirectory() as tmp:
