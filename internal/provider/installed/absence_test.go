@@ -2,6 +2,7 @@ package installed_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -195,5 +196,56 @@ func TestReferenceProviderIsNotInstalled(t *testing.T) {
 		if found := markersIn([]byte(d.Name + " " + d.Contract())); len(found) > 0 {
 			t.Errorf("installed provider %s carries markers %v", d.Name, found)
 		}
+	}
+}
+
+// Task 5.2 of add-trivy-vulnerability-assessment: the image ships one C2P
+// plugin manifest, the Kyverno one, and the single konstapel-provider
+// executable. The pinned C2P-Go v2 framework derives the plugin ID of an
+// OSCAL validation component from its lowercased title
+// (framework/actions/input.go, GetPluginIDFromComponent) and
+// plugin.FindPlugins loads c2p-<id>-manifest.json for it
+// (plugin/discovery.go, manifest.ID must equal that ID). So a Trivy
+// component titled konstapel-trivy needs its own manifest entry, naming the
+// same konstapel-provider executable, once konstapel-trivy/v1 is registered
+// and the plugin converts it. Trivy is unregistered and unsupported, so no
+// entry exists yet. This test fails when either side changes, so the entry
+// is added together with the registration and not forgotten.
+func TestTrivyPluginManifestIsAddedOnlyWithRegistration(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, "bundles", "konstapel-trivy-image-checks", "content", "component-definition.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var def struct {
+		ComponentDefinition struct {
+			Components []struct {
+				Type  string `json:"type"`
+				Title string `json:"title"`
+			} `json:"components"`
+		} `json:"component-definition"`
+	}
+	if err := json.Unmarshal(raw, &def); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, c := range def.ComponentDefinition.Components {
+		if c.Type == "validation" {
+			ids = append(ids, strings.ToLower(strings.TrimSpace(c.Title)))
+		}
+	}
+	if !slices.Equal(ids, []string{"konstapel-trivy"}) {
+		t.Fatalf("Trivy validation component plugin IDs = %v, want [konstapel-trivy]", ids)
+	}
+	build, err := os.ReadFile(filepath.Join(root, "scripts/build.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := string(build)
+	if strings.Count(b, "c2p-") != 1 || !strings.Contains(b, "c2p-konstapel-kyverno-manifest.json") || strings.Contains(strings.ToLower(b), "trivy") {
+		t.Errorf("scripts/build.sh must write exactly the Kyverno plugin manifest while konstapel-trivy/v1 is unregistered; add the konstapel-trivy manifest, with the same executablePath, together with its registration")
+	}
+	if strings.Count(b, "go build") > 2 || strings.Contains(b, "konstapel-trivy") {
+		t.Errorf("scripts/build.sh builds an unexpected executable")
 	}
 }

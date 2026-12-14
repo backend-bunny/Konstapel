@@ -34,6 +34,12 @@ payload = dict(image_files('out/image/image.tar', lambda p: p.startswith('usr/sh
 for name in ('usr/share/konstapel/bin/konstapel', 'usr/share/konstapel/bin/konstapel-provider', 'usr/share/konstapel/bin/c2p-konstapel-kyverno-manifest.json'):
     assert name in payload, f'{name} missing from image'
 assert json.loads(payload['usr/share/konstapel/bin/c2p-konstapel-kyverno-manifest.json'])['metadata']['id'] == 'konstapel-kyverno', 'unexpected C2P plugin manifest'
+# One konstapel-provider executable, one C2P plugin manifest (Kyverno's), no
+# Trivy scanner, no second provider executable (add-trivy 5.2).
+bindir = sorted(n for n in payload if n.startswith('usr/share/konstapel/bin/'))
+assert bindir == ['usr/share/konstapel/bin/c2p-konstapel-kyverno-manifest.json', 'usr/share/konstapel/bin/konstapel', 'usr/share/konstapel/bin/konstapel-provider'], f'unexpected plugin payload: {bindir}'
+assert not any('trivy' in p.lower() for p in dict(image_files('out/image/image.tar', lambda p: 'trivy' in p.lower()))), 'Trivy binary or file in image'
+assert not any('trivy' in p['name'].lower() for p in sbom['packages']), 'Trivy package in SBOM'
 leaks = sorted({(p, m.decode()) for p, data in payload.items() for m in markers if m in data})
 assert not leaks, f'test-only provider shipped in the image: {leaks}'
 PY
