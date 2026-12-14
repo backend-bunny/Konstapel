@@ -125,6 +125,11 @@ type trivyOptions struct {
 	reports []client.Object
 	// workloads replace team-b's default workload.
 	teamB []client.Object
+	// assessment replaces the Trivy binding's assessment settings
+	// (collectionTimeout 5m).
+	assessment *v1alpha1.BindingAssessment
+	// bindings are other bindings created beside the Trivy binding.
+	bindings []*v1alpha1.ComplianceBinding
 }
 
 func (e *trivyEnv) updated() time.Time { return e.now.Add(-30 * time.Minute) }
@@ -149,7 +154,10 @@ func newTrivyEnv(t *testing.T, reg *provider.Registry, o trivyOptions) *trivyEnv
 	b := bindingObj("rep", "rep", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"})
 	b.Spec.EnforcementEpoch = 1
 	b.Spec.Assessment = &v1alpha1.BindingAssessment{CollectionTimeout: "5m"}
-	e := &trivyEnv{&inTreeEnv{runEnv: newRunEnv(t, b), reg: reg}}
+	if o.assessment != nil {
+		b.Spec.Assessment = o.assessment
+	}
+	e := &trivyEnv{&inTreeEnv{runEnv: newRunEnv(t, append([]*v1alpha1.ComplianceBinding{b}, o.bindings...)...), reg: reg}}
 	objs := []client.Object{nsObj("team-a", "team", "yes"), nsObj("team-b", "team", "yes"), nsObj("other", "team", "no"), p, linuxNode("worker-1", "n-worker-1")}
 	objs = append(objs, inTreeWorkload("team-a", "uid-dep-a", inTreeDigestA, inTreeDigestInit)...)
 	if o.teamB == nil {
