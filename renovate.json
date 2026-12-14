@@ -197,6 +197,17 @@
       "semanticCommitScope": "deps"
     },
     {
+      "description": "Prometheus Operator release, CRDs, bundle and operator and config-reloader images are one version pin; a bump refreshes the vendored CRDs and the bundle checksum (scripts/fetch-operator-crds.sh --refresh and --bundle)",
+      "matchDepNames": [
+        "prometheus-operator/prometheus-operator",
+        "quay.io/prometheus-operator/prometheus-operator",
+        "quay.io/prometheus-operator/prometheus-config-reloader"
+      ],
+      "groupName": "Prometheus Operator",
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deps"
+    },
+    {
       "matchDepNames": [
         "jetify-com/devbox"
       ],

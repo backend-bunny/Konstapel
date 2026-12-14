@@ -1289,7 +1289,7 @@ answer, and the cached answer of the other replica was older. Expect up to about
 The dependency versions of every run (Operator, config-reloader, Prometheus
 and controller images, the running Prometheus version) are recorded in
 `TestLiveHelmMonitoring.json` of the group's evidence. Pinned for this
-change: Prometheus Operator v0.95.2 and Prometheus v3.16.0.
+change: Prometheus Operator v0.96.0 and Prometheus v3.16.0.
 
 ### Grafana dashboards
 

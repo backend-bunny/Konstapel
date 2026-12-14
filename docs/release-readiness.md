@@ -542,7 +542,7 @@ Other versions are untested, not known to be broken.
 | Kubernetes | 1.37.0 (kind node). The chart requires ≥ 1.36 for MutatingAdmissionPolicy |
 | Kyverno | 1.19.2 (chart 3.9.2), `policies.kyverno.io/v1` ValidatingPolicy and `wgpolicyk8s.io/v1alpha2` reports |
 | cert-manager (optional) | v1.21.3 |
-| Prometheus Operator (optional) | v0.95.2, rules checked with Prometheus v3.17.0 promtool |
+| Prometheus Operator (optional) | v0.96.0, rules checked with Prometheus v3.17.0 promtool |
 | Helm | 4.3.1 |
 | Development tools (`devbox.json`) | Devbox 0.23.0, Go 1.27.3, git 2.56.1, ripgrep 16.0.0, Node.js 26.14.0 (documentation site only) |
 | Test OIDC issuer image | nginx 1.31.11-alpine |
