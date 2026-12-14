@@ -95,3 +95,5 @@ Konstapel should make compliance work repeatable, inspectable, and useful in
 day-to-day operations. It does not claim that automated checks that pass establish
 compliance with all of NIST SP 800-53. It does not claim that they grant an
 authorization to operate.
+
+The probe stops here; the probe starts there.
