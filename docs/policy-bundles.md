@@ -3876,6 +3876,40 @@ notices on-disk corruption on the next miss and not on that call. The memo only
 ever serves the copy that was read from verified bytes. Failed and cancelled
 calls are never memoized or served.
 
+### Profile digest upgrades and rollbacks
+
+To upgrade or roll back a bundle, change the digest in `spec.bundle` of the
+profile. Each change is a new profile generation. The targeting revision
+contract then applies:
+
+- Another digest gives a new enforcement revision and a new engine policy name.
+  The policy of the earlier revision continues to enforce until the engine
+  reports the new policy as ready. Then the controller deletes the earlier
+  policy.
+- A rollback to an earlier digest also gives a new revision. The controller
+  does not use the earlier revision or its policy name again. The rendered
+  rules are the same as the rules of the earlier digest.
+- A mirror, a new or rotated registry credential, or a new publisher signature
+  on the same digest does not change the revision. The applied policies do not
+  change.
+- When the new digest does not verify, the applied policies stay. The profile
+  reports `ContentUnavailable`.
+
+Exception admission records the contribution revisions of each acceptance. After
+a digest upgrade or rollback, no earlier acceptance contains the current
+revision. Therefore each new revision needs a new acceptance. A mirror or a
+credential change keeps the revision, and the acceptance stays current.
+
+Konstapel does not create native exception grants yet (see
+[Helm charts](charts.md#exception-admission-webhooks)). Therefore no acceptance
+authorizes an engine policy today. The grant path will need its own test of
+this rule.
+
+The tests in `internal/bundle/stack/upgrade_test.go` show this behavior. They
+use the real verifier, resolver, cache and router, and the real profile and
+binding reconcilers. The tests sign three bundles with keys that exist only in
+memory. The tests do not use a cluster.
+
 ### What has and has not been verified
 
 Unit tests in `internal/bundle/stack`, `internal/controller` and
