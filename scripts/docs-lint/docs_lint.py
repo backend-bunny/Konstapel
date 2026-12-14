@@ -373,7 +373,13 @@ def main(argv):
     if args.ratchet:
         if not args.base:
             parser.error("--ratchet needs --base")
-        changed = [f for f in changed_files(args.base) if f in scope and (ROOT / f).exists()]
+        try:
+            changed = [f for f in changed_files(args.base) if f in scope and (ROOT / f).exists()]
+        except (subprocess.CalledProcessError, OSError) as exc:
+            # Fail closed: when the diff cannot be computed, check every in-scope file.
+            print(f"ratchet: cannot compute the diff against {args.base} ({exc}); checking all in-scope files",
+                  file=sys.stderr)
+            changed = [f for f in scope if (ROOT / f).exists()]
         baseline = json.loads(Path(args.ratchet).read_text())
         failures = ratchet_failures(summarize(changed), baseline, changed) if changed else []
         for failure in failures:
