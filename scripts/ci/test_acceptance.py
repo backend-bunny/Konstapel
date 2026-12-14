@@ -436,13 +436,13 @@ class ScopeTests(unittest.TestCase):
         self.assertNotIn("docs-site", publish)
         self.assertNotIn("npm", publish)
 
-    def test_documentation_lint_ratchet_runs_in_checks_but_not_in_task_check_or_publish(self):
+    def test_documentation_lint_strict_check_runs_in_checks_but_not_in_task_check_or_publish(self):
         checks = job("test.yml", "checks")
-        name = "Lint changed documentation (ASD-STE100 ratchet)"
+        name = "Lint changed documentation (ASD-STE100 strict)"
         step = re.search(r"- name: " + re.escape(name) + r"\n(?P<body>(?:        .*\n)+)", checks)
-        self.assertIsNotNone(step, "the checks job must run the documentation lint ratchet")
+        self.assertIsNotNone(step, "the checks job must run the documentation lint strict check")
         body = step.group("body")
-        self.assertIn('python3 -I scripts/docs-lint/docs_lint.py --ratchet scripts/docs-lint/baseline.json --base "$PR_BASE_SHA"', body)
+        self.assertIn('python3 -I scripts/docs-lint/docs_lint.py --strict scripts/docs-lint/exceptions.json --base "$PR_BASE_SHA"', body)
         self.assertIn("PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}", body)
         self.assertNotRegex(body, r"(?m)^        if: (?!github\.event_name == 'pull_request'$)", "only the PR event condition is allowed")
         self.assertNotIn("SCOPE_STEPS", body, "the PR classifier must not skip the lint")

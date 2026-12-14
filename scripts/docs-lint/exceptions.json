@@ -1,0 +1,3130 @@
+{
+ "note": "Recorded exceptions for scripts/docs-lint/docs_lint.py --strict. Each entry names a file, a rule, the start of the source line and the number of findings on lines that start with that text. Each reason id points to a reason from the batch findings in openspec/changes/adopt-asd-ste100-documentation/design.md. A finding without an entry fails the check. An entry that does not match exactly fails the check (stale exception).",
+ "reasons": {
+  "prose-docs/assessment-providers.md-14": "Batch 3.19: The Trivy status blockquote. The lint counts the whole blockquote as one paragraph. It has four quote paragraphs of at most five sentences. The notice is unchanged.",
+  "prose-docs/control-coverage.md-82": "Batch 3.8: The Status blockquote is the implementation-status notice, so its content stays. A blank > line splits it in two paragraphs, which the lint does not read.",
+  "prose-docs/integration/evidence-signing.md-338": "Batch 3.11: Key-handling statement kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-339": "Batch 3.11: Key-handling statement kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-341": "Batch 3.11: Key-handling statement kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-342": "Batch 3.11: Key-handling statement (rotation paragraph) kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-343": "Batch 3.11: Key-handling statement kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-344": "Batch 3.11: Key-handling statement (\"Who can read signing keys\") kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-345": "Batch 3.11: Step 3 of \"Signed publication\", a key-handling statement kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-346": "Batch 3.11: Step 3 of \"Signed publication\", a key-handling statement kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-347": "Batch 3.11: Step 3 of \"Signed publication\", a key-handling statement kept verbatim.",
+  "prose-docs/integration/evidence-signing.md-351": "Batch 3.11: Step 3 of \"What the controller does\". A split could change a key-handling condition.",
+  "prose-docs/integration/linux-hardening.md-380": "Batch 3.9: The warning states when checks become self-service. It is kept verbatim for safety.",
+  "prose-docs/integration/s3-evidence.md-424": "Batch 3.16: One condition and its consequence. A split needs a new modal or subject, so it stays whole.",
+  "prose-docs/policy-bundles.md-113": "Batch 3.22: The sentence \"A builder change that crosses ...\" has 23 words. A split would separate the condition from the build record that the provenance must carry.",
+  "prose-docs/policy-bundles.md-114": "Batch 3.22: The 26-word sentence needs a decision on whether \"it\" means Cosign or the instance, so it stays whole.",
+  "prose-docs/policy-bundles.md-92": "Batch 3.21: The status blockquote is a status notice kept byte-identical. The lint counts it as one paragraph. It has quote paragraphs of at most five sentences.",
+  "prose-docs/policy-bundles.md-94": "Batch 3.21: Quoted controller message (literal output) that must stay as it is.",
+  "prose-docs/policy-bundles.md-98": "Batch 3.21: Quoted NIST statement text of ra-5_smt.a. A test compares it with the shipped catalog bytes.",
+  "prose-docs/policy-bundles.md-99": "Batch 3.21: Quoted NIST statement text of ra-5_smt.a. A test compares it with the shipped catalog bytes.",
+  "prose-docs/policy-preview.md-159": "Batch 3.13: The status block is one blockquote of two paragraphs (6 and 5 sentences) split by a > line. The lint does not read the > line as a paragraph break.",
+  "prose-docs/supporting-evidence.md-186": "Batch 3.14: One noun phrase of 28 words with two anchor links in the status list.",
+  "synonym-ARCHITECTURE.md": "Batch 3.1: The words name different actions, or \"check\" is a noun or a job name (the checks job).",
+  "synonym-docs/architecture/README.md": "Batch 3.1: \"remove the site\" and \"remove the containers\" are not the action \"delete the variable\".",
+  "synonym-docs/assessment-providers.md": "Batch 3.19 and 3.20: Each pair names a different action, a noun or an API verb: \"validates\" and \"check\", \"removed\" and \"deleted\", \"fetches\"/\"retrieves\" and the verb get, \"altered\" and \"change\", \"display\" as a noun for a sanitizer and \"show\".",
+  "synonym-docs/charts.md": "Batch 3.17 and 3.18: Each pair names a real action or a technical name: \"deletes\" a CRD and \"remove\" finalizers, \"verify\" a caBundle and \"validating\" webhook name, \"fetches\" and the RBAC verb get.",
+  "synonym-docs/control-coverage.md": "Batch 3.8: \"begin\" is the generated-block marker (for example coverage-inventory:begin), a false positive. \"verify\" and \"check\" name different actions.",
+  "synonym-docs/development.md": "Batch 3.2: The words name different actions: a Renovate check and a checksum verification, \"delete the run\" and \"remove the finalizer\", \"confirmed\" as a status word, \"fetch the chart\" and \"retrieves the result\".",
+  "synonym-docs/images.md": "Batch 3.1: The words name different actions: \"verify\" and \"check\", \"remove\" and \"delete\".",
+  "synonym-docs/integration/alert-runbooks.md": "Batch 3.2: \"remove\" and \"delete\" name different actions, and \"confirmed\" is a status word of the source.",
+  "synonym-docs/integration/assessment-contract.md": "Batch 3.10: Each pair names a different action or a fixed name (the Stage, Delete and Get methods, the Confirmed state).",
+  "synonym-docs/integration/assessment-workflows.md": "Batch 3.3: The words name different actions: \"validate\" a package and \"check\" a byte, \"delete\" and \"remove\".",
+  "synonym-docs/integration/availability.md": "Batch 3.15: Each pair names a different action or a status term: \"terminate\" and \"stop\", \"fetch\" and the kubectl get verb, \"HA-validated\", \"correct\" as a judgment.",
+  "synonym-docs/integration/bundle-audit-walkthrough.md": "Batch 3.4: The heading \"Verify the release independently\" must stay because links and the reference-provenance-v1 build type depend on headings. The text near it also \"checks\" a value.",
+  "synonym-docs/integration/evidence-signing.md": "Batch 3.11: Each pair names a different action or a fixed name (the API term KeyConfirmationRequired, the RBAC verb get, a key-handling statement kept verbatim).",
+  "synonym-docs/integration/external-provider-authoring.md": "Batch 3.3: The words name different actions: \"verify\" a signed provider and \"check\" a value, \"validate\" a CRD schema and \"check\" a header, \"confirm\" a cancellation and \"check\" at the provider.",
+  "synonym-docs/integration/external-provider-chart.md": "Batch 3.4: The words name different actions or fixed names: the heading \"Verify and install\", \"uninstall\" a chart and \"remove\" recomputation, \"get\" as the RBAC verb and \"fetch\" a payload, \"confirmed\" as an operation status.",
+  "synonym-docs/integration/external-provider-protocol.md": "Batch 3.12: Each pair names a different action or a fixed name: \"delete\" a registration and \"remove\" a field, \"fixed text\" and \"correct\", \"retrieved\" and the RPC Get.",
+  "synonym-docs/integration/external-provider-quickstart.md": "Batch 3.3: The words name different actions: \"delete\" an object and \"remove\" a grant, \"gets\" a Work handle and \"cannot fetch\" a request.",
+  "synonym-docs/integration/kyverno-rbac.md": "Batch 3.3: \"verify\" a Kyverno version and \"check\" a value, \"delete\" and \"remove\" name different actions.",
+  "synonym-docs/integration/linux-hardening.md": "Batch 3.9: Each pair names a different action or a fixed name: \"validate\" and \"check\", \"verify\" and \"check\" (a security statement kept verbatim), \"retrieve\" and \"get\", \"delete\" and \"remove\", \"fetch\" and \"get\".",
+  "synonym-docs/integration/metrics.md": "Batch 3.7: Each pair names a different action (\"confirm\" and \"check\", \"remove\" and \"delete\"), or the hit is the marker catalog:begin or text of the generated catalog help (false positive).",
+  "synonym-docs/integration/policy-exceptions.md": "Batch 3.6: Each pair names a different action: \"confirm\" and \"check\", \"remove\" and \"delete\" (a Kubernetes verb), \"validate\" and \"check\", \"erase\" and \"delete\".",
+  "synonym-docs/integration/reconciliation.md": "Batch 3.3: \"delete\" a run or object and \"remove\" an annotation or grant name different actions.",
+  "synonym-docs/integration/s3-evidence.md": "Batch 3.16: Each pair names a different action or an API verb: \"deleted\" and \"remove\", \"validates\" and \"check\", \"fetched\" and get, \"confirmed\" and the DeletionFailed check.",
+  "synonym-docs/integration/targeting-api.md": "Batch 3.5: The words name different actions or fixed names: \"delete\" a policy (Delivery.Withdraw) and \"remove\" from the desired set, \"fetch\" a source and \"get\" a selector (AsSelector), \"display\" and \"show\" of a diagnostic, \"fix\" a profile and \"repair\" drift.",
+  "synonym-docs/policy-bundles.md": "Batch 3.21 to 3.24: Each pair names a different action, a noun or an API verb: verify/check, validate/check, fetch/get, retrieve/get, obtain/get, delete/remove, correct/fix, alter/change, repair/fix.",
+  "synonym-docs/policy-preview.md": "Batch 3.13: Each pair names a different action: \"check\" and \"validate\" in the flag table, \"delete\" and \"remove\", \"retrieve\" and \"obtain\", \"verify\" and \"validate\".",
+  "synonym-docs/releases.md": "Batch 3.1: \"verify\" and \"check\" name different actions, or \"check\" is a noun.",
+  "synonym-docs/supporting-evidence.md": "Batch 3.14: Each pair names a different action: \"correct\" and \"fix\", \"validate\" and \"check\", \"remove\" and \"delete\", \"get\" and \"fetch\", \"confirm\" and \"check\", \"retrieve\" and \"fetch\", \"repair\" and \"fix\".",
+  "synonym-vision.md": "Batch 2.1: \"validate\" and \"check\" name different actions in the sentence.",
+  "table-docs/assessment-providers.md": "Batch 3.19 and 3.20: The cell holds a limit, a verb, a compatibility condition or an upstream status. The table stays byte-identical.",
+  "table-docs/charts.md": "Batch 3.17 and 3.18: The cell holds a limit, a condition, a list of exact names or a status. The table stays byte-identical.",
+  "table-docs/development.md": "Batch 3.2: The long cell enumerates the paths that the shadow-mode allowlist skips. A split would break the table row.",
+  "table-docs/integration/assessment-contract.md": "Batch 3.10: The tables (access-control grants, metrics, scan disposition and run phase) are an authorization and metric reference that a test reads. They stay byte-identical.",
+  "table-docs/integration/availability.md": "Batch 3.15: The cell holds a condition, a measured value or a guarantee. A split could change it. The table stays byte-identical.",
+  "table-docs/integration/evidence-signing.md": "Batch 3.11: The table cell holds an authorization grant or a key-handling statement. The table stays byte-identical.",
+  "table-docs/integration/external-provider-protocol.md": "Batch 3.12: The cell holds a condition or a field that tests and other documents read, and generated tables must not change. The table stays byte-identical.",
+  "table-docs/integration/linux-hardening.md": "Batch 3.9: Tables keyed by check IDs stay byte-identical.",
+  "table-docs/integration/metrics.md": "Batch 3.7: The row is in the generated catalog table between catalog:begin and catalog:end. The table comes from internal/observability/catalog.go. A change needs a change to catalog.go and to testdata/observability/exposition.txt, outside a documentation batch.",
+  "table-docs/integration/s3-evidence.md": "Batch 3.16: The cell holds an authorization condition. It stays byte-identical.",
+  "table-docs/policy-bundles.md": "Batch 3.21 to 3.24: The row is a long cell, a cell with a semicolon, or a quoted catalog statement. The row stays byte-identical because a split could change a condition, an authorization or a pinned text.",
+  "table-docs/policy-preview.md": "Batch 3.13: The table stays byte-identical. Tests read it (TestDocumentedPreviewCommands, TestImpactCategoriesAreDocumented) and a cell holds a condition that a split could change.",
+  "table-docs/supporting-evidence.md": "Batch 3.14: The table stays byte-identical. Tests read some tables and a cell holds a condition that a split could change."
+ },
+ "exceptions": [
+  {
+   "file": "vision.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "mappings and provider results to OSCAL assessments. Integrations must ",
+   "count": 1,
+   "reason": "synonym-vision.md"
+  },
+  {
+   "file": "ARCHITECTURE.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "supply their technical implementation. Content resolution validates pi",
+   "count": 1,
+   "reason": "synonym-ARCHITECTURE.md"
+  },
+  {
+   "file": "ARCHITECTURE.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "will verify collection, export, and offline replay. The project claims",
+   "count": 1,
+   "reason": "synonym-ARCHITECTURE.md"
+  },
+  {
+   "file": "docs/architecture/README.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- To remove the site, also disable Pages in the repository settings.",
+   "count": 1,
+   "reason": "synonym-docs/architecture/README.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `checks[].workloadExceptions` | `true` when the kind accepts `SelfSe",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `inventory` | The host-frozen inventory shape the provider needs. Om",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `inventory` | The host-frozen inventory shape the provider needs. Om",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- Parameters keep today's behavior. A policy's bundle schema validates",
+   "count": 1,
+   "reason": "synonym-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Deadline | the binding's `spec.assessment.collectionTimeout`; 5m whe",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Requests | 20,000 list requests per collection | One list for each n",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Expected inventory | `list` namespaces and `get` the binding's Compl",
+   "count": 2,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Container inventory (providers declaring `inventory: Containers` onl",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Container inventory (providers declaring `inventory: Containers` onl",
+   "count": 3,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "repeated after one poll interval, so a source that is installed, remov",
+   "count": 1,
+   "reason": "synonym-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "paragraph-long",
+   "line_starts_with": "> **Trivy is not available.** The `konstapel-trivy/v1` provider is onl",
+   "count": 1,
+   "reason": "prose-docs/assessment-providers.md-14"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| C2P plugin (`konstapel-provider`) | Through `ReadCapture` and `Check",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "[policy bundles](policy-bundles.md)). A provider never resolves, fetch",
+   "count": 1,
+   "reason": "synonym-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "Replay reads a retained package alone. It retrieves and validates the",
+   "count": 1,
+   "reason": "synonym-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "A missing, altered or renamed member is",
+   "count": 1,
+   "reason": "synonym-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "no sanitizer. The controller's display sanitizer only normalizes",
+   "count": 1,
+   "reason": "synonym-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The c",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Evaluator version | Implied (evaluator 1) for a legacy document; rec",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `MaxEvidenceAge`, the binding's effective evidence-age limit | **Not",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/assessment-providers.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Trivy Operator 0.36.1 (chart 0.38.1, scanner 0.76.1) | Not supported",
+   "count": 1,
+   "reason": "table-docs/assessment-providers.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Policy delivery (`ComplianceProfile`, `ComplianceBinding`) | yes | K",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Verified OCI policy bundles | yes, with `bundles.sourcesConfigMap` (",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Evidence publishing to S3 | yes | an `EvidenceDestination` and its c",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Evidence signing | yes; no chart values | `spec.signing` on an `Evid",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Evidence signing recovery (`EvidenceSigningRequest`) | yes: CRD, rol",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Supporting-evidence attachments (`EvidenceAttachment`) | API, roles,",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Supporting-evidence attachments (`EvidenceAttachment`) | API, roles,",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Authenticated controller metrics | yes, with `metrics.enabled` (off ",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Exception admission (`ComplianceException` webhooks: authenticated a",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Exception revocation processing (revocation records, finalizer relea",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| External assessment provider client (`AssessmentProvider` probing an",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| External assessment provider client (`AssessmentProvider` probing an",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| CRDs | `config/crd/bases/*.yaml`, generated by `scripts/generate.sh`",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Admission policies | `config/admission/*.yaml` (Mutating/ValidatingA",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Manager entry point | `konstapel controller`: `--content-root` (`/us",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Probes | `GET /healthz` and `/readyz` on the probe address. `/readyz",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Probes | `GET /healthz` and `/readyz` on the probe address. `/readyz",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Admission webhooks | ComplianceException webhooks (`config/webhook/e",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Download service | `konstapel download-server`: `--listen` (`:8443`)",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Image | `ghcr.io/backend-bunny/konstapel`; entrypoint `/usr/bin/kons",
+   "count": 5,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Lease and replica lifecycle | Lease `konstapel-controller-leader-ele",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Lease and replica lifecycle | Lease `konstapel-controller-leader-ele",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| TLS for services | cert-manager Certificates/Issuers (default) or an",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| OCI policy bundles | `konstapel controller` `--bundle-sources-config",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| External provider client | `konstapel controller` `--external-provid",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| External provider client | `konstapel controller` `--external-provid",
+   "count": 5,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| External provider client | `konstapel controller` `--external-provid",
+   "count": 1,
+   "reason": "synonym-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Capability monitor | Kyverno API discovery and authorization checks ",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "which deletes every object of that kind, is a separate administrator a",
+   "count": 1,
+   "reason": "synonym-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `certManager` (default) | `konstapel-download-tls`, from a `Certific",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `secret` | yours, named by `tls.secret.name` | nothing else; the cha",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Secret `get`, any name | EvidenceDestination `spec.s3.credentialSecr",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Secret `get`, any name | EvidenceDestination `spec.s3.credentialSecr",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| ConfigMap `get`, any name | Central default destination (`konstapel-",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| ConfigMap `get`, any name | Central default destination (`konstapel-",
+   "count": 3,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| ConfigMap `create` | Exception acceptance snapshots and orphan-inven",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Bundles Role: ConfigMap `get`/`list`/`watch` on `bundles.sourcesConf",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Lease `get` and `update`, name `konstapel-controller-leader-election",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Lease `get` and `update`, name `konstapel-controller-leader-election",
+   "count": 3,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Event `create`/`patch` | The election records `LeaderElection` Event",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "every certificate invalid), and a `caBundle` that does not verify the ",
+   "count": 1,
+   "reason": "synonym-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Two-step enable, step 2 | creates the binding; the webhooks exist fr",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Two-step disable, step 1 | deletes the binding; the webhooks stay | ",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `metrics.enabled=false` (default) | no metrics Service, RBAC or moni",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `metrics.enabled=true` | metrics Service and RBAC only; scrape it fr",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `+ metrics.serviceMonitor.enabled` | a ServiceMonitor `konstapel-con",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `+ metrics.prometheusRule.enabled` | a PrometheusRule `konstapel-con",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `__owner(<domain>)__` | the one scrape target whose `<domain>` proje",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `__owner(<domain>)__` | the one scrape target whose `<domain>` proje",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| ConfigMap `bundles.sourcesConfigMap` | `get`, `list`, `watch` | the ",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "starts empty and fetches again. While the registry is unreachable, its",
+   "count": 1,
+   "reason": "synonym-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| downloads (the download Service goes away) | the S3 objects; operato",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| releasing deleted `EvidenceAttachment` records and expiring their so",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 2 | Package the generated CRDs with `helm.sh/resource-policy: keep`;",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| 3 | Deployment, Services, RBAC, cert-manager or operator TLS, probes",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 3 | Deployment, Services, RBAC, cert-manager or operator TLS, probes",
+   "count": 2,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| 5 | Package, sign, attest and publish the OCI charts from the verifi",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/charts.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 5 | Package, sign, attest and publish the OCI charts from the verifi",
+   "count": 1,
+   "reason": "table-docs/charts.md"
+  },
+  {
+   "file": "docs/control-coverage.md",
+   "rule": "paragraph-long",
+   "line_starts_with": "> **Status.** `internal/coverage` implements the baseline reader, the ",
+   "count": 1,
+   "reason": "prose-docs/control-coverage.md-82"
+  },
+  {
+   "file": "docs/control-coverage.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "the binding selected when the run started. The controller reads it bac",
+   "count": 1,
+   "reason": "synonym-docs/control-coverage.md"
+  },
+  {
+   "file": "docs/control-coverage.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "produce the report, or its references do not verify. The controller th",
+   "count": 1,
+   "reason": "synonym-docs/control-coverage.md"
+  },
+  {
+   "file": "docs/development.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `task bundles:package NAME=<bundle> OUT=/fresh/path` | From a clean ",
+   "count": 1,
+   "reason": "synonym-docs/development.md"
+  },
+  {
+   "file": "docs/development.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "Full acceptance requires a fresh output directory. It selects its own ",
+   "count": 1,
+   "reason": "synonym-docs/development.md"
+  },
+  {
+   "file": "docs/development.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| PR containing only root README, vision, architecture, agent guidelin",
+   "count": 1,
+   "reason": "table-docs/development.md"
+  },
+  {
+   "file": "docs/development.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `external-providers` | The controller image that Helm installs, whic",
+   "count": 2,
+   "reason": "synonym-docs/development.md"
+  },
+  {
+   "file": "docs/development.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "The cert-manager chart that the `charts` acceptance group uses for the",
+   "count": 1,
+   "reason": "synonym-docs/development.md"
+  },
+  {
+   "file": "docs/images.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "in the SBOM. The tests remove the test containers and the temporary Do",
+   "count": 1,
+   "reason": "synonym-docs/images.md"
+  },
+  {
+   "file": "docs/images.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "## Verify",
+   "count": 1,
+   "reason": "synonym-docs/images.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "paragraph-long",
+   "line_starts_with": "> **Status.** Two official bundles are released, signed and verifiable",
+   "count": 1,
+   "reason": "prose-docs/policy-bundles.md-92"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- The packaged checksums verify and agree with `content/SHA256SUMS`.",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "later; this controller is 0.1.0\"). The controller delivers nothing fro",
+   "count": 1,
+   "reason": "prose-docs/policy-bundles.md-94"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Controller image (release notes v0.2.0; the runtime chart's default)",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- Every declared OSCAL entry point exists, validates against the pinne",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "`links`/`rlinks` URLs are allowed and never fetched.",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "The catalog's exact statement text is: \"Monitor and scan for vulnerabi",
+   "count": 1,
+   "reason": "prose-docs/policy-bundles.md-98"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "vulnerabilities potentially affecting the system are identified and re",
+   "count": 1,
+   "reason": "prose-docs/policy-bundles.md-99"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- Where the subject was retrieved from (a location, not publisher iden",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| annotation `dev.sigstore.bundle.predicateType` | `https://sigstore.d",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| One retrieval attempt, after it obtains a slot | 2 min |",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "no deletes. It reads back anonymously and reports both proofs missing.",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `runDetails.builder.id` | the builder identity; optional `version` (",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `trustRevision` | keyless: sha256 of the trusted root bytes used; pu",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `trustRoot` | keyless: where the root came from (`embedded:sigstore-",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `changed` | verifies, but `Differences` names receipt fields that di",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `invalid` | does not satisfy current trust (`Reason`): another key, ",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Needs | a key pair you keep private; no Sigstore service | an OIDC i",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Evidence the verifier requires | the signature | a transparency-log ",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Evidence the verifier requires | the signature | a transparency-log ",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Provenance | required; signed by the same key; builder record unless",
+   "count": 4,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "procedural-long",
+   "line_starts_with": "3. **Switch the central rule** in the sources ConfigMap (new `keyFinge",
+   "count": 1,
+   "reason": "prose-docs/policy-bundles.md-113"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "instance. This proves **protocol compatibility** (what Cosign v3.1.3 s",
+   "count": 1,
+   "reason": "prose-docs/policy-bundles.md-114"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Fulcio | `ghcr.io/sigstore/fulcio` v1.10.0 | ephemeral in-memory CA;",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Trillian log server and signer | `ghcr.io/sigstore/scaffolding/trill",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Public key | pinned Cosign v3.1.3 CLI output with generated test key",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Public key | pinned Cosign v3.1.3 CLI output with generated test key",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Keyless | pinned Cosign v3.1.3 CLI output through a disposable Sigst",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Keyless | pinned Cosign v3.1.3 CLI output through a disposable Sigst",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Private registries | Zot v2.1.23 (`ghcr.io/project-zot/zot-linux-amd",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `staging/<random>/` | in-flight work; never read as content |",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Regular files, `bundle.json` included; implied directories are bound",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Lowering the capacity on reopen | every entry is kept; the next admi",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `ErrContentUnavailable` | not cached (a fresh or wiped cache, or an ",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `ErrProofUnavailable` | content cached but the retained verification",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `ErrUntrusted` | the evidence no longer satisfies the current rule, ",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `ErrCapacity` | leased (pinned) content leaves no room | raise the c",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `Bundle.Digest` | the OCI manifest digest, the only bundle identity ",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `Bundle.Digest` | the OCI manifest digest, the only bundle identity ",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `Bundle.Policies[]` | one entry per descriptor `policies[]` entry, b",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `--bundle-cache-dir` | none; required when enabled | Absolute, writa",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `--bundle-cache-capacity` | `1Gi` (the cache default) | Cache capaci",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `--bundle-refresh-interval` | `30s` | How often referenced Secrets a",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Watcher | every replica, after the ConfigMap cache synced | admissio",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| No Sync yet, a failed read, or an older Sync | readiness `0`; the pr",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Official content, Deny and Audit | The sources ConfigMap holds [`bun",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Official content, Deny and Audit | The sources ConfigMap holds [`bun",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Official content, wrong signer | The same rule with the identity cha",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Invalid signatures | With an empty cache, a `Deny` binding over: the",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Invalid signatures | With an empty cache, a `Deny` binding over: the",
+   "count": 3,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Warm-cache outage | The registry is paused after delivery; a new `De",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Cold-cache failure | The controller restarts with an empty cache whi",
+   "count": 5,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Cold-cache failure | The controller restarts with an empty cache whi",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Credential rotation | The credential Secret's password is revoked an",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Credential rotation | The credential Secret's password is revoked an",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Trust revocation and recovery | The key Secret and rule move to anot",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Linux hardening bundle, below its minimum | The released `konstapel-",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Linux hardening bundle, below its minimum | The released `konstapel-",
+   "count": 5,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Linux hardening bundle, Deny and Audit | The controller restarted wi",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Linux hardening bundle, Deny and Audit | The controller restarted wi",
+   "count": 2,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Cleanup | Every test removes its bindings, profiles, namespaces, sou",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Cleanup | Every test removes its bindings, profiles, namespaces, sou",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| record manifest stored but not in the tag schema listing | pushes it",
+   "count": 1,
+   "reason": "synonym-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| tag at the frozen digest, everything present, proofs missing | write",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| tag at the frozen digest, everything present, proofs missing | write",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| everything present, both proofs present | writes and signs nothing; ",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-bundles.md",
+   "rule": "semicolon",
+   "line_starts_with": "| anonymous read-back refused or mismatching | `ErrReadBack`; the run ",
+   "count": 1,
+   "reason": "table-docs/policy-bundles.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "paragraph-long",
+   "line_starts_with": "> **Status: the `konstapel preview` command, its JSON report v1 and it",
+   "count": 1,
+   "reason": "prose-docs/policy-preview.md-159"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `-f`, `--file` | required, repeatable | Proposed rendered manifests;",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `--bundle-sources-configmap` | not given | The controller's `--bundl",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `--controller-version` | this binary's release | Controller release ",
+   "count": 1,
+   "reason": "synonym-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `--content-root` | `/usr/share/konstapel/content` | The vendored con",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `--bundle-cache-dir` | a temporary directory | Verified OCI bundle c",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `impactCount` | Contribution and namespace rows with at least one im",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `observation` | Cluster identity, context, API server host, controll",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `unattributable` | The record cannot describe the observed revisions",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `incomplete` | Fresh and consistent, but some expected observations ",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `observedRevision` | The observed enforcement revision; absent for `",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `proposed` | `unchanged` (the proposal keeps the revision, so the ev",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `namespaces` | core | cluster | `get` (`kube-system`), `list` | Clus",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `complianceprofiles`, `compliancebindings` | `compliance.erenius.io`",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `configmaps` | core | controller namespace | `list` (acceptance snap",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `configmaps` | core | controller namespace | `list` (acceptance snap",
+   "count": 3,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "verifies each record with the owner's own checks. A record that does n",
+   "count": 1,
+   "reason": "synonym-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `content-unavailable` | A live binding that the proposal does not to",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `contribution-removed` | policy | A contribution disappears. This re",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `namespace-removed` | scope | Observed namespace instances leave the",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `eligibility-changed` | exception | The effective self-service eligi",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `withdrawing` | The owning binding is being deleted. Garbage collect",
+   "count": 1,
+   "reason": "synonym-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Public OCI source (no `credentialSecret`, ConfigMap trust) | The obs",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `unknown` | Only for a content source that does not say how it inter",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `ContentUnavailable`, `ProofUnavailable` | The content or its proofs",
+   "count": 1,
+   "reason": "table-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/policy-preview.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `ContentUnavailable`, `ProofUnavailable` | The content or its proofs",
+   "count": 1,
+   "reason": "synonym-docs/policy-preview.md"
+  },
+  {
+   "file": "docs/releases.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "verify that `checks`, `acceptance`, and every `acceptance-live (<group",
+   "count": 1,
+   "reason": "synonym-docs/releases.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "long-sentence",
+   "line_starts_with": "- supporting context in coverage reports, verified document copies in",
+   "count": 1,
+   "reason": "prose-docs/supporting-evidence.md-186"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `document.title`, `mediaType` | Descriptive. The media type is lower",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `document.size`, `sha256` | The exact bytes the transfer service wil",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `source.issuer`, `source.url` | Declared provenance. Konstapel never",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `validity.validFrom`, `validUntil` | The declared coverage window, `",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `associations[]` | 1–32 associations, each naming an exact binding (",
+   "count": 2,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `registeredBy` | Set by admission; do not supply it | see [Attributi",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- a corrected document.",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Declared source (`spec.source`) | the registrant | no; it is a claim",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "The controller validates every association before it applies. The resu",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `Mismatched` | `ControlNotInBaseline` | A control is not in the sele",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `False/AwaitingUpload` | Pinned; no commitment yet. Rechecked every ",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 400 | the upload was interrupted; nothing was stored | |",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 408 | the bytes did not arrive within the transfer deadline; nothing",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| 409 | no destination pinned yet; the record is withdrawn; the bytes ",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 409 | no destination pinned yet; the record is withdrawn; the bytes ",
+   "count": 3,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| 502 | storage did not verify the stored version; nothing was committ",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 502 | storage did not verify the stored version; nothing was committ",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `--attachment-max-bytes` | 32 MiB | 1 byte to 1 GiB, and at most `--",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "`evidenceattachments` (get, list) to resolve UIDs and pins, and read t",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| A package from a run on 2026-06-01 with 90-day retention | 2026-08-3",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| A package from a run on 2027-03-01 | 2027-05-30 | its own copy outli",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Content | `status.content` | `Pending` (`AwaitingUpload`, `NoDestina",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Content | `status.content` | `Pending` (`AwaitingUpload`, `NoDestina",
+   "count": 2,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 2025-12-15T09:00:00Z | registered; the controller pins the default d",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 2025-12-20T10:00:00Z | uploaded and committed; `expiresAt` is 2027-0",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 2027-02-01T00:00:00Z | the record is deleted | `Expired` | `Availabl",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| 2027-04-01T00:00:00Z | nothing: the controller's own timer | | | rel",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| committed, at or after `expiresAt` | downloads answer 410. Every own",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| A platform run names documents but the download replicas are not ver",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| No record names the binding | `integration: available` with no entri",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `NotRetrieved` | The document was available at start but was not ret",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `NotRetrieved` | The document was available at start but was not ret",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| This version | Read as before. The download service only decodes the",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "repaired in place.",
+   "count": 1,
+   "reason": "synonym-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-evidence-attachment-registrar` | `evidenceattachments`: g",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-evidence-attachment-uploader` | `evidenceattachments`: ge",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-evidence-attachment-downloader` | `evidenceattachments`: ",
+   "count": 1,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/supporting-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-controller` (generated) | `evidenceattachments`: get, lis",
+   "count": 2,
+   "reason": "table-docs/supporting-evidence.md"
+  },
+  {
+   "file": "docs/integration/alert-runbooks.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- Do not remove finalizers.",
+   "count": 1,
+   "reason": "synonym-docs/integration/alert-runbooks.md"
+  },
+  {
+   "file": "docs/integration/alert-runbooks.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "**Meaning.** For 15 minutes, one of two conditions is true. Storage re",
+   "count": 1,
+   "reason": "synonym-docs/integration/alert-runbooks.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-assessment-requester` | RoleBinding in the team namespace",
+   "count": 1,
+   "reason": "table-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-assessment-operator` | ClusterRoleBinding to platform sub",
+   "count": 2,
+   "reason": "table-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-controller-assessments` | ClusterRoleBinding to the contr",
+   "count": 2,
+   "reason": "table-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "for the original report. The publisher independently validates descrip",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `Stage` | Verify the directory against its descriptor and stage it d",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `Delete` | Remove owned objects after expiry, or return `ErrRetentio",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "A scan is complete only when its result is retrieved and captured in t",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "The `ScanCanceled` condition is `True` only when the provider confirme",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `NotPerformed` | No `Start` was sent. `reason` is the `NotAuthorized",
+   "count": 1,
+   "reason": "table-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `Pending` | Not yet admitted, or admitted with nothing frozen yet. S",
+   "count": 2,
+   "reason": "table-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "counts as stale scope `EnginePolicyDrift` until delivery repairs it.",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `current.oldestEvaluation` / `current.nextExpiry` | `konstapel_bindi",
+   "count": 1,
+   "reason": "table-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-contract.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Latest closed full-binding run of this binding object, including inc",
+   "count": 1,
+   "reason": "table-docs/integration/assessment-contract.md"
+  },
+  {
+   "file": "docs/integration/assessment-workflows.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "To check progress, run:",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-workflows.md"
+  },
+  {
+   "file": "docs/integration/assessment-workflows.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "deleted (see [Retention](s3-evidence.md#retention)).",
+   "count": 1,
+   "reason": "synonym-docs/integration/assessment-workflows.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Exception admission webhooks | the controller's webhook server (`--w",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Exception admission webhooks | the controller's webhook server (`--w",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Evidence downloads | `konstapel download-server` (`--listen :8443`) ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Probes | `GET /healthz`, `/readyz` on `--health-probe-bind-address` ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Election | on in every mode, including one replica | `--leader-elect",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| RBAC | Lease `get`/`update` of `konstapel-controller-leader-election",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Startup reads (`kube-system` identity, evidence runtime, staging dir",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Controller (`:8081/readyz`) | its informer caches finished their ini",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Controller (`:8081/readyz`) | its informer caches finished their ini",
+   "count": 3,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "terminate.",
+   "count": 1,
+   "reason": "synonym-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Follower, or a candidate that cannot take the Lease | readiness 0 fo",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Elected | nothing until each refresher has waited for the manager's ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Elected | nothing until each refresher has waited for the manager's ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Lease lost (another holder, renewal failed) | the leader context is ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Restart | a fresh process with counters at zero (`resets()` in PromQ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Lease stolen from a running leader (`TestLiveLeaderObservability`, 6",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Lease stolen from a running leader (`TestLiveLeaderObservability`, 6",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Graceful leader removal, abrupt leader kill, node loss under traffic",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| Graceful leader removal, abrupt leader kill, node loss under traffic",
+   "count": 1,
+   "reason": "synonym-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Leader cut off from the API server under traffic (`TestLiveHelmFailo",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Leader cut off from the API server under traffic (`TestLiveHelmFailo",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Lease access removed, then restored (`TestLiveHelmMonitoringFailover",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Binding and profile status | `Update` with the read `resourceVersion",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Engine policy create, repair | names are derived from the enforcemen",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Engine policy create, repair | names are derived from the enforcemen",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Engine policy delete (superseded revisions) | before the first write",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Assessment run publication | deterministic run identities and condit",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Assessment run publication | deterministic run identities and condit",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `lost-stage-response` | the stager's last staging write lands, but t",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `same-run-conflicting-bytes` | two clients stage different packages ",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `separate-client-recovery` | the stager is gone; four successors wit",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| before the capture was durably staged (it existed only in that pod's",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| while S3 is unreachable | nothing certain | the run stays `Publishin",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Controller (leader) | concurrently executing runs across all binding",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Controller | staging volume (`emptyDir`) for frozen captures and pac",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Both | shutdown | 45 s controller budget and 20 s download drain wit",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| An in-progress capture | resumed from the run's frozen scope | resul",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Leader pod deleted mid-collection | none yet | the capture is lost w",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Leader lost after commit, before the receipt | unchanged; the next l",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| S3 unreachable | unchanged | kept until S3 answers; the run stays `P",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| A response lost on publish or delete | unchanged; a retry returns th",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Controller outage (no replica) | unchanged and still downloadable | ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "4. It fetches the package from S3 and checks it against the run's rece",
+   "count": 1,
+   "reason": "synonym-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Placement | both controller and both download replicas ready, on dif",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Lease under the chart Role | any earlier Lease is deleted before ins",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Lease under the chart Role | any earlier Lease is deleted before ins",
+   "count": 4,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Disruption budget | one voluntary eviction proceeds; a second, befor",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Rolling upgrade | a pod-template change replaces both controllers wh",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Constrained surge | with every worker cordoned, the surge pod stays ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Controller outage | with the controller scaled to zero, Kyverno keep",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Controller outage | with the controller scaled to zero, Kyverno keep",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Leader pod loss | a force-deleted leader is replaced: the other repl",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Leader pod loss | a force-deleted leader is replaced: the other repl",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Leader loss during an S3 outage | after capture, with S3 paused, the",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Staged, not committed | the proxy holds the leader's commit and neve",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Admission | every second, a privileged dry-run pod in the `Deny`-bou",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Admission | every second, a privileged dry-run pod in the `Deny`-bou",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Downloads | every second, an authorized download through a test-owne",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Downloads | every second, an authorized download through a test-owne",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Graceful follower replacement | the follower is deleted with its nor",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Graceful leader replacement, commit held | the leader has staged a r",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Graceful leader replacement, commit held | the leader has staged a r",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Abrupt leader failure during collection | the leader is force-delete",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Leader API loss, commit held | the leader has staged a run and the f",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Leader API loss, commit held | the leader has staged a run and the f",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Node loss, commit held | with the replicas on different workers, the",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| The leader loses the API server | `TestLiveHelmFailoverTraffic` lead",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| The leader loses the API server | `TestLiveHelmFailoverTraffic` lead",
+   "count": 3,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| No replica can use the Lease | `TestLiveHelmMonitoringFailover` no l",
+   "count": 3,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| S3 unreachable or held | `TestLiveHelmDurableRecovery`, `TestLiveHel",
+   "count": 3,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Registry down | `TestLiveHelmBundles` follower pins and rollback (ch",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Bundle trust rotated to a key that did not sign the content, registr",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Bundle trust rotated to a key that did not sign the content, registr",
+   "count": 2,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Signing key deleted while the leader is lost | `TestLiveHelmDurableR",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| Signing key deleted while the leader is lost | `TestLiveHelmDurableR",
+   "count": 1,
+   "reason": "synonym-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| A download grant revoked | `TestLiveHelmFailoverTraffic` leader API ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| A central exception restriction while no replica leads | `TestLiveRe",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| An exception revoked while no replica leads, or a leader stopped bet",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| An exception revoked while no replica leads, or a leader stopped bet",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "Native exception grants are not delivered yet, so their handover stays",
+   "count": 1,
+   "reason": "synonym-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Kubernetes | 1.37.0 (`kindest/node`); the runtime chart requires `ku",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Cluster shape | `availability` and `failover` groups: one control pl",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Kyverno | chart 3.9.2 (`policies.kyverno.io/v1`, `wgpolicyk8s.io/v1a",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "owner series. That is correct. A leader that cannot reach the API exit",
+   "count": 1,
+   "reason": "synonym-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Leader loses the API server | the leader exits on the lost Lease wit",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Leader loses the API server | the leader exits on the lost Lease wit",
+   "count": 5,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Leader pod or node lost mid-run | before staging the run ends `Faile",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Leader pod or node lost mid-run | before staging the run ends `Faile",
+   "count": 3,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| S3 unreachable or held | runs stay `Publishing`, never `CaptureLost`",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Registry down | a replica with a verified cache keeps delivering fro",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Bundle trust rotated to a key that did not sign the content | nothin",
+   "count": 3,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Download authorization revoked | every download replica refuses the ",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/availability.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Evidence ages out with no new run | the current view turns stale; it",
+   "count": 1,
+   "reason": "table-docs/integration/availability.md"
+  },
+  {
+   "file": "docs/integration/bundle-audit-walkthrough.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "## 1. Verify the release independently",
+   "count": 1,
+   "reason": "synonym-docs/integration/bundle-audit-walkthrough.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Key identity | `sha256:` and the hex SHA-256 of the DER SubjectPubli",
+   "count": 1,
+   "reason": "table-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `cosign.password` | The password, byte for byte (no trailing newline",
+   "count": 1,
+   "reason": "table-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "long-sentence",
+   "line_starts_with": "password. Decryption accepts only Cosign's three fixed scrypt paramete",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-338"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "procedural-long",
+   "line_starts_with": "Konstapel never creates, rotates, or deletes signing keys; the key pai",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-339"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "Konstapel never creates, rotates, or deletes signing keys; the key pai",
+   "count": 1,
+   "reason": "synonym-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "semicolon",
+   "line_starts_with": "Konstapel never creates, rotates, or deletes signing keys; the key pai",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-341"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "long-sentence",
+   "line_starts_with": "list holds at most 16 entries and disappears when no run is waiting. I",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-342"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "long-sentence",
+   "line_starts_with": "Only the controller reads the signing Secret: one `get` by name in the",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-343"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "semicolon",
+   "line_starts_with": "any Secret in the namespace; it does not read signing keys, but its id",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-344"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "procedural-long",
+   "line_starts_with": "3. **Sign and store once.** Otherwise the controller loads the intent'",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-345"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "long-sentence",
+   "line_starts_with": "3. **Sign and store once.** Otherwise the controller loads the intent'",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-346"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "semicolon",
+   "line_starts_with": "Secret name is refused; the same key re-encrypted with another passwor",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-347"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "test package and verify it offline. Then enable `Required` on the othe",
+   "count": 1,
+   "reason": "synonym-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel-evidence-signing-recoverer` | `evidencesigningrequests`: ",
+   "count": 1,
+   "reason": "table-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "To correct a request, create a new one. The spec cannot be edited.",
+   "count": 1,
+   "reason": "synonym-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "procedural-long",
+   "line_starts_with": "3. **Signs or reuses** (`Signing`). A stored `package.sigstore.json` t",
+   "count": 1,
+   "reason": "prose-docs/integration/evidence-signing.md-351"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `spec.expectedKeyFingerprint` | Optional `sha256:` and 64 lowercase ",
+   "count": 1,
+   "reason": "synonym-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| Failed | `Conflict` | A stored signature does not verify, or storage",
+   "count": 1,
+   "reason": "table-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "The format was validated with the pinned tools and libraries below. Si",
+   "count": 1,
+   "reason": "synonym-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/evidence-signing.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "obtained independently of the package. It works offline: no Kubernetes",
+   "count": 1,
+   "reason": "synonym-docs/integration/evidence-signing.md"
+  },
+  {
+   "file": "docs/integration/external-provider-authoring.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "install a provider that someone else published, verify it first",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-authoring.md"
+  },
+  {
+   "file": "docs/integration/external-provider-authoring.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "Retained packages still validate. They still replay their stored evalu",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-authoring.md"
+  },
+  {
+   "file": "docs/integration/external-provider-authoring.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "controller cannot confirm a cancellation, the termination stays `Uncon",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-authoring.md"
+  },
+  {
+   "file": "docs/integration/external-provider-chart.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "release, with SBOMs and provenance. [Verify and install](#verify-and-i",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-chart.md"
+  },
+  {
+   "file": "docs/integration/external-provider-chart.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- **Evaluator compatibility.** Two rollbacks remove recomputation",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-chart.md"
+  },
+  {
+   "file": "docs/integration/external-provider-chart.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "do not validate or replay packages with a registered capture. They nev",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-chart.md"
+  },
+  {
+   "file": "docs/integration/external-provider-chart.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "ServiceAccount (the worker may only get Namespaces and read Deployment",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-chart.md"
+  },
+  {
+   "file": "docs/integration/external-provider-chart.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "operation is cancelled and confirmed.",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-chart.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `subjects` | sorted by `uid`; each `{\"uid\", \"namespaceUID\", \"resourc",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "semicolon",
+   "line_starts_with": "| Protocol version | The package name is the major version (`konstapel",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `Available` | At each endpoint, the Service accepted a connection, t",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `Compatible` | Each endpoint's description matches the registration:",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "4. Registrations with `newRequests: Disabled`, or being deleted, are n",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "fixed text of the reason.",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "the package only. The stored evaluation is retrieved and checked. It m",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `capture.json` | Capture envelope version 3: `version`, `provider` (",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `provider-record.json` | The registration identity, inventory and sc",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `assessment-results.json` and the other OSCAL files | Generated by t",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-protocol.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `provider-record.json` | Version 2: the registration identity, the r",
+   "count": 1,
+   "reason": "table-docs/integration/external-provider-protocol.md"
+  },
+  {
+   "file": "docs/integration/external-provider-quickstart.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "6. Stop the provider. Delete the scratch directory with the keys:",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-quickstart.md"
+  },
+  {
+   "file": "docs/integration/external-provider-quickstart.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `Target` | How the suite starts the provider and gets its `Work`. `c",
+   "count": 1,
+   "reason": "synonym-docs/integration/external-provider-quickstart.md"
+  },
+  {
+   "file": "docs/integration/kyverno-rbac.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "## Apply and verify",
+   "count": 1,
+   "reason": "synonym-docs/integration/kyverno-rbac.md"
+  },
+  {
+   "file": "docs/integration/kyverno-rbac.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "To remove the grant, delete the same file. Kyverno reports the deliver",
+   "count": 1,
+   "reason": "synonym-docs/integration/kyverno-rbac.md"
+  },
+  {
+   "file": "docs/integration/linux-hardening.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "To validate the runtime side, run the test on a node that can start",
+   "count": 1,
+   "reason": "synonym-docs/integration/linux-hardening.md"
+  },
+  {
+   "file": "docs/integration/linux-hardening.md",
+   "rule": "long-sentence",
+   "line_starts_with": "> `restrict-pod-seccomp-profile` or `require-container-seccomp-profile",
+   "count": 1,
+   "reason": "prose-docs/integration/linux-hardening.md-380"
+  },
+  {
+   "file": "docs/integration/linux-hardening.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "that covers the same namespaces. Verify that each replacement is",
+   "count": 1,
+   "reason": "synonym-docs/integration/linux-hardening.md"
+  },
+  {
+   "file": "docs/integration/linux-hardening.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "names the policy. If the content cannot be verified or retrieved, the",
+   "count": 1,
+   "reason": "synonym-docs/integration/linux-hardening.md"
+  },
+  {
+   "file": "docs/integration/linux-hardening.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "5. **Retire the old binding.** Delete it. The garbage collector remove",
+   "count": 1,
+   "reason": "synonym-docs/integration/linux-hardening.md"
+  },
+  {
+   "file": "docs/integration/linux-hardening.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `disallow-privilege-escalation` | `ac-6_smt`, `cm-6_smt.b` | One dec",
+   "count": 1,
+   "reason": "table-docs/integration/linux-hardening.md"
+  },
+  {
+   "file": "docs/integration/linux-hardening.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "2. Fetch the four `pod-security-vpol/restricted/<check>` directories a",
+   "count": 1,
+   "reason": "synonym-docs/integration/linux-hardening.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `konstapel_cleanup_pending` | Retained packages past their recorded ",
+   "count": 1,
+   "reason": "synonym-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| Reporting access lost | `KonstapelEngineUnavailable` fired 83s and `",
+   "count": 1,
+   "reason": "synonym-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "<!-- catalog:begin -->",
+   "count": 1,
+   "reason": "synonym-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_observation_enabled` | gauge | `domain` (targeting, asses",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_observation_ready` | gauge | `domain` (targeting, assessm",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_observation_updated_timestamp_seconds` | gauge, seconds |",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_created_timestamp_seconds` | gauge, seconds | `bi",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_condition` | gauge | `binding`<br>`condition` (Re",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_target_namespaces` | gauge | `binding` | Known nu",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_capability_condition` | gauge | `capability` (policy_deli",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_assessment_status` | gauge | `binding`<br>`view` ",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| `konstapel_binding_assessment_checks` | gauge | `binding`<br>`view` ",
+   "count": 1,
+   "reason": "synonym-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_assessment_checks` | gauge | `binding`<br>`view` ",
+   "count": 3,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_assessment_complete` | gauge | `binding`<br>`view",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_oldest_evaluation_timestamp_seconds` | gauge, sec",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_current_evidence_expiry_timestamp_seconds` | gaug",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_snapshot_collection_started_timestamp_seconds` | ",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_last_closed_timestamp_seconds` | gauge, seconds |",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_assessment_interval_seconds` | gauge, seconds | `",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_max_evidence_age_seconds` | gauge, seconds | `bin",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_scheduled_due_timestamp_seconds` | gauge, seconds",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_collection_timeout_seconds` | gauge, seconds | `b",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_operation_attempts_total` | counter | `operation` (bundle",
+   "count": 4,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_operation_duration_seconds` | histogram, seconds | `opera",
+   "count": 3,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_publication_pending` | gauge |  | Closed runs whose evide",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_publication_failed` | gauge |  | Closed runs whose public",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_publication_retained_signing_failures` | gauge |  | Runs ",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_cleanup_pending` | gauge |  | Retained packages past expi",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_cleanup_blocked` | gauge |  | Retained packages whose del",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_cleanup_oldest_expiry_timestamp_seconds` | gauge, seconds",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "long-sentence",
+   "line_starts_with": "| `konstapel_evidence_signing_recovery_requests` | gauge | `phase` (Pe",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_evidence_signing_recovery_requests` | gauge | `phase` (Pe",
+   "count": 2,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/policy-exceptions.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "admission test confirms these as denied for a team member:",
+   "count": 1,
+   "reason": "synonym-docs/integration/policy-exceptions.md"
+  },
+  {
+   "file": "docs/integration/policy-exceptions.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "| Renew a revoked revision | revision + 1, `true` to `false` | An acce",
+   "count": 1,
+   "reason": "synonym-docs/integration/policy-exceptions.md"
+  },
+  {
+   "file": "docs/integration/policy-exceptions.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "gone and the record matches. It is then validated and attributed like ",
+   "count": 1,
+   "reason": "synonym-docs/integration/policy-exceptions.md"
+  },
+  {
+   "file": "docs/integration/policy-exceptions.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "record exists, the operator erases the only copy of that revocation.",
+   "count": 1,
+   "reason": "synonym-docs/integration/policy-exceptions.md"
+  },
+  {
+   "file": "docs/integration/reconciliation.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "offline replay. They removed their own clusters. Each run captured fou",
+   "count": 1,
+   "reason": "synonym-docs/integration/reconciliation.md"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- `outstandingPackages`: completed runs whose package is not deleted y",
+   "count": 1,
+   "reason": "synonym-docs/integration/s3-evidence.md"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "long-sentence",
+   "line_starts_with": "- **Forced removal.** If the destination's finalizer is stripped after",
+   "count": 1,
+   "reason": "prose-docs/integration/s3-evidence.md-424"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `Assessment`, `Complete` | every expected check was attributable | O",
+   "count": 1,
+   "reason": "table-docs/integration/s3-evidence.md"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "The publisher re-validates assessment packages before upload (schemas,",
+   "count": 1,
+   "reason": "synonym-docs/integration/s3-evidence.md"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `GET /v1/assessmentruns/<run uid>/download` | `get` on `assessmentru",
+   "count": 1,
+   "reason": "table-docs/integration/s3-evidence.md"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "4. The committed archive is fetched into bounded temporary storage",
+   "count": 1,
+   "reason": "synonym-docs/integration/s3-evidence.md"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "last known availability. Downloads verify the full SHA-256 on every re",
+   "count": 1,
+   "reason": "synonym-docs/integration/s3-evidence.md"
+  },
+  {
+   "file": "docs/integration/s3-evidence.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "metadata stay on the run until deletion is confirmed.",
+   "count": 1,
+   "reason": "synonym-docs/integration/s3-evidence.md"
+  },
+  {
+   "file": "docs/integration/targeting-api.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- `parameters`: the profile parameters that the selection validated, i",
+   "count": 1,
+   "reason": "synonym-docs/integration/targeting-api.md"
+  },
+  {
+   "file": "docs/integration/targeting-api.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "When you create or delete a namespace, or change its labels, `targets`",
+   "count": 1,
+   "reason": "synonym-docs/integration/targeting-api.md"
+  },
+  {
+   "file": "docs/integration/targeting-api.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "says where the controller fetches each name and whom it trusts:",
+   "count": 1,
+   "reason": "synonym-docs/integration/targeting-api.md"
+  },
+  {
+   "file": "docs/integration/targeting-api.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "- Kyverno's text is made safe for display. Control and formatting",
+   "count": 1,
+   "reason": "synonym-docs/integration/targeting-api.md"
+  },
+  {
+   "file": "docs/integration/targeting-api.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "`InvalidSelector`. Fix the profile or binding. Meanwhile, the previous",
+   "count": 1,
+   "reason": "synonym-docs/integration/targeting-api.md"
+  },
+  {
+   "file": "docs/integration/targeting-api.md",
+   "rule": "synonym-rotation",
+   "line_starts_with": "operator-applied example and the commands to verify it. After the gran",
+   "count": 1,
+   "reason": "synonym-docs/integration/targeting-api.md"
+  }
+ ]
+}
