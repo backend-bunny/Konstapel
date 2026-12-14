@@ -37,11 +37,10 @@ import (
 // validation) before it hands the payload to the provider.
 //
 // Readers ship before writers. Nothing in production writes this payload:
-// encodePayload has no caller outside tests, the production registry
-// installs neither the descriptor nor an in-tree implementation of
-// konstapel-trivy/v1, and the only writer of in-tree captures is the
-// shared in-tree run (task 3.9), which Trivy reaches only through task
-// 3.4.
+// encodePayload is called only by Trivy's in-tree implementation
+// (Reporting.Collect and Extractor.Extract, task 3.4), whose only caller is
+// the shared in-tree run (task 3.9), and the production registry installs
+// neither the descriptor nor that implementation.
 //
 // Payload version 1 cannot state scan provenance. Under the pinned
 // operator no report records the scan execution or the configuration it
@@ -114,8 +113,8 @@ func decodePayload(version int, raw json.RawMessage) (Payload, error) {
 
 // encodePayload is the payload of a collection, compact, as a capture
 // envelope retains it. It refuses a collection the decoder would refuse.
-// Only tests call it: the production writer is the shared in-tree run,
-// which Trivy reaches only through task 3.4 (readers before writers).
+// Reporting.Collect and Extractor.Extract call it; only test registries
+// install them (readers before writers).
 func encodePayload(c Collection) (json.RawMessage, error) {
 	p := Payload{PayloadVersion: CaptureVersion, Collection: c}
 	if err := p.validate(); err != nil {

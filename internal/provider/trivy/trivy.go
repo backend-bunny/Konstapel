@@ -5,19 +5,21 @@
 // (task 2.1), the read-only collection adapter Collect (task 3.2, partial:
 // it keeps the scanner configuration only as an unattributed observation,
 // because the pinned operator proves no scan provenance) and the strict
-// reader of the capture payload, ReadCapture (task 3.3, partial: readers
-// before writers, so nothing in production writes the payload) and the
+// reader of the capture payload, ReadCapture (task 3.3, partial), the
 // pure evaluator Evaluate (task 4.1, partial: under the current payload
-// version exposure fails or stays incomplete, and never passes).
+// version exposure fails or stays incomplete, and never passes), and the
+// in-tree implementation Reporting that runs Trivy on the shared in-tree
+// run path with them (task 3.4).
 //
 // The descriptor is deliberately not part of the production registry
 // (internal/provider/installed). Task 2.1 registers it in installed.Registry()
 // only in the change where the live acceptance group of task 6.2 is
 // required and green; until then a binding cannot select Trivy content and
 // the production compatibility check refuses konstapel-trivy/v1 bundles, so
-// no partial Trivy support is advertised. Collect is not an in-tree
-// reporting implementation (provider.Reporting) and no registry installs
-// one, so no production run calls it.
+// no partial Trivy support is advertised. Reporting is an in-tree
+// reporting implementation (provider.Reporting), but only test registries
+// install it, so no production run collects, writes or evaluates Trivy
+// evidence.
 //
 // Selection, parameter validation and the binding reasons are the shared
 // ones: Registry.Select and Registry.TargetingSelector judge Trivy
@@ -41,14 +43,14 @@ const (
 	// Contract is the compatibility.provider value of Trivy bundles.
 	Contract = Name + "/v1"
 	// EvaluatorVersion versions the evaluation semantics of trivy.Evaluate
-	// (task 4.1).
+	// (task 4.1), which Reporting.Evaluate is (task 3.4).
 	EvaluatorVersion = 1
 	// CaptureVersion is the konstapel-trivy/v1 capture payload version
 	// (task 3.3, Payload): the descriptor's capture.read and capture.write.
-	// ReadCapture reads it. No production code writes it: the descriptor
-	// is not registered, no registry installs a Trivy in-tree
-	// implementation, and the payload encoder has no caller outside tests
-	// until task 3.4 (readers before writers).
+	// ReadCapture reads it. Reporting.Collect writes it on the shared
+	// in-tree run (task 3.4), but no production registry installs the
+	// descriptor or Reporting, so production writes none (readers before
+	// writers).
 	CaptureVersion = 1
 
 	// CheckAPIVersion is the group/version of Trivy check definitions in

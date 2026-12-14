@@ -641,33 +641,46 @@ func kyvernoV3(t *testing.T, v2 []byte) []byte {
 
 // ---- Readers before writers ----
 
-// No production code writes a Trivy capture: the payload encoder has no
-// caller outside tests, Trivy is not an in-tree reporting implementation
-// in any registry, and the production registry neither reads nor writes
-// konstapel-trivy/v1 captures. Task 3.4 wires the writer through the
-// shared in-tree run and changes this test deliberately.
+// The production writer of Trivy captures is the shared in-tree run,
+// through Trivy's in-tree implementation (task 3.4): the payload encoder
+// is called only by Reporting.Collect and by the namespace extractor
+// (Extractor.Extract), and the production registry installs neither the
+// descriptor nor that implementation, so no production run writes a
+// konstapel-trivy/v1 capture and production reads none.
 func TestNoProductionWriterOfTrivyCaptures(t *testing.T) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	calls := 0
+	var callers []string
 	for _, pkg := range pkgs {
 		for name, f := range pkg.Files {
-			ast.Inspect(f, func(n ast.Node) bool {
-				if call, ok := n.(*ast.CallExpr); ok {
-					if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "encodePayload" {
-						calls++
-						t.Errorf("%s calls encodePayload: a production writer of Trivy captures", name)
+			for _, decl := range f.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok {
+					continue
+				}
+				owner := fn.Name.Name
+				if fn.Recv != nil && len(fn.Recv.List) == 1 {
+					if id, ok := fn.Recv.List[0].Type.(*ast.Ident); ok {
+						owner = id.Name + "." + owner
 					}
 				}
-				return true
-			})
+				ast.Inspect(fn, func(n ast.Node) bool {
+					if call, ok := n.(*ast.CallExpr); ok {
+						if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "encodePayload" {
+							callers = append(callers, name+":"+owner)
+						}
+					}
+					return true
+				})
+			}
 		}
 	}
-	if calls != 0 {
-		t.Fatalf("%d production calls of the Trivy payload writer", calls)
+	slices.Sort(callers)
+	if want := []string{"reporting.go:Extractor.Extract", "reporting.go:Reporting.Collect"}; !slices.Equal(callers, want) {
+		t.Fatalf("production callers of the Trivy payload writer %v, want %v", callers, want)
 	}
 	r := installed.Registry()
 	if err := r.CheckCapture(trivy.Contract, trivy.CaptureVersion); err == nil {
