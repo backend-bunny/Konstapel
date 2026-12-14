@@ -6,8 +6,9 @@
 // it keeps the scanner configuration only as an unattributed observation,
 // because the pinned operator proves no scan provenance) and the strict
 // reader of the capture payload, ReadCapture (task 3.3, partial: readers
-// before writers, so nothing in production writes the payload). The
-// evaluation is a later task of that change.
+// before writers, so nothing in production writes the payload) and the
+// pure evaluator Evaluate (task 4.1, partial: under the current payload
+// version exposure fails or stays incomplete, and never passes).
 //
 // The descriptor is deliberately not part of the production registry
 // (internal/provider/installed). Task 2.1 registers it in installed.Registry()
@@ -40,8 +41,7 @@ const (
 	// Contract is the compatibility.provider value of Trivy bundles.
 	Contract = Name + "/v1"
 	// EvaluatorVersion versions the evaluation semantics of trivy.Evaluate
-	// (task 4.1). No evaluator exists yet; the version is the one that
-	// evaluator ships with.
+	// (task 4.1).
 	EvaluatorVersion = 1
 	// CaptureVersion is the konstapel-trivy/v1 capture payload version
 	// (task 3.3, Payload): the descriptor's capture.read and capture.write.
