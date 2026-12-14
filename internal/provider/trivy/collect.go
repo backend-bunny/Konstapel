@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider"
@@ -42,9 +41,9 @@ import (
 // here can make evidence fresh or exposure pass.
 //
 // The capture payload that retains a Collection, its version and its
-// strict decoder are task 3.3. Trivy stays unregistered: the production
-// registry installs neither the descriptor nor an in-tree implementation,
-// so no production run calls Collect.
+// strict decoder are in capture.go (task 3.3). Trivy stays unregistered:
+// the production registry installs neither the descriptor nor an in-tree
+// implementation, so no production run calls Collect.
 
 // AttributionStatus is how the reports of one frozen container use
 // correlate.
@@ -120,6 +119,12 @@ const (
 	// ReasonReportWriterUnknown: no managed-fields entry owns the report
 	// body, so its writer is unknown.
 	ReasonReportWriterUnknown = "ReportWriterUnknown"
+)
+
+// Report problems that leave the body unread.
+const (
+	problemBodyInvalid = "ReportBodyInvalid"
+	problemBodyMissing = "ReportBodyMissing"
 )
 
 // OperatorFieldManager is the field manager of the operator's report
@@ -600,11 +605,11 @@ func Normalize(object map[string]any, ns provider.Namespace) (Report, error) {
 	}
 	var b rawBody
 	if err := json.Unmarshal(raw, &b); err != nil {
-		problems = append(problems, "ReportBodyInvalid")
+		problems = append(problems, problemBodyInvalid)
 		return finish(r, problems), nil
 	}
 	if b.Report == nil {
-		problems = append(problems, "ReportBodyMissing")
+		problems = append(problems, problemBodyMissing)
 		return finish(r, problems), nil
 	}
 	body := b.Report
@@ -641,11 +646,7 @@ func Normalize(object map[string]any, ns provider.Namespace) (Report, error) {
 	}
 	r.Provenance.Scanner.Name, r.Provenance.Scanner.Vendor, r.Provenance.Scanner.Version = body.Scanner.Name, body.Scanner.Vendor, body.Scanner.Version
 	r.Provenance.ProcessedAt = body.UpdateTimestamp
-	if body.UpdateTimestamp == "" {
-		r.Provenance.ProcessedAtProblem = ReasonEvaluationTimeMissing
-	} else if t, err := time.Parse(time.RFC3339, body.UpdateTimestamp); err != nil || t.IsZero() {
-		r.Provenance.ProcessedAtProblem = ReasonEvaluationTimeInvalid
-	}
+	r.Provenance.ProcessedAtProblem = processedAtProblem(body.UpdateTimestamp)
 	return finish(r, problems), nil
 }
 
@@ -664,9 +665,7 @@ func reportWriters(m rawMeta) ([]ReportWriter, string) {
 			out = append(out, ReportWriter{Manager: f.Manager, Operation: f.Operation, Time: f.Time})
 		}
 	}
-	slices.SortFunc(out, func(a, b ReportWriter) int {
-		return cmp.Or(cmp.Compare(a.Time, b.Time), cmp.Compare(a.Manager, b.Manager), cmp.Compare(a.Operation, b.Operation))
-	})
+	slices.SortFunc(out, compareWriters)
 	if len(out) == 0 {
 		return out, ReasonReportWriterUnknown
 	}
