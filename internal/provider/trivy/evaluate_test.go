@@ -335,7 +335,7 @@ func TestEvaluateOneContainerFails(t *testing.T) {
 	}
 	v1 := observe(t, in)["shop-pod/exposure"]
 	if l := reasonLine(v1, "app"); v1.State != string(collector.Unresolved) ||
-		!strings.Contains(l, "reported: 1 findings at or above High (CVE-1): "+trivy.ReasonOperatorConfigurationUnknown) || strings.Contains(l, trivy.StaleFindingLabel) {
+		!strings.Contains(l, "reported; freshness unverified: 1 findings at or above High (CVE-1): "+trivy.ReasonOperatorConfigurationUnknown) || strings.Contains(l, trivy.StaleFindingLabel) {
 		t.Errorf("payload version 1: %+v", v1)
 	}
 }
@@ -361,7 +361,7 @@ func TestEvaluateFailurePlusMissing(t *testing.T) {
 	// Under payload version 1 the same failure is not usable: nothing
 	// fails, and the finding stays named.
 	v1 := evalShop(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, critical))["shop-pod/exposure"]
-	if !strings.Contains(reasonLine(v1, "app"), "reported: 1 findings at or above High (CVE-2)") {
+	if !strings.Contains(reasonLine(v1, "app"), "reported; freshness unverified: 1 findings at or above High (CVE-2)") {
 		t.Errorf("payload version 1: %+v", v1)
 	}
 }
@@ -748,7 +748,7 @@ func TestEvaluateFreshnessReasons(t *testing.T) {
 				t.Errorf("coverage %+v", cov)
 			}
 			if l := reasonLine(exp, "app"); exp.Outcome != "" || exp.State != string(collector.Unresolved) ||
-				!strings.Contains(l, "reported: 1 findings at or above High (CVE-1): ") || !strings.Contains(l, c.reason) {
+				!strings.Contains(l, "reported; freshness unverified: 1 findings at or above High (CVE-1): ") || !strings.Contains(l, c.reason) {
 				t.Errorf("exposure %+v", exp)
 			}
 		})
@@ -948,7 +948,7 @@ func TestNoExposurePassUnderTheCurrentContract(t *testing.T) {
 				oracle := evaluateExposure(scanEvidence{report: real}, strings.ToUpper(threshold))
 				disallowed := disallowedFindings(real, strings.ToUpper(threshold)) > 0
 				line := reasonLine(exp, "app")
-				label := "reported: "
+				label := trivy.UnverifiedFindingLabel + ": "
 				if at == staleAt {
 					label = trivy.StaleFindingLabel + ": "
 				}
@@ -1156,7 +1156,7 @@ func TestEvaluateRetainedRollout(t *testing.T) {
 			t.Errorf("%s: %+v", key, o)
 		}
 		o = v1[key]
-		if o.Outcome != "" || !strings.Contains(reasonLine(o, "app"), "reported: ") || !strings.Contains(reasonLine(o, "init-os"), "reported: ") {
+		if o.Outcome != "" || !strings.Contains(reasonLine(o, "app"), trivy.UnverifiedFindingLabel) || !strings.Contains(reasonLine(o, "init-os"), trivy.UnverifiedFindingLabel) {
 			t.Errorf("%s under payload version 1: %+v", key, o)
 		}
 	}

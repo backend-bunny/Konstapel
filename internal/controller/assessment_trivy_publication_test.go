@@ -232,7 +232,7 @@ func (e *publishedTrivyEnv) replayedAway(dir string) c2p.Replay {
 // attributable, in the stored and the recomputed evaluation alike. Under
 // owner decision A a payload version 1 report is not usable evidence
 // (design open point O1): its finding is kept beside its blocking reason
-// ("reported: ") and fails nothing.
+// (trivy.UnverifiedFindingLabel) and fails nothing.
 func explained(t *testing.T, rp c2p.Replay, namespaces ...string) {
 	t.Helper()
 	for _, ev := range []collector.Evaluation{rp.Stored, *rp.Recomputed} {
@@ -243,7 +243,7 @@ func explained(t *testing.T, rp c2p.Replay, namespaces ...string) {
 			}
 			for _, ns := range namespaces {
 				if slices.ContainsFunc(o.Reasons, func(s string) bool {
-					return strings.Contains(s, "regular container app of Pod "+ns+"/web-1-x") && strings.Contains(s, "reported: 1 findings at or above Medium (CVE-1)")
+					return strings.Contains(s, "regular container app of Pod "+ns+"/web-1-x") && strings.Contains(s, "reported; freshness unverified: 1 findings at or above Medium (CVE-1)")
 				}) {
 					kept++
 				}

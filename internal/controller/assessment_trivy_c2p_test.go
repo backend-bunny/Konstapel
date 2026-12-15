@@ -182,9 +182,9 @@ func payloadOf(t *testing.T, dir string, reg *provider.Registry) []byte {
 // container whose report lists a finding at or above the threshold. Under
 // owner decision A the finding of a payload version 1 report decides no
 // failure (design open point O1): it is kept in the reasons beside its
-// blocking reason ("reported: ").
+// blocking reason (trivy.UnverifiedFindingLabel).
 func deciding(reasons []string) []string {
-	return slices.DeleteFunc(slices.Clone(reasons), func(r string) bool { return !strings.Contains(r, ": reported: ") })
+	return slices.DeleteFunc(slices.Clone(reasons), func(r string) bool { return !strings.Contains(r, ": reported; freshness unverified: ") })
 }
 
 // cleanTrivyReports are correct reports with no finding for every

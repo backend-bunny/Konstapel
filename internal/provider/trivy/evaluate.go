@@ -131,6 +131,12 @@ const (
 // refreshed, and decides nothing.
 const StaleFindingLabel = "previously reported; current evidence stale"
 
+// UnverifiedFindingLabel labels a disallowed finding of a report whose
+// scan time is unproven where it is shown (owner decision O2): the
+// finding is kept and inspectable, but its freshness is unverified. The
+// label never says the scan is old, because its age is unknown.
+const UnverifiedFindingLabel = "reported; freshness unverified"
+
 // DefaultMinimumSeverity is the exposure threshold when the profile sets
 // none.
 const DefaultMinimumSeverity = "High"
@@ -408,7 +414,7 @@ func (e evaluation) observe(c check, uses []use) provider.ReportingObservation {
 			line += ": " + StaleFindingLabel + ": " + findingsAt(f.stale, c.minimumName)
 		}
 		if len(f.unresolved) > 0 {
-			line += ": reported: " + findingsAt(f.unresolved, c.minimumName)
+			line += ": " + UnverifiedFindingLabel + ": " + findingsAt(f.unresolved, c.minimumName)
 		}
 		if len(reasons) > 0 {
 			line += ": " + strings.Join(reasons, ", ")
