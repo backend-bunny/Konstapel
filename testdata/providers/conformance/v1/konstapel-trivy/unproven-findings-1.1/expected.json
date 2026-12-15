@@ -23,41 +23,35 @@
     {
       "subject": "/v1/pods web-68cc6759ff-d82sl uid=b7e7d43b-ab4b-48cb-bf82-036447ea9a43",
       "check": "coverage",
-      "state": "Rejected"
+      "state": "Unresolved"
     },
     {
       "subject": "/v1/pods web-68cc6759ff-d82sl uid=b7e7d43b-ab4b-48cb-bf82-036447ea9a43",
       "check": "exposure",
-      "state": "Attributable",
-      "raw": "fail",
-      "outcome": "fail",
-      "evaluated": "2026-12-09T10:23:25Z"
+      "state": "Unresolved"
     },
     {
       "subject": "apps/v1/deployments web uid=2918711d-8645-43c7-9d3c-e73a3df39a63",
       "check": "coverage",
-      "state": "Rejected"
+      "state": "Unresolved"
     },
     {
       "subject": "apps/v1/deployments web uid=2918711d-8645-43c7-9d3c-e73a3df39a63",
       "check": "exposure",
-      "state": "Attributable",
-      "raw": "fail",
-      "outcome": "fail",
-      "evaluated": "2026-12-09T10:23:25Z"
+      "state": "Unresolved"
     }
   ],
   "evidence": {
     "completeness": "Incomplete",
     "expected": 4,
-    "attributable": 2,
+    "attributable": 0,
     "missing": 0,
-    "rejected": 2,
-    "unresolved": 0
+    "rejected": 0,
+    "unresolved": 4
   },
   "outcomes": {
     "pass": 0,
-    "fail": 2,
+    "fail": 0,
     "error": 0,
     "skip": 0,
     "acceptedRisk": 0,

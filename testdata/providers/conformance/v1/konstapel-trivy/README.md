@@ -10,15 +10,22 @@ operator, because the task 1.1 capture does not keep managed fields.
 These cases do not show that Trivy is supported. Trivy is not in the production
 registry.
 
-- `superseded-revision-1.1`: `conformance.Run` verifies this case.
-- `persistent-failure/`: the shared suite refuses these cases for one reason
-  only. A failure of the exposure check stays attributable after
-  `maxEvidenceAge` (design Decision 4 rule 5, owner choice 17). The shared
-  suite requires that attributable evidence becomes stale.
-  `TestTrivyConformancePersistentFailure` pins this conflict.
+`conformance.Run` verifies each case:
 
-No case shows a pass of the exposure check or fresh coverage (design seam row
-13). `TestTrivyConformanceNeverPasses` checks this.
+- `superseded-revision-1.1`: the reports of the superseded ReplicaSet do not
+  fill the gap. Every use is `Missing`.
+- `unproven-findings-1.1`: the reports have Critical findings, one minute after
+  the operator processed them. The findings are not usable evidence. Payload
+  version 1 does not prove an evaluation time (owner decision A, design open
+  point O1). Exposure does not fail and does not pass.
+- `stale-findings-1.1`: the reports of the rollout after `maxEvidenceAge`, at
+  the Critical threshold. Both checks are `Rejected` as stale. The findings
+  stay in the reasons with the label "previously reported; current evidence
+  stale". They do not fail.
+
+No case shows an outcome. No case shows a pass or a failure of the exposure
+check, or fresh coverage (design seam row 13, design open point O1).
+`TestTrivyConformanceNeverPasses` checks this.
 
 Regenerate `expected.json` with
 `go test ./internal/provider/trivy -run TestTrivyConformance -update` and

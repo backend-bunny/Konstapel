@@ -44,9 +44,12 @@ func trivyCoverageOf(t *testing.T, dir string) (*coverage.Report, coverage.Files
 // The package of a Trivy run carries the shared coverage report built from
 // its frozen shipped bundle. The report separates three things that must
 // not blur: completeness (scan coverage is incomplete: nothing is
-// attributable), raw violations (exposure fails on both workloads) and the
-// partial mapping (RA-5 automation is "partial", bounded by the authored
-// limits). No control, check or total claims a pass.
+// attributable), raw violations and the partial mapping (RA-5 automation
+// is "partial", bounded by the authored limits). Under owner decision A
+// the reported findings of payload version 1 reports are not usable
+// evidence (design open point O1), so exposure is unresolved on both
+// workloads and the report counts no violation. No control, check or
+// total claims a pass or a failure.
 func TestTrivyPackageCoverageSeparatesCompletenessViolationsAndPartialMappings(t *testing.T) {
 	e := newTrivyEnv(t, trivyRunRegistry(t, nil), trivyOptions{shipped: true})
 	r0, dir := e.published(e.started())
@@ -57,10 +60,10 @@ func TestTrivyPackageCoverageSeparatesCompletenessViolationsAndPartialMappings(t
 	if got := r0.Status.Summary.Coverage; got == nil || got.SHA256 == "" {
 		t.Fatalf("run summary coverage %+v", got)
 	}
-	// Report totals are the owner's: incomplete, two fails, no pass.
+	// Report totals are the owner's: incomplete, no fail, no pass.
 	te := r.TechnicalEvidence
 	if te.State != coverage.EvidenceResolved || te.Evidence.Completeness != publication.Incomplete || te.Evidence.Expected != 4 ||
-		te.Evidence.Attributable != 2 || te.Evidence.Unresolved != 2 || te.Outcomes.Pass != 0 || te.Outcomes.Fail != 2 {
+		te.Evidence.Attributable != 0 || te.Evidence.Unresolved != 4 || te.Outcomes.Pass != 0 || te.Outcomes.Fail != 0 {
 		t.Fatalf("technical evidence %+v %+v", te.Evidence, te.Outcomes)
 	}
 
@@ -108,15 +111,15 @@ func TestTrivyPackageCoverageSeparatesCompletenessViolationsAndPartialMappings(t
 			if ev.Completeness != publication.Incomplete || ev.Attributable != 0 || ev.Unresolved != 2 || out.Pass != 0 || out.Fail != 0 {
 				t.Errorf("scan coverage evidence %+v outcomes %+v", ev, out)
 			}
-		case trivyExposure: // raw violation: complete evidence of two failures
-			if ev.Completeness != publication.Complete || ev.Attributable != 2 || out.Fail != 2 || out.Pass != 0 {
+		case trivyExposure: // reported findings, not usable: incomplete, no failure (owner decision A)
+			if ev.Completeness != publication.Incomplete || ev.Attributable != 0 || ev.Unresolved != 2 || out.Fail != 0 || out.Pass != 0 {
 				t.Errorf("exposure evidence %+v outcomes %+v", ev, out)
 			}
 		default:
 			t.Errorf("unexpected check %s", ch.RuleID)
 		}
 	}
-	if ce := ra5.Evidence; ce == nil || ce.Evidence.Completeness != publication.Incomplete || ce.Outcomes.Pass != 0 || ce.Outcomes.Fail != 2 {
+	if ce := ra5.Evidence; ce == nil || ce.Evidence.Completeness != publication.Incomplete || ce.Outcomes.Pass != 0 || ce.Outcomes.Fail != 0 {
 		t.Fatalf("ra-5 evidence %+v", ra5.Evidence)
 	}
 
@@ -125,7 +128,6 @@ func TestTrivyPackageCoverageSeparatesCompletenessViolationsAndPartialMappings(t
 	for _, want := range []string{
 		"Control ra-5 [partial]",
 		"Evidence: Incomplete; expected 2, attributable 0, missing 0, rejected 0, unresolved 2, stale scopes 0; outcomes pass 0, fail 0",
-		"Evidence: Complete; expected 2, attributable 2, missing 0, rejected 0, unresolved 0, stale scopes 0; outcomes pass 0, fail 2",
 		"Neither check proves full RA-5 implementation",
 		"not a compliance verdict",
 	} {
@@ -198,9 +200,10 @@ func TestTrivyMetricsAreBoundedAndFrameworkNeutral(t *testing.T) {
 	if len(m) == 0 {
 		t.Fatal("no series")
 	}
-	// The raw violation and the incomplete coverage are visible as shared
-	// check states of the closed run, and nothing passes.
-	for state, want := range map[string]float64{"fail": 2, "unresolved": 2, "pass": 0} {
+	// The incomplete evidence is visible as shared check states of the
+	// closed run. Nothing passes, and under owner decision A nothing fails
+	// (design open point O1).
+	for state, want := range map[string]float64{"fail": 0, "unresolved": 4, "pass": 0} {
 		key := `konstapel_binding_assessment_checks{binding="rep",state="` + state + `",view="latest_closed"}`
 		if got := m[key]; got != want {
 			t.Errorf("%s = %v, want %v", key, got, want)

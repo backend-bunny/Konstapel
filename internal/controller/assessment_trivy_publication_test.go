@@ -227,32 +227,30 @@ func (e *publishedTrivyEnv) replayedAway(dir string) c2p.Replay {
 	return rp
 }
 
-// explained requires each workload's exposure observation to fail with
-// the reason of each container that decided it, and its coverage
-// observation to stay unresolved, in the stored and the recomputed
-// evaluation alike.
+// explained requires each workload's exposure observation to keep the
+// finding of each container that reported it, and no observation to be
+// attributable, in the stored and the recomputed evaluation alike. Under
+// owner decision A a payload version 1 report is not usable evidence
+// (design open point O1): its finding is kept beside its blocking reason
+// ("reported: ") and fails nothing.
 func explained(t *testing.T, rp c2p.Replay, namespaces ...string) {
 	t.Helper()
 	for _, ev := range []collector.Evaluation{rp.Stored, *rp.Recomputed} {
-		fails := 0
+		kept := 0
 		for _, o := range ev.Observations {
-			switch {
-			case o.State == collector.Attributable && o.Outcome == "fail":
-				fails++
-				for _, ns := range namespaces {
-					if strings.Contains(strings.Join(o.Reasons, "\n"), "of Pod "+ns+"/") &&
-						!slices.ContainsFunc(o.Reasons, func(s string) bool {
-							return strings.Contains(s, "regular container app of Pod "+ns+"/web-1-x") && strings.Contains(s, "fails: 1 findings at or above Medium (CVE-1)")
-						}) {
-						t.Fatalf("the exposure observation does not name its deciding container: %+v", o)
-					}
+			if o.State == collector.Attributable || o.Outcome != "" {
+				t.Fatalf("payload version 1 evidence decided %+v", o)
+			}
+			for _, ns := range namespaces {
+				if slices.ContainsFunc(o.Reasons, func(s string) bool {
+					return strings.Contains(s, "regular container app of Pod "+ns+"/web-1-x") && strings.Contains(s, "reported: 1 findings at or above Medium (CVE-1)")
+				}) {
+					kept++
 				}
-			case o.State == collector.Attributable:
-				t.Fatalf("an attributable observation that does not fail: %+v", o)
 			}
 		}
-		if fails != len(namespaces) || ev.Outcomes.Fail != len(namespaces) || ev.Outcomes.Pass != 0 {
-			t.Fatalf("%d failing observations, outcomes %+v; want one failing workload per namespace %v", fails, ev.Outcomes, namespaces)
+		if kept != len(namespaces) || ev.Outcomes.Fail != 0 || ev.Outcomes.Pass != 0 {
+			t.Fatalf("%d observations keep the finding, outcomes %+v; want one per namespace %v and no outcome", kept, ev.Outcomes, namespaces)
 		}
 	}
 }
@@ -279,7 +277,7 @@ func TestTrivyPackagesPublishThroughTheSharedPath(t *testing.T) {
 			t.Fatal(err)
 		}
 		if d.PackageKind != publication.KindAssessment || d.Scope.Kind != publication.ScopeBinding || d.Scope.Request != nil ||
-			d.Run != e.ref(r) || d.Evidence.Expected != 4 || d.Outcomes.Pass != 0 || d.Outcomes.Fail != 2 {
+			d.Run != e.ref(r) || d.Evidence.Expected != 4 || d.Outcomes.Pass != 0 || d.Outcomes.Fail != 0 {
 			t.Fatalf("descriptor %s %+v %+v %+v", d.PackageKind, d.Scope, d.Evidence, d.Outcomes)
 		}
 		schemaValid(t, dir)
@@ -316,7 +314,7 @@ func TestTrivyPackagesPublishThroughTheSharedPath(t *testing.T) {
 		}
 		if d.PackageKind != publication.KindAssessment || d.Scope.Kind != publication.ScopeNamespace || d.Scope.Request == nil ||
 			d.Scope.Request.Namespace != "team-a" || d.Scope.Request.NamespaceUID != "uid-team-a" || d.Scope.Request.Name != "nightly" ||
-			d.Evidence.Expected != 2 || d.Outcomes.Pass != 0 || d.Outcomes.Fail != 1 {
+			d.Evidence.Expected != 2 || d.Outcomes.Pass != 0 || d.Outcomes.Fail != 0 {
 			t.Fatalf("descriptor %s %+v %+v %+v", d.PackageKind, d.Scope, d.Evidence, d.Outcomes)
 		}
 		schemaValid(t, dir)
@@ -428,10 +426,14 @@ func TestTamperedTrivyPackagesAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	header, payload := doc.Header, []byte(doc.Payload)
+	// No payload version 1 exposure is attributable (owner decision A,
+	// design open point O1): the edit records an attributable pass for
+	// each unresolved exposure.
 	pass := func(r *external.InTreeRecord) {
+		at := r.EvaluatedAt
 		for i := range r.Results {
 			if r.Results[i].Check == trivyExposure {
-				r.Results[i].Outcome, r.Results[i].Reasons = "pass", nil
+				r.Results[i].State, r.Results[i].Outcome, r.Results[i].Evaluated, r.Results[i].Reasons = collector.Attributable, "pass", &at, nil
 			}
 		}
 	}
@@ -442,7 +444,7 @@ func TestTamperedTrivyPackagesAreRefused(t *testing.T) {
 		want error
 		text string
 	}{
-		"a recorded pass for a failing workload": {func(t *testing.T, dir string) { rewriteTrivyRecord(t, dir, pass) },
+		"a recorded pass for an unresolved workload": {func(t *testing.T, dir string) { rewriteTrivyRecord(t, dir, pass) },
 			nil, "the installed evaluator's results are not the provider record's results"},
 		"a capture without the finding": {func(t *testing.T, dir string) {
 			p := trivyPayloadOf(t, payload)

@@ -4,7 +4,9 @@ package trivy_test
 // outputs of trivy.Evaluate. The test evaluates the fixtures, renders the
 // observations of the Pod and compares them with the marked JSON blocks, so
 // an example cannot drift from the evaluator. Under the current contract no
-// example is a pass, and none is whole-control compliance.
+// example is a pass, and none is whole-control compliance. Under owner
+// decision A (task 4.2) no payload version 1 example fails either; the
+// only failure is the synthetic example with a proven evaluation time.
 
 import (
 	"encoding/json"
@@ -43,9 +45,13 @@ func TestDocumentedTrivyOutcomes(t *testing.T) {
 		return []object{report("shop", "replicaset-web-1-app", "app", digestApp, fs...), report("shop", "replicaset-web-1-init", "init", digestInit)}
 	}
 	want := map[string]any{
-		"complete-but-vulnerable":    documented(evalShop(t, evalAt, "", app(high, low)...)),
-		"stale-but-previously-clean": documented(evalShop(t, staleAt, "", app()...)),
-		"clean-but-unproven":         documented(evalShop(t, evalAt, "", app()...)),
+		"vulnerable-but-unproven":         documented(evalShop(t, evalAt, "", app(high, low)...)),
+		"stale-and-previously-vulnerable": documented(evalShop(t, staleAt, "", app(high, low)...)),
+		"stale-but-previously-clean":      documented(evalShop(t, staleAt, "", app()...)),
+		"clean-but-unproven":              documented(evalShop(t, evalAt, "", app()...)),
+		// Synthetic (task 4.2): a proven evaluation time that payload
+		// version 1 cannot express (design open point O1).
+		"synthetic-vulnerable-beside-missing": documented(evalShopProven(t, evalAt, "", report("shop", "replicaset-web-1-app", "app", digestApp, high, low))),
 	}
 	doc, err := os.ReadFile("../../../docs/assessment-providers.md")
 	if err != nil {
@@ -71,13 +77,14 @@ func TestDocumentedTrivyOutcomes(t *testing.T) {
 	// No example is a pass, and the text claims no support or compliance.
 	for name, v := range got {
 		for _, o := range v.([]any) {
-			if o.(map[string]any)["outcome"] == "pass" {
-				t.Errorf("example %s shows a pass", name)
+			outcome := o.(map[string]any)["outcome"]
+			if outcome == "pass" || outcome == "fail" && !strings.HasPrefix(name, "synthetic-") {
+				t.Errorf("example %s shows %v", name, outcome)
 			}
 		}
 	}
 	text := string(doc)
-	for _, s := range []string{"OlderThanMaxEvidenceAge", "OperatorConfigurationUnknown", "EvaluationTimeInFuture", "ScanProvenanceUnavailable", "maxEvidenceAge", "never requests a rescan"} {
+	for _, s := range []string{"`previously reported; current evidence stale`", "design open point O1", "OlderThanMaxEvidenceAge", "OperatorConfigurationUnknown", "EvaluationTimeInFuture", "ScanProvenanceUnavailable", "maxEvidenceAge", "never requests a rescan"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("the documentation does not name %s", s)
 		}

@@ -35,28 +35,54 @@ import (
 // bound to the inventory by Payload.CheckInventory before anything is
 // evaluated.
 //
-// Exposure (ExposureKind) fails when any report that passes the
+// Only usable evidence decides an outcome (owner decision A,
+// 2026-12-15, task 4.2). A report is usable when it is provably fresh: the
+// operator wrote its body, and a proven evaluation time of its evidence is
+// not after the evaluation time and not older than the frozen
+// maxEvidenceAge. A report is stale (Rejected) when its processing time
+// (processedAt, an upper bound of the scan time by the task 1.3 rule) or
+// its proven evaluation time is older than maxEvidenceAge. Any other
+// report is neither fresh nor stale and stays Unresolved.
+//
+// processedAt is never an evaluation time: the 1.3 contract proves only
+// that the scan was not later, never how much earlier. Payload version 1
+// records nothing else, so it proves no evaluation time and no payload
+// version 1 report is usable (design open point O1). Under payload
+// version 1 exposure can therefore neither pass nor fail. Synthetic tests
+// supply a proven evaluation time through a test-only proof of the
+// freshness decision (evaluate); production passes none.
+//
+// Exposure (ExposureKind) fails when a usable report that passes the
 // correlation rule for a use of the workload (Correlated, Competing or
-// Unresolved, whatever its age or writer) lists a finding whose reported
-// severity is at or above minimumSeverity (default High), fixed or not.
-// Missing or unresolved evidence of other uses never replaces that
-// failure: the failing observation also names them.
+// Unresolved) lists a finding whose reported severity is at or above
+// minimumSeverity (default High), fixed or not. The failure's evaluation
+// time is the oldest proven evaluation time of the usable failing
+// reports. Missing or unresolved evidence of other uses never replaces
+// that failure: the failing observation also names them (incompleteness
+// never hides a failure that usable evidence establishes).
+//
+// A disallowed finding in a report that is not usable never fails and is
+// never erased: the capture keeps it with its attribution and original
+// timestamps, and the observation's reasons name it. A stale report's
+// finding is labelled StaleFindingLabel; a finding in a report that is
+// neither fresh nor stale is named beside its blocking freshness reason
+// (design open point O2). Nothing keeps a stale finding failing until a
+// newer scan clears it (no retain-until-cleared policy).
 //
 // Without a failure, exposure needs, for every use, attributable, fresh,
 // complete and unfiltered evidence with the required scanner provenance.
 // Payload version 1 can state none of that provenance (design seam row
 // 13, "Blocked upstream: scan attribution"): every report's scanner
-// configuration is an Unattributed observation, and freshness needs
-// operator settings that no report records. So under the current contract
-// exposure never passes. It is not attributable, with the reasons of
-// every use, and the provenance limitation stays explicit
+// configuration is an Unattributed observation. So under the current
+// contract exposure never passes. It is not attributable, with the
+// reasons of every use, and the provenance limitation stays explicit
 // (ScannerConfigurationUnknown, OperatorConfigurationUnknown).
 //
 // Coverage (CoverageKind) never reads findings or filtering: a passing
 // coverage check would not prove unfiltered findings. It needs, for every
-// use, an attributed report that is fresh under the task 1.3 rule. Under
-// payload version 1 a report can be stale but never fresh, so coverage is
-// never attributable either; its reasons name each use and why.
+// use, an attributed report that is usable. Under payload version 1 a
+// report can be stale but never fresh, so coverage is never attributable
+// either; its reasons name each use and why.
 //
 // This file holds no passing outcome. A pass needs a payload version
 // that records scan provenance and a new evaluator version.
@@ -65,9 +91,11 @@ import (
 // the provenance reasons of the payload and the inventory reasons of
 // task 3.1.
 const (
-	// ReasonOlderThanMaxEvidenceAge: the report's processing time is older
-	// than the frozen maxEvidenceAge at the evaluation time, so the scan
-	// was too (task 1.3 rule 2).
+	// ReasonOlderThanMaxEvidenceAge: the report's processing time, or its
+	// proven evaluation time, is older than the frozen maxEvidenceAge at
+	// the evaluation time, so the scan was too (task 1.3 rule 2). The
+	// report is stale and Rejected for both checks, whatever it holds
+	// (owner decision A).
 	ReasonOlderThanMaxEvidenceAge = "OlderThanMaxEvidenceAge"
 	// ReasonEvaluationTimeInFuture: the report's processing time is after
 	// the evaluation time (task 1.3 rule 1).
@@ -98,6 +126,11 @@ const (
 	ReasonScanProvenanceUnavailable = "ScanProvenanceUnavailable"
 )
 
+// StaleFindingLabel labels a disallowed finding of stale evidence where
+// it is shown (owner decision A): the finding is kept, never erased or
+// refreshed, and decides nothing.
+const StaleFindingLabel = "previously reported; current evidence stale"
+
 // DefaultMinimumSeverity is the exposure threshold when the profile sets
 // none.
 const DefaultMinimumSeverity = "High"
@@ -121,6 +154,20 @@ const maxNamedFindings = 5
 // it does not know. It returns exactly one observation per expectation of
 // in.Subjects, in subject and check order.
 func Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) {
+	// Payload version 1 proves no evaluation time (design open point O1).
+	return evaluate(in, nil)
+}
+
+// evaluationTimeProof returns a report's proven evaluation time: the
+// time at which its evidence was established, proven by the producer
+// contract. No production contract proves one (design open point O1), so
+// production passes nil. Only synthetic tests pass a proof, and they are
+// not evidence that real Trivy assessments are ready.
+type evaluationTimeProof func(Report) (time.Time, bool)
+
+// evaluate is Evaluate with a proof of evaluation times for the freshness
+// decision; nil proves none.
+func evaluate(in provider.ReportingInput, proof evaluationTimeProof) (provider.ReportingEvaluation, error) {
 	switch {
 	case in.At.IsZero():
 		return provider.ReportingEvaluation{}, fmt.Errorf("%s evaluation needs an explicit evaluation time", Contract)
@@ -162,7 +209,7 @@ func Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) 
 	for _, r := range p.Reports {
 		reports[r.ReportRef] = r
 	}
-	e := evaluation{at: in.At, maxAge: age}
+	e := evaluation{at: in.At, maxAge: age, proof: proof}
 	out := provider.ReportingEvaluation{Observations: []provider.ReportingObservation{}}
 	for _, s := range in.Subjects {
 		uses, err := e.uses(byWorkload[s.NamespaceUID+"/"+s.UID], attributions, reports)
@@ -268,10 +315,12 @@ func usesByWorkload(inv collector.ContainerInventory, subjects []provider.Report
 	return out, nil
 }
 
-// evaluation is one evaluation's frozen time and age bound.
+// evaluation is one evaluation's frozen time and age bound, and the
+// proof of evaluation times (nil in production).
 type evaluation struct {
 	at     time.Time
 	maxAge time.Duration
+	proof  evaluationTimeProof
 }
 
 // use is one container use of a workload with its evidence.
@@ -331,7 +380,7 @@ func label(u collector.ContainerUse) string {
 // observe is the observation of one check over a workload's uses.
 func (e evaluation) observe(c check, uses []use) provider.ReportingObservation {
 	var included, limitations []string
-	var failing [][]string
+	failed := false
 	var evaluated *time.Time
 	lacking := map[collector.ObservationState]bool{}
 	n := 0
@@ -343,18 +392,27 @@ func (e evaluation) observe(c check, uses []use) provider.ReportingObservation {
 		}
 		n++
 		state, reasons := e.lack(c, u)
-		var ids []string
-		if c.kind == ExposureKind {
-			ids, evaluated = e.failing(c, u, evaluated)
-		}
 		line := fmt.Sprintf("%s (%s)", u.label, u.attribution.Status)
-		if len(ids) > 0 {
-			failing = append(failing, ids)
-			line += fmt.Sprintf(": fails: %s", findingsAt(ids, c.minimumName))
+		var f findings
+		if c.kind == ExposureKind {
+			f = e.disallowed(c, u)
+		}
+		if len(f.usable) > 0 {
+			failed = true
+			line += ": fails: " + findingsAt(f.usable, c.minimumName)
+			if evaluated == nil || f.evaluated.Before(*evaluated) {
+				evaluated = f.evaluated
+			}
+		}
+		if len(f.stale) > 0 {
+			line += ": " + StaleFindingLabel + ": " + findingsAt(f.stale, c.minimumName)
+		}
+		if len(f.unresolved) > 0 {
+			line += ": reported: " + findingsAt(f.unresolved, c.minimumName)
 		}
 		if len(reasons) > 0 {
 			line += ": " + strings.Join(reasons, ", ")
-			if len(ids) == 0 {
+			if len(f.usable) == 0 {
 				lacking[state] = true
 			}
 		}
@@ -362,14 +420,10 @@ func (e evaluation) observe(c check, uses []use) provider.ReportingObservation {
 	}
 	reasons := append(included, limitations...)
 	switch {
-	case len(failing) > 0:
-		// An established failure decides, whatever the other uses'
-		// evidence; the reasons name the failing uses and those that lack
-		// evidence.
-		if evaluated == nil {
-			t := e.at
-			evaluated = &t
-		}
+	case failed:
+		// A failure that usable evidence establishes decides, whatever the
+		// other uses' evidence; the reasons name the failing uses and those
+		// that lack evidence. Its time is a proven evaluation time.
 		return provider.ReportingObservation{State: string(collector.Attributable), Outcome: "fail", Evaluated: evaluated, Reasons: reasons}
 	case n == 0:
 		return provider.ReportingObservation{State: string(collector.Unresolved), Reasons: append([]string{ReasonNoIncludedContainerUse}, reasons...)}
@@ -387,7 +441,7 @@ func (e evaluation) observe(c check, uses []use) provider.ReportingObservation {
 
 // lack is why an included use's evidence is not sufficient for the
 // check, and the observation state that lack stands for: Missing,
-// Rejected (only reports that are not usable, or only stale evidence) or
+// Rejected (only reports that are not usable, or stale evidence) or
 // Unresolved. No reason means sufficient evidence, which payload version
 // 1 never gives.
 func (e evaluation) lack(c check, u use) (collector.ObservationState, []string) {
@@ -407,16 +461,18 @@ func (e evaluation) lack(c check, u use) (collector.ObservationState, []string) 
 		state = collector.Missing
 	case Rejected:
 		state = collector.Rejected
-	case Correlated:
-		stale := false
-		for _, r := range u.reports {
-			s, reason := e.freshness(r)
-			stale = stale || s
-			reasons[reason] = true
-		}
-		if stale {
-			state = collector.Rejected
-		}
+	}
+	// Every report that passes the correlation rule states its freshness,
+	// whatever the use's status. A Correlated use with stale evidence is
+	// Rejected, whatever the evidence holds (owner decision A).
+	stale := false
+	for _, r := range u.reports {
+		f := e.freshness(r)
+		stale = stale || f.state == staleEvidence
+		reasons[f.reason] = true
+	}
+	if a.Status == Correlated && stale {
+		state = collector.Rejected
 	}
 	if c.kind == ExposureKind {
 		for _, r := range u.reports {
@@ -428,28 +484,66 @@ func (e evaluation) lack(c check, u use) (collector.ObservationState, []string) 
 	return state, sortedReasons(reasons)
 }
 
-// freshness is the task 1.3 rule for one report at the evaluation time:
-// whether its evidence is stale, and the reason. A report is never fresh
-// under payload version 1: freshness needs operator settings proven to be
-// the scan-time ones (OperatorConfigurationUnknown).
-func (e evaluation) freshness(r Report) (bool, string) {
+// freshnessState is what a report's evidence is at the evaluation time.
+type freshnessState int
+
+const (
+	// unprovenEvidence: not provably fresh and not provably stale (Unresolved).
+	unprovenEvidence freshnessState = iota
+	// staleEvidence: provably older than maxEvidenceAge (Rejected).
+	staleEvidence
+	// usableEvidence: provably fresh, so it can decide an outcome.
+	usableEvidence
+)
+
+// reportFreshness is one report's freshness, its reason (none when
+// usable) and, when usable, its proven evaluation time.
+type reportFreshness struct {
+	state  freshnessState
+	reason string
+	at     time.Time
+}
+
+// freshness is the task 1.3 rule for one report at the evaluation time,
+// as owner decision A applies it. A body the operator did not write is
+// never usable and never provably stale. processedAt is the operator's
+// processing time, an upper bound of the scan time: it can show the
+// evidence stale or from the future, never fresh. Only a proven
+// evaluation time (e.proof) can make a report usable, and none exists
+// under payload version 1 (OperatorConfigurationUnknown, design open
+// point O1).
+func (e evaluation) freshness(r Report) reportFreshness {
 	pv := r.Provenance
 	switch {
 	case pv.WriterProblem != "":
-		return false, pv.WriterProblem
+		return reportFreshness{reason: pv.WriterProblem}
 	case pv.ProcessedAtProblem != "":
-		return false, pv.ProcessedAtProblem
+		return reportFreshness{reason: pv.ProcessedAtProblem}
 	}
-	t, err := time.Parse(time.RFC3339, pv.ProcessedAt)
+	processed, err := time.Parse(time.RFC3339, pv.ProcessedAt)
 	switch {
 	case err != nil:
-		return false, ReasonEvaluationTimeInvalid
-	case t.After(e.at):
-		return false, ReasonEvaluationTimeInFuture
-	case e.at.Sub(t) > e.maxAge:
-		return true, ReasonOlderThanMaxEvidenceAge
+		return reportFreshness{reason: ReasonEvaluationTimeInvalid}
+	case processed.After(e.at):
+		return reportFreshness{reason: ReasonEvaluationTimeInFuture}
+	case e.at.Sub(processed) > e.maxAge:
+		return reportFreshness{state: staleEvidence, reason: ReasonOlderThanMaxEvidenceAge}
 	}
-	return false, ReasonOperatorConfigurationUnknown
+	if e.proof == nil {
+		return reportFreshness{reason: ReasonOperatorConfigurationUnknown}
+	}
+	t, ok := e.proof(r)
+	switch {
+	case !ok:
+		return reportFreshness{reason: ReasonOperatorConfigurationUnknown}
+	case t.After(processed):
+		// The evidence cannot be later than its processing, which is not
+		// after the evaluation time.
+		return reportFreshness{reason: ReasonEvaluationTimeInvalid}
+	case e.at.Sub(t) > e.maxAge:
+		return reportFreshness{state: staleEvidence, reason: ReasonOlderThanMaxEvidenceAge}
+	}
+	return reportFreshness{state: usableEvidence, at: t.UTC()}
 }
 
 // exposureLimitations are the reasons a report cannot establish clean
@@ -482,31 +576,47 @@ func exposureLimitations(r Report) []string {
 	return out
 }
 
-// failing are the IDs, sorted and unique, of the findings at or above the
-// threshold in the reports that pass the correlation rule for u, whatever
-// the use's status or the reports' age. It also returns the evaluation
-// time of the failure so far: the oldest valid processing time of a
-// failing report that is not after the evaluation time.
-func (e evaluation) failing(c check, u use, evaluated *time.Time) ([]string, *time.Time) {
-	var ids []string
+// findings are the IDs, sorted and unique, of a use's findings at or
+// above the threshold in the reports that pass the correlation rule, by
+// the freshness of their report: usable ones fail, stale ones are
+// labelled StaleFindingLabel, and the others are named with their
+// blocking reason. evaluated is the oldest proven evaluation time of a
+// usable failing report.
+type findings struct {
+	usable, stale, unresolved []string
+	evaluated                 *time.Time
+}
+
+func (e evaluation) disallowed(c check, u use) findings {
+	var out findings
 	for _, r := range u.reports {
-		failed := false
+		var ids []string
 		for _, f := range r.Findings {
 			if rank := severityRanks[f.Severity]; rank > 0 && rank >= c.minimum {
 				ids = append(ids, f.VulnerabilityID)
-				failed = true
 			}
 		}
-		if !failed {
+		if len(ids) == 0 {
 			continue
 		}
-		if t, err := time.Parse(time.RFC3339, r.Provenance.ProcessedAt); err == nil && !t.After(e.at) && (evaluated == nil || t.Before(*evaluated)) {
-			t = t.UTC()
-			evaluated = &t
+		switch fr := e.freshness(r); fr.state {
+		case usableEvidence:
+			out.usable = append(out.usable, ids...)
+			if out.evaluated == nil || fr.at.Before(*out.evaluated) {
+				t := fr.at
+				out.evaluated = &t
+			}
+		case staleEvidence:
+			out.stale = append(out.stale, ids...)
+		default:
+			out.unresolved = append(out.unresolved, ids...)
 		}
 	}
-	slices.Sort(ids)
-	return slices.Compact(ids), evaluated
+	for _, ids := range []*[]string{&out.usable, &out.stale, &out.unresolved} {
+		slices.Sort(*ids)
+		*ids = slices.Compact(*ids)
+	}
+	return out
 }
 
 // findingsAt describes failing findings, naming at most maxNamedFindings.
