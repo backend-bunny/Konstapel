@@ -140,9 +140,8 @@ not show whole-control or baseline compliance.
 2. **The team requests an assessment** with the example above. The team
    waits for `Completed`.
 
-3. **The team downloads its package** from the download service. It uses a
-   token that the identity provider issues for the `konstapel-download`
-   audience:
+3. **The team downloads its package** from the download service. The token is
+   for the `konstapel-download` audience:
 
    ```sh
    REQUEST_UID=$(kubectl -n team-a get assessmentrequest nightly-check -o jsonpath='{.metadata.uid}')

@@ -24,7 +24,7 @@ Several things depend on the text of these documents:
 
 The project uses the current issue of the ASD-STE100 specification and dictionary from ASD. Task 1.1 records the issue. The summary in `AGENTS.md` is a short reminder and never replaces the specification.
 
-**Verification gap (the issue is not recorded).** The project does not state an ASD-STE100 issue number or date, because none could be verified. On 2026-12-04 the official site `asd-ste100.org` answered the fetch tool with HTTP 403. The page of ASD Europe on Simplified Technical English (`https://www.asd-europe.org/standards-specifications/simplified-technical-english/`) offers a free download through a request form and does not name an issue. Third-party documentation names an issue and a date, and the maintainer did not confirm them. Do not cite them. The reviewer records the issue from the specification that the reviewer downloads, in this section, before task 4.3.
+**Authority verified for task 4.3 (2026-12-15).** The review uses ASD-STE100 Issue 9, dated 2025-01-15, including part 1 (writing rules) and part 2 (dictionary). The official PDF is at <https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf>. Its SHA-256 is `d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431` (434 PDF pages). The title and copyright pages identify the issue and date. The earlier HTTP 403 and unverified issue were the historical state of task 1.1. The PDF and dictionary are not committed or redistributed. See [the independent review](independent-review.md) for scope, findings, dispositions and limits.
 
 ### 2. A report-only lint: a vendored linter and a thin wrapper
 

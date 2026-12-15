@@ -811,7 +811,7 @@ production.
 **TLS.**
 
 - `tls.mode=certManager`: the chart issues `konstapel-webhook-tls` from the
-  download server's issuer (the chart CA or `tls.certManager.issuerRef`) for
+  download service's issuer (the chart CA or `tls.certManager.issuerRef`) for
   `konstapel-webhook`, `konstapel-webhook.konstapel-system` and
   `konstapel-webhook.konstapel-system.svc`. It annotates both configurations
   with `cert-manager.io/inject-ca-from: konstapel-system/konstapel-webhook`,
@@ -1008,7 +1008,7 @@ self-signed fallback:
 
 - **Certificate.** In `certManager` mode the chart issues
   `konstapel-controller-metrics-tls` from the same issuer as the download
-  server. In `secret` mode, set `metrics.tls.secretName`.
+  service. In `secret` mode, set `metrics.tls.secretName`.
 - **Verified at start.** The controller refuses to start unless the
   certificate chains to `ca.crt`, is valid now and covers the Service name.
 - **Reloaded while serving.** A rotated Secret is served within about a
@@ -1491,7 +1491,7 @@ installs these values against a disposable TLS registry (see
 `AssessmentProvider` registrations
 ([registration, selection and status](integration/external-provider-protocol.md#registration-selection-and-status))
 need the controller's mutual TLS client. The chart wires that client only
-with `externalProviders.enabled` (off by default). with the client enabled,
+with `externalProviders.enabled` (off by default). With the client enabled,
 the controller probes registrations and reports their conditions. With the
 client enabled, runs of bound reporting-only content collect at the endpoint
 of a registration and are evaluated at its evaluator endpoint. This applies

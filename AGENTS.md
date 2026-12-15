@@ -74,8 +74,7 @@ merge workflow above. Report the PR URL and merge result.
   provides them through its website (see the ASD Europe page on Simplified
   Technical English). This summary does not replace them, and the project has not
   checked it against the official text. Do not cite it as text of the
-  specification. The project has not verified which issue of the specification
-  applies.
+  specification. The project uses Issue 9, dated 2025-01-15.
 - Use approved dictionary words with their approved meaning and part of speech.
   Technical names and terms of the domain, such as Kubernetes resource names, are
   allowed. Use one term for one thing in all documents.

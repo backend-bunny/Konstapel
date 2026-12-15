@@ -73,8 +73,8 @@ Run these commands from the repository root, inside the Devbox environment
 
 2. Generate throwaway mutual TLS material. It is one private CA, a
    provider certificate for `reporting.provider.example.test` and a host
-   certificate for `host.konstapel.example.test`. Each certificate has exactly
-   one DNS SAN. The directory of each side has `tls.crt`, `tls.key` and
+   certificate for `host.konstapel.example.test`. The provider certificate and the host certificate each have
+   exactly one DNS SAN. The directory of each side has `tls.crt`, `tls.key` and
    `ca.crt`, the layout of a `kubernetes.io/tls` Secret. The command writes
    the keys only to the scratch directory. Do not commit them:
 
