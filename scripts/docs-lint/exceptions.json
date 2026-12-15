@@ -1,5 +1,5 @@
 {
- "note": "Recorded exceptions for scripts/docs-lint/docs_lint.py --strict. Each entry names a file, a rule, the start of the source line and the number of findings on lines that start with that text. Each reason id points to a reason from the batch findings in openspec/changes/adopt-asd-ste100-documentation/design.md. A finding without an entry fails the check. An entry that does not match exactly fails the check (stale exception).",
+ "note": "Recorded exceptions for scripts/docs-lint/docs_lint.py --strict. Each entry names a file, a rule, the start of the source line and the number of findings on lines that start with that text. Each reason id points to a reason from the batch findings in openspec/changes/archive/2026-12-15-adopt-asd-ste100-documentation/design.md. A finding without an entry fails the check. An entry that does not match exactly fails the check (stale exception).",
  "reasons": {
   "prose-docs/assessment-providers.md-14": "Batch 3.19: The Trivy status blockquote. The lint counts the whole blockquote as one paragraph. It has four quote paragraphs of at most five sentences. The notice is unchanged.",
   "prose-docs/control-coverage.md-82": "Batch 3.8: The Status blockquote is the implementation-status notice, so its content stays. A blank > line splits it in two paragraphs, which the lint does not read.",
