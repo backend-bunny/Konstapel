@@ -115,7 +115,7 @@ func TestReportingEvaluatesWithEvaluate(t *testing.T) {
 		switch {
 		case o.Outcome != "" || o.State == string(collector.Attributable):
 			t.Errorf("%s/%s decided %+v", o.Subject, o.Check, o)
-		case strings.Contains(strings.Join(o.Reasons, "\n"), "reported: "):
+		case strings.Contains(strings.Join(o.Reasons, "\n"), trivy.UnverifiedFindingLabel):
 			reported[ns[o.Subject]] = true
 		}
 	}

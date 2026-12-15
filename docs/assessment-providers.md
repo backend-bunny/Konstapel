@@ -1069,11 +1069,11 @@ The evaluator makes one observation for each workload and check. A failure in th
 
 When evidence is older than `maxEvidenceAge`, both checks are `Rejected`. This is also true when the evidence has a finding at or above `minimumSeverity`. The evaluator does not keep a stale finding as a failure until a new scan clears it.
 
-The capture keeps each finding, its attribution and its original times. The evaluator does not change or remove them, and it does not make their times newer. The reasons show a stale finding with the label `previously reported; current evidence stale`. Other evidence that is not usable keeps its finding in the reasons. The word `reported` and the blocking reason show it.
+The capture keeps each finding, its attribution and its original times. The evaluator does not change or remove them, and it does not make their times newer. The reasons show a stale finding with the label `previously reported; current evidence stale`. A report with an unproven scan time keeps its finding in the reasons with the label `reported; freshness unverified`. The blocking reason shows why. The label does not say that the scan is old, because its age is unknown.
 
 The examples below are outputs of `trivy.Evaluate` for the Pod `shop/web-1-x`. The reports are test reports with test values. The test `TestDocumentedTrivyOutcomes` runs the evaluator and compares each example with its output. The example and the evaluator cannot differ. The evaluation time is one hour after the report time, or two hours and one second after it for the stale examples.
 
-The first example is vulnerable but unproven. Every container has a report, and the `app` report has a High finding. The report is younger than `maxEvidenceAge`, but no proven evaluation time shows that it is fresh. Exposure stays `Unresolved`. The reasons keep the finding with `OperatorConfigurationUnknown`.
+The first example is vulnerable but unproven. Every container has a report, and the `app` report has a High finding. The report is younger than `maxEvidenceAge`, but no proven evaluation time shows that it is fresh. Exposure stays `Unresolved`. The reasons keep the finding with the label `reported; freshness unverified` and with `OperatorConfigurationUnknown`.
 
 <!-- trivy-outcome:vulnerable-but-unproven -->
 ```json
@@ -1083,7 +1083,7 @@ The first example is vulnerable but unproven. Every container has a report, and 
     "state": "Unresolved",
     "reasons": [
       "init container init of Pod shop/web-1-x (Correlated): OperatorConfigurationUnknown, ScannerConfigurationUnknown",
-      "regular container app of Pod shop/web-1-x (Correlated): reported: 1 findings at or above High (CVE-1): OperatorConfigurationUnknown, ScannerConfigurationUnknown"
+      "regular container app of Pod shop/web-1-x (Correlated): reported; freshness unverified: 1 findings at or above High (CVE-1): OperatorConfigurationUnknown, ScannerConfigurationUnknown"
     ]
   },
   {

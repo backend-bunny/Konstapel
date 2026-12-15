@@ -46,7 +46,7 @@ import (
 // freshness rule (owner decision A): under payload version 1 no report is
 // usable evidence (design open point O1), so nothing passes and nothing
 // fails. A correlated finding at or above the threshold is kept in the
-// exposure reasons ("reported: "), and coverage is never attributable.
+// exposure reasons (trivy.UnverifiedFindingLabel), and coverage is never attributable.
 
 const (
 	trivyCoverage = "trivy-image-scan-coverage"
@@ -306,7 +306,7 @@ func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
 		case trivyExposure:
 			if res.State != collector.Unresolved || res.Outcome != "" ||
 				!slices.ContainsFunc(res.Reasons, func(s string) bool {
-					return strings.Contains(s, "regular container app of Pod") && strings.Contains(s, "reported: 1 findings at or above Medium (CVE-1)")
+					return strings.Contains(s, "regular container app of Pod") && strings.Contains(s, "reported; freshness unverified: 1 findings at or above Medium (CVE-1)")
 				}) {
 				t.Fatalf("exposure %+v", res)
 			}
