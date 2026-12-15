@@ -135,6 +135,12 @@ func TestReplayCommandReadsInTreePackages(t *testing.T) {
 	uncaptured := intreetest.WritePackage(t, intreetest.PackageOptions{Root: root, Namespace: true, Uncaptured: "Deadline"})
 	reg := intreetest.InTreeRegistry(t)
 	newer := intreetest.RegistryWith(t, func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, reporttest.Reporting{})
+	// A reader capability without a runtime registration (owner decision
+	// B, task 3.12) replays as the runtime registration does.
+	keep := func(*provider.Descriptor) {}
+	reader := intreetest.ReaderRegistry(t, keep, reporttest.Reporting{})
+	newerReader := intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, reporttest.Reporting{})
+	otherPayload := intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.Capture = provider.CaptureCompatibility{Write: 2, Read: []int{2}} }, reporttest.Reporting{})
 	for name, tc := range map[string]struct {
 		dir     string
 		readers *provider.Registry
@@ -145,6 +151,10 @@ func TestReplayCommandReadsInTreePackages(t *testing.T) {
 		"recomputed":                 {captured.Dir, reg, exitReplayRecomputed, "Recomputed", ""},
 		"without a capture":          {uncaptured.Dir, reg, exitReplayUnavailable, "Unavailable", "closed without a capture (Deadline)"},
 		"without the evaluator":      {captured.Dir, newer, exitReplayUnavailable, "Unavailable", "evaluates with evaluator version 2, not 1"},
+		"reader only, recomputed":    {captured.Dir, reader, exitReplayRecomputed, "Recomputed", ""},
+		"reader only, uncaptured":    {uncaptured.Dir, reader, exitReplayUnavailable, "Unavailable", "closed without a capture (Deadline)"},
+		"reader only, no evaluator":  {captured.Dir, newerReader, exitReplayUnavailable, "Unavailable", "evaluates with evaluator version 2, not 1"},
+		"reader only, other payload": {captured.Dir, otherPayload, exitReplayFailed, "", "reads capture versions [2], not 1"},
 		"the production providers":   {captured.Dir, installed.Registry(), exitReplayFailed, "", "provider konstapel-reporttest/v1 is not installed"},
 		"the production, uncaptured": {uncaptured.Dir, installed.Registry(), exitReplayFailed, "", "provider konstapel-reporttest/v1 is not installed"},
 	} {

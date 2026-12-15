@@ -99,13 +99,17 @@ func ReplayPackage(dir string) (Replay, error) {
 // ReplayPackageWith is ReplayPackage with the given installed providers,
 // for tests with a test registry (one that installs the test-only
 // reporting provider). Production replays with installed.Registry() only.
-func ReplayPackageWith(dir string, readers *provider.Registry) (Replay, error) {
-	if readers == nil {
+// A package is read with the registry's package-reader set
+// (provider.Registry.Readers): its runtime registrations and its reader
+// capabilities (owner decision B, task 3.12).
+func ReplayPackageWith(dir string, reg *provider.Registry) (Replay, error) {
+	if reg == nil {
 		return Replay{}, fmt.Errorf("%w: no installed providers to read it with", collector.ErrUnsupportedCapture)
 	}
+	readers := reg.Readers()
 	if record := filepath.Join(dir, collector.RegisteredRecordFile); fileExists(record) {
 		if inTreeRecord(record) {
-			return ReplayInTree(dir, readers)
+			return replayInTree(dir, readers)
 		}
 		return ReplayRegistered(context.Background(), dir, nil)
 	}
@@ -187,7 +191,16 @@ func inTreeRecord(path string) bool {
 // error wrapping collector.ErrUnsupportedCapture. Nothing reaches a
 // cluster, registry, content cache or scanner, and the evaluation time is
 // the record's.
-func ReplayInTree(dir string, readers *provider.Registry) (Replay, error) {
+//
+// It reads with the registry's package-reader set (Registry.Readers).
+func ReplayInTree(dir string, reg *provider.Registry) (Replay, error) {
+	if reg == nil {
+		return Replay{}, fmt.Errorf("%w: no installed providers to read it with", collector.ErrUnsupportedCapture)
+	}
+	return replayInTree(dir, reg.Readers())
+}
+
+func replayInTree(dir string, readers provider.PackageReaders) (Replay, error) {
 	r, err := external.ReplayInTree(dir, readers)
 	if err != nil {
 		return Replay{}, err

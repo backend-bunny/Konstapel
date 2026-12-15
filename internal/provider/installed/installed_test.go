@@ -45,6 +45,12 @@ func TestProductionRegistryIsKyvernoOnly(t *testing.T) {
 			t.Errorf("%s is test-only", d.Contract())
 		}
 	}
+	// No package-reader capability is installed without its runtime
+	// registration yet (owner decision B: task 3.14 installs Trivy's), so
+	// production reads exactly what it runs.
+	if got := r.Readers().Contracts(); !slices.Equal(got, r.Contracts()) {
+		t.Fatalf("production reads %v, runs %v", got, r.Contracts())
+	}
 }
 
 // The registry describes the identity Konstapel already enforces; it does

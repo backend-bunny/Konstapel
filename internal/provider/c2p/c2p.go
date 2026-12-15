@@ -57,7 +57,8 @@ const prototypePayload = 1
 // Provider is the dispatching C2P provider.
 type Provider struct {
 	// Readers is the installed compatibility captures are read against;
-	// nil is the production registry.
+	// nil is the production registry. A *provider.Registry reads with its
+	// package-reader set (provider.Registry.Readers).
 	Readers collector.CaptureReaders
 	impl    policy.Provider
 }
@@ -88,6 +89,12 @@ func (p *Provider) dispatch(path string) (policy.Provider, error) {
 	readers := p.Readers
 	if readers == nil {
 		readers = installed.Registry()
+	}
+	if reg, ok := readers.(*provider.Registry); ok && reg != nil {
+		// A registry converts with its package-reader set: its runtime
+		// registrations and its reader capabilities (owner decision B,
+		// task 3.12).
+		readers = reg.Readers()
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -128,8 +135,8 @@ func (p *Provider) dispatch(path string) (policy.Provider, error) {
 // refused: the plugin converts only what this build evaluates with the
 // recorded evaluator, as for every other capture.
 func inTreeSnapshot(path string, readers collector.CaptureReaders) (policy.Provider, error) {
-	reg, ok := readers.(*provider.Registry)
-	if !ok || reg == nil {
+	reg, ok := readers.(provider.PackageReaders)
+	if !ok || provider.NoReaders(reg) {
 		return nil, fmt.Errorf("%w: an in-tree provider's capture is converted only with an installed provider registry", collector.ErrUnsupportedCapture)
 	}
 	if filepath.Base(path) != collector.CaptureFile {

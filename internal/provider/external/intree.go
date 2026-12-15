@@ -520,19 +520,25 @@ func (r InTreeRecord) Derive() (collector.Evaluation, error) {
 // and every recorded check is of one of its kinds. Every refusal wraps
 // collector.ErrUnsupportedCapture. Nothing falls back to another
 // provider, version or shape.
-func (r InTreeRecord) CheckInstalled(readers *provider.Registry) error {
+//
+// The readers decide what "installed" means (owner decision B, task
+// 3.12): the in-tree run passes its registry, so only a runtime
+// registration is installed for it; storage validation, offline replay
+// and C2P conversion pass the registry's reader set
+// (provider.Registry.Readers), which also holds the reader capabilities.
+func (r InTreeRecord) CheckInstalled(readers provider.PackageReaders) error {
 	return r.checkInstalled(readers, true)
 }
 
 // checkInstalled is CheckInstalled; without evaluator it does not check
 // the evaluator version, which offline replay reports instead
 // (ReplayInTree).
-func (r InTreeRecord) checkInstalled(readers *provider.Registry, evaluator bool) error {
+func (r InTreeRecord) checkInstalled(readers provider.PackageReaders, evaluator bool) error {
 	p := r.Provider
 	fail := func(format string, a ...any) error {
 		return fmt.Errorf("%w: %s payload %d evaluator %d: %s", collector.ErrUnsupportedCapture, p.Contract, p.PayloadVersion, p.EvaluatorVersion, fmt.Sprintf(format, a...))
 	}
-	if readers == nil {
+	if provider.NoReaders(readers) {
 		return fail("no installed providers to read it with")
 	}
 	d, serr := readers.Lookup(p.Contract)
@@ -568,20 +574,20 @@ func (r InTreeRecord) checkInstalled(readers *provider.Registry, evaluator bool)
 // whose header is exactly the record's provider identity, evaluated with
 // an installed evaluator version (CheckEvaluator). Every other capture is
 // refused, never read as another provider's or version's.
-func ReadInTreeCapture(raw []byte, r InTreeRecord, readers *provider.Registry) (collector.CaptureDocument, error) {
+func ReadInTreeCapture(raw []byte, r InTreeRecord, readers provider.PackageReaders) (collector.CaptureDocument, error) {
 	return readInTreeCapture(raw, r, readers, true)
 }
 
 // readInTreeCapture is ReadInTreeCapture; without evaluator it does not
 // check the evaluator version.
-func readInTreeCapture(raw []byte, r InTreeRecord, readers *provider.Registry, evaluator bool) (collector.CaptureDocument, error) {
+func readInTreeCapture(raw []byte, r InTreeRecord, readers provider.PackageReaders, evaluator bool) (collector.CaptureDocument, error) {
 	var probe struct {
 		Registration json.RawMessage `json:"registration"`
 	}
 	if json.Unmarshal(raw, &probe) == nil && probe.Registration != nil {
 		return collector.CaptureDocument{}, fmt.Errorf("%w: %s records a registration; an in-tree provider's capture records none", ErrRemoteIdentity, collector.CaptureFile)
 	}
-	if readers == nil {
+	if provider.NoReaders(readers) {
 		return collector.CaptureDocument{}, fmt.Errorf("%w: no installed providers to read it with", collector.ErrUnsupportedCapture)
 	}
 	doc, err := collector.ReadCapture(raw, readers)
@@ -672,13 +678,13 @@ type InTreePackage struct {
 // evaluation must be one evaluation of the record's view and exactly the
 // derivation of the recorded results (Derive). It evaluates nothing:
 // Recompute does.
-func ReadInTreePackage(dir string, readers *provider.Registry) (InTreePackage, error) {
+func ReadInTreePackage(dir string, readers provider.PackageReaders) (InTreePackage, error) {
 	return readInTreePackage(dir, readers, true)
 }
 
 // readInTreePackage is ReadInTreePackage; without evaluator it does not
 // check the evaluator version (ReplayInTree reports it instead).
-func readInTreePackage(dir string, readers *provider.Registry, evaluator bool) (InTreePackage, error) {
+func readInTreePackage(dir string, readers provider.PackageReaders, evaluator bool) (InTreePackage, error) {
 	d, err := publication.LoadDescriptor(dir)
 	if err != nil {
 		return InTreePackage{}, err
@@ -736,7 +742,7 @@ func readInTreePackage(dir string, readers *provider.Registry, evaluator bool) (
 // evaluation of the view. A package without a capture has nothing to
 // evaluate (collector.ErrReevaluationUnavailable), and one whose
 // evaluator is not installed is refused (collector.ErrUnsupportedCapture).
-func (p InTreePackage) Recompute(readers *provider.Registry) (collector.Evaluation, error) {
+func (p InTreePackage) Recompute(readers provider.PackageReaders) (collector.Evaluation, error) {
 	rec := p.Record
 	if u := rec.Uncaptured; u != nil {
 		return collector.Evaluation{}, fmt.Errorf("%w: the collection closed without a capture (%s), so there is nothing to evaluate", collector.ErrReevaluationUnavailable, u.Reason)
@@ -744,7 +750,7 @@ func (p InTreePackage) Recompute(readers *provider.Registry) (collector.Evaluati
 	if err := p.Capture.CheckEvaluator(readers); err != nil {
 		return collector.Evaluation{}, err
 	}
-	impl, err := readers.Reporting(rec.Provider.Contract)
+	impl, err := readers.ReportingReader(rec.Provider.Contract)
 	if err != nil {
 		return collector.Evaluation{}, fmt.Errorf("%w: %s: %w", collector.ErrUnsupportedCapture, p.Capture.Header, err)
 	}
@@ -778,7 +784,7 @@ func (p InTreePackage) Recompute(readers *provider.Registry) (collector.Evaluati
 // namespace extractor (provider.Reporting.Extractor) and checked by
 // projection.Check. A provider without an extractor for the payload has no
 // namespace packages. It reads only the package and evaluates nothing.
-func (p InTreePackage) CheckNamespace(readers *provider.Registry) error {
+func (p InTreePackage) CheckNamespace(readers provider.PackageReaders) error {
 	rec, d := p.Record, p.Descriptor
 	ns, err := NamespaceRecordScope(d, rec.View, rec.Withheld, rec.Diagnostics)
 	if err != nil {
@@ -806,10 +812,10 @@ func (p InTreePackage) CheckNamespace(readers *provider.Registry) error {
 		}
 	}
 	if rec.Uncaptured == nil {
-		if readers == nil {
+		if provider.NoReaders(readers) {
 			return fmt.Errorf("namespace scope: %w: no installed providers to read it with", collector.ErrUnsupportedCapture)
 		}
-		impl, err := readers.Reporting(rec.Provider.Contract)
+		impl, err := readers.ReportingReader(rec.Provider.Contract)
 		if err != nil {
 			return fmt.Errorf("namespace scope: %w", err)
 		}
@@ -873,7 +879,7 @@ type InTreeReplay struct {
 // check kinds), and a captured package whose provider has no in-tree
 // implementation. Nothing falls back to Kyverno, to another provider or
 // to another version.
-func ReplayInTree(dir string, readers *provider.Registry) (InTreeReplay, error) {
+func ReplayInTree(dir string, readers provider.PackageReaders) (InTreeReplay, error) {
 	p, err := readInTreePackage(dir, readers, false)
 	if err != nil {
 		return InTreeReplay{}, err
@@ -882,7 +888,7 @@ func ReplayInTree(dir string, readers *provider.Registry) (InTreeReplay, error) 
 	if rec.Uncaptured == nil {
 		// A captured package is read with its provider's in-tree
 		// implementation: its extractor discloses, its evaluator recomputes.
-		if _, err := readers.Reporting(rec.Provider.Contract); err != nil {
+		if _, err := readers.ReportingReader(rec.Provider.Contract); err != nil {
 			return InTreeReplay{}, fmt.Errorf("%w: %s: %w", collector.ErrUnsupportedCapture, p.Capture.Header, err)
 		}
 	}

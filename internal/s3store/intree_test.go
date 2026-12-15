@@ -77,6 +77,46 @@ func TestInTreePackagesValidate(t *testing.T) {
 	}
 }
 
+// A reader capability installed without a runtime registration (owner
+// decision B, task 3.12) validates every kind of package exactly as the
+// runtime registration does, and refuses a payload, evaluator or contract
+// version it does not read, explicitly.
+func TestReaderOnlyInstallationValidatesInTreePackages(t *testing.T) {
+	keep := func(*provider.Descriptor) {}
+	runtime, reader := intreetest.InTreeRegistry(t), intreetest.ReaderRegistry(t, keep, reporttest.Reporting{})
+	if got := reader.ReportingContracts(); len(got) != 0 {
+		t.Fatalf("the reader-only registry writes %v", got)
+	}
+	for name, o := range inTreeKinds() {
+		t.Run(name, func(t *testing.T) {
+			p := writeInTree(t, o)
+			want, err := s3store.ValidatePackageWith(p.Dir, runtime)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := s3store.ValidatePackageWith(p.Dir, reader)
+			if err != nil {
+				t.Fatalf("the reader capability does not validate the package: %v", err)
+			}
+			if a, b := mustJSON(t, got), mustJSON(t, want); !bytes.Equal(a, b) {
+				t.Fatalf("descriptor %s, runtime %s", a, b)
+			}
+			for refusal, tc := range map[string]struct {
+				reg  *provider.Registry
+				want string
+			}{
+				"another contract version":  {intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.Version = 2 }, reporttest.Reporting{}), "is not installed; this build installs konstapel-reporttest/v2"},
+				"another payload version":   {intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.Capture = provider.CaptureCompatibility{Write: 2, Read: []int{2}} }, reporttest.Reporting{}), "reads capture versions [2], not 1"},
+				"another evaluator version": {intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, reporttest.Reporting{}), "evaluates with evaluator version 2, not 1"},
+			} {
+				if _, err := s3store.ValidatePackageWith(p.Dir, tc.reg); !errors.Is(err, collector.ErrUnsupportedCapture) || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("%s: %v, want %q", refusal, err, tc.want)
+				}
+			}
+		})
+	}
+}
+
 // The production registry installs no in-tree reporting-only provider, so
 // it refuses every test-only provider's package as an unsupported
 // provider, captured or not.

@@ -250,6 +250,30 @@ func RegistryWith(t testing.TB, f func(d *provider.Descriptor), impl provider.Re
 	return r
 }
 
+// ReaderRegistry is a test registry that runtime-registers only the
+// production Kyverno provider (the default) and installs the synthetic
+// provider, its descriptor changed by f, as a package reader only
+// (provider.Registry.WithReaders, owner decision B): impl's evaluator and
+// extractor, and no collection, since the reader holds impl only as a
+// provider.ReportingReader.
+func ReaderRegistry(t testing.TB, f func(d *provider.Descriptor), impl provider.ReportingReader) *provider.Registry {
+	t.Helper()
+	d := reporttest.Descriptor()
+	f(&d)
+	r, err := provider.New(kyverno.Contract, kyverno.Descriptor())
+	if err == nil {
+		r, err = r.WithReaders(provider.ReaderCapability{Descriptor: d, Reader: ReaderOnly{impl}})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// ReaderOnly exposes only the package-reader methods of an in-tree
+// implementation, so a reader capability built from it cannot collect.
+type ReaderOnly struct{ provider.ReportingReader }
+
 // RewriteRecord edits the package's record and, so that the edit is not
 // caught by the stored-evaluation check alone, its stored evaluation to
 // the edited record's derivation.
