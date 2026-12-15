@@ -273,19 +273,6 @@
     "reason": null
   },
   {
-    "id": "F022",
-    "sample": 42,
-    "file": "docs/integration/availability.md",
-    "section": "Client retry",
-    "sentence": "Retrying does not help.",
-    "category": 1,
-    "severity": "rule",
-    "authority": "3.5",
-    "suggested_fix": "Use “A retry does not help.”",
-    "disposition": "Recorded — R",
-    "reason": null
-  },
-  {
     "id": "F023",
     "sample": 43,
     "file": "docs/integration/availability.md",
