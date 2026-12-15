@@ -17,7 +17,7 @@ runs:
   steps:
     - uses: jetify-com/devbox-install-action@05e954310554b6122a26b4880d69937f61b1eb2e # v0.16.0
       with:
-        devbox-version: '0.23.0'
+        devbox-version: '0.23.1'
         enable-cache: 'true'
     # Go keys cached cgo output by compiler version, not by its Nix store
     # path, and runtime/cgo records the C toolchain's glibc loader path. A
