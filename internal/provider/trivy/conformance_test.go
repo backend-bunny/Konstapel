@@ -15,9 +15,11 @@ package trivy_test
 // installed.Registry().
 //
 // Under the current contract (payload version 1, design seam row 13)
-// nothing passes. No case asserts an exposure pass or fresh, attributable
-// coverage, and TestTrivyConformanceNeverPasses pins that for every case
-// at its own time and later.
+// nothing passes, and under owner decision A nothing fails either:
+// payload version 1 proves no evaluation time, so no evidence is usable
+// (design open point O1). No case asserts an outcome or fresh,
+// attributable coverage, and TestTrivyConformanceNeverPasses pins that for
+// every case at its own time and later.
 
 import (
 	"bytes"
@@ -576,106 +578,28 @@ func TestTrivyConformance(t *testing.T) {
 // conformance.RunMutations is not run for Trivy: it requires every
 // deliberate regression to be exposed by some case, and some regressions
 // need evidence that Trivy under the current contract never gives (an
-// attributable unknown or not applicable outcome) or that the shared
-// staleness rule refuses (an attributable failure, see
-// TestTrivyConformancePersistentFailure). Recording that needs a harness
-// design change (task 4.5 evidence, owner decision pending).
+// attributable outcome, or an attributable unknown or not applicable
+// outcome). The reviewed outcome-capability declaration (owner decision
+// D, task 4.6) and design open point O4 decide how the harness records
+// that.
 
-// persistentFailureCases are the real task 1.1 cases that the shared
-// suite refuses for one reason only: an established exposure failure stays
-// attributable with the failing report's processing time after the
-// evidence-age limit (design Decision 4 rule 5 and owner choice 17), and
-// the shared suite requires attributable evidence to become stale. They
-// are outside conformanceCases' case directories, so conformance.Run does
-// not read them.
-const persistentFailureCases = conformanceCases + "/persistent-failure"
-
-// The conflict is pinned: each persistent-failure case breaks only the
-// stale-evidence rule, only for failing exposure observations, and its
-// result is the reviewed golden. Every other check of the suite passes.
-// When the harness or the evaluator changes, this test fails and the
-// cases move.
-func TestTrivyConformancePersistentFailure(t *testing.T) {
-	root := conformanceRoot(t)
-	a := trivyAdapter{root: root}
-	dirs, err := conformance.Dirs(filepath.Join(root, persistentFailureCases))
-	if err != nil || len(dirs) == 0 {
-		t.Fatalf("cases %v: %v", dirs, err)
-	}
-	run, err := conformance.Dirs(filepath.Join(root, conformanceCases))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range dirs {
-		t.Run(filepath.Base(dir), func(t *testing.T) {
-			if slices.Contains(run, dir) {
-				t.Fatalf("%s is also a conformance.Run case", dir)
-			}
-			c, want, err := conformance.Load(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, errs := conformance.Check(a, c)
-			errs = append(errs, conformance.CheckLifecycle(a, c)...)
-			errs = append(errs, conformance.CheckProjection(a, c)...)
-			if k := conformance.Kinds(errs); !slices.Equal(k, []conformance.Kind{conformance.KindStaleEvidence}) {
-				t.Errorf("violation kinds %q, want only %q: %v", k, conformance.KindStaleEvidence, errs)
-			}
-			failing := 0
-			for _, o := range got.Observations {
-				if o.State == conformance.Attributable {
-					failing++
-					if o.Check != conformanceExposure || o.Outcome != conformance.Fail {
-						t.Errorf("attributable %+v is not a failing exposure", o)
-					}
-				}
-			}
-			if failing == 0 {
-				t.Error("no failing exposure: the case belongs to conformance.Run")
-			}
-			for _, e := range errs {
-				if !strings.Contains(e.Error(), " / "+conformanceExposure+": ") {
-					t.Errorf("violation outside a failing exposure: %v", e)
-				}
-			}
-			if *updateConformance {
-				if err := conformance.Write(dir, got); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			if want == nil {
-				t.Fatalf("%s has no %s; run with -update after reviewing the case", dir, conformance.ExpectedFile)
-			}
-			g, _ := json.Marshal(got)
-			w, _ := json.Marshal(want)
-			if !bytes.Equal(g, w) {
-				t.Errorf("result differs from %s:\n%s", conformance.ExpectedFile, g)
-			}
-		})
-	}
-}
-
-// Under the current contract nothing passes (seam row 13): no golden and
-// no evaluation of any case, at its own time or a day later, states a pass
-// or attributable coverage, and none is complete.
+// Under the current contract nothing passes (seam row 13) and nothing
+// fails (owner decision A, design open point O1): no golden and no
+// evaluation of any case, at its own time or a day later, states an
+// outcome or attributable evidence, and none is complete.
 func TestTrivyConformanceNeverPasses(t *testing.T) {
 	root := conformanceRoot(t)
 	a := trivyAdapter{root: root}
-	var dirs []string
-	for _, r := range []string{conformanceCases, persistentFailureCases} {
-		ds, err := conformance.Dirs(filepath.Join(root, r))
-		if err != nil || len(ds) == 0 {
-			t.Fatalf("cases under %s %v: %v", r, ds, err)
-		}
-		dirs = append(dirs, ds...)
+	dirs, err := conformance.Dirs(filepath.Join(root, conformanceCases))
+	if err != nil || len(dirs) < 3 {
+		t.Fatalf("cases under %s %v: %v", conformanceCases, dirs, err)
 	}
 	for _, dir := range dirs {
 		c, want, err := conformance.Load(dir)
 		if err != nil || want == nil {
 			t.Fatalf("%s: %v (golden present: %t)", dir, err, want != nil)
 		}
-		if want.Outcomes.Pass != 0 || want.Evidence.Completeness == publication.Complete {
+		if want.Outcomes.Pass != 0 || want.Outcomes.Fail != 0 || want.Evidence.Attributable != 0 || want.Evidence.Completeness == publication.Complete {
 			t.Errorf("%s: golden states %+v, %+v", dir, want.Outcomes, want.Evidence)
 		}
 		obs := slices.Clone(want.Observations)
@@ -687,7 +611,7 @@ func TestTrivyConformanceNeverPasses(t *testing.T) {
 			obs = append(obs, ev.Observations...)
 		}
 		for _, o := range obs {
-			if o.Outcome == conformance.Pass || (o.Check == conformanceCoverage && o.State == conformance.Attributable) {
+			if o.Outcome != "" || o.State == conformance.Attributable {
 				t.Errorf("%s: %+v", dir, o)
 			}
 		}

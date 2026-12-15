@@ -1051,33 +1051,39 @@ Konstapel does not guess a result for them. A namespace outside the scope has no
 
 This text describes what `trivy.Evaluate` returns today. The provider is not registered. The evaluator never starts in a release. The text is not a support claim.
 
-Under the current contract the evaluator never gives an exposure pass. It never gives `Attributable` coverage. The scan time, the database and the scan settings are not recorded, so a clean report cannot prove a clean result. A failure needs only one finding, so a failure stays possible. Fresh coverage is blocked upstream. See the [scan attribution investigation](../openspec/changes/add-trivy-vulnerability-assessment/design.md#scan-attribution-investigation-owner-2026-12-11).
+Under the current contract the evaluator never gives an outcome. It never gives an exposure pass, and it never gives an exposure failure. It never gives `Attributable` coverage.
+
+Only usable evidence can give an outcome. Usable evidence is evidence that is fresh, and a proven evaluation time must show that it is fresh. The `processedAt` time of a report shows only the latest possible scan time. It can show that a report is stale. It cannot show that a report is fresh.
+
+Payload version 1 records no other time, so no Trivy report is usable evidence (design open point O1). A finding at or above `minimumSeverity` stays in the reasons, but it does not fail the check. The scan time, the database and the scan settings are not recorded, so a clean report also cannot prove a clean result. Fresh coverage is blocked upstream. See the [owner decisions of 2026-12-15](../openspec/changes/add-trivy-vulnerability-assessment/design.md#owner-decisions-2026-12-15) and the [scan attribution investigation](../openspec/changes/add-trivy-vulnerability-assessment/design.md#scan-attribution-investigation-owner-2026-12-11).
 
 Three questions stay separate.
 
 | Question | Answer in the evidence | Meaning |
 | --- | --- | --- |
-| What is the outcome of a check? | `Attributable` with `fail` | A report shows a finding at or above `minimumSeverity`. The finding is a fact, whatever the age of the report. |
-| Is the evidence complete? | `Missing`, `Rejected` or `Unresolved` | At least one expected container has no usable evidence. The check has no outcome. |
+| What is the outcome of a check? | `Attributable` with `fail` | Usable evidence shows a finding at or above `minimumSeverity`. Under payload version 1 no evidence is usable, so this answer does not occur. |
+| Is the evidence complete? | `Missing`, `Rejected` or `Unresolved` | At least one expected container has no usable evidence. The check has no outcome. Stale evidence is `Rejected`, also when it has a finding. |
 | Does the check apply? | `Excluded` or `Unsupported` use | A Windows container or an ephemeral container is outside the evidence. The use stays visible as a limitation. |
 
-The evaluator makes one observation for each workload and check. A failure in one container fails the exposure check of the workload. A clean container does not hide it. A clean report is never a pass. A failure does not state the compliance of a control or of a workload.
+The evaluator makes one observation for each workload and check. A failure in the usable evidence of one container fails the exposure check of the workload. A container without evidence does not hide that failure. A clean report is never a pass. A failure does not state the compliance of a control or of a workload.
 
-The examples below are outputs of `trivy.Evaluate` for the Pod `shop/web-1-x`. The reports are test reports with test values. The test `TestDocumentedTrivyOutcomes` runs the evaluator and compares each example with its output. The example and the evaluator cannot differ. The evaluation time is one hour after the report time, or two hours and one second after it for the stale example.
+When evidence is older than `maxEvidenceAge`, both checks are `Rejected`. This is also true when the evidence has a finding at or above `minimumSeverity`. The evaluator does not keep a stale finding as a failure until a new scan clears it.
 
-The first example is complete but vulnerable. Every container has a report, and the `app` report has a High finding. Exposure fails. Coverage stays `Unresolved`, because no report proves the scan settings.
+The capture keeps each finding, its attribution and its original times. The evaluator does not change or remove them, and it does not make their times newer. The reasons show a stale finding with the label `previously reported; current evidence stale`. Other evidence that is not usable keeps its finding in the reasons. The word `reported` and the blocking reason show it.
 
-<!-- trivy-outcome:complete-but-vulnerable -->
+The examples below are outputs of `trivy.Evaluate` for the Pod `shop/web-1-x`. The reports are test reports with test values. The test `TestDocumentedTrivyOutcomes` runs the evaluator and compares each example with its output. The example and the evaluator cannot differ. The evaluation time is one hour after the report time, or two hours and one second after it for the stale examples.
+
+The first example is vulnerable but unproven. Every container has a report, and the `app` report has a High finding. The report is younger than `maxEvidenceAge`, but no proven evaluation time shows that it is fresh. Exposure stays `Unresolved`. The reasons keep the finding with `OperatorConfigurationUnknown`.
+
+<!-- trivy-outcome:vulnerable-but-unproven -->
 ```json
 [
   {
     "check": "exposure",
-    "state": "Attributable",
-    "outcome": "fail",
-    "evaluated": "2026-12-14T10:00:00Z",
+    "state": "Unresolved",
     "reasons": [
       "init container init of Pod shop/web-1-x (Correlated): OperatorConfigurationUnknown, ScannerConfigurationUnknown",
-      "regular container app of Pod shop/web-1-x (Correlated): fails: 1 findings at or above High (CVE-1): OperatorConfigurationUnknown, ScannerConfigurationUnknown"
+      "regular container app of Pod shop/web-1-x (Correlated): reported: 1 findings at or above High (CVE-1): OperatorConfigurationUnknown, ScannerConfigurationUnknown"
     ]
   },
   {
@@ -1091,7 +1097,31 @@ The first example is complete but vulnerable. Every container has a report, and 
 ]
 ```
 
-The second example is stale but previously clean. The reports have no finding, but they are older than the default `maxEvidenceAge` of 2 hours. Both checks are `Rejected` with `OlderThanMaxEvidenceAge`. An old clean report does not show the present state of the image.
+The second example is stale and previously vulnerable. These are the same reports, but they are older than the default `maxEvidenceAge` of 2 hours. Both checks are `Rejected` with `OlderThanMaxEvidenceAge`. Exposure does not fail. The reasons keep the finding with the label `previously reported; current evidence stale`.
+
+<!-- trivy-outcome:stale-and-previously-vulnerable -->
+```json
+[
+  {
+    "check": "exposure",
+    "state": "Rejected",
+    "reasons": [
+      "init container init of Pod shop/web-1-x (Correlated): OlderThanMaxEvidenceAge, ScannerConfigurationUnknown",
+      "regular container app of Pod shop/web-1-x (Correlated): previously reported; current evidence stale: 1 findings at or above High (CVE-1): OlderThanMaxEvidenceAge, ScannerConfigurationUnknown"
+    ]
+  },
+  {
+    "check": "coverage",
+    "state": "Rejected",
+    "reasons": [
+      "init container init of Pod shop/web-1-x (Correlated): OlderThanMaxEvidenceAge",
+      "regular container app of Pod shop/web-1-x (Correlated): OlderThanMaxEvidenceAge"
+    ]
+  }
+]
+```
+
+The third example is stale but previously clean. The reports have no finding, but they are older than the default `maxEvidenceAge` of 2 hours. Both checks are `Rejected` with `OlderThanMaxEvidenceAge`. An old clean report does not show the present state of the image.
 
 <!-- trivy-outcome:stale-but-previously-clean -->
 ```json
@@ -1115,7 +1145,7 @@ The second example is stale but previously clean. The reports have no finding, b
 ]
 ```
 
-The third example is a recent clean report. It is not a pass. The report is younger than `maxEvidenceAge`, but the operator settings of the scan are unknown. Both checks stay `Unresolved` with `OperatorConfigurationUnknown`.
+The fourth example is a recent clean report. It is not a pass. The report is younger than `maxEvidenceAge`, but the operator settings of the scan are unknown. Both checks stay `Unresolved` with `OperatorConfigurationUnknown`.
 
 <!-- trivy-outcome:clean-but-unproven -->
 ```json
@@ -1139,15 +1169,43 @@ The third example is a recent clean report. It is not a pass. The report is youn
 ]
 ```
 
+The fifth example is synthetic. No payload version 1 input gives this result. The test gives the evaluator a proven evaluation time for each report, equal to its `processedAt` time. No producer contract proves this time today. The example shows the rule for usable evidence, and it does not show that Trivy assessments are ready.
+
+The `app` report has a High finding, and the `init` container has no report. Exposure fails at the proven evaluation time. Coverage is `Missing` and names the `init` container. The missing evidence does not hide the failure.
+
+<!-- trivy-outcome:synthetic-vulnerable-beside-missing -->
+```json
+[
+  {
+    "check": "exposure",
+    "state": "Attributable",
+    "outcome": "fail",
+    "evaluated": "2026-12-14T10:00:00Z",
+    "reasons": [
+      "init container init of Pod shop/web-1-x (Missing): ReportMissing",
+      "regular container app of Pod shop/web-1-x (Correlated): fails: 1 findings at or above High (CVE-1): ScannerConfigurationUnknown"
+    ]
+  },
+  {
+    "check": "coverage",
+    "state": "Missing",
+    "reasons": [
+      "init container init of Pod shop/web-1-x (Missing): ReportMissing",
+      "regular container app of Pod shop/web-1-x (Correlated)"
+    ]
+  }
+]
+```
+
 No example comes from a live cluster. Examples of a clean or a fresh live result stay blocked upstream.
 
 ###### Scan cadence and the maximum evidence age
 
 The binding has a `maxEvidenceAge` limit. The default is 2 hours. The evaluator compares the `processedAt` time of each report with the evaluation time.
 
-- A report older than `maxEvidenceAge` gives `OlderThanMaxEvidenceAge`. The state is `Rejected`.
+- A report older than `maxEvidenceAge` gives `OlderThanMaxEvidenceAge`. The state is `Rejected`, also when the report has a finding.
 - A report newer than the evaluation time gives `EvaluationTimeInFuture`.
-- A report that is not stale gives `OperatorConfigurationUnknown`. The evaluator cannot compute the earliest scan time without the settings of the scan. No report records them.
+- A report that is not stale gives `OperatorConfigurationUnknown`. The evaluator cannot compute the earliest scan time without the settings of the scan. No report records them. So the evaluator cannot show that the report is fresh, and the report is not usable evidence.
 - When no container lacks evidence, the evaluator adds `ScanProvenanceUnavailable`. Nothing can pass.
 
 Konstapel never requests a rescan. It reads the reports that the Trivy Operator wrote. The Trivy Operator settings must keep the reports younger than `maxEvidenceAge`.

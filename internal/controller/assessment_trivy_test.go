@@ -42,9 +42,11 @@ import (
 // its in-tree implementation (trivy.Reporting). Every test installs it
 // in a test registry beside Kyverno; the production registry installs
 // neither the descriptor nor the implementation, so nothing here runs in
-// production. The evaluator is task 4.1's trivy.Evaluate: under payload
-// version 1 nothing passes, exposure fails on a correlated finding at or
-// above the threshold, and coverage is never attributable.
+// production. The evaluator is task 4.1's trivy.Evaluate with task 4.2's
+// freshness rule (owner decision A): under payload version 1 no report is
+// usable evidence (design open point O1), so nothing passes and nothing
+// fails. A correlated finding at or above the threshold is kept in the
+// exposure reasons ("reported: "), and coverage is never attributable.
 
 const (
 	trivyCoverage = "trivy-image-scan-coverage"
@@ -251,8 +253,9 @@ func reportLists(lists []string) []string {
 // the packaged copy of the selected bundle, resolved from the package
 // alone. The package validates and replays offline after the reports,
 // the staging and the frozen content are gone; the production registry
-// refuses it. Exposure fails for both workloads (a HIGH finding at
-// threshold Medium); coverage is unresolved, and nothing passes.
+// refuses it. Exposure keeps the HIGH finding of both workloads (threshold
+// Medium) and stays unresolved, as coverage does: nothing passes and
+// nothing fails.
 func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
 	reg := trivyRunRegistry(t, nil)
 	e := newTrivyEnv(t, reg, trivyOptions{})
@@ -287,7 +290,7 @@ func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
 	if len(rec.writes) != 0 {
 		t.Fatalf("the run wrote %v", rec.writes)
 	}
-	if s := r.Status.Summary; s.Evidence.Expected != 4 || s.Evidence.Attributable != 2 || s.Outcomes.Pass != 0 || s.Outcomes.Fail != 2 || s.Export != "Assessment" {
+	if s := r.Status.Summary; s.Evidence.Expected != 4 || s.Evidence.Attributable != 0 || s.Outcomes.Pass != 0 || s.Outcomes.Fail != 0 || s.Export != "Assessment" {
 		t.Fatalf("summary %+v", s)
 	}
 	got := inTreeRecordOf(t, dir)
@@ -301,9 +304,9 @@ func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
 				t.Fatalf("coverage %+v", res)
 			}
 		case trivyExposure:
-			if res.State != collector.Attributable || res.Outcome != "fail" ||
+			if res.State != collector.Unresolved || res.Outcome != "" ||
 				!slices.ContainsFunc(res.Reasons, func(s string) bool {
-					return strings.Contains(s, "regular container app of Pod") && strings.Contains(s, "fails: 1 findings at or above Medium (CVE-1)")
+					return strings.Contains(s, "regular container app of Pod") && strings.Contains(s, "reported: 1 findings at or above Medium (CVE-1)")
 				}) {
 				t.Fatalf("exposure %+v", res)
 			}
@@ -356,7 +359,7 @@ func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
 	}
 	_ = os.RemoveAll(e.rr.Runtime.StagingDir)
 	rp := replayed(t, dir, reg)
-	if rp.Stored.Outcomes.Pass != 0 || rp.Stored.Outcomes.Fail != 2 {
+	if rp.Stored.Outcomes.Pass != 0 || rp.Stored.Outcomes.Fail != 0 {
 		t.Fatalf("replay %+v", rp.Stored)
 	}
 	if _, err := s3store.ValidatePackage(dir); !errors.Is(err, collector.ErrUnsupportedCapture) {

@@ -81,10 +81,11 @@ func TestReportingCollectsThePayload(t *testing.T) {
 
 // The in-tree implementation evaluates with the pure evaluator of task
 // 4.1 and nothing else: its answer is trivy.Evaluate's, and its refusals
-// are trivy.Evaluate's. On the mixed collection nothing passes: exposure
-// fails where a correlated report lists a finding at or above Medium
-// (shop's app, whatever its competing init container), and coverage is
-// never attributable under payload version 1.
+// are trivy.Evaluate's. On the mixed collection nothing passes and, under
+// owner decision A, nothing fails: payload version 1 proves no evaluation
+// time, so no report is usable evidence (design open point O1). Shop's
+// app report lists a finding at or above Medium; it stays named in the
+// reasons and fails nothing. Coverage is never attributable.
 func TestReportingEvaluatesWithEvaluate(t *testing.T) {
 	ps := append(mixedPhases(), shopPhase("quiet", "registry.example/init@"+digestInit))
 	inv := freeze(t, ps...)
@@ -109,19 +110,17 @@ func TestReportingEvaluatesWithEvaluate(t *testing.T) {
 	for _, s := range in.Subjects {
 		ns[s.UID] = s.NamespaceUID
 	}
-	failed := map[string]bool{}
+	reported := map[string]bool{}
 	for _, o := range ev.Observations {
 		switch {
-		case o.Outcome == "pass":
-			t.Errorf("%s/%s passes", o.Subject, o.Check)
-		case o.Check == coverageName && o.State == string(collector.Attributable):
-			t.Errorf("%s coverage is attributable: %+v", o.Subject, o)
-		case o.Outcome == "fail":
-			failed[ns[o.Subject]] = true
+		case o.Outcome != "" || o.State == string(collector.Attributable):
+			t.Errorf("%s/%s decided %+v", o.Subject, o.Check, o)
+		case strings.Contains(strings.Join(o.Reasons, "\n"), "reported: "):
+			reported[ns[o.Subject]] = true
 		}
 	}
-	if !failed["ns-shop"] || failed["ns-quiet"] || failed["ns-cart"] {
-		t.Fatalf("exposure failures %v", failed)
+	if !reported["ns-shop"] || reported["ns-quiet"] || reported["ns-cart"] {
+		t.Fatalf("kept findings %v", reported)
 	}
 	in.EvaluatorVersion = 2
 	_, got := trivy.Reporting{}.Evaluate(in)

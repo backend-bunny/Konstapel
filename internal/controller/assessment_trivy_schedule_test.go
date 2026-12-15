@@ -140,7 +140,7 @@ func kyvernoTimeline(t *testing.T, e *trivyEnv, withTrivy bool) []string {
 		}
 		name := a.Schedule.ActiveRun.Name
 		e.step(name)
-		if r, dir := e.published(name); dir == "" || r.Status.Summary.Export != "Assessment" || r.Status.Summary.Outcomes.Fail != 2 || r.Status.Summary.Outcomes.Pass != 0 {
+		if r, dir := e.published(name); dir == "" || r.Status.Summary.Export != "Assessment" || r.Status.Summary.Outcomes.Fail != 0 || r.Status.Summary.Outcomes.Pass != 0 {
 			t.Fatalf("%s: Trivy run %s %+v", step, r.Status.Phase, r.Status.Summary)
 		}
 		if res := e.assess("rep"); res.RequeueAfter != requeueOf(e.bindingNamed("rep").Status.Assessment, e.now) {
@@ -388,17 +388,21 @@ var konstapelWrites = []string{"AssessmentRun", "status AssessmentRun", "status 
 // waits for a scan or requests one. Every write of the reconcilers is to
 // Konstapel's own runs, requests and binding status: no report, scan Job,
 // scanner configuration or workload is created, changed or deleted. The
-// gap is reported as evidence that is not attributable, never as a pass;
-// a stale known violation still fails.
+// gap is reported as evidence that is not attributable, never as a pass.
+// A stale known violation does not fail (owner decision A): it is
+// Rejected, and its finding is kept with the label "previously reported;
+// current evidence stale".
 func TestTrivyRequestDoesNotRescan(t *testing.T) {
 	for name, tc := range map[string]struct {
 		reports []client.Object
-		// fail is the attributable failures: a stale known violation
-		// still fails (task 4.1); nothing else is attributable.
-		fail int32
 	}{
-		"no reports":    {reports: []client.Object{}},
-		"stale reports": {reports: defaultTrivyReports(a0.Add(-72 * time.Hour)), fail: 1},
+		"no reports": {reports: []client.Object{}},
+		// The test client keeps no managed fields, so no report body is
+		// known to be the operator's (ReportWriterUnknown) and no report
+		// is provably stale: its known violation is kept beside that
+		// reason, is not Rejected and fails nothing (owner decision A,
+		// reversing owner choice 15).
+		"stale reports": {reports: defaultTrivyReports(a0.Add(-72 * time.Hour))},
 	} {
 		reports := tc.reports
 		t.Run(name, func(t *testing.T) {
@@ -415,8 +419,8 @@ func TestTrivyRequestDoesNotRescan(t *testing.T) {
 				t.Fatal("the request waited")
 			}
 			s := r.Status.Summary
-			if r.Spec.Scope != v1alpha1.RunScopeNamespace || s.Export != "Assessment" || s.Outcomes.Pass != 0 || s.Outcomes.Fail != tc.fail ||
-				s.Evidence.Attributable != tc.fail || s.Evidence.Completeness != "Incomplete" || s.Evidence.Expected != 2 {
+			if r.Spec.Scope != v1alpha1.RunScopeNamespace || s.Export != "Assessment" || s.Outcomes.Pass != 0 || s.Outcomes.Fail != 0 ||
+				s.Evidence.Attributable != 0 || s.Evidence.Rejected != 0 || s.Evidence.Completeness != "Incomplete" || s.Evidence.Expected != 2 {
 				t.Fatalf("request run %s %+v", r.Spec.Scope, s)
 			}
 			if st := e.requestStatus("team-a", "nightly"); st.Phase != v1alpha1.RequestCompleted {

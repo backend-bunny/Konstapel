@@ -1,7 +1,7 @@
 {
   "version": "konstapel.provider-conformance/v1",
   "provider": "konstapel-trivy/v1",
-  "description": "The saved real task 1.1 reports of the rolled-out Deployment, evaluated after the 2h maxEvidenceAge, at the Critical threshold. Coverage is rejected as stale; the stale Critical findings still fail exposure (design Decision 4 rule 5). Nothing passes.",
+  "description": "The saved real task 1.1 reports of the rolled-out Deployment, evaluated after the 2h maxEvidenceAge, at the Critical threshold. Both checks are rejected as stale (owner decision A): the stale Critical findings are kept, labelled 'previously reported; current evidence stale', and never fail. Nothing passes and nothing fails.",
   "evaluationTime": "2026-12-09T12:24:25Z",
   "input": {
     "workloads": "testdata/trivy-operator/workloads.json",

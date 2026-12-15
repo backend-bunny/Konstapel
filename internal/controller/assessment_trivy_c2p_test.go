@@ -178,10 +178,13 @@ func payloadOf(t *testing.T, dir string, reg *provider.Registry) []byte {
 	return doc.Payload
 }
 
-// deciding are the reasons of an exposure failure that name a failing
-// container.
+// deciding are the reasons of an exposure observation that name a
+// container whose report lists a finding at or above the threshold. Under
+// owner decision A the finding of a payload version 1 report decides no
+// failure (design open point O1): it is kept in the reasons beside its
+// blocking reason ("reported: ").
 func deciding(reasons []string) []string {
-	return slices.DeleteFunc(slices.Clone(reasons), func(r string) bool { return !strings.Contains(r, ": fails: ") })
+	return slices.DeleteFunc(slices.Clone(reasons), func(r string) bool { return !strings.Contains(r, ": reported: ") })
 }
 
 // cleanTrivyReports are correct reports with no finding for every
@@ -199,8 +202,12 @@ func cleanTrivyReports(e *trivyEnv) []client.Object {
 // result is trivy.Evaluate's on the package's frozen inputs: for each
 // workload and check, the evidence state, the outcome and every reason of
 // the evaluation, as evaluator-reason properties in order. An exposure
-// failure names the containers that decided it, in its reason and its
-// properties, beside the containers that lack evidence. The results are
+// observation names the containers that report a finding, in its reason
+// and its properties, beside the containers that lack evidence. Under owner
+// decision A no payload version 1 report is usable evidence (design open
+// point O1), so no exposure fails: each finding at or above the threshold
+// is kept in the reason and the properties of an unresolved exposure,
+// with the container that reported it. The results are
 // the ones continuous export packaged in the OSCAL assessment results and
 // the direct conversion of the record's view and stored evaluation.
 // Nothing is a pass: payload version 1 records no scan provenance (seam
@@ -211,14 +218,14 @@ func TestTrivyPackageConvertsThroughTheSharedRecordPath(t *testing.T) {
 	for name, tc := range map[string]struct {
 		reports   func(e *trivyEnv) []client.Object
 		namespace string
-		fails     int
+		kept      int
 	}{
-		"binding":   {fails: 2},
-		"namespace": {namespace: "team-a", fails: 1},
+		"binding":   {kept: 2},
+		"namespace": {namespace: "team-a", kept: 1},
 		"failure beside missing evidence": {reports: func(e *trivyEnv) []client.Object {
 			return []client.Object{vulnReport("team-a", "replicaset-web-1-app", "web-1", "rs-uid-dep-a", "app", inTreeDigestA, e.updated(), trivyVuln{"CVE-1", "HIGH"}),
 				vulnReport("team-b", "replicaset-web-1-app", "web-1", "rs-uid-dep-b", "app", inTreeDigestA, e.updated())}
-		}, fails: 1},
+		}, kept: 1},
 		"clean reports": {reports: cleanTrivyReports},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -258,27 +265,28 @@ func TestTrivyPackageConvertsThroughTheSharedRecordPath(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := map[string]convertedSubject{}
-			fails := 0
+			kept := 0
 			for _, res := range as.Results {
 				w := convertedSubject{Result: policy.ResultError.String(), State: string(res.State), Reason: string(res.State), Reasons: slices.Clone(res.Reasons)}
 				if len(res.Reasons) > 0 {
 					w.Reason = string(res.State) + ": " + strings.Join(res.Reasons, "; ")
 				}
-				if res.State == collector.Attributable {
-					w.Result, w.Outcome = assessment.Normalize(res.Outcome).String(), res.Outcome
-					w.Reason = "source outcome " + res.Outcome + ": " + strings.Join(res.Reasons, "; ")
-					if res.Check != trivyExposure || res.Outcome != "fail" || len(deciding(res.Reasons)) == 0 {
-						t.Fatalf("attributable %+v", res)
+				if res.State == collector.Attributable || res.Outcome != "" {
+					t.Fatalf("payload version 1 evidence decided %+v", res)
+				}
+				if len(deciding(res.Reasons)) > 0 {
+					if res.Check != trivyExposure || res.State != collector.Unresolved {
+						t.Fatalf("kept finding in %+v", res)
 					}
-					fails++
+					kept++
 				}
 				if len(w.Reason) > 512 {
 					w.Reason = w.Reason[:509] + "..."
 				}
 				want[res.Check+" "+res.Subject] = w
 			}
-			if fails != tc.fails {
-				t.Fatalf("%d exposure failures, want %d: %+v", fails, tc.fails, as.Results)
+			if kept != tc.kept {
+				t.Fatalf("%d exposures keep a finding, want %d: %+v", kept, tc.kept, as.Results)
 			}
 
 			// The plugin's conversion, with a registry whose Trivy
@@ -455,15 +463,19 @@ func TestTrivyConversionRefusesWhatItCannotRead(t *testing.T) {
 		"a recorded exposure pass": {reg, func(t *testing.T, dir string) string {
 			// The record (written compactly, as the run writes it) and
 			// its stored evaluation both claim the pass.
+			// No payload version 1 exposure is attributable (owner
+			// decision A, design open point O1): the edit turns an
+			// unresolved exposure into an attributable pass.
 			rec := inTreeRecordOf(t, dir)
 			passed := false
 			for i, res := range rec.Results {
-				if res.Check == trivyExposure && res.State == collector.Attributable && !passed {
-					rec.Results[i].Outcome, passed = "pass", true
+				if res.Check == trivyExposure && res.State == collector.Unresolved && !passed {
+					at := rec.EvaluatedAt
+					rec.Results[i].State, rec.Results[i].Outcome, rec.Results[i].Evaluated, passed = collector.Attributable, "pass", &at, true
 				}
 			}
 			if !passed {
-				t.Fatal("no exposure failure to turn into a pass")
+				t.Fatal("no unresolved exposure to turn into a pass")
 			}
 			raw, err := json.Marshal(rec)
 			if err != nil {
