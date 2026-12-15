@@ -623,57 +623,62 @@ func setTrivyAge(t *testing.T, dir string, reg *provider.Registry, age string) {
 // when the recorded evaluator version is not installed and nothing is
 // recomputed: the package is then never returned as a verified stored
 // evaluation. Agreement is consistency only: a change of both copies is
-// consistent (TestTrivySignedAgeChangeFailsVerification).
+// consistent (TestTrivySignedAgeChangeFailsVerification). The runtime
+// registration and a reader capability alone (task 3.12) refuse alike.
 func TestTrivyMaxEvidenceAgeCopiesMustAgree(t *testing.T) {
-	reg := trivyRunRegistry(t, nil)
-	binding, namespace := trivyBindingAndNamespacePackages(t, reg)
-	for kind, src := range map[string]string{"binding": binding, "namespace": namespace} {
-		t.Run(kind, func(t *testing.T) {
-			_, payload := trivyCaptureOf(t, src, reg)
-			if rec, p := inTreeRecordOf(t, src), trivyPayloadOf(t, payload); rec.Inputs.MaxEvidenceAge != "2h0m0s" || p.MaxEvidenceAge != rec.Inputs.MaxEvidenceAge {
-				t.Fatalf("record %q, payload %q; want both the frozen effective 2h0m0s", rec.Inputs.MaxEvidenceAge, p.MaxEvidenceAge)
-			}
-			edits := map[string]func(dir string){
-				"only the record": func(dir string) {
-					rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "3h0m0s" })
-				},
-				"only the payload": func(dir string) { setTrivyAge(t, dir, reg, "3h0m0s") },
-			}
-			for name, edit := range edits {
-				t.Run(name, func(t *testing.T) {
-					dir := filepath.Join(t.TempDir(), "pkg")
-					copyTree(t, src, dir)
-					edit(dir)
-					if _, err := s3store.ValidatePackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
-						t.Fatalf("storage validation: %v", err)
-					}
-					if rp, err := c2p.ReplayPackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
-						t.Fatalf("replay: %s %v", rp.Status, err)
-					}
-				})
-				t.Run(name+", evaluator version not installed", func(t *testing.T) {
-					dir := filepath.Join(t.TempDir(), "pkg")
-					copyTree(t, src, dir)
-					edit(dir)
-					otherEvaluator(t, dir, reg)
-					if rp, err := c2p.ReplayPackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
-						t.Fatalf("replay: %s %v", rp.Status, err)
-					}
-				})
-			}
-			// The same package with both copies unchanged replays as
-			// Unavailable: nothing is recomputed with another evaluator.
-			dir := filepath.Join(t.TempDir(), "pkg")
-			copyTree(t, src, dir)
-			otherEvaluator(t, dir, reg)
-			if rp, err := c2p.ReplayPackageWith(dir, reg); err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil ||
-				!errors.Is(rp.Reason, collector.ErrReevaluationUnavailable) {
-				t.Fatalf("replay with another evaluator version: %s %v %v", rp.Status, rp.Reason, err)
-			}
-			if _, err := s3store.ValidatePackageWith(dir, reg); !errors.Is(err, collector.ErrUnsupportedCapture) {
-				t.Fatalf("storage validation with another evaluator version: %v", err)
-			}
-		})
+	run := trivyRunRegistry(t, nil)
+	binding, namespace := trivyBindingAndNamespacePackages(t, run)
+	// The runtime registration and the reader capability alone (owner
+	// decision B, task 3.12) validate and replay alike.
+	for regName, reg := range map[string]*provider.Registry{"runtime": run, "reader": trivyReaderRegistry(t)} {
+		for kind, src := range map[string]string{"binding": binding, "namespace": namespace} {
+			t.Run(regName+"/"+kind, func(t *testing.T) {
+				_, payload := trivyCaptureOf(t, src, run)
+				if rec, p := inTreeRecordOf(t, src), trivyPayloadOf(t, payload); rec.Inputs.MaxEvidenceAge != "2h0m0s" || p.MaxEvidenceAge != rec.Inputs.MaxEvidenceAge {
+					t.Fatalf("record %q, payload %q; want both the frozen effective 2h0m0s", rec.Inputs.MaxEvidenceAge, p.MaxEvidenceAge)
+				}
+				edits := map[string]func(dir string){
+					"only the record": func(dir string) {
+						rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "3h0m0s" })
+					},
+					"only the payload": func(dir string) { setTrivyAge(t, dir, run, "3h0m0s") },
+				}
+				for name, edit := range edits {
+					t.Run(name, func(t *testing.T) {
+						dir := filepath.Join(t.TempDir(), "pkg")
+						copyTree(t, src, dir)
+						edit(dir)
+						if _, err := s3store.ValidatePackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
+							t.Fatalf("storage validation: %v", err)
+						}
+						if rp, err := c2p.ReplayPackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
+							t.Fatalf("replay: %s %v", rp.Status, err)
+						}
+					})
+					t.Run(name+", evaluator version not installed", func(t *testing.T) {
+						dir := filepath.Join(t.TempDir(), "pkg")
+						copyTree(t, src, dir)
+						edit(dir)
+						otherEvaluator(t, dir, run)
+						if rp, err := c2p.ReplayPackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
+							t.Fatalf("replay: %s %v", rp.Status, err)
+						}
+					})
+				}
+				// The same package with both copies unchanged replays as
+				// Unavailable: nothing is recomputed with another evaluator.
+				dir := filepath.Join(t.TempDir(), "pkg")
+				copyTree(t, src, dir)
+				otherEvaluator(t, dir, run)
+				if rp, err := c2p.ReplayPackageWith(dir, reg); err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil ||
+					!errors.Is(rp.Reason, collector.ErrReevaluationUnavailable) {
+					t.Fatalf("replay with another evaluator version: %s %v %v", rp.Status, rp.Reason, err)
+				}
+				if _, err := s3store.ValidatePackageWith(dir, reg); !errors.Is(err, collector.ErrUnsupportedCapture) {
+					t.Fatalf("storage validation with another evaluator version: %v", err)
+				}
+			})
+		}
 	}
 }
 

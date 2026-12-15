@@ -82,10 +82,11 @@ type ReportingReader interface {
 	Extractor(payloadVersion int) projection.Extractor
 }
 
-// PackageConsistency is implemented by an in-tree reporting
-// implementation whose payload repeats a frozen input of its provider
-// record, for example Trivy's frozen maxEvidenceAge
-// (add-trivy-vulnerability-assessment owner decision C, task 3.13).
+// PackageConsistency is implemented by a package reader
+// (ReportingReader, of a runtime registration or a reader capability)
+// whose payload repeats a frozen input of its provider record, for
+// example Trivy's frozen maxEvidenceAge (add-trivy-vulnerability-
+// assessment owner decision C, task 3.13).
 // Reading a package (external.ReadInTreePackage, which storage
 // validation and offline replay share) calls it for every retained
 // capture, also when the recorded evaluator version is not installed and

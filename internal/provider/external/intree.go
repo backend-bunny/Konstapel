@@ -744,12 +744,14 @@ func readInTreePackage(dir string, readers provider.PackageReaders, evaluator bo
 // in-tree implementation repeats a frozen input of the record in its
 // payload (provider.PackageConsistency), the two must agree. It runs
 // whether or not the evaluator version is installed, so a replay that
-// recomputes nothing still refuses a package whose files disagree. A
-// contract without an in-tree implementation is left to the callers,
+// recomputes nothing still refuses a package whose files disagree. The
+// package reader is the readers' (a runtime registration's in-tree
+// implementation or a reader capability's reader, task 3.12). A
+// contract without a package reader is left to the callers,
 // which refuse it (Recompute, ReplayInTree). This is not cryptographic
 // verification: values that agree prove neither origin nor integrity.
-func checkPackageConsistency(rec InTreeRecord, capture collector.CaptureDocument, readers *provider.Registry) error {
-	impl, err := readers.Reporting(rec.Provider.Contract)
+func checkPackageConsistency(rec InTreeRecord, capture collector.CaptureDocument, readers provider.PackageReaders) error {
+	impl, err := readers.ReportingReader(rec.Provider.Contract)
 	if err != nil {
 		return nil
 	}
