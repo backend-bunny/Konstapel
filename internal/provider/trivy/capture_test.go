@@ -54,9 +54,13 @@ func envelope(t *testing.T, h collector.CaptureHeader, payload json.RawMessage) 
 	return raw
 }
 
+// frozenAge is the effective maxEvidenceAge the test runs freeze: the
+// default of 2 hours, which every test input's record also states.
+const frozenAge = 2 * time.Hour
+
 func encode(t *testing.T, c trivy.Collection) json.RawMessage {
 	t.Helper()
-	p, err := trivy.EncodePayload(c)
+	p, err := trivy.EncodePayload(c, frozenAge)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,6 +228,17 @@ func TestCaptureGolden(t *testing.T) {
 	_, p, err := trivy.ReadCapture(want, trivyRegistry(t))
 	if err != nil || !reflect.DeepEqual(p.Collection, c) {
 		t.Fatalf("the golden does not read back: %v", err)
+	}
+	// The golden freezes the effective maxEvidenceAge (owner decision C,
+	// task 3.13) and not the reference time, which is the provider
+	// record's evaluatedAt (design open point O3).
+	if !bytes.Contains(want, []byte(`"payload":{"payloadVersion":1,"maxEvidenceAge":"2h0m0s",`)) || p.MaxEvidenceAge != "2h0m0s" {
+		t.Errorf("the golden does not freeze maxEvidenceAge 2h0m0s")
+	}
+	for _, claim := range []string{"evaluatedAt", "referenceTime"} {
+		if bytes.Contains(want, []byte(claim)) {
+			t.Errorf("the golden payload carries %s", claim)
+		}
 	}
 	// The golden states no scan provenance.
 	for _, claim := range []string{"configAtScanTime", "atScanTime", `"Attributed"`, `"Known"`, "databaseVersion"} {
@@ -479,6 +494,16 @@ func TestCaptureDecoderIsStrict(t *testing.T) {
 		"pod and workload":         func(o object) { at(o, "uses", cartInit)["workloadUID"] = "x" },
 		"no pod and no workload":   func(o object) { delete(at(o, "uses", cartInit), "podUID") },
 		"payload version 0":        func(o object) { o["payloadVersion"] = 0 },
+		// The frozen effective maxEvidenceAge (owner decision C, task
+		// 3.13) is required, positive and canonical.
+		"maxEvidenceAge absent":        func(o object) { delete(o, "maxEvidenceAge") },
+		"maxEvidenceAge empty":         func(o object) { o["maxEvidenceAge"] = "" },
+		"maxEvidenceAge invalid":       func(o object) { o["maxEvidenceAge"] = "two hours" },
+		"maxEvidenceAge zero":          func(o object) { o["maxEvidenceAge"] = "0s" },
+		"maxEvidenceAge negative":      func(o object) { o["maxEvidenceAge"] = "-2h0m0s" },
+		"maxEvidenceAge not canonical": func(o object) { o["maxEvidenceAge"] = "2h" },
+		"maxEvidenceAge a number":      func(o object) { o["maxEvidenceAge"] = 7200 },
+		"maxEvidenceAge null":          func(o object) { o["maxEvidenceAge"] = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw := mutate(t, payload, change)
@@ -488,13 +513,25 @@ func TestCaptureDecoderIsStrict(t *testing.T) {
 			if _, _, err := trivy.ReadCapture(envelope(t, trivyHeader(), raw), trivyRegistry(t)); !errors.Is(err, collector.ErrUnsupportedCapture) {
 				t.Fatalf("ReadCapture: %v", err)
 			}
-			if _, err := trivy.EncodePayload(decodeLoose(t, raw)); err == nil && !strings.HasPrefix(name, "unknown") && name != "payload version 0" {
+			if _, err := trivy.EncodePayload(decodeLoose(t, raw), frozenAge); err == nil && !strings.HasPrefix(name, "unknown") &&
+				!strings.HasPrefix(name, "maxEvidenceAge") && name != "payload version 0" {
 				t.Errorf("the encoder writes a payload the decoder refuses")
 			}
 		})
 	}
 	if _, err := trivy.DecodePayload(trivy.CaptureVersion, append(slices.Clone(payload), []byte(" {}")...)); err == nil || !strings.Contains(err.Error(), "data after") {
 		t.Errorf("data after the payload: %v", err)
+	}
+	// The writer refuses a bound the decoder would refuse, and writes the
+	// canonical form.
+	for _, age := range []time.Duration{0, -time.Hour} {
+		if _, err := trivy.EncodePayload(c, age); err == nil {
+			t.Errorf("the encoder wrote maxEvidenceAge %s", age)
+		}
+	}
+	p, err := trivy.DecodePayload(trivy.CaptureVersion, encode(t, c))
+	if err != nil || p.MaxEvidenceAge != "2h0m0s" {
+		t.Errorf("the encoder wrote maxEvidenceAge %q: %v", p.MaxEvidenceAge, err)
 	}
 }
 

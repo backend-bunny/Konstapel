@@ -40,6 +40,15 @@ func TestDocumentedTrivyExamples(t *testing.T) {
 	if err := json.Unmarshal(raw, &g); err != nil {
 		t.Fatal(err)
 	}
+	var frozen struct {
+		Payload struct {
+			PayloadVersion any `json:"payloadVersion"`
+			MaxEvidenceAge any `json:"maxEvidenceAge"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(raw, &frozen); err != nil {
+		t.Fatal(err)
+	}
 	var uses struct {
 		Payload struct {
 			Uses []any `json:"uses"`
@@ -68,6 +77,7 @@ func TestDocumentedTrivyExamples(t *testing.T) {
 		"use-correlated":  use("shop"),
 		"use-unavailable": use("gone"),
 		"namespaces":      any(g.Payload.Namespaces),
+		"frozen-inputs":   map[string]any{"payloadVersion": frozen.Payload.PayloadVersion, "maxEvidenceAge": frozen.Payload.MaxEvidenceAge},
 	}
 
 	doc, err := os.ReadFile("../../../docs/assessment-providers.md")
@@ -94,7 +104,7 @@ func TestDocumentedTrivyExamples(t *testing.T) {
 
 	// Real scan time, database and scope limits stay distinct in the text.
 	text := string(doc)
-	for _, s := range []string{"ScanTimeNotRecorded", "DatabaseProvenanceNotRecorded", "SourceUnavailable", string(collector.ReasonWindows), string(collector.ReasonUnsupportedContainerKind), string(collector.UseExcluded), string(collector.UseUnsupported), trivy.ReasonSourceUnavailable, "Unattributed"} {
+	for _, s := range []string{"inputs.maxEvidenceAge", "evaluatedAt", "package consistency check", "ScanTimeNotRecorded", "DatabaseProvenanceNotRecorded", "SourceUnavailable", string(collector.ReasonWindows), string(collector.ReasonUnsupportedContainerKind), string(collector.UseExcluded), string(collector.UseUnsupported), trivy.ReasonSourceUnavailable, "Unattributed"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("the documentation does not name %s", s)
 		}

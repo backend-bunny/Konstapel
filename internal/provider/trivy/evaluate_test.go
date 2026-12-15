@@ -688,6 +688,10 @@ func TestEvaluateRefusesWhatItCannotEvaluate(t *testing.T) {
 		"data after parameter": func(in *provider.ReportingInput) {
 			in.Checks[1].Parameters = json.RawMessage(`{"minimumSeverity":"High"} 1`)
 		},
+		// Owner decision C (task 3.13): the record's and the payload's
+		// frozen maxEvidenceAge must agree.
+		"only the record's maxEvidenceAge changed":  func(in *provider.ReportingInput) { in.MaxEvidenceAge = time.Hour },
+		"only the payload's maxEvidenceAge changed": func(in *provider.ReportingInput) { in.Payload = withAge(t, in.Payload, time.Hour) },
 	} {
 		in := good
 		in.Checks = slices.Clone(good.Checks)
@@ -813,5 +817,93 @@ func TestEvaluateRetainedRollout(t *testing.T) {
 	}
 	if found == 0 {
 		t.Fatal("no exposure observation")
+	}
+}
+
+// withAge is payload with its frozen maxEvidenceAge replaced by age,
+// re-encoded through the writer, so the result is a valid payload that
+// only states another bound.
+func withAge(t *testing.T, payload json.RawMessage, age time.Duration) json.RawMessage {
+	t.Helper()
+	p, err := trivy.DecodePayload(trivy.CaptureVersion, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := trivy.EncodePayload(p.Collection, age)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// The payload freezes the run's effective maxEvidenceAge (owner decision
+// C, task 3.13). Evaluate applies that frozen value at the explicit
+// evaluation time it is given, the record's evaluatedAt: the same inputs
+// give the same answer at any later wall-clock time, and the bound
+// decides staleness only through the frozen value. A value that only the
+// record or only the payload states is refused by package consistency
+// validation (CheckPackageConsistency) and by Evaluate, which calls it.
+// Agreement is consistency, not authenticity: a consistent change of both
+// values is evaluated with the changed value, and only a signature or a
+// receipt can detect it (the controller tests of the signed package).
+func TestEvaluateUsesTheFrozenMaxEvidenceAge(t *testing.T) {
+	p, inv := shop(t)
+	lists := map[string][]object{"shop": {report("shop", "replicaset-web-1-app", "app", digestApp), report("shop", "replicaset-web-1-init", "init", digestInit)}}
+	frozen := inputOf(t, inv, payloadOf(t, inv, scopeOf(p), lists, nil), evalAt, "")
+	// The reports are 1h old at evalAt: within the frozen 2h, so not
+	// stale (and not fresh under payload version 1).
+	got := observe(t, frozen)
+	if o := got["shop-pod/coverage"]; o.State != string(collector.Unresolved) || !strings.Contains(reasonLine(o, "app"), trivy.ReasonOperatorConfigurationUnknown) {
+		t.Fatalf("frozen 2h: %+v", o)
+	}
+	if again := observe(t, frozen); !reflect.DeepEqual(again, got) {
+		t.Fatal("the same frozen inputs give another answer")
+	}
+	// The evaluation time is the input's, never the clock: only a later
+	// explicit time makes the same reports stale.
+	later := frozen
+	later.At = evalAt.Add(2 * time.Hour)
+	if o := observe(t, later)["shop-pod/coverage"]; o.State != string(collector.Rejected) || !strings.Contains(reasonLine(o, "app"), trivy.ReasonOlderThanMaxEvidenceAge) {
+		t.Fatalf("a later explicit time: %+v", o)
+	}
+	// A consistent bound of 30m in both copies is applied.
+	short := frozen
+	short.MaxEvidenceAge, short.Payload = 30*time.Minute, withAge(t, frozen.Payload, 30*time.Minute)
+	if err := (trivy.Reporting{}).CheckPackageConsistency(short); err != nil {
+		t.Fatal(err)
+	}
+	if o := observe(t, short)["shop-pod/coverage"]; o.State != string(collector.Rejected) || !strings.Contains(reasonLine(o, "app"), trivy.ReasonOlderThanMaxEvidenceAge) {
+		t.Fatalf("frozen 30m: %+v", o)
+	}
+	// Only one copy changed: refused, whichever it is.
+	for name, in := range map[string]provider.ReportingInput{
+		"only the record": func() provider.ReportingInput { in := frozen; in.MaxEvidenceAge = 30 * time.Minute; return in }(),
+		"only the payload": func() provider.ReportingInput {
+			in := frozen
+			in.Payload = withAge(t, frozen.Payload, 30*time.Minute)
+			return in
+		}(),
+	} {
+		err := (trivy.Reporting{}).CheckPackageConsistency(in)
+		if err == nil || !strings.Contains(err.Error(), "is not the provider record's") {
+			t.Errorf("%s: consistency %v", name, err)
+		}
+		if _, eerr := trivy.Evaluate(in); eerr == nil || eerr.Error() != err.Error() {
+			t.Errorf("%s: Evaluate %v, want the consistency refusal", name, eerr)
+		}
+	}
+	// Unsupported versions stay refused before any value is compared.
+	for name, change := range map[string]func(*provider.ReportingInput){
+		"payload version 2":   func(in *provider.ReportingInput) { in.PayloadVersion = 2 },
+		"evaluator version 2": func(in *provider.ReportingInput) { in.EvaluatorVersion = 2 },
+	} {
+		in := frozen
+		change(&in)
+		if _, err := trivy.Evaluate(in); err == nil {
+			t.Errorf("%s: evaluated", name)
+		}
+	}
+	if err := (trivy.Reporting{}).CheckPackageConsistency(provider.ReportingInput{PayloadVersion: 2, Payload: frozen.Payload, MaxEvidenceAge: frozenAge}); err == nil {
+		t.Error("payload version 2: consistent")
 	}
 }

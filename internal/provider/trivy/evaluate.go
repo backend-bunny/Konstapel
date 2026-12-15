@@ -111,9 +111,12 @@ var severityRanks = map[string]int{"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL":
 // retains every finding.
 const maxNamedFindings = 5
 
-// Evaluate evaluates in at in.At (task 4.1). It fails, never guesses, for
-// a payload or evaluator version it does not implement, a payload that
-// does not belong to the frozen container inventory, an inventory use of
+// Evaluate evaluates in at in.At (task 4.1), the record's evaluatedAt
+// (the view's closure), with the payload's frozen maxEvidenceAge (task
+// 3.13). It fails, never guesses, for a payload or evaluator version it
+// does not implement, a payload whose frozen maxEvidenceAge is not the
+// record's (CheckPackageConsistency), a payload that does not belong to
+// the frozen container inventory, an inventory use of
 // a workload that is not a frozen subject, and a check, kind or parameter
 // it does not know. It returns exactly one observation per expectation of
 // in.Subjects, in subject and check order.
@@ -132,10 +135,14 @@ func Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) 
 	if err != nil {
 		return provider.ReportingEvaluation{}, err
 	}
-	p, err := decodePayload(in.PayloadVersion, in.Payload)
+	// The payload's frozen maxEvidenceAge must be the record's (owner
+	// decision C, task 3.13); the evaluation applies the payload's frozen
+	// value, never the binding's current one.
+	p, err := CheckPackageConsistency(in)
 	if err != nil {
 		return provider.ReportingEvaluation{}, err
 	}
+	age, _ := p.Age()
 	if err := p.CheckInventory(inv); err != nil {
 		return provider.ReportingEvaluation{}, err
 	}
@@ -155,7 +162,7 @@ func Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) 
 	for _, r := range p.Reports {
 		reports[r.ReportRef] = r
 	}
-	e := evaluation{at: in.At, maxAge: in.MaxEvidenceAge}
+	e := evaluation{at: in.At, maxAge: age}
 	out := provider.ReportingEvaluation{Observations: []provider.ReportingObservation{}}
 	for _, s := range in.Subjects {
 		uses, err := e.uses(byWorkload[s.NamespaceUID+"/"+s.UID], attributions, reports)

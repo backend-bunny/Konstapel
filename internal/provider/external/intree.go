@@ -673,8 +673,10 @@ type InTreePackage struct {
 // the installed providers. Its files must be exactly those its descriptor
 // inventories; its provider record must be version 3 (ReadInTreeRecord)
 // of a provider installed as recorded (CheckInstalled); it retains the
-// record's capture (ReadInTreeCapture) and no other, or none under the
-// uncaptured rules every record version shares; and its stored
+// record's capture (ReadInTreeCapture) and no other, whose payload agrees
+// with the record where it repeats a frozen input (package consistency,
+// checkPackageConsistency), or none under the uncaptured rules every
+// record version shares; and its stored
 // evaluation must be one evaluation of the record's view and exactly the
 // derivation of the recorded results (Derive). It evaluates nothing:
 // Recompute does.
@@ -720,6 +722,9 @@ func readInTreePackage(dir string, readers provider.PackageReaders, evaluator bo
 		if out.Capture, err = readInTreeCapture(capture, rec, readers, evaluator); err != nil {
 			return InTreePackage{}, err
 		}
+		if err := checkPackageConsistency(rec, out.Capture, readers); err != nil {
+			return InTreePackage{}, err
+		}
 	}
 	if out.Stored, err = readStoredEvaluation(dir, rec.View); err != nil {
 		return InTreePackage{}, err
@@ -732,6 +737,30 @@ func readInTreePackage(dir string, readers provider.PackageReaders, evaluator bo
 		return InTreePackage{}, fmt.Errorf("stored evaluation: %s is not the evaluation of the provider record's results", collector.EvaluationFile)
 	}
 	return out, nil
+}
+
+// checkPackageConsistency is the package consistency validation of a
+// retained capture against its provider record: when the provider's
+// in-tree implementation repeats a frozen input of the record in its
+// payload (provider.PackageConsistency), the two must agree. It runs
+// whether or not the evaluator version is installed, so a replay that
+// recomputes nothing still refuses a package whose files disagree. A
+// contract without an in-tree implementation is left to the callers,
+// which refuse it (Recompute, ReplayInTree). This is not cryptographic
+// verification: values that agree prove neither origin nor integrity.
+func checkPackageConsistency(rec InTreeRecord, capture collector.CaptureDocument, readers *provider.Registry) error {
+	impl, err := readers.Reporting(rec.Provider.Contract)
+	if err != nil {
+		return nil
+	}
+	c, ok := impl.(provider.PackageConsistency)
+	if !ok {
+		return nil
+	}
+	if err := c.CheckPackageConsistency(rec.Input(capture.Payload)); err != nil {
+		return fmt.Errorf("package consistency: %s and %s disagree: %w", collector.RegisteredRecordFile, collector.CaptureFile, err)
+	}
+	return nil
 }
 
 // Recompute evaluates the package's retained payload again with the
