@@ -21,6 +21,10 @@ type Registry struct {
 	// reporting are the in-tree reporting implementations by contract;
 	// the production registry has none.
 	reporting map[string]Reporting
+	// readers are the package-reader capabilities installed without a
+	// runtime registration (WithReaders), by provider name. No method of
+	// the registry itself sees them: only its reader set (Readers) does.
+	readers map[string]ReaderCapability
 }
 
 // New builds a registry. It rejects invalid descriptors, a provider name
@@ -66,9 +70,11 @@ func New(defaultContract string, descriptors ...Descriptor) (*Registry, error) {
 func (r *Registry) Default() string { return r.fallback }
 
 // Contracts lists the installed contracts, sorted.
-func (r *Registry) Contracts() []string {
-	out := make([]string, 0, len(r.byName))
-	for _, d := range r.byName {
+func (r *Registry) Contracts() []string { return contractsOf(r.byName) }
+
+func contractsOf(byName map[string]Descriptor) []string {
+	out := make([]string, 0, len(byName))
+	for _, d := range byName {
 		out = append(out, d.Contract())
 	}
 	slices.Sort(out)
@@ -89,29 +95,39 @@ func (r *Registry) Descriptors() []Descriptor {
 // is the default. Unknown names and other versions of an installed provider
 // are distinct errors.
 func (r *Registry) Lookup(contract string) (Descriptor, *SelectionError) {
+	return lookupIn(r.byName, r.fallback, contract)
+}
+
+// lookupIn is Lookup over the descriptors byName, with fallback as the
+// default contract.
+func lookupIn(byName map[string]Descriptor, fallback, contract string) (Descriptor, *SelectionError) {
 	if contract == "" {
-		contract = r.fallback
+		contract = fallback
 	}
-	name, _, err := ParseContract(contract)
+	name, version, err := ParseContract(contract)
 	if err != nil {
 		return Descriptor{}, &SelectionError{Reason: ReasonInvalidSelection, Message: err.Error()}
 	}
-	if d, ok := r.lookupContract(contract); ok {
+	if d, ok := byName[name]; ok && d.Version == version {
 		return clone(d), nil
 	}
-	if d, ok := r.byName[name]; ok {
+	if d, ok := byName[name]; ok {
 		return Descriptor{}, &SelectionError{Reason: ReasonIncompatibleVersion,
 			Message: fmt.Sprintf("provider contract %s is not installed; this build installs %s", contract, d.Contract())}
 	}
 	return Descriptor{}, &SelectionError{Reason: ReasonUnknownProvider,
-		Message: fmt.Sprintf("provider %s is not installed (installed: %s)", contract, strings.Join(r.Contracts(), ", "))}
+		Message: fmt.Sprintf("provider %s is not installed (installed: %s)", contract, strings.Join(contractsOf(byName), ", "))}
 }
 
 // CheckCapture reports whether the installed provider for contract can read
 // a capture payload of the given version. It never falls back to another
 // provider or version.
 func (r *Registry) CheckCapture(contract string, version int) error {
-	d, serr := r.Lookup(contract)
+	return checkCapture(r.Lookup, contract, version)
+}
+
+func checkCapture(lookup func(string) (Descriptor, *SelectionError), contract string, version int) error {
+	d, serr := lookup(contract)
 	if serr != nil {
 		return serr
 	}
@@ -129,7 +145,11 @@ func (r *Registry) CheckCapture(contract string, version int) error {
 // to another provider or evaluator, so a capture recorded under another
 // evaluator is never evaluated with this build's semantics.
 func (r *Registry) CheckEvaluator(contract string, version int) error {
-	d, serr := r.Lookup(contract)
+	return checkEvaluator(r.Lookup, contract, version)
+}
+
+func checkEvaluator(lookup func(string) (Descriptor, *SelectionError), contract string, version int) error {
+	d, serr := lookup(contract)
 	if serr != nil {
 		return serr
 	}
@@ -146,10 +166,14 @@ func (r *Registry) CheckEvaluator(contract string, version int) error {
 // frozen selection (collector.ContentSelected). It never falls back to
 // the default or another provider: an empty contract is invalid.
 func (r *Registry) ReportingOnly(contract string) (bool, error) {
+	return reportingOnly(r.Lookup, contract)
+}
+
+func reportingOnly(lookup func(string) (Descriptor, *SelectionError), contract string) (bool, error) {
 	if contract == "" {
 		return false, &SelectionError{Reason: ReasonInvalidSelection, Message: "no provider contract is named"}
 	}
-	d, serr := r.Lookup(contract)
+	d, serr := lookup(contract)
 	if serr != nil {
 		return false, serr
 	}

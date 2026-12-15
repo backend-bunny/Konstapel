@@ -330,6 +330,9 @@ func TestEvaluatorsReadNoClockAndCallersPassTime(t *testing.T) {
 	for _, f := range []string{"internal/collector/freshness.go", "internal/provider/kyverno/evaluate.go", "internal/provider/reporttest/reporttest.go",
 		"internal/provider/reporttest/intree.go", "internal/provider/reporttest/intreetest/containers.go", "internal/provider/external/intree.go",
 		"internal/provider/trivy/evaluate.go",
+		// The reader set of storage validation, offline replay and
+		// conversion (owner decision B, task 3.12).
+		"internal/provider/readers.go", "internal/provider/registry.go",
 		"internal/bundle/reportfixture/reportfixture.go"} {
 		for _, call := range selectors(t, filepath.Join(root, f)) {
 			if pkg, name, _ := strings.Cut(call, "."); pkg == "time" && slices.Contains(clock, name) {

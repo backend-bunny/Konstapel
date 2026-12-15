@@ -619,7 +619,10 @@ func TestConversionPathImportsNoClusterOrRegistryClient(t *testing.T) {
 		// descriptor, the payload reader, the pure evaluator and the
 		// namespace extractor. Production installs none of them.
 		"internal/provider/trivy/trivy.go", "internal/provider/trivy/capture.go", "internal/provider/trivy/evaluate.go",
-		"internal/provider/trivy/reporting.go"} {
+		"internal/provider/trivy/reporting.go",
+		// The reader set every reader path reads with, and the registry
+		// it is built from (owner decision B, task 3.12).
+		"internal/provider/readers.go", "internal/provider/registry.go", "internal/provider/reporting.go"} {
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, f), nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)

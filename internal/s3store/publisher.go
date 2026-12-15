@@ -598,8 +598,12 @@ func ValidatePackage(dir string) (publication.Descriptor, error) {
 // ValidatePackageWith is ValidatePackage with the given installed
 // providers, for tests with a test registry (one that installs the
 // test-only reporting provider). Production validates with
-// installed.Registry() only.
-func ValidatePackageWith(dir string, readers *provider.Registry) (publication.Descriptor, error) {
+// installed.Registry() only. A package is read with the registry's
+// package-reader set (provider.Registry.Readers): its runtime
+// registrations and its reader capabilities, which read packages without
+// making their provider available (owner decision B, task 3.12).
+func ValidatePackageWith(dir string, reg *provider.Registry) (publication.Descriptor, error) {
+	readers := reg.Readers()
 	d, err := publication.LoadDescriptor(dir)
 	if err != nil {
 		return d, err
@@ -819,7 +823,7 @@ func LoadCredentials(ctx context.Context, r client.Reader, namespace string, ref
 //
 // Every other version is refused, never read as another type's package or
 // as a Kyverno one.
-func validateRecord(dir string, d publication.Descriptor, readers *provider.Registry) error {
+func validateRecord(dir string, d publication.Descriptor, readers provider.PackageReaders) error {
 	raw, err := os.ReadFile(filepath.Join(dir, collector.RegisteredRecordFile))
 	if err != nil {
 		return err
@@ -872,7 +876,7 @@ func validateAssessmentFiles(dir string, d publication.Descriptor) error {
 // the package alone. A package is archived only when this build can
 // recompute what it publishes, so a test-only or uninstalled provider's
 // package is refused.
-func validateInTree(dir string, d publication.Descriptor, readers *provider.Registry) error {
+func validateInTree(dir string, d publication.Descriptor, readers provider.PackageReaders) error {
 	p, err := external.ReadInTreePackage(dir, readers)
 	if err != nil {
 		return err

@@ -28,6 +28,14 @@ import (
 // no in-tree package and writes none. Test registries install the
 // test-only provider's (internal/provider/reporttest).
 //
+// Reading and running are separate installations (owner decision B,
+// task 3.12). A runtime registration (New and WithReporting) makes a
+// provider selectable and lets the in-tree run collect and write its
+// packages. A reader capability (WithReaders) only reads them: through
+// the registry's reader set (Readers), storage validation, offline replay
+// and C2P conversion validate, replay and convert its packages, and no
+// runtime lookup sees it.
+//
 // The implementation also collects (task 3.9): the host's in-tree run
 // (internal/controller, assessment_intree.go) calls Collect through the
 // host's bounded Collect, over the readers of the descriptor's declared
@@ -36,8 +44,11 @@ import (
 // the other.
 
 // Reporting is an installed reporting-only provider's in-tree
-// implementation of the shared record path.
+// implementation of the shared record path: its package reader
+// (ReportingReader) and its collection, which only a runtime registration
+// (WithReporting) installs.
 type Reporting interface {
+	ReportingReader
 	// Collect reads the provider's evidence for one run's frozen inputs and
 	// returns the capture payload and the limitations it met. The host
 	// calls it through Collect only: src grants the readers of the
@@ -48,6 +59,15 @@ type Reporting interface {
 	// payload repeats nothing the record does not freeze: Evaluate, given
 	// the same frozen inputs, is what reads it.
 	Collect(ctx context.Context, in ReportingCollection, src Sources) (json.RawMessage, []string, error)
+}
+
+// ReportingReader is the package-reader part of an in-tree reporting
+// implementation (add-trivy-vulnerability-assessment owner decision B):
+// the pure evaluator and the namespace extractor. Storage validation,
+// offline replay and C2P conversion read a package with it, from the
+// package's frozen inputs only. It cannot collect: a reader capability
+// installed without a runtime registration (WithReaders) holds only this.
+type ReportingReader interface {
 	// Evaluate evaluates a retained payload with the frozen inputs its
 	// provider record records, at in.At. It is pure: it reads only in,
 	// never a clock, cluster, registry, binding, profile, content cache or
@@ -192,6 +212,18 @@ func (r *Registry) WithReporting(impls map[string]Reporting) (*Registry, error) 
 // runs from writing such a record (readers before writers).
 func (r *Registry) ReportingContracts() []string {
 	return slices.Sorted(maps.Keys(r.reporting))
+}
+
+// ReportingReader is the package reader of the runtime-registered
+// in-tree implementation of contract (Reporting): the same lookup, with
+// only the evaluator and the extractor. A reader capability installed
+// without a runtime registration is not seen here; Readers sees it.
+func (r *Registry) ReportingReader(contract string) (ReportingReader, error) {
+	impl, err := r.Reporting(contract)
+	if err != nil {
+		return nil, err
+	}
+	return impl, nil
 }
 
 // ErrNoReporting marks a contract without an installed in-tree reporting

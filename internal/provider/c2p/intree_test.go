@@ -117,6 +117,77 @@ func TestInTreePackagesReplay(t *testing.T) {
 	}
 }
 
+// A reader capability installed without a runtime registration (owner
+// decision B, task 3.12) replays and converts every kind of package
+// exactly as the runtime registration does, with its pure evaluator and
+// extractor only: it holds no Collect. A version it does not read fails
+// explicitly, never as an empty or passing result.
+func TestReaderOnlyInstallationReplaysAndConverts(t *testing.T) {
+	ctx := context.Background()
+	keep := func(*provider.Descriptor) {}
+	runtime := intreetest.InTreeRegistry(t)
+	for name, o := range inTreeKinds() {
+		t.Run(name, func(t *testing.T) {
+			calls := &atomic.Int32{}
+			reader := intreetest.ReaderRegistry(t, keep, countingReporting{calls: calls})
+			p := writeInTree(t, o)
+			want, err := c2p.ReplayPackageWith(p.Dir, runtime)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := c2p.ReplayPackageWith(p.Dir, reader)
+			if err != nil {
+				t.Fatalf("the reader capability does not replay the package: %v", err)
+			}
+			sameJSON(t, got.Report(), want.Report())
+			if wantCalls := map[bool]int32{true: 0, false: 1}[o.Uncaptured != ""]; calls.Load() != wantCalls {
+				t.Fatalf("%d evaluations, want %d", calls.Load(), wantCalls)
+			}
+			if o.Uncaptured != "" {
+				return
+			}
+			if got.Status != c2p.Recomputed {
+				t.Fatalf("replay %s: %v", got.Status, got.Reason)
+			}
+			pl := policy.Policy{{Rule: extensions.Rule{ID: "posture-rule"}, Checks: []extensions.Check{{ID: intreetest.PackageCheck}}}}
+			results := map[string]policy.PVPResult{}
+			for via, readers := range map[string]collector.CaptureReaders{"runtime": runtime, "reader": reader} {
+				d := &c2p.Provider{Readers: readers}
+				if err := d.Configure(ctx, config(t, filepath.Join(p.Dir, collector.CaptureFile))); err != nil {
+					t.Fatalf("%s: %v", via, err)
+				}
+				if results[via], err = d.GetResults(ctx, pl); err != nil {
+					t.Fatalf("%s: %v", via, err)
+				}
+			}
+			sameJSON(t, results["reader"], results["runtime"])
+			for refusal, tc := range map[string]struct {
+				reg  *provider.Registry
+				want string
+			}{
+				"another contract version": {intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.Version = 2 }, reporttest.Reporting{}), "is not installed; this build installs konstapel-reporttest/v2"},
+				"another payload version":  {intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.Capture = provider.CaptureCompatibility{Write: 2, Read: []int{2}} }, reporttest.Reporting{}), "reads capture versions [2], not 1"},
+			} {
+				if _, err := c2p.ReplayPackageWith(p.Dir, tc.reg); !errors.Is(err, collector.ErrUnsupportedCapture) || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("replay, %s: %v, want %q", refusal, err, tc.want)
+				}
+				d := &c2p.Provider{Readers: tc.reg}
+				if err := d.Configure(ctx, config(t, filepath.Join(p.Dir, collector.CaptureFile))); err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("conversion, %s: %v, want %q", refusal, err, tc.want)
+				}
+			}
+			newer := intreetest.ReaderRegistry(t, func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, reporttest.Reporting{})
+			if r, err := c2p.ReplayPackageWith(p.Dir, newer); err != nil || r.Status != c2p.Unavailable || r.Recomputed != nil {
+				t.Errorf("replay without the evaluator: %v %+v", err, r)
+			}
+			if err := (&c2p.Provider{Readers: newer}).Configure(ctx, config(t, filepath.Join(p.Dir, collector.CaptureFile))); err == nil ||
+				!strings.Contains(err.Error(), "evaluator version 2, not 1") {
+				t.Errorf("conversion without the evaluator: %v", err)
+			}
+		})
+	}
+}
+
 // Replay needs only the package: it is copied away from where it was
 // written, its source reports are gone (the payload was frozen at the
 // run's closure), the content cache's frozen bundle is evicted, any
