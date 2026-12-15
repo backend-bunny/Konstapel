@@ -2003,8 +2003,9 @@ knows it before the archive exists. It is already the `content` identity of the
 handle.
 
 The bundle definition is not shipped in the payload. Therefore its digest is
-recorded. Its URI is required to name the attested repository, commit and
-bundle. The release workflow is where this requirement is checked.
+recorded. The consumer checks that its URI names the attested repository,
+commit and bundle. The release workflow checks the definition digest against
+the source commit.
 
 ### What is checked
 
@@ -3442,7 +3443,7 @@ closed cache, are returned unclassified, so the reconcile fails and retries.
 ### Leases and pins
 
 `Content` takes a short-lived `profile` lease (owner `content-read/<n>`) and
-reads and parses the files. It releases the lease before returning, on every
+reads and parses the files. It releases the lease before it returns, on every
 path including errors, cancellation and a panic. The result is a deep copy that
 references no cache file, so callers hold nothing.
 
@@ -3958,8 +3959,8 @@ watch against a real API server.
 [`internal/bundle/sources`](../internal/bundle/sources) is the run-time holder of
 the [central source configuration](#central-source-configuration). Its
 `Watcher` implements the resolver's `Revisions` and keeps them current. The
-profile and binding reconcilers report the outcome. The `Watcher` is built from
-injected readers. The controller builds it when bundle sources are enabled (see
+profile and binding reconcilers report the outcome. The controller builds the `Watcher` from
+injected readers when bundle sources are enabled (see
 [Controller wiring](#controller-wiring)).
 
 ### Atomic revisions
@@ -4620,7 +4621,7 @@ the only code that executes Cosign.
 
 After the anonymous read-back, `publish` hands the subject (repository,
 digest, size and the publication record in effect) to `publish.Completer`. It
-also hands over the proof kinds that the consumer adapter reported missing.
+also gives the proof kinds that the consumer adapter reported missing.
 These rules apply:
 
 1. **Rule first.** The publisher rule for the bundle is read from
