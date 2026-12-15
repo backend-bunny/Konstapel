@@ -386,7 +386,7 @@ Consequences:
 - UID change and instance move: also rejected in place. The disable, upgrade, enable route works and is tested. It recreates the objects and the Grafana dashboards, so the version history restarts at 1, and the old instance loses the dashboards.
 - Helm 4 `--force-replace` (delete and create) cannot run with server-side apply, so it is no bypass. With client-side apply it would recreate the object and bring back the finalizer race of task 2.4 (not tested).
 
-The `monitoring` group asserts these results in the operator phase (table above). CI evidence: see the PR of `fix/grafana-stable-dashboard-names`.
+The `monitoring` group asserts these results in the operator phase (table above). CI evidence: PR #643, run 49520039451, `acceptance-live (monitoring)` at head `cc161ff` passed (`TestLiveHelmMonitoring` 1343.51s, job 27m25s, within the 35-minute budget; before: 1130.82s, 22m53s). The operator phase ran from 11:06:22Z to 11:10:55Z, about 4.5 minutes. Records: `operator-selector-change-in-place`, `operator-uid-change-in-place` and `operator-instance-move-in-place` each show the `is immutable` rejection, a `failed` revision, both UIDs served for 30 seconds, an unchanged snapshot (version history `[2 1]` before and after) and a `deployed` recovery with `--reuse-values` only. `operator-selector-change-route`, `operator-instance-move-route` and `operator-uid-change-route` show the new objects (generation 1) applied to one instance.
 
 ### Options for the owner (no choice made)
 
