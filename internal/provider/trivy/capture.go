@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/collector"
+	"github.com/backend-bunny/Konstapel/internal/provider"
 )
 
 // The konstapel-trivy/v1 capture payload (add-trivy-vulnerability-assessment
@@ -49,13 +50,85 @@ import (
 // is not an Unattributed observation. Recording provenance needs a new
 // payload version once upstream records that chain or a separately
 // approved contract replaces it.
+//
+// The payload freezes the run's effective maxEvidenceAge (owner decision
+// C, task 3.13), in canonical Go duration form, beside the provider
+// record's inputs.maxEvidenceAge. The two must agree: CheckPackageConsistency
+// refuses a payload whose value is not the record's, and Evaluate calls it
+// before it evaluates with the frozen value. The reference time of
+// evidence age is not in the payload: it is the record's evaluatedAt (the
+// view's closure), which reaches Evaluate as ReportingInput.At (design
+// open point O3). Payload version 1 was revised in place to add the
+// value: no release wrote or read it (design "Owner decisions 2026-12-15",
+// decision C).
+//
+// Agreement of the two values is package consistency, not authenticity.
+// A change of both values to one new value is consistent, and only the
+// package's signature and the run's receipt detect it.
 
 // Payload is the konstapel-trivy/v1 capture payload, version
-// CaptureVersion: the payload version and one read-only collection.
+// CaptureVersion: the payload version, the run's frozen effective
+// maxEvidenceAge and one read-only collection.
 type Payload struct {
 	// PayloadVersion repeats the envelope's payload version.
 	PayloadVersion int `json:"payloadVersion"`
+	// MaxEvidenceAge is the run's frozen effective evidence-age bound in
+	// canonical time.Duration form (for example "2h0m0s"), equal to the
+	// provider record's inputs.maxEvidenceAge. It is required and
+	// positive.
+	MaxEvidenceAge string `json:"maxEvidenceAge"`
 	Collection
+}
+
+// Age is the payload's frozen maxEvidenceAge. It refuses an absent,
+// invalid, non-positive or non-canonical value.
+func (p Payload) Age() (time.Duration, error) {
+	return parseAge(p.MaxEvidenceAge)
+}
+
+// parseAge parses a frozen maxEvidenceAge: a positive time.Duration in
+// canonical form, as the provider record states it.
+func parseAge(s string) (time.Duration, error) {
+	if s == "" {
+		return 0, errors.New("maxEvidenceAge is required")
+	}
+	d, err := time.ParseDuration(s)
+	switch {
+	case err != nil || d <= 0:
+		return 0, fmt.Errorf("maxEvidenceAge %q is not a positive duration", bounded(s))
+	case d.String() != s:
+		return 0, fmt.Errorf("maxEvidenceAge %q is not in canonical form (%s)", bounded(s), d)
+	}
+	return d, nil
+}
+
+// bounded shortens a value for an error message.
+func bounded(s string) string {
+	if len(s) > 80 {
+		return s[:80] + "..."
+	}
+	return s
+}
+
+// CheckPackageConsistency is package consistency validation: it decodes the
+// payload of in strictly and requires its frozen maxEvidenceAge to be the
+// provider record's (in.MaxEvidenceAge, from inputs.maxEvidenceAge). It
+// reads only in. It is not cryptographic verification: values that agree
+// prove neither the package's origin nor that it is unchanged since it
+// was signed; only the signature and the run's receipt do.
+func CheckPackageConsistency(in provider.ReportingInput) (Payload, error) {
+	p, err := decodePayload(in.PayloadVersion, in.Payload)
+	if err != nil {
+		return Payload{}, err
+	}
+	age, err := p.Age()
+	if err != nil {
+		return Payload{}, fmt.Errorf("%s payload: %w", Contract, err)
+	}
+	if age != in.MaxEvidenceAge {
+		return Payload{}, fmt.Errorf("%s payload: the frozen maxEvidenceAge %s is not the provider record's %s, so the package is not consistent", Contract, p.MaxEvidenceAge, in.MaxEvidenceAge)
+	}
+	return p, nil
 }
 
 // ReadCapture reads a konstapel-trivy/v1 capture document. It reads the
@@ -111,12 +184,13 @@ func decodePayload(version int, raw json.RawMessage) (Payload, error) {
 	return p, nil
 }
 
-// encodePayload is the payload of a collection, compact, as a capture
-// envelope retains it. It refuses a collection the decoder would refuse.
-// Reporting.Collect and Extractor.Extract call it; only test registries
-// install them (readers before writers).
-func encodePayload(c Collection) (json.RawMessage, error) {
-	p := Payload{PayloadVersion: CaptureVersion, Collection: c}
+// encodePayload is the payload of a collection with the run's frozen
+// effective maxEvidenceAge, compact, as a capture envelope retains it. It
+// refuses a payload the decoder would refuse. Reporting.Collect and
+// Extractor.Extract call it; only test registries install them (readers
+// before writers).
+func encodePayload(c Collection, maxEvidenceAge time.Duration) (json.RawMessage, error) {
+	p := Payload{PayloadVersion: CaptureVersion, MaxEvidenceAge: maxEvidenceAge.String(), Collection: c}
 	if err := p.validate(); err != nil {
 		return nil, fmt.Errorf("%s payload: %w", Contract, err)
 	}
@@ -160,11 +234,15 @@ var (
 )
 
 // validate checks the rules every payload of version 1 holds, without the
-// frozen inventory (CheckInventory adds it): every list is present and in
-// canonical order, every report is named by a use, every correlated
+// frozen inventory (CheckInventory adds it) or the provider record
+// (CheckPackageConsistency adds it): a positive canonical maxEvidenceAge, every
+// list is present and in canonical order, every report is named by a use, every correlated
 // report is evidence for its use, each status is consistent with its
 // reasons and reports, and no provenance member is stated as known.
 func (p Payload) validate() error {
+	if _, err := p.Age(); err != nil {
+		return err
+	}
 	if p.Namespaces == nil || p.Reports == nil || p.Uses == nil {
 		return errors.New("namespaces, reports and uses are required")
 	}

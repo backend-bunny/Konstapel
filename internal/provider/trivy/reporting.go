@@ -39,7 +39,10 @@ import (
 // Reporting is the konstapel-trivy/v1 in-tree reporting implementation.
 type Reporting struct{}
 
-var _ provider.Reporting = Reporting{}
+var (
+	_ provider.Reporting          = Reporting{}
+	_ provider.PackageConsistency = Reporting{}
+)
 
 // Collect implements provider.Reporting: the read-only collection of task
 // 3.2 (the package-level Collect) over the run's frozen inputs, encoded as
@@ -50,7 +53,9 @@ func (Reporting) Collect(ctx context.Context, in provider.ReportingCollection, s
 	if err != nil {
 		return nil, nil, err
 	}
-	payload, err := encodePayload(c)
+	// The payload freezes the run's effective maxEvidenceAge, the value
+	// the provider record records (owner decision C, task 3.13).
+	payload, err := encodePayload(c, in.MaxEvidenceAge)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -71,6 +76,15 @@ func (Reporting) Extractor(payloadVersion int) projection.Extractor {
 // (task 4.1).
 func (Reporting) Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) {
 	return Evaluate(in)
+}
+
+// CheckPackageConsistency implements provider.PackageConsistency: package
+// consistency validation of the payload's frozen inputs against the
+// provider record's (CheckPackageConsistency). It is not cryptographic
+// verification.
+func (Reporting) CheckPackageConsistency(in provider.ReportingInput) error {
+	_, err := CheckPackageConsistency(in)
+	return err
 }
 
 // Extractor is the projection.Extractor of the konstapel-trivy/v1 payload
@@ -120,7 +134,10 @@ func (Extractor) Extract(raw json.RawMessage, ns projection.Scope) (json.RawMess
 			out.Uses = append(out.Uses, u)
 		}
 	}
-	return encodePayload(out)
+	// The extract keeps the run's frozen maxEvidenceAge, so a namespace
+	// package agrees with its record as the binding package does.
+	age, _ := p.Age()
+	return encodePayload(out, age)
 }
 
 // Disclosures lists every namespace-attributable item of an extract, read

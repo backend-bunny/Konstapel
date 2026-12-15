@@ -272,7 +272,19 @@ func ReaderRegistry(t testing.TB, f func(d *provider.Descriptor), impl provider.
 
 // ReaderOnly exposes only the package-reader methods of an in-tree
 // implementation, so a reader capability built from it cannot collect.
+// It keeps the implementation's package consistency validation
+// (provider.PackageConsistency), which is part of reading a package.
 type ReaderOnly struct{ provider.ReportingReader }
+
+// CheckPackageConsistency implements provider.PackageConsistency with the
+// wrapped reader's check, and accepts every package when the reader has
+// none (its payload repeats no frozen input of the record).
+func (r ReaderOnly) CheckPackageConsistency(in provider.ReportingInput) error {
+	if c, ok := r.ReportingReader.(provider.PackageConsistency); ok {
+		return c.CheckPackageConsistency(in)
+	}
+	return nil
+}
 
 // RewriteRecord edits the package's record and, so that the edit is not
 // caught by the stored-evaluation check alone, its stored evaluation to

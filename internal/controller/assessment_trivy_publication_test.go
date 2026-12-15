@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -567,29 +568,320 @@ func rewriteTrivyRecord(t *testing.T, dir string, f func(r *external.InTreeRecor
 	intreetest.RebindCoverage(t, dir)
 }
 
-// Under Trivy payload version 1 no report is fresh (seam row 13), so the
-// recorded maxEvidenceAge changes no result, and recomputation cannot
-// detect an edit of it: record validation and replay accept it and the
-// replay names the edited value. Only the package's signature (and the
-// run's receipt) binds it. This pins the limitation documented in the
-// design (Publication as implemented, task 5.5). A payload version that
-// records scan provenance makes the age decide results, and then
-// recomputation refuses an edit that changes one.
-func TestTrivyMaxEvidenceAgeIsBoundOnlyByItsEffect(t *testing.T) {
+// trivyBindingAndNamespacePackages publishes a scheduled run's binding
+// package and a namespace request's package for team-a with reg.
+func trivyBindingAndNamespacePackages(t *testing.T, reg *provider.Registry) (binding, namespace string) {
+	t.Helper()
+	e := newTrivyEnv(t, reg, trivyOptions{})
+	_, binding = e.published(e.started())
+	q := &v1alpha1.AssessmentRequest{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "nightly", CreationTimestamp: metav1.NewTime(e.now)},
+		Spec: v1alpha1.AssessmentRequestSpec{BindingRef: v1alpha1.BindingReference{Name: "rep"}}}
+	if err := e.c.Create(context.Background(), q); err != nil {
+		t.Fatal(err)
+	}
+	e.assess("rep")
+	run := e.requestStatus("team-a", "nightly").Run.Name
+	e.step(run)
+	_, namespace = e.published(run)
+	if binding == "" || namespace == "" {
+		t.Fatal("no package")
+	}
+	return binding, namespace
+}
+
+// trivyCaptureOf is a package's capture header and payload, read with reg.
+func trivyCaptureOf(t *testing.T, dir string, reg *provider.Registry) (collector.CaptureHeader, []byte) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, collector.CaptureFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := collector.ReadCapture(raw, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc.Header, doc.Payload
+}
+
+// setTrivyAge rewrites the frozen maxEvidenceAge of the package's payload
+// only, keeping the file inventory consistent.
+func setTrivyAge(t *testing.T, dir string, reg *provider.Registry, age string) {
+	t.Helper()
+	h, payload := trivyCaptureOf(t, dir, reg)
+	p := trivyPayloadOf(t, payload)
+	p.MaxEvidenceAge = age
+	intreetest.RewriteCapture(t, dir, h, mustTrivyPayload(t, p))
+}
+
+// The Trivy payload freezes the run's effective maxEvidenceAge beside the
+// provider record's inputs.maxEvidenceAge (owner decision C, task 3.13;
+// it replaces choice 26, under which only the age's effect bound it).
+// Package consistency validation refuses a package in which only one
+// copy changed, in storage validation and in offline replay, for binding
+// and namespace packages. The change is to a value that alters no result,
+// so only the consistency check can refuse it. Replay refuses it also
+// when the recorded evaluator version is not installed and nothing is
+// recomputed: the package is then never returned as a verified stored
+// evaluation. Agreement is consistency only: a change of both copies is
+// consistent (TestTrivySignedAgeChangeFailsVerification). The runtime
+// registration and a reader capability alone (task 3.12) refuse alike.
+func TestTrivyMaxEvidenceAgeCopiesMustAgree(t *testing.T) {
+	run := trivyRunRegistry(t, nil)
+	binding, namespace := trivyBindingAndNamespacePackages(t, run)
+	// The runtime registration and the reader capability alone (owner
+	// decision B, task 3.12) validate and replay alike.
+	for regName, reg := range map[string]*provider.Registry{"runtime": run, "reader": trivyReaderRegistry(t)} {
+		for kind, src := range map[string]string{"binding": binding, "namespace": namespace} {
+			t.Run(regName+"/"+kind, func(t *testing.T) {
+				_, payload := trivyCaptureOf(t, src, run)
+				if rec, p := inTreeRecordOf(t, src), trivyPayloadOf(t, payload); rec.Inputs.MaxEvidenceAge != "2h0m0s" || p.MaxEvidenceAge != rec.Inputs.MaxEvidenceAge {
+					t.Fatalf("record %q, payload %q; want both the frozen effective 2h0m0s", rec.Inputs.MaxEvidenceAge, p.MaxEvidenceAge)
+				}
+				edits := map[string]func(dir string){
+					"only the record": func(dir string) {
+						rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "3h0m0s" })
+					},
+					"only the payload": func(dir string) { setTrivyAge(t, dir, run, "3h0m0s") },
+				}
+				for name, edit := range edits {
+					t.Run(name, func(t *testing.T) {
+						dir := filepath.Join(t.TempDir(), "pkg")
+						copyTree(t, src, dir)
+						edit(dir)
+						if _, err := s3store.ValidatePackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
+							t.Fatalf("storage validation: %v", err)
+						}
+						if rp, err := c2p.ReplayPackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
+							t.Fatalf("replay: %s %v", rp.Status, err)
+						}
+					})
+					t.Run(name+", evaluator version not installed", func(t *testing.T) {
+						dir := filepath.Join(t.TempDir(), "pkg")
+						copyTree(t, src, dir)
+						edit(dir)
+						otherEvaluator(t, dir, run)
+						if rp, err := c2p.ReplayPackageWith(dir, reg); err == nil || !strings.Contains(err.Error(), "package consistency") {
+							t.Fatalf("replay: %s %v", rp.Status, err)
+						}
+					})
+				}
+				// The same package with both copies unchanged replays as
+				// Unavailable: nothing is recomputed with another evaluator.
+				dir := filepath.Join(t.TempDir(), "pkg")
+				copyTree(t, src, dir)
+				otherEvaluator(t, dir, run)
+				if rp, err := c2p.ReplayPackageWith(dir, reg); err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil ||
+					!errors.Is(rp.Reason, collector.ErrReevaluationUnavailable) {
+					t.Fatalf("replay with another evaluator version: %s %v %v", rp.Status, rp.Reason, err)
+				}
+				if _, err := s3store.ValidatePackageWith(dir, reg); !errors.Is(err, collector.ErrUnsupportedCapture) {
+					t.Fatalf("storage validation with another evaluator version: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// otherEvaluator rewrites a package to record evaluator version 2 in its
+// record and its capture header, consistently.
+func otherEvaluator(t *testing.T, dir string, reg *provider.Registry) {
+	t.Helper()
+	h, payload := trivyCaptureOf(t, dir, reg)
+	h.EvaluatorVersion = trivy.EvaluatorVersion + 1
+	intreetest.RewriteCapture(t, dir, h, payload)
+	rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Provider.EvaluatorVersion = h.EvaluatorVersion })
+}
+
+// Replay reproduces the original verdict from the package's frozen
+// inputs only (owner decision C, task 3.13): the frozen maxEvidenceAge of
+// the record and the payload, and the reference time of evidence age,
+// which is the record's evaluatedAt (the view's closure and the run's
+// closure). Neither the clock passing far beyond the evidence age nor a
+// change of the binding's maxEvidenceAge changes the replay. The inputs
+// are sensitive to both: the same payload evaluated at a later time, or
+// with a shorter bound, gives another verdict, so a replay that read the
+// clock or the binding would differ (operatorWrittenPackage makes the
+// verdict depend on them). A later run freezes the binding's new
+// effective value in both copies.
+func TestTrivyReplayKeepsTheFrozenEvidenceAgeInputs(t *testing.T) {
 	reg := trivyRunRegistry(t, nil)
 	e := newTrivyEnv(t, reg, trivyOptions{})
 	r, dir := e.published(e.started())
 	if dir == "" {
 		t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
 	}
-	before := replayed(t, dir, reg)
-	rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "1m0s" })
-	if _, err := s3store.ValidatePackageWith(dir, reg); err != nil {
-		t.Fatalf("validation: %v", err)
+	operatorWrittenPackage(t, dir, reg)
+	rec := inTreeRecordOf(t, dir)
+	switch {
+	case rec.EvaluatedAt.IsZero() || !rec.EvaluatedAt.Equal(rec.View.Window.Closed):
+		t.Fatalf("evaluatedAt %s is not the view's closure %s", rec.EvaluatedAt, rec.View.Window.Closed)
+	case r.Status.Window == nil || r.Status.Window.Closed == nil || !rec.EvaluatedAt.Equal(r.Status.Window.Closed.Time):
+		t.Fatalf("evaluatedAt %s is not the run's closure %+v", rec.EvaluatedAt, r.Status.Window)
+	case rec.Inputs.MaxEvidenceAge != "2h0m0s":
+		t.Fatalf("inputs %+v", rec.Inputs)
 	}
+	_, payload := trivyCaptureOf(t, dir, reg)
+	in := rec.Input(payload)
+	if !in.At.Equal(rec.EvaluatedAt) || in.MaxEvidenceAge != 2*time.Hour {
+		t.Fatalf("the evaluation input is at %s with %s, not the record's %s and 2h", in.At, in.MaxEvidenceAge, rec.EvaluatedAt)
+	}
+	before := replayed(t, dir, reg)
+	if before.MaxEvidenceAge != "2h0m0s" {
+		t.Fatalf("replay names maxEvidenceAge %q", before.MaxEvidenceAge)
+	}
+	original, err := trivy.Evaluate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The operator wrote the reports 30m before the closure: within the
+	// frozen 2h, so not stale (and, under payload version 1, not
+	// provably fresh either).
+	for _, o := range original.Observations {
+		if o.Check == trivyCoverage && (o.State != string(collector.Unresolved) || !strings.Contains(strings.Join(o.Reasons, "\n"), trivy.ReasonOperatorConfigurationUnknown)) {
+			t.Fatalf("coverage at the closure: %+v", o)
+		}
+	}
+	// The verdict depends on both inputs: a later time or a shorter
+	// bound (in both copies, so the package stays consistent) gives
+	// another one.
+	later := in
+	later.At = rec.EvaluatedAt.Add(30 * 24 * time.Hour)
+	shorter := in
+	shorter.MaxEvidenceAge = time.Minute
+	p := trivyPayloadOf(t, payload)
+	p.MaxEvidenceAge = "1m0s"
+	shorter.Payload = mustTrivyPayload(t, p)
+	for name, changed := range map[string]provider.ReportingInput{"a later time": later, "a shorter bound": shorter} {
+		ev, err := trivy.Evaluate(changed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reflect.DeepEqual(ev, original) {
+			t.Fatalf("%s gives the original verdict, so the replay would not show a change", name)
+		}
+	}
+
+	// Time passes and the binding's maxEvidenceAge changes.
+	b := &v1alpha1.ComplianceBinding{}
+	if err := e.c.Get(context.Background(), client.ObjectKey{Name: "rep"}, b); err != nil {
+		t.Fatal(err)
+	}
+	b.Spec.Assessment.MaxEvidenceAge = "1m"
+	if err := e.c.Update(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(30 * 24 * time.Hour)
 	after := replayed(t, dir, reg)
-	if after.MaxEvidenceAge != "1m0s" || !collector.SameEvaluation(after.Stored, before.Stored) {
-		t.Fatalf("replay %q %+v", after.MaxEvidenceAge, after.Stored.Outcomes)
+	if after.MaxEvidenceAge != "2h0m0s" || !collector.SameEvaluation(after.Stored, before.Stored) || !collector.SameEvaluation(*after.Recomputed, *before.Recomputed) {
+		t.Fatalf("replay after the change: %q %+v", after.MaxEvidenceAge, after.Recomputed.Outcomes)
+	}
+	if _, err := s3store.ValidatePackageWith(dir, reg); err != nil {
+		t.Fatalf("storage validation after the change: %v", err)
+	}
+
+	// A run of a binding with another effective value freezes it in the
+	// record and the payload alike.
+	six := newTrivyEnv(t, reg, trivyOptions{assessment: &v1alpha1.BindingAssessment{CollectionTimeout: "5m", MaxEvidenceAge: "6h"}})
+	_, dir6 := six.published(six.started())
+	if dir6 == "" {
+		t.Fatal("no package")
+	}
+	_, payload6 := trivyCaptureOf(t, dir6, reg)
+	if got, p6 := inTreeRecordOf(t, dir6).Inputs.MaxEvidenceAge, trivyPayloadOf(t, payload6).MaxEvidenceAge; got != "6h0m0s" || p6 != got {
+		t.Fatalf("a 6h binding freezes record %q and payload %q", got, p6)
+	}
+}
+
+// operatorWrittenPackage rewrites a run's Trivy package as the run would
+// have written it if the API server had recorded the operator's write of
+// each report (the test client keeps no managed fields): every report's
+// writer is trivy-operator at its processedAt, and the record's results
+// and stored evaluation are the evaluator's for that payload with the
+// record's frozen inputs. The evaluator then applies the evidence-age
+// rule (task 1.3 rule 2) instead of stopping at an unknown writer, so
+// the verdict depends on maxEvidenceAge and the evaluation time.
+func operatorWrittenPackage(t *testing.T, dir string, reg *provider.Registry) {
+	t.Helper()
+	h, payload := trivyCaptureOf(t, dir, reg)
+	p := trivyPayloadOf(t, payload)
+	for i := range p.Reports {
+		pv := &p.Reports[i].Provenance
+		pv.ReportWriters, pv.WriterProblem = []trivy.ReportWriter{{Manager: "trivy-operator", Operation: "Update", Time: pv.ProcessedAt}}, ""
+	}
+	payload = mustTrivyPayload(t, p)
+	intreetest.RewriteCapture(t, dir, h, payload)
+	rec := inTreeRecordOf(t, dir)
+	ev, err := trivy.Evaluate(rec.Input(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := external.AssessInTree(rec.Inventory, rec.EvaluatedAt, ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Results, r.StaleScopes = a.Results, a.StaleScopes })
+	if _, err := s3store.ValidatePackageWith(dir, reg); err != nil {
+		t.Fatalf("the operator-written package: %v", err)
+	}
+}
+
+// Package consistency validation is not cryptographic verification
+// (owner decision C, task 3.13). A signed package whose two copies of
+// maxEvidenceAge are both changed to one new value (one that alters no
+// result) is consistent: storage validation and replay accept it, and
+// replay names the changed value. The matching copies prove nothing about
+// its origin: the changed package's archive is not the run's receipt
+// (packageSHA256 and descriptorSHA256), and the run's signature does not
+// verify for it. The unchanged download verifies (publishedTrivyEnv's
+// downloaded).
+func TestTrivySignedAgeChangeFailsVerification(t *testing.T) {
+	e := newPublishedTrivyEnv(t, trivyRunRegistry(t, nil))
+	r := e.completed(e.started())
+	base := "/v1/assessmentruns/" + string(r.UID)
+	dir := e.downloaded(r, base, "")
+	sig := e.get(base + "/signature")
+	if sig.Code != http.StatusOK {
+		t.Fatalf("signature: %d", sig.Code)
+	}
+	key, err := evidencesign.ParsePublicKey([]byte(r.Status.SigningIntent.Key.PublicKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, err := publication.Archive(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evidencesign.DigestArchive(archive).String() != r.Status.Publication.PackageSHA256 {
+		t.Fatal("the unchanged package does not archive to the run's receipt")
+	}
+
+	rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "3h0m0s" })
+	setTrivyAge(t, dir, e.reg, "3h0m0s")
+	// Package consistency validation accepts the consistent change.
+	if _, err := s3store.ValidatePackageWith(dir, e.reg); err != nil {
+		t.Fatalf("storage validation: %v", err)
+	}
+	if rp := replayed(t, dir, e.reg); rp.MaxEvidenceAge != "3h0m0s" {
+		t.Fatalf("replay names maxEvidenceAge %q", rp.MaxEvidenceAge)
+	}
+	// Cryptographic verification and the receipt refuse it.
+	changed, err := publication.Archive(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := evidencesign.DigestArchive(changed)
+	if digest.String() == r.Status.Publication.PackageSHA256 {
+		t.Fatal("the changed package archives to the run's receipt")
+	}
+	d, err := publication.LoadDescriptor(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Digest() == r.Status.DescriptorSHA256 {
+		t.Fatal("the changed package's descriptor is the run's receipt")
+	}
+	if _, err := evidencesign.Verify(sig.Body.Bytes(), digest, key); err == nil {
+		t.Fatal("the run's signature verifies for the changed package")
 	}
 }
 
@@ -617,18 +909,7 @@ func mustTrivyPayload(t *testing.T, p trivy.Payload) []byte {
 // offline replay. Binding, namespace and Diagnostic packages alike.
 func TestProductionRefusesTrivyPackages(t *testing.T) {
 	reg := trivyRunRegistry(t, nil)
-	e := newTrivyEnv(t, reg, trivyOptions{})
-	first := e.started()
-	_, binding := e.published(first)
-	q := &v1alpha1.AssessmentRequest{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "nightly", CreationTimestamp: metav1.NewTime(e.now)},
-		Spec: v1alpha1.AssessmentRequestSpec{BindingRef: v1alpha1.BindingReference{Name: "rep"}}}
-	if err := e.c.Create(context.Background(), q); err != nil {
-		t.Fatal(err)
-	}
-	e.assess("rep")
-	run := e.requestStatus("team-a", "nightly").Run.Name
-	e.step(run)
-	_, namespace := e.published(run)
+	binding, namespace := trivyBindingAndNamespacePackages(t, reg)
 
 	d := newTrivyEnv(t, reg, trivyOptions{})
 	name := d.started()

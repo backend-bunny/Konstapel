@@ -905,6 +905,26 @@ This text describes the fields of the Trivy capture payload version 1. The provi
 
 The examples below are parts of the golden capture `internal/provider/trivy/testdata/capture-v1-mixed.json`. The reports in the golden are test reports with test values. The test `TestDocumentedTrivyExamples` compares each example with the golden. The example and the golden cannot differ.
 
+The payload keeps the `maxEvidenceAge` of the run. This value is the age limit that the binding gave when the run started. The provider record keeps the same value in `inputs.maxEvidenceAge`.
+
+<!-- trivy-example:frozen-inputs -->
+```json
+{
+  "payloadVersion": 1,
+  "maxEvidenceAge": "2h0m0s"
+}
+```
+
+Read the value in this way:
+
+- The two values must be equal. The value must be a positive duration in the canonical Go form, for example `2h0m0s`. Konstapel refuses a payload without this value.
+- Storage validation and replay compare the two values. They refuse a package in which only one value is different. This is a package consistency check.
+- The consistency check does not prove the source of a package. A person can change the two values to one new value. Only the signature and the receipt of the run show that change.
+- The evaluation time for the age of the evidence is the `evaluatedAt` time of the provider record. It is the end of the collection window. The payload does not keep it.
+- Replay uses only these two frozen values. It does not use the clock or the current binding.
+
+Konstapel added this value to payload version 1 before a release wrote or read the payload. Thus no payload version 1 without the value exists. If a later payload version adds a frozen value, Konstapel will read older payloads with a weaker consistency check. It will not add a missing value from the current state.
+
 The `provenance` of one report states four things.
 
 | Field | Meaning | Value in payload version 1 |
@@ -2348,11 +2368,12 @@ storage validation, it does not require the evaluator version.
 | Reading build | Status | Exit of `konstapel replay` |
 | --- | --- | --- |
 | Installs the contract as recorded, has the in-tree implementation and evaluates with the recorded evaluator version | `Recomputed`. The pure evaluator runs on the record's frozen inputs at the record's evaluation time. It reproduces the recorded results and the stored evaluation exactly. The report names the recorded `maxEvidenceAge` | 0 |
-| The same, but without the recorded evaluator version, or the package has no capture | `Unavailable`. The report holds the verified stored evaluation and a reason. The reason names both versions or says nothing can be evaluated | 2 |
+| The same, but without the recorded evaluator version, or the package has no capture | `Unavailable`. The report holds the verified stored evaluation and a reason. The reason names both versions or says nothing can be evaluated. Replay still compares the frozen values that the payload repeats from the record | 2 |
 | Does not install the contract or its version, cannot read the payload version, is not reporting-only, or has another inventory shape or check kind | Error (`ErrUnsupportedCapture`) | 1 |
 | Lacks the in-tree implementation for a captured package | Error (`ErrUnsupportedCapture`) | 1 |
 | Finds a remote identity, a header that is not the record's provider, another stored evaluation or an undisclosed namespace | Error, never `Unavailable` | 1 |
 | Cannot reproduce the recorded results | Error, never `Unavailable` | 1 |
+| Finds a payload value that is not equal to the record's value, for example the Trivy `maxEvidenceAge` | Error, never `Unavailable`. This is a package consistency check, not a signature check | 1 |
 
 `konstapel replay` uses the production registry, which installs no in-tree
 provider. It therefore exits 1 for every version 3 package today
