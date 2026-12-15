@@ -57,6 +57,31 @@ var _ conformance.Provider = adapter{}
 
 func (adapter) Contract() string { return kyverno.Contract }
 
+// Versions are the capture's payload version and kyverno.EvaluatorVersion,
+// which kyverno.Evaluate implements.
+func (a adapter) Versions(raw json.RawMessage) (conformance.Versions, error) {
+	c, _, err := a.load(raw)
+	if err != nil {
+		return conformance.Versions{}, err
+	}
+	return conformance.Versions{Payload: c.Version, Evaluator: kyverno.EvaluatorVersion}, nil
+}
+
+// Declarations are Kyverno's reviewed outcome-capability declaration for
+// the CaptureV2 payload the cases use and evaluator version 1. Every
+// capability is supported: collector.CaptureV2.EvaluateAt states every
+// evidence state, a PolicyReport result is pass, fail, error or skip, any
+// other result (warn) is an attributable unknown (normalized,
+// collector.Tally), and a check outside a Windows workload's scope is not
+// applicable.
+func (adapter) Declarations() []conformance.Declaration {
+	return []conformance.Declaration{{
+		Contract:  kyverno.Contract,
+		Versions:  conformance.Versions{Payload: collector.CaptureV2Version, Evaluator: kyverno.EvaluatorVersion},
+		Supported: conformance.AllCapabilities,
+	}}
+}
+
 func (a adapter) load(raw json.RawMessage) (collector.CaptureV2, time.Duration, error) {
 	var in input
 	dec := json.NewDecoder(bytes.NewReader(raw))

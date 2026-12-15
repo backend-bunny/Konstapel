@@ -16,11 +16,14 @@
 // every expected observation is evaluated exactly once; only attributable
 // evidence carries an outcome, within the evidence-age limit, and is stale
 // once older; unknown evidence is never a pass; a raw outcome always
-// normalizes the same way; and evaluation is deterministic for an explicit
-// evaluation time. CheckLifecycle and CheckProjection (suite.go) cover a
-// provider's collection, retention, replay and namespace projection for
-// the same cases, and RunMutations (mutations.go) proves that deliberate
-// regressions fail for their own Kind.
+// normalizes the same way; evaluation is deterministic for an explicit
+// evaluation time; and every evaluation stays within the provider's
+// reviewed outcome-capability declaration for the input's payload and
+// evaluator version (declaration.go). CheckLifecycle and CheckProjection
+// (suite.go) cover a provider's collection, retention, replay and
+// namespace projection for the same cases, and RunMutations (mutations.go)
+// proves that deliberate regressions fail for their own Kind, skipping only
+// those the declaration makes not applicable.
 //
 // This package is test infrastructure. It is never linked into a shipped
 // binary (internal/provider/installed tests the boundary).
@@ -148,6 +151,13 @@ type Adapter interface {
 	// MaxEvidenceAge is the input's evidence-age limit: attributable
 	// evidence is at most this old at the evaluation time.
 	MaxEvidenceAge(input json.RawMessage) (time.Duration, error)
+	// Versions are the payload and evaluator versions the input is
+	// evaluated with. They select the declaration that applies.
+	Versions(input json.RawMessage) (Versions, error)
+	// Declarations are the provider's reviewed outcome-capability
+	// declarations, one for each payload and evaluator version its cases
+	// use (declaration.go).
+	Declarations() []Declaration
 }
 
 // Load reads a case directory. A missing expected.json is returned as a
@@ -198,6 +208,11 @@ func Check(a Adapter, c Case) (Expected, []error) {
 		fail(KindInventory, "inventory: %v", err)
 		return got, errs
 	}
+	d, err := declarationFor(a, c.Input)
+	if err != nil {
+		fail(KindDeclaration, "%v", err)
+		return got, errs
+	}
 	inv = sortedExpectations(inv)
 	keys := map[Expectation]bool{}
 	for _, e := range inv {
@@ -227,12 +242,13 @@ func Check(a Adapter, c Case) (Expected, []error) {
 	}
 	ev = normalize(ev)
 	errs = append(errs, observationErrors(keys, ev, c.EvaluationTime, age)...)
+	errs = append(errs, undeclaredErrors(d, "", ev)...)
 	got.Observations = ev.Observations
 	got.Evidence, got.Outcomes = Summarize(ev)
 	if err := got.Evidence.Validate(); err != nil {
 		fail(KindSummary, "summary: %v", err)
 	}
-	errs = append(errs, staleErrors(a, c, keys, ev, age)...)
+	errs = append(errs, staleErrors(a, c, d, keys, ev, age)...)
 
 	// Independence: removing all evidence keeps the inventory and leaves
 	// every observation explicitly missing, never passing.
@@ -252,6 +268,7 @@ func Check(a Adapter, c Case) (Expected, []error) {
 	}
 	bareEv = normalize(bareEv)
 	errs = append(errs, observationErrors(keys, bareEv, c.EvaluationTime, age)...)
+	errs = append(errs, undeclaredErrors(d, "without evidence ", bareEv)...)
 	errs = append(errs, missingErrors("without evidence", inv, bareEv)...)
 	return got, errs
 }
@@ -261,7 +278,7 @@ func Check(a Adapter, c Case) (Expected, []error) {
 // attributable must then be stale: Rejected (or attributable from newer
 // evidence the earlier time did not admit), never still attributable from
 // the same source time and never Missing, since it still exists.
-func staleErrors(a Adapter, c Case, keys map[Expectation]bool, ev Evaluation, age time.Duration) []error {
+func staleErrors(a Adapter, c Case, d Declaration, keys map[Expectation]bool, ev Evaluation, age time.Duration) []error {
 	before := map[Expectation]Observation{}
 	for _, o := range ev.Observations {
 		if o.State == Attributable && o.Evaluated != nil {
@@ -278,6 +295,7 @@ func staleErrors(a Adapter, c Case, keys map[Expectation]bool, ev Evaluation, ag
 	}
 	aged = normalize(aged)
 	errs := observationErrors(keys, aged, later, age)
+	errs = append(errs, undeclaredErrors(d, "once stale ", aged)...)
 	for _, o := range aged.Observations {
 		was, ok := before[Expectation{Subject: o.Subject, Check: o.Check}]
 		switch {

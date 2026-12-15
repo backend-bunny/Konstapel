@@ -102,6 +102,33 @@ var _ conformance.Adapter = Adapter{}
 // Contract implements conformance.Adapter.
 func (Adapter) Contract() string { return Contract }
 
+// Versions implements conformance.Adapter: the input's payload version and
+// the descriptor's evaluator version, which Evaluate implements.
+func (Adapter) Versions(raw json.RawMessage) (conformance.Versions, error) {
+	in, _, err := decode(raw)
+	if err != nil {
+		return conformance.Versions{}, err
+	}
+	return conformance.Versions{Payload: in.PayloadVersion, Evaluator: Descriptor().EvaluatorVersion}, nil
+}
+
+// Declarations implements conformance.Adapter: the reviewed
+// outcome-capability declaration of payload version 1 and evaluator
+// version 1. Evaluate states every evidence state, and normalized maps
+// Passed, Violated, Errored and NotApplicable to pass, fail, error and not
+// applicable, and every other verdict to an attributable unknown.
+func (Adapter) Declarations() []conformance.Declaration {
+	return []conformance.Declaration{{
+		Contract: Contract,
+		Versions: conformance.Versions{Payload: PayloadVersion, Evaluator: Descriptor().EvaluatorVersion},
+		Supported: []conformance.Capability{conformance.CapAttributable, conformance.CapMissing, conformance.CapRejected, conformance.CapUnresolved,
+			conformance.CapPass, conformance.CapFail, conformance.CapError, conformance.CapUnknown, conformance.CapNotApplicable},
+		Unsupported: map[conformance.Capability]string{
+			conformance.CapSkip: "the synthetic verdict vocabulary has no skip: normalized maps an unrecognized verdict, a skip included, to an attributable unknown",
+		},
+	}}
+}
+
 func decode(raw json.RawMessage) (Input, time.Duration, error) {
 	var in Input
 	dec := json.NewDecoder(bytes.NewReader(raw))

@@ -1018,8 +1018,16 @@ func TestEvaluatorHasNoPassingOutcome(t *testing.T) {
 
 // Payload version 1 proves no evaluation time (design open point O1):
 // every production call of the freshness decision's entry point passes no
-// proof. Only export_test.go supplies one, for synthetic tests.
+// proof. Only export_test.go supplies one, for synthetic tests. No
+// production declaration other than evaluate.go's type, evaluate's
+// parameter and the evaluation's field names the proof type, no exported
+// production function or method takes or returns a proof, and the
+// test-only entry point is declared in a _test.go file only, so no
+// production decoding, evaluation or replay path can reach a proof. Trivy's
+// conformance declaration for payload version 1 (no attributable outcome,
+// owner decision O4) rests on this.
 func TestProductionPassesNoEvaluationTimeProof(t *testing.T) {
+	t.Run("proof type", productionNamesNoProof)
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -1049,6 +1057,69 @@ func TestProductionPassesNoEvaluationTimeProof(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Errorf("%d production calls of evaluate, want 1 (Evaluate)", calls)
+	}
+}
+
+func productionNamesNoProof(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const proofType, testOnly = "evaluationTimeProof", "EvaluateWithProvenEvaluationTimes"
+	uses, declaredInTests := 0, false
+	for _, name := range files {
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		test := strings.HasSuffix(name, "_test.go")
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			if fn.Name.Name == testOnly {
+				declaredInTests = test
+				if !test {
+					t.Errorf("%s declares the test-only %s", name, testOnly)
+				}
+			}
+			if test || !fn.Name.IsExported() {
+				continue
+			}
+			// An exported production function or method that takes or
+			// returns a function of a report, or the proof type, could
+			// carry a proof past Evaluate.
+			ast.Inspect(fn.Type, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.Ident:
+					if x.Name == proofType {
+						t.Errorf("%s: exported %s names %s", name, fn.Name.Name, proofType)
+					}
+				case *ast.FuncType:
+					if x != fn.Type {
+						t.Errorf("%s: exported %s takes or returns a function", name, fn.Name.Name)
+					}
+				}
+				return true
+			})
+		}
+		if test {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && id.Name == proofType {
+				uses++
+				if name != "evaluate.go" {
+					t.Errorf("%s names %s", name, proofType)
+				}
+			}
+			return true
+		})
+	}
+	// The type, evaluate's parameter and the evaluation's field.
+	if uses != 3 || !declaredInTests {
+		t.Errorf("%s named %d times in production (want 3); %s declared in a test file: %t", proofType, uses, testOnly, declaredInTests)
 	}
 }
 
