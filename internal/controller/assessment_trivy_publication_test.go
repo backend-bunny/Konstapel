@@ -465,6 +465,7 @@ func TestTamperedTrivyPackagesAreRefused(t *testing.T) {
 		"a stored evaluation that is not the record's": {func(t *testing.T, dir string) {
 			b, _ := os.ReadFile(filepath.Join(dir, collector.EvaluationFile))
 			intreetest.RewriteFile(t, dir, collector.EvaluationFile, bytes.Replace(b, []byte("(CVE-1)"), []byte("(CVE-2)"), 1))
+			intreetest.RebindCoverage(t, dir)
 		}, nil, "is not the evaluation of the provider record's results"},
 		"a capture with a registration": {func(t *testing.T, dir string) {
 			h := header
@@ -563,6 +564,7 @@ func rewriteTrivyRecord(t *testing.T, dir string, f func(r *external.InTreeRecor
 		}
 		intreetest.RewriteFile(t, dir, collector.EvaluationFile, append(b, '\n'))
 	}
+	intreetest.RebindCoverage(t, dir)
 }
 
 // Under Trivy payload version 1 no report is fresh (seam row 13), so the
