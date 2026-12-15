@@ -32,7 +32,9 @@ if [[ $expected_go != "$module_go" || $actual_go != "go$expected_go" ]]; then
 fi
 jq -e --slurpfile config devbox.json '
   . as $lock | all($config[0].packages[];
-    . as $pkg | ($lock.packages[$pkg].version == ($pkg | split("@") | last))
+    . as $pkg | (if ($pkg | startswith("github:"))
+      then $lock.packages[$pkg].resolved == $pkg
+      else $lock.packages[$pkg].version == ($pkg | split("@") | last) end)
       and ($lock.packages[$pkg].resolved | type == "string"))
 ' devbox.lock >/dev/null
 

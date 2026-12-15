@@ -485,6 +485,9 @@
         }
       }
     },
+    "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#go-licenses": {
+      "resolved": "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#go-licenses"
+    },
     "github:NixOS/nixpkgs/nixpkgs-unstable": {
       "last_modified": "2026-12-01T11:01:33Z",
       "resolved": "github:NixOS/nixpkgs/0239e8531fa85b5e6c75eb4bac462c20a9aae230?lastModified=1796122893&narHash=sha256-yWdn0ZJynCd2MH6Phnh4CBRNBgvkEQt07eGAvPh0yQ8%3D"
@@ -600,54 +603,6 @@
             }
           ],
           "store_path": "/nix/store/919gayi0mlpkq8691hja0a8m4szhzx40-gnutar-1.35"
-        }
-      }
-    },
-    "go-licenses@2.0.1": {
-      "last_modified": "2026-11-28T20:25:06Z",
-      "resolved": "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#go-licenses",
-      "source": "devbox-search",
-      "version": "2.0.1",
-      "systems": {
-        "aarch64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/g0klb1hjy0535iqjwzkz7n6a1pxrkzsy-go-licenses-2.0.1",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/g0klb1hjy0535iqjwzkz7n6a1pxrkzsy-go-licenses-2.0.1"
-        },
-        "aarch64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/c1cqfc3ivn67l10dnb3w01yr3q0dhlv3-go-licenses-2.0.1",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/c1cqfc3ivn67l10dnb3w01yr3q0dhlv3-go-licenses-2.0.1"
-        },
-        "x86_64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/4j3320hywyqscpxp7id5mlwvglhgfcla-go-licenses-2.0.1",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/4j3320hywyqscpxp7id5mlwvglhgfcla-go-licenses-2.0.1"
-        },
-        "x86_64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/hibfgqc2i92054yfvwzcvb65bi8ksacy-go-licenses-2.0.1",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/hibfgqc2i92054yfvwzcvb65bi8ksacy-go-licenses-2.0.1"
         }
       }
     },
