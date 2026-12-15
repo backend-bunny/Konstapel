@@ -23,7 +23,7 @@
     "bubblewrap@0.13.1",
     "python3@3.14.10",
     "syft@1.57.2",
-    "go-licenses@2.0.1",
+    "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#go-licenses",
     "gnutar@1.35",
     "gzip@1.15",
     "kubernetes-controller-tools@0.23.0",

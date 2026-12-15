@@ -298,9 +298,13 @@ The `KONSTAPEL_SIGSTORE_*_IMAGE` pins in `scripts/runtime.env` have extra rules 
 
 ### Temporary Go toolchain holds
 
-The package index of Devbox stops at Go 1.27.3 at this time. The Devbox `go-licenses` package was built with Go 1.26, and its wrapper sets `GOROOT` to that toolchain. The standard library of that toolchain lacks `crypto/mldsa`. Its lock entry now resolves to a nixpkgs build made with Go 1.27.3, so go-licenses loads `crypto/mldsa`.
+The package index of Devbox stops at Go 1.27.3 at this time. The go-licenses package must use a Go 1.27 toolchain. The `crypto/mldsa` package is in the standard library of Go 1.27 only.
 
-Keep it on a Go 1.27 build when you update `devbox.lock`. The `GOROOT` that the `go-licenses` wrapper exports must name a Go 1.27 store path. Rules in `renovate.json` still stop Renovate from opening PRs that did not yet pass `task check` and `task image:build`:
+The `devbox.json` file pins go-licenses to the nixpkgs revision `9de57ddbd4f8f6001f08020a2db0187e2e499888` with a flake reference. A version pin alone does not pin the build. A later nixpkgs revision builds go-licenses 2.0.1 without the wrapper that exports `GOROOT`. The tool then does not find the Go 1.27.3 standard library of the `go` package. The `go-licenses report` command fails with "Package errors does not have module info", and `image:build` fails. Renovate lock maintenance caused this failure in pull request 605.
+
+Keep the flake reference of go-licenses. The `GOROOT` that the wrapper exports must name a Go 1.27 store path. Renovate does not update a flake reference, so move the revision by hand. Choose a revision where `task image:build` passes. Then run `devbox update` and run `task image:build` again. Remove the flake reference and return to `go-licenses@<version>` only after both steps pass with the unpinned package. 
+
+Rules in `renovate.json` still stop Renovate from opening PRs that did not yet pass `task check` and `task image:build`:
 
 - The `go.mod` directive and the `go@` pin of `devbox.json` (one "Go toolchain" group) are held below 1.27.4.
 - `golang.org/x/crypto` is held below 0.58.0 (`ssh/mldsa.go` imports `crypto/mldsa`), and `github.com/sigstore/sigstore` is held below 1.11.0 (its `pkg/cryptoutils` imports `crypto/mldsa`). `golang.org/x/net` is held below 0.61.0, and `github.com/prometheus/common` is held below 0.74.0 (they require x/crypto 0.58 or newer). The Go 1.26 build of go-licenses failed to load these packages, so `image:build` failed. With the Go 1.27.3 build, it passes for x/crypto 0.58.0.
