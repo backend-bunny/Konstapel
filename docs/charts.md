@@ -1312,7 +1312,7 @@ The render fails in these cases:
 
 Both modes create the objects in the release namespace. The two dashboards are `assessment-overview` and `operational-health`.
 
-**Names.** Each object name starts with the release name, for example `<release>-dashboard-assessment-overview`. Two releases in one namespace do not collide.
+**Names.** Each object name is `<release>-dashboard-<dashboard>`, for example `konstapel-dashboard-assessment-overview`. Two releases in one namespace do not collide. No value changes a name, so an upgrade always updates the same objects.
 
 **UIDs.** A Grafana UID is unique in the whole Grafana. The UID of a dashboard is `<prefix>-<dashboard>`.
 
@@ -1330,14 +1330,16 @@ The UID does not change when you upgrade with the same values. A release named `
 - ConfigMap mode: `dashboards.configMap.labels` (default `grafana_dashboard: "1"`) must match the label of the sidecar. `dashboards.configMap.folder` is an optional folder title. The chart writes it to the annotation in `dashboards.configMap.folderAnnotation`. The sidecar must watch the release namespace.
 - Grafana Operator mode: `dashboards.grafanaOperator.instanceSelector` has `matchLabels` or `matchExpressions`. `folder` or `folderUID` is optional. You cannot set both. The operator must watch the release namespace.
 
-**Change of an immutable value.** You cannot change the `uid` and the `instanceSelector` of a `GrafanaDashboard`. The chart adds a short hash of the `uid` and the `instanceSelector` to the object name. If you change one of them, Helm creates a new object and deletes the old object. Helm does not try to patch the field.
+**Change of an immutable value.** You cannot change the `uid` and the `instanceSelector` of a `GrafanaDashboard`. The CRD of the Grafana Operator forbids it. Thus the API server rejects an upgrade that changes `dashboards.uidPrefix` or `dashboards.grafanaOperator.instanceSelector`. This also applies to a move to another Grafana instance.
 
-Do not change the `instanceSelector` in one upgrade when the UID and the Grafana instance stay the same. The finalizer of the old object deletes the dashboard with this UID from the Grafana instance. The new object does not create the dashboard again before its next synchronization. The default synchronization period of the operator is 10 minutes. The `monitoring` acceptance group records this behavior with Grafana Operator v5.26.0.
+Helm then stops the upgrade with the message `is immutable` and marks the revision as `failed`. The objects and the dashboards in Grafana do not change. The Grafana version history of the dashboards stays. To recover, upgrade the release again with the previous values. With Helm 4, `--reuse-values` uses the values of the last deployed revision. The `monitoring` acceptance group checks this behavior with Grafana Operator v5.26.0.
 
 When you change the `instanceSelector` or `uidPrefix`, do these steps:
 1. Set `dashboards.grafanaOperator.enabled=false` and upgrade the release.
 2. Make sure that Grafana does not show the dashboards of the release.
 3. Set the new value and `dashboards.grafanaOperator.enabled=true`. Then upgrade the release.
+
+These steps delete the dashboards in Grafana and create them again. Grafana does not keep the version history of the old dashboards. After a move, the old Grafana instance does not show the dashboards.
 
 The ConfigMap names do not depend on any dashboard value.
 
@@ -1396,7 +1398,9 @@ The `monitoring` acceptance group tests the ConfigMap mode against the pinned Gr
 - The datasource and the data of representative panels.
 - Two releases in one namespace and one folder.
 - Upgrades with the same values, with a change of the content, and with a new chart version and image.
-- A change of the `instanceSelector`, disable, and uninstall.
+- A change of the `instanceSelector` or the `uidPrefix`, which the API server rejects. The objects and the dashboards stay the same.
+- A move to a second Grafana instance and a change of the `uidPrefix` with the disable and enable steps.
+- Disable and uninstall.
 
 #### Ownership and retention
 

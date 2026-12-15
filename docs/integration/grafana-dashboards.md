@@ -69,7 +69,9 @@ If you change the UID of the datasource, change `dashboards.datasource.uid` and 
 - A disable or an uninstall deletes the objects of the release in the two Helm modes. The operator then deletes the dashboards. The sidecar deletes the files, and Grafana deletes the dashboards only if `disableDeletion` is `false`. The chart does not change a dashboard that you imported manually.
 - To change the `instanceSelector`, the `uidPrefix` or the delivery mode, use this route only: disable, upgrade, check Grafana, enable and upgrade.
 
-**Do not change only the `instanceSelector`.** A change of only the `instanceSelector` can delete a dashboard from Grafana. The operator creates the dashboard again at its next synchronization. The default period is 10 minutes. The project has not decided on a chart-level fix. The route "disable, upgrade, enable" is the only supported route.
+**The API server rejects a change of the `instanceSelector` or the `uidPrefix`.** The Grafana Operator API does not let you change these fields. The upgrade fails, and the dashboards in Grafana do not change. Upgrade again with the previous values. Then use the route "disable, upgrade, enable".
+
+The route deletes the dashboards and their version history in Grafana. The project has not decided on a chart-level check.
 
 The [chart guide](../charts.md#ownership-and-retention) has the table of owners and the steps.
 
@@ -141,9 +143,13 @@ Open the dashboard settings and look at the `datasource` variable. Its value mus
 
 The `cluster` variable exists only when you set `dashboards.cluster`. Check that the datasource has this label. If you use one cluster, leave the value empty.
 
+### An upgrade fails with "is immutable"
+
+The upgrade changed `dashboards.uidPrefix` or `dashboards.grafanaOperator.instanceSelector`. The API server rejected the change, and Grafana still shows the dashboards. Upgrade the release again with the previous values. Then use the route "disable, upgrade, enable" for the change.
+
 ### A dashboard disappeared after an upgrade
 
-If you changed only the `instanceSelector`, wait for the next synchronization of the operator, which is 10 minutes by default. For a fast recovery, use the route "disable, upgrade, enable". Make sure that two methods do not own the same UID.
+Make sure that two methods do not own the same UID. When one owner deletes the dashboard, the other owner loses it too.
 
 ### A binding shows failures
 

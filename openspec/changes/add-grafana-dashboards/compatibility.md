@@ -32,7 +32,7 @@ Verified from the release CRD by `internal/charttest/grafanadashboard_schema_tes
 
 Consequences for later tasks:
 
-- `uid` and `instanceSelector` are immutable. A values change to either needs delete and recreate of the resource. Task 2.1 and 2.4 must define upgrade behavior for that case.
+- `uid` and `instanceSelector` are immutable. A values change to either needs delete and recreate of the resource. Task 2.1 and 2.4 must define upgrade behavior for that case. (Owner decision 2026-12-15: stable names, the API server rejects the change in place. See "Stable names (open question 7, 2026-12-15)".)
 - The 40-character UID limit applies to the operator path. Release-scoped default UIDs must be shortened deterministically to at most 40 characters for all delivery modes (design decision 3).
 - Canonical JSON that uses `${DS_PROMETHEUS}`-style placeholders works with `datasources`. The sidecar and manual import do not substitute. Task 2.2 must produce the delivery-specific datasource form (design decision 3 already requires an explicit datasource UID for provisioning).
 
@@ -91,7 +91,7 @@ Design table items without a gap: Results, Completeness, Freshness, Scheduling, 
 1. Grafana minor: resolved. Renovate moved the pin to 13.4.0 (PR #570). The design names one tested version only.
 2. Operator install method for installed acceptance (task 2.4): the pinned `kustomize-namespace_scoped.yaml` release asset (matches the Prometheus Operator bundle pattern) or the upstream Helm chart. The asset is pinned now. Switching later means changing pins.
 3. Datasource binding: the operator substitutes `${INPUT}` text, the sidecar does not. Should canonical JSON carry one placeholder form that a helper rewrites per mode (design decision 3 allows a helper), or should it use a datasource template variable with `spec.variables` for the operator? Left to task 1.2/2.2.
-4. Immutable `uid` and `instanceSelector`: should a change recreate the GrafanaDashboard (delete, then create) or should the chart reject the change at upgrade? Affects 2.1/2.4.
+4. Immutable `uid` and `instanceSelector`: should a change recreate the GrafanaDashboard (delete, then create) or should the chart reject the change at upgrade? Affects 2.1/2.4. Superseded by open question 7 and the owner decision of 2026-12-15.
 
 ## Assessment overview dashboard (task 1.2)
 
@@ -243,13 +243,13 @@ Values `dashboards.*` (schema in `values.schema.json`, guide in `docs/charts.md`
 - **Validated inputs.** `dashboards.datasource.uid` (pattern `^[a-zA-Z0-9_-]*$`, at most 40, required with a mode). Operator mode: the `GrafanaDashboard` API must be served (same rule as ServiceMonitor), `instanceSelector` must have `matchLabels` or `matchExpressions` (In/NotIn need values, Exists/DoesNotExist take none), `folder` and `folderUID` exclusive (`folderRef` is not offered). ConfigMap mode: non-empty discovery labels (default `grafana_dashboard: "1"`, no `app.kubernetes.io/` keys), optional folder annotation (key `folderAnnotation`, default `grafana_folder`). Helm merges maps, so a user cannot empty the default labels with `{}`. `null` removes them and the schema rejects that.
 - **Names.** `<release>-dashboard-<name>` for ConfigMaps. The chart rule that the release namespace is `konstapel-system` means two releases share one namespace, so release scoping is what separates them.
 - **UIDs.** `<prefix>-<name>` where `<name>` is `assessment-overview` or `operational-health` (19 and 18 characters). Prefix is `dashboards.uidPrefix` (at most 20 characters, never altered) or the release name. A release name above 20 characters or with characters outside `[a-zA-Z0-9_-]` becomes `<first 11 sanitized characters>-<8 hex of sha256 of the name>`, so `prod.eu` and `prod-eu` do not collide. All UIDs are at most 40 characters. Release `konstapel` gives exactly the canonical file UIDs.
-- **Immutable fields.** `GrafanaDashboard` names are `<release>-dashboard-<name>-<hash8>`, the hash covering `spec.uid` and `spec.instanceSelector`. A change of either renames the object, so Helm creates a new object and deletes the old one and never patches an immutable field (the operator would reject that patch). The name does not change for any other value (datasource, folder, chart version). ConfigMaps have no immutable field, so their names carry no hash. Tests pin both.
+- **Immutable fields.** Until 2026-12-15 `GrafanaDashboard` names were `<release>-dashboard-<name>-<hash8>`, the hash covering `spec.uid` and `spec.instanceSelector`, so that a change renamed the object. Task 2.4 showed that this replacement is not safe (open question 7). Owner decision 2026-12-15: the names are `<release>-dashboard-<name>`, from the release and the dashboard identity only, like the ConfigMaps. No value changes a name. A change of `spec.uid` or `spec.instanceSelector` is then a patch of the same object, which the API server rejects (section "Stable names (open question 7, 2026-12-15)"). The hashed names never shipped: `templates/dashboards.yaml` is not in tag `v0.6.0`, and the 0.7.0 release PR #559 is not merged, so no migration is needed. `TestDashboardsUpgradeStability` pins that selector and UID changes keep the names; `TestDashboardsTwoReleases` pins the exact name and the DNS subdomain form for a 53-character release name.
 - **Minimal render.** To test UIDs and datasource handling, both modes render the canonical JSON with the `uid` set and the `datasource` variable's `current` set to the datasource UID. Nothing else changes (`TestDashboardJSONOnlyDiffersInUIDAndDatasource`). Size limits, selectors, all-reference datasource checks and the source-equivalence contract stay in task 2.2. The operator `spec.variables` path is not used: one JSON form serves both modes.
 - **Cluster value.** Not added in 2.1: a value without the rendering of `clusterForm` would claim a feature that does not work. Task 2.2 added it (below).
 
 ### Open questions for the owner
 
-7. Replace on a change of `uid` or `instanceSelector`. Chosen: hash in the name, so Helm creates the new object, then deletes the old one. If the UID and the Grafana instance are the same in both objects (for example only `instanceSelector` widened), the operator deleting the old object may remove the dashboard that the new object just created. The project has not tested this. Task 2.4 must test it against the installed operator. Alternatives: a hook-based delete before create, or a rule that these values never change in place (disable, upgrade, enable). The guide gives the disable and enable route now. **Task 2.4 result: not safe** (section "Installed operator checks (task 2.4)" below). The old object's finalizer deletes the UID, and the new object restores it only at its next resync (default 10 minutes). No product change is made: the guide now states the result and keeps the disable, upgrade, enable route as the only documented way. The owner decides between a pre-upgrade hook that deletes the old objects first, a chart rule that rejects an in-place change (a `lookup` of the existing objects), or the documented route alone.
+7. Replace on a change of `uid` or `instanceSelector`. Chosen: hash in the name, so Helm creates the new object, then deletes the old one. If the UID and the Grafana instance are the same in both objects (for example only `instanceSelector` widened), the operator deleting the old object may remove the dashboard that the new object just created. The project has not tested this. Task 2.4 must test it against the installed operator. Alternatives: a hook-based delete before create, or a rule that these values never change in place (disable, upgrade, enable). The guide gives the disable and enable route now. **Task 2.4 result: not safe** (section "Installed operator checks (task 2.4)" below). The old object's finalizer deletes the UID, and the new object restores it only at its next resync (default 10 minutes). No product change is made: the guide now states the result and keeps the disable, upgrade, enable route as the only documented way. The owner decides between a pre-upgrade hook that deletes the old objects first, a chart rule that rejects an in-place change (a `lookup` of the existing objects), or the documented route alone. **Owner decision 2026-12-15:** stable names, no delete hook, no `lookup` as the only guard. Result: the API server rejects the in-place change (section "Stable names (open question 7, 2026-12-15)"). The remaining choice of a restriction is with the owner.
 8. Default UID prefix is the release name, so release `konstapel` matches a manual import of the shipped JSON UIDs. Two installs into one Grafana (one manual, one Helm) then collide by design. Should the default add a fixed marker instead?
 
 ## Rendered content, sizes and manual import (task 2.2)
@@ -325,8 +325,12 @@ The checks are a second phase of `TestLiveHelmMonitoring` (`grafanaOperatorDashb
 | Upgrade, content change | `dashboards.cluster=kube_cluster`: same names, generation plus one, same UIDs, Grafana updates in place and serves the cluster variable. Every panel query still runs. |
 | Two releases | Four dashboards with distinct UIDs in one folder, two pairs with the same titles. Grafana 13.4.0 accepts equal titles in one folder. The first release's versions do not change. |
 | Chart version and image | A chart copy with version and `appVersion` 99.0.0 and another `image.digest`: labels change, names, generations and Grafana versions do not. The operator ignores metadata-only updates. |
-| Open question 7 | Only `instanceSelector` changes on the second release (one more label, same instance, same UIDs). The phase records what Grafana serves each second for 60 seconds. It does not assert the result, because it depends on the order in which the operator handles the objects (below). |
-| Documented route | Disable and upgrade (resources and dashboards gone), then enable with a changed selector: both dashboards come back and stay for 30 seconds. |
+| Open question 7 (since 2026-12-15) | After a content change (version history 2,1), only `instanceSelector` changes on the second release (one more label, same instance, same UIDs). Asserted: Helm fails with `spec.instanceSelector is immutable`, the revision is `failed`, Grafana serves both UIDs every second for 30 seconds, and the object name, Kubernetes UID, generation and selector and the Grafana id, version and version history are equal before and after. An upgrade with `--reuse-values` only recovers the release (`deployed`) with the same state. Until 2026-12-15 (hashed names) this step only recorded the timeline. |
+| UID change in place | `dashboards.uidPrefix` changes. Asserted as above with `spec.uid is immutable`. Grafana does not serve the new UIDs. |
+| Instance move in place | A second Grafana (pinned image) with its own `Grafana` resource. The selector moves to it. Asserted as above with `spec.instanceSelector is immutable`. The second Grafana gets no dashboard. |
+| Documented route | Disable and upgrade (resources and dashboards gone), then enable with a changed selector: both dashboards come back and stay for 30 seconds. The phase records the new object UIDs and the new version history. |
+| Instance move route | Disable, then enable with the selector of the second Grafana: the second Grafana serves both UIDs, the first serves neither, the first release's versions do not change. |
+| UID change route | Disable, then enable with a new `uidPrefix`: the second Grafana serves the new UIDs and not the old ones. |
 | Uninstall | `helm uninstall` of the second release removes its resources and dashboards. The first release's dashboard versions do not change. |
 | Disable | The first release's resources and dashboards go. The manual-import dashboards and the escape probe of the 2.3 phase do not change. |
 
@@ -334,7 +338,7 @@ The checks are a second phase of `TestLiveHelmMonitoring` (`grafanaOperatorDashb
 
 Run 49164594883, `acceptance-live (monitoring)`, head `78bb532` (2026-12-13): `TestLiveHelmMonitoring` passed in 1130.82s and the job in 22m53s, within the 35-minute budget. The operator phase ran from the operator install (21:25:08Z) to the last disable (21:27:57Z), about 3 minutes, including the 60-second Q7 observation window. Every step recorded a result: migration from the ConfigMap mode with the same UIDs, reconciliation, panels and the browser check, upgrade, two releases, the version and image-digest upgrade, the Q7 record, the disable and enable route, uninstall and disable. The Q7 record repeated the prototype result: `konstapel-dash-assessment-overview` was still missing 60 seconds after the selector change. The first CI run (49161732083) failed only at the last step, because it counted the GrafanaDashboard resources once, 1 second after Grafana stopped serving the UIDs, while the operator finalizer still ran. The three resource-count checks now wait up to 2 minutes for zero resources. The assertion is unchanged.
 
-### Open question 7: result
+### Open question 7: result (hashed names, before 2026-12-15)
 
 Prototype run on a disposable kind cluster (2026-12-13, operator v5.26.0 at the digest pin, Grafana 13.4.0, two dashboard-only releases, Helm 4.3.1), the same steps as the phase, with 12 minutes of observation:
 
@@ -350,6 +354,48 @@ t+600s konstapel-b-assessment-overview 200 again
 Mechanism, from `controllers/dashboard_controller.go` at v5.26.0: `finalize` deletes `spec.uid` from every matching instance without an owner check. The new object with the same content finds the dashboard present and skips the write (`matchesStateInGrafana`). If it runs before the old object's finalizer, the dashboard stays deleted until its next reconcile, which is the resync period (default 10 minutes, `requeueAfter`). With `MAX_CONCURRENT_RECONCILES=1` (default) the order follows the work queue, and the run above shows both orders in one upgrade. A deleted dashboard also loses its Grafana version history. So an in-place change of only `instanceSelector` is not safe. The same applies to any change that keeps the UID and one selected instance.
 
 Not tested: an in-place change of `uidPrefix` alone (the old UID goes and a new UID comes, so the finalizer cannot hit the new dashboard; the guide still asks for the route), and an operator-managed (internal) Grafana.
+
+## Stable names (open question 7, 2026-12-15)
+
+Owner decision 2026-12-15: derive each `GrafanaDashboard` name from the Helm release and the stable dashboard identity only (`<release>-dashboard-<name>`), not from `instanceSelector` or another mutable value. A selector-only change with the same UID and the same Grafana instance should update the existing object without a deletion cleanup. Test that the object UID, the dashboard UID and the version history stay. A UID change or a move to other Grafana instances is a separate migration case. No delete hook. No Helm `lookup` as the only guard (offline render and GitOps do not supply live objects). If the operator cannot reconcile a selector-only update with a stable name, report the evidence before any restriction.
+
+Release state: the hashed names never shipped. `charts/konstapel/templates/dashboards.yaml` is not in tag `v0.6.0` (the latest tag), and the 0.7.0 release PR #559 is open. No migration plan is needed.
+
+### Result: the API server rejects the update
+
+The vendored CRD of v5.26.0 has two transition rules: `spec.instanceSelector` with `self == oldSelf` (message `spec.instanceSelector is immutable`), `spec.uid` with `self == oldSelf` and a `has(oldSelf.uid) == has(self.uid)` rule on `spec`. With a stable name, a selector-only change is a patch of the same object, and the API server rejects it before the operator sees it. So a selector-only update cannot reach the operator at all. The operator's finalizer race (task 2.4) no longer applies to a chart upgrade, because the chart never replaces an object.
+
+Prototype on a disposable kind cluster (2026-12-15, Kubernetes v1.37.0 node image pin, operator v5.26.0 at the digest pin, two external Grafana 13.4.0 instances A and B with their own `Grafana` resources, dashboard-only chart copy, Helm 4.3.1, which uses server-side apply). Log retained at `/tmp/gq7-proto/run4.log` on the workstation (no credential in it):
+
+```
+install (selector dashboards=inst-a), content change   objects gen 2, A serves both UIDs: version 2, history 2,1
+selector-only (team=platform added)   UPGRADE FAILED: server-side apply failed ... spec.instanceSelector: Invalid value: spec.instanceSelector is immutable
+                                      revision 3 failed; objects: same metadata.uid, generation 2, selector; A: same id, version 2, history 2,1
+upgrade --reuse-values (no --set)      revision 4 deployed; reused values are those of revision 2 (no team label); state unchanged
+uidPrefix=gq7new                       spec.uid: Invalid value: "gq7new-assessment-overview": spec.uid is immutable; state unchanged; gq7new-* not served
+selector dashboards=inst-b (move)      spec.instanceSelector is immutable; state unchanged; B serves nothing
+route: disable, enable with inst-b     finalizer deletes from A (gone after 2 s); new objects (new metadata.uid), B serves both UIDs, version 1
+route: disable, enable uidPrefix       old UIDs gone from B, new UIDs served by B, version 1
+upgrade --force-replace (Helm 4)       invalid operation: cannot use server-side apply and force replace together
+```
+
+Consequences:
+
+- Same UID, same instance, selector-only change: rejected, nothing changes (object UID, generation, dashboard id, version, history). It is not an update. The owner's desired "update in place" is not possible with the pinned CRD, whatever the name is.
+- The failed revision does not poison later upgrades: Helm 4 `--reuse-values` starts from the last deployed revision. An explicit `--set key=null` to revert a selector label fails the chart schema (`got null, want string`), so the documented recovery is "upgrade again with the previous values".
+- UID change and instance move: also rejected in place. The disable, upgrade, enable route works and is tested. It recreates the objects and the Grafana dashboards, so the version history restarts at 1, and the old instance loses the dashboards.
+- Helm 4 `--force-replace` (delete and create) cannot run with server-side apply, so it is no bypass. With client-side apply it would recreate the object and bring back the finalizer race of task 2.4 (not tested).
+
+The `monitoring` group asserts these results in the operator phase (table above). CI evidence: PR #643, run 49520039451, `acceptance-live (monitoring)` at head `cc161ff` passed (`TestLiveHelmMonitoring` 1343.51s, job 27m25s, within the 35-minute budget; before: 1130.82s, 22m53s). The operator phase ran from 11:06:22Z to 11:10:55Z, about 4.5 minutes. Records: `operator-selector-change-in-place`, `operator-uid-change-in-place` and `operator-instance-move-in-place` each show the `is immutable` rejection, a `failed` revision, both UIDs served for 30 seconds, an unchanged snapshot (version history `[2 1]` before and after) and a `deployed` recovery with `--reuse-values` only. `operator-selector-change-route`, `operator-instance-move-route` and `operator-uid-change-route` show the new objects (generation 1) applied to one instance.
+
+### Options for the owner (no choice made)
+
+The chart now renders stable names and documents the API rejection and the disable, upgrade, enable route (the route was already the documented way). The owner decides whether the chart adds a restriction:
+
+1. Documented route only (current state). The API server is the guard; it works offline and with GitOps, because the rejection happens at apply time. Cost: a failed Helm revision and a manual recovery upgrade.
+2. Chart render failure when the chart can detect the change: a `lookup` of the existing object compares `spec.uid` and `spec.instanceSelector` and fails the render with the route in the message. Only a convenience on top of option 1: offline render and GitOps see no live object, so the API server stays the real guard.
+3. A values-level migration switch (for example a generation suffix value that the user bumps on purpose) that renames the objects on demand. This brings back the delete-and-create of task 2.4 with its finalizer race for the same UID and instance. It is safe only for a UID change or an instance move with no overlap. Not prototyped.
+4. Upstream: ask the Grafana Operator to make `instanceSelector` mutable (with cleanup of deselected instances) or to make the finalizer skip a UID that another object still owns. Out of the chart's control.
 
 ### Ownership and retention (source of the guide table)
 
@@ -376,4 +422,4 @@ Spec review (requirement: evidence):
 - Aggregation, overlapping bindings, replica transition: 1.4 fixtures. Met.
 - Access and detail boundaries: the operational health panels link to public runbooks. Gap found: the overview had no link to the retrieval workflow for detailed assessments. Task 3.2 adds a text-panel link to the guide section "A binding shows failures". The link is text in the canonical JSON, not a per-run link.
 - Compatibility and executable validation: versions named in the guide, CI inputs wired in 3.1. Met. Version limits: stated in the guide.
-Remaining owner items: open question 7 (selector-only change removes a dashboard until resync) and open question 8 (a manual import that shares a UID with a release). The guide documents both and states no fix.
+Remaining owner items: open question 7 (2026-12-15: with stable names the API server rejects a selector-only change; the choice of a chart restriction is open) and open question 8 (a manual import that shares a UID with a release). The guide documents both and states no fix.

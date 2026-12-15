@@ -15,9 +15,12 @@ package controller
 // the same UIDs, reconciliation and the synchronized condition, datasource
 // resolution, representative panel data and a browser view, upgrades that keep
 // names and UIDs (same values, a content change, a chart version and image
-// change), a second release in the same namespace and the same folder, a
-// change of only the instance selector (open question 7 of compatibility.md),
-// the documented disable-upgrade-enable route, uninstall and disable. The
+// change), a second release in the same namespace and the same folder, the
+// rejection of an in-place change of the instance selector, of the UID and of
+// the Grafana instance with no change to objects, dashboards or version
+// history (open question 7 of compatibility.md: the names are stable), the
+// documented disable-upgrade-enable route for a selector change, an instance
+// move to a second Grafana and a UID change, uninstall and disable. The
 // operator signs in with a random admin password that exists only in the
 // disposable cluster and is never recorded.
 
@@ -42,6 +45,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -60,6 +64,11 @@ const (
 	grafanaTeamVal = "platform"
 	// The second release keeps only the dashboard template of the chart.
 	secondRelease = "konstapel-dash"
+	// A second Grafana and its Grafana resource, the target of an instance
+	// move. Its grafanaInstanceKey label differs from the first instance.
+	grafanaServiceB     = "grafana-b"
+	grafanaInstanceB    = "konstapel-acceptance-b"
+	grafanaInstanceValB = "konstapel-acceptance-b"
 )
 
 var (
@@ -298,33 +307,8 @@ func (l *live) grafanaOperatorDashboards(g *grafanaAPI, chartNS, imageDigest str
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.c.Delete(l.ctx, secret) })
-	inst := &unstructured.Unstructured{}
-	inst.SetGroupVersionKind(grafKind)
-	inst.SetNamespace(chartNS)
-	inst.SetName(grafanaInstance)
-	inst.SetLabels(map[string]string{grafanaInstanceKey: grafanaInstanceVal, grafanaTeamKey: grafanaTeamVal})
-	inst.Object["spec"] = map[string]any{"external": map[string]any{"url": "http://grafana." + grafanaNS + ".svc:3000",
-		"adminUser":     map[string]any{"name": secret.Name, "key": "user"},
-		"adminPassword": map[string]any{"name": secret.Name, "key": "password"}}}
-	if err := l.c.Create(l.ctx, inst); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = l.c.Delete(l.ctx, inst)
-		l.waitFor("Grafana resource deleted", 2*time.Minute, func() (bool, string) {
-			err := l.c.Get(l.ctx, client.ObjectKeyFromObject(inst), inst.DeepCopy())
-			return apierrors.IsNotFound(err), fmt.Sprint(err)
-		})
-	})
-	l.waitFor("Grafana resource ready", 3*time.Minute, func() (bool, string) {
-		cur := inst.DeepCopy()
-		if err := l.c.Get(l.ctx, client.ObjectKeyFromObject(inst), cur); err != nil {
-			return false, err.Error()
-		}
-		stage, _, _ := unstructured.NestedString(cur.Object, "status", "stage")
-		st, _, _ := unstructured.NestedString(cur.Object, "status", "stageStatus")
-		return stage == "complete" && st == "success", toJSON(cur.Object["status"])
-	})
+	inst := grafanaResource(chartNS, grafanaInstance, "grafana", map[string]string{grafanaInstanceKey: grafanaInstanceVal, grafanaTeamKey: grafanaTeamVal})
+	l.grafanaResource(inst)
 	l.record("grafana-operator", map[string]any{"version": os.Getenv("KONSTAPEL_GRAFANA_OPERATOR_VERSION"), "image": os.Getenv("KONSTAPEL_GRAFANA_OPERATOR_IMAGE"),
 		"imageID": operatorImageID, "watchNamespaces": grafanaOperatorNS + "," + chartNS, "instance": "external, " + grafanaNS})
 
@@ -490,30 +474,68 @@ func (l *live) grafanaOperatorDashboards(g *grafanaAPI, chartNS, imageDigest str
 	l.record("operator-version-upgrade", map[string]any{"chartVersion": "99.0.0", "appVersion": "99.0.0", "imageDigest": bumpDigest, "names": namesGens(afterB), "versions": afterBV})
 
 	// 8. Open question 7: only the instance selector changes (one more label
-	// of the same Grafana resource). The UID and the Grafana instance stay.
-	// The chart renames the resources, so Helm creates the new ones and
-	// deletes the old ones. The old resource's finalizer deletes the UID in
-	// Grafana. Whether the new resource's dashboard survives depends on the
-	// order in which the operator handles the two, so the phase records what
-	// Grafana serves and does not assert it. compatibility.md has the result.
+	// of the same Grafana resource), the UID and the Grafana instance stay.
+	// The object names do not depend on the selector, so Helm patches the same
+	// objects. The CRD marks spec.instanceSelector immutable, so the API
+	// server rejects the patch and the upgrade fails. Nothing changes: the
+	// Kubernetes objects (UID, generation, selector) and the Grafana
+	// dashboards (id, version, version history) stay, and the dashboards stay
+	// served. First a content change gives the dashboards a version history.
 	mainV := g.versions(main...)
-	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.instanceSelector.matchLabels."+grafanaTeamKey+"="+grafanaTeamVal)
-	timeline := g.observe(60*time.Second, append(append([]string{}, other...), main...)...)
-	q7 := gdStates(l.operatorDashboards(chartNS, secondRelease))
-	missing := []string{}
-	for _, uid := range other {
-		if _, _, code := g.dashboard(uid); code != http.StatusOK {
-			missing = append(missing, uid)
+	upgrade(secondRelease, bumped, "dashboards.cluster="+clusterLabel)
+	l.waitFor("the second release's dashboards with the cluster form", 3*time.Minute, func() (bool, string) {
+		for _, uid := range other {
+			if d, _, code := g.dashboard(uid); code != http.StatusOK || !hasVariable(d, "cluster") {
+				return false, uid + " has no cluster variable yet"
+			}
+		}
+		return true, ""
+	})
+	teamLabel := "dashboards.grafanaOperator.instanceSelector.matchLabels." + grafanaTeamKey
+	q7 := l.rejectedUpgrade(g, "selector-only change", chartNS, secondRelease, bumped, other, "spec.instanceSelector is immutable",
+		teamLabel+"="+grafanaTeamVal)
+	// The failed upgrade leaves a failed revision. The next upgrade with
+	// --reuse-values starts from the values of the last deployed revision
+	// (Helm 4), so it recovers the release without a change to the objects or
+	// the dashboards.
+	recovered := l.recoverUpgrade(g, chartNS, secondRelease, bumped, other, q7.Before)
+	l.record("operator-selector-change-in-place", map[string]any{"change": "instanceSelector.matchLabels." + grafanaTeamKey + " added, same Grafana resource, same UIDs",
+		"result": q7, "recovery": recovered})
+
+	// 9. Migration case: a new dashboard UID (dashboards.uidPrefix) in place.
+	// spec.uid is immutable too, so the API server rejects the upgrade and
+	// nothing changes.
+	newPrefix := secondRelease + "-new"
+	uidChange := l.rejectedUpgrade(g, "UID change", chartNS, secondRelease, bumped, other, "spec.uid is immutable", "dashboards.uidPrefix="+newPrefix)
+	for _, uid := range prefixed(newPrefix) {
+		if _, _, code := g.dashboard(uid); code != http.StatusNotFound {
+			t.Fatalf("the rejected UID change created %s: %d", uid, code)
 		}
 	}
-	l.record("operator-selector-change-in-place", map[string]any{"change": "instanceSelector.matchLabels." + grafanaTeamKey + " added, same Grafana resource, same UIDs",
-		"timeline": timeline, "missingAfter60s": missing, "resources": q7, "resyncPeriod": "operator default (10m)"})
-	if v := g.versions(main...); !reflect.DeepEqual(v, mainV) {
-		t.Fatalf("the second release's selector change touched the first release's dashboards: %v -> %v", mainV, v)
-	}
+	uidRecovered := l.recoverUpgrade(g, chartNS, secondRelease, bumped, other, uidChange.Before)
+	l.record("operator-uid-change-in-place", map[string]any{"change": "dashboards.uidPrefix " + secondRelease + " -> " + newPrefix, "result": uidChange, "recovery": uidRecovered})
 
-	// 9. The documented route for such a change: disable and upgrade, then
-	// enable with the new value and upgrade. The dashboards come back and stay.
+	// 10. Migration case: a move to another Grafana instance in place. A
+	// second Grafana with its own Grafana resource. Its instance label differs
+	// from the first, its team label is the same, so a selector on both names
+	// one instance. The API server rejects the upgrade for the same rule,
+	// and the second Grafana gets no dashboard.
+	gb := l.secondGrafana(chartNS, g.adminPassword)
+	moveLabel := "dashboards.grafanaOperator.instanceSelector.matchLabels." + grafanaInstanceKey
+	move := l.rejectedUpgrade(g, "instance move", chartNS, secondRelease, bumped, other, "spec.instanceSelector is immutable", moveLabel+"="+grafanaInstanceValB)
+	for _, uid := range other {
+		if _, _, code := gb.dashboard(uid); code != http.StatusNotFound {
+			t.Fatalf("the rejected instance move created %s in the second Grafana: %d", uid, code)
+		}
+	}
+	moveRecovered := l.recoverUpgrade(g, chartNS, secondRelease, bumped, other, move.Before)
+	l.record("operator-instance-move-in-place", map[string]any{"change": "instanceSelector " + grafanaInstanceKey + "=" + grafanaInstanceVal + " -> " + grafanaInstanceValB,
+		"result": move, "recovery": moveRecovered})
+
+	// 11. The documented route for a selector change: disable and upgrade,
+	// then enable with the new value and upgrade. The dashboards come back
+	// and stay, as new objects and new Grafana dashboards: the route does not
+	// keep the object UIDs or the version history.
 	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.enabled=false")
 	disabled := g.waitGone("the second release's dashboards removed after disable", other...)
 	l.waitNoOperatorDashboards("the second release's GrafanaDashboard resources removed after disable", chartNS, secondRelease)
@@ -525,19 +547,54 @@ func (l *live) grafanaOperatorDashboards(g *grafanaAPI, chartNS, imageDigest str
 	if len(steady) != 1 || !strings.Contains(steady[0], "200 200") {
 		t.Fatalf("the dashboards did not stay after the disable and enable route: %v", steady)
 	}
-	l.record("operator-selector-change-route", map[string]any{"removedAfterDisableSeconds": disabled.Seconds(), "resources": routeStates, "timeline": steady})
+	routeSnap := g.snapshot(chartNS, secondRelease, other)
+	l.record("operator-selector-change-route", map[string]any{"removedAfterDisableSeconds": disabled.Seconds(), "resources": routeStates, "timeline": steady,
+		"before": q7.Before, "after": routeSnap})
 
-	// 10. Uninstall of a release removes its resources and its dashboards and
+	// 12. The route for an instance move: disable, then enable with a selector
+	// of the second Grafana only. The first Grafana loses the dashboards, the
+	// second gets them, and the first release's dashboards do not change.
+	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.enabled=false")
+	g.waitGone("the second release's dashboards removed before the move", other...)
+	l.waitNoOperatorDashboards("the second release's GrafanaDashboard resources removed before the move", chartNS, secondRelease)
+	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.enabled=true", moveLabel+"="+grafanaInstanceValB)
+	moved := gb.waitSynced(chartNS, secondRelease, secondRelease)
+	for _, uid := range other {
+		if _, _, code := g.dashboard(uid); code != http.StatusNotFound {
+			t.Fatalf("after the move the first Grafana still serves %s: %d", uid, code)
+		}
+	}
+	if v := g.versions(main...); !reflect.DeepEqual(v, mainV) {
+		t.Fatalf("the move of the second release touched the first release's dashboards: %v -> %v", mainV, v)
+	}
+	l.record("operator-instance-move-route", map[string]any{"to": grafanaInstanceValB, "resources": moved, "secondGrafana": gb.snapshot(chartNS, secondRelease, other)})
+
+	// 13. The route for a UID change: disable, then enable with the new
+	// prefix. The old UIDs go, the new UIDs come, in the second Grafana.
+	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.enabled=false")
+	gb.waitGone("the second release's dashboards removed before the UID change", other...)
+	l.waitNoOperatorDashboards("the second release's GrafanaDashboard resources removed before the UID change", chartNS, secondRelease)
+	upgrade(secondRelease, bumped, "dashboards.grafanaOperator.enabled=true", "dashboards.uidPrefix="+newPrefix)
+	renamed := gb.waitSynced(chartNS, secondRelease, newPrefix)
+	for _, uid := range other {
+		if _, _, code := gb.dashboard(uid); code != http.StatusNotFound {
+			t.Fatalf("after the UID change the second Grafana still serves %s: %d", uid, code)
+		}
+	}
+	other = prefixed(newPrefix)
+	l.record("operator-uid-change-route", map[string]any{"uids": other, "resources": renamed})
+
+	// 14. Uninstall of a release removes its resources and its dashboards and
 	// leaves the other release's dashboards as they are.
 	l.helmRetry("uninstall", secondRelease, "--namespace", chartNS, "--wait", "--timeout", "3m")
-	uninstalled := g.waitGone("the second release's dashboards removed after uninstall", other...)
+	uninstalled := gb.waitGone("the second release's dashboards removed after uninstall", other...)
 	l.waitNoOperatorDashboards("the second release's GrafanaDashboard resources removed after uninstall", chartNS, secondRelease)
 	if v := g.versions(main...); !reflect.DeepEqual(v, mainV) {
 		t.Fatalf("the uninstall of the second release touched the first release's dashboards: %v -> %v", mainV, v)
 	}
 	l.record("operator-uninstall", map[string]any{"release": secondRelease, "removedAfterSeconds": uninstalled.Seconds(), "otherReleaseUnchanged": true})
 
-	// 11. Disable on the first release: its resources and dashboards go. The
+	// 15. Disable on the first release: its resources and dashboards go. The
 	// dashboards that the chart does not own (the manual import and the escape
 	// probe of the 2.3 phase) stay.
 	unrelated := []string{dashboardUID(dashboardNames[0]), dashboardUID(dashboardNames[1]), "konstapel-escape-probe"}
@@ -553,6 +610,227 @@ func (l *live) grafanaOperatorDashboards(g *grafanaAPI, chartNS, imageDigest str
 	code, body, _ := g.do(http.MethodGet, "/api/search?type=dash-folder&query="+grafanaFolder, nil)
 	l.record("operator-disable", map[string]any{"removedAfterSeconds": off.Seconds(), "unrelatedUnchanged": unrelated,
 		"folderSearch": fmt.Sprint(code, " ", clip(string(body), 300)), "phaseSeconds": time.Since(start).Seconds()})
+}
+
+// grafanaResource returns a Grafana resource for the external Grafana behind
+// the Service svc of grafanaNS. The operator signs in with the admin
+// Secret obs-grafana-admin of the release namespace.
+func grafanaResource(chartNS, name, svc string, labels map[string]string) *unstructured.Unstructured {
+	inst := &unstructured.Unstructured{}
+	inst.SetGroupVersionKind(grafKind)
+	inst.SetNamespace(chartNS)
+	inst.SetName(name)
+	inst.SetLabels(labels)
+	inst.Object["spec"] = map[string]any{"external": map[string]any{"url": "http://" + svc + "." + grafanaNS + ".svc:3000",
+		"adminUser":     map[string]any{"name": "obs-grafana-admin", "key": "user"},
+		"adminPassword": map[string]any{"name": "obs-grafana-admin", "key": "password"}}}
+	return inst
+}
+
+// grafanaResource creates the Grafana resource, removes it at cleanup and
+// waits until the operator signed in.
+func (l *live) grafanaResource(inst *unstructured.Unstructured) {
+	l.t.Helper()
+	if err := l.c.Create(l.ctx, inst); err != nil {
+		l.t.Fatal(err)
+	}
+	l.t.Cleanup(func() {
+		_ = l.c.Delete(l.ctx, inst)
+		l.waitFor("Grafana resource "+inst.GetName()+" deleted", 2*time.Minute, func() (bool, string) {
+			err := l.c.Get(l.ctx, client.ObjectKeyFromObject(inst), inst.DeepCopy())
+			return apierrors.IsNotFound(err), fmt.Sprint(err)
+		})
+	})
+	l.waitFor("Grafana resource "+inst.GetName()+" ready", 3*time.Minute, func() (bool, string) {
+		cur := inst.DeepCopy()
+		if err := l.c.Get(l.ctx, client.ObjectKeyFromObject(inst), cur); err != nil {
+			return false, err.Error()
+		}
+		stage, _, _ := unstructured.NestedString(cur.Object, "status", "stage")
+		st, _, _ := unstructured.NestedString(cur.Object, "status", "stageStatus")
+		return stage == "complete" && st == "success", toJSON(cur.Object["status"])
+	})
+}
+
+// secondGrafana starts a second Grafana of the pinned image in grafanaNS,
+// with the admin password of the first, and a Grafana resource for it with
+// the labels grafanaInstanceKey=grafanaInstanceValB and the team label. It is the
+// target of the instance-move checks. Cleanup removes it.
+func (l *live) secondGrafana(chartNS, adminPassword string) *grafanaAPI {
+	t := l.t
+	t.Helper()
+	one := int64(472)
+	yes := true
+	env := []corev1.EnvVar{{Name: "GF_AUTH_ANONYMOUS_ENABLED", Value: "true"}, {Name: "GF_AUTH_ANONYMOUS_ORG_ROLE", Value: "Admin"},
+		{Name: "GF_PLUGINS_PREINSTALL_DISABLED", Value: "true"}, {Name: "GF_ANALYTICS_REPORTING_ENABLED", Value: "false"},
+		{Name: "GF_ANALYTICS_CHECK_FOR_UPDATES", Value: "false"}, {Name: "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES", Value: "false"},
+		{Name: "GF_NEWS_NEWS_FEED_ENABLED", Value: "false"},
+		{Name: "GF_SECURITY_ADMIN_PASSWORD", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: "grafana-admin"}, Key: "password"}}}}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: grafanaServiceB, Namespace: grafanaNS, Labels: map[string]string{"app": grafanaServiceB}},
+		Spec: corev1.PodSpec{SecurityContext: &corev1.PodSecurityContext{RunAsUser: &one, RunAsGroup: &one, FSGroup: &one, RunAsNonRoot: &yes},
+			Containers: []corev1.Container{{Name: "grafana", Image: os.Getenv("KONSTAPEL_GRAFANA_IMAGE"), Env: env,
+				Ports:          []corev1.ContainerPort{{ContainerPort: 3000}},
+				ReadinessProbe: &corev1.Probe{ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Path: "/api/health", Port: intstr.FromInt32(3000)}}}}}}}
+	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: grafanaServiceB, Namespace: grafanaNS}, Spec: corev1.ServiceSpec{
+		Selector: map[string]string{"app": grafanaServiceB}, Ports: []corev1.ServicePort{{Port: 3000, TargetPort: intstr.FromInt32(3000)}}}}
+	for _, o := range []client.Object{pod, svc} {
+		if err := l.c.Create(l.ctx, o); err != nil {
+			t.Fatal(err)
+		}
+		o := o
+		t.Cleanup(func() { _ = l.c.Delete(l.ctx, o) })
+	}
+	l.waitFor("second Grafana pod", 5*time.Minute, func() (bool, string) {
+		var p corev1.Pod
+		if err := l.c.Get(l.ctx, client.ObjectKeyFromObject(pod), &p); err != nil {
+			return false, err.Error()
+		}
+		return p.Status.Phase == corev1.PodRunning && allReady(p), l.podDiagnostics(grafanaNS)
+	})
+	gb := &grafanaAPI{l: l, base: "http://" + l.portForward(grafanaNS, "service/"+grafanaServiceB, 3000), c: &http.Client{Timeout: 30 * time.Second}, adminPassword: adminPassword}
+	l.grafanaResource(grafanaResource(chartNS, grafanaInstanceB, grafanaServiceB, map[string]string{grafanaInstanceKey: grafanaInstanceValB, grafanaTeamKey: grafanaTeamVal}))
+	return gb
+}
+
+// dashSnapshot is the state that a rejected upgrade must keep: for each
+// GrafanaDashboard of a release its name, Kubernetes UID, generation and
+// selector, and for each dashboard UID the Grafana status code, id, version
+// and version history.
+type dashSnapshot struct {
+	Objects map[string]string    `json:"objects"`
+	Grafana map[string]string    `json:"grafana"`
+	History map[string][]float64 `json:"history"`
+}
+
+func (g *grafanaAPI) snapshot(ns, release string, uids []string) dashSnapshot {
+	s := dashSnapshot{Objects: map[string]string{}, Grafana: map[string]string{}, History: map[string][]float64{}}
+	for _, it := range g.l.operatorDashboards(ns, release) {
+		uid, _, _ := unstructured.NestedString(it.Object, "spec", "uid")
+		sel, _, _ := unstructured.NestedMap(it.Object, "spec", "instanceSelector")
+		s.Objects[uid] = fmt.Sprintf("%s uid=%s generation=%d selector=%s", it.GetName(), it.GetUID(), it.GetGeneration(), toJSON(sel))
+	}
+	for _, uid := range uids {
+		d, _, code := g.dashboard(uid)
+		s.Grafana[uid] = fmt.Sprintf("%d id=%v version=%v", code, d["id"], d["version"])
+		s.History[uid] = g.history(uid)
+	}
+	return s
+}
+
+// history returns the version numbers of a dashboard's version history.
+// Grafana 13 answers with an object that holds the list.
+func (g *grafanaAPI) history(uid string) []float64 {
+	code, b, err := g.do(http.MethodGet, "/api/dashboards/uid/"+uid+"/versions?limit=100", nil)
+	if err != nil || code != http.StatusOK {
+		return nil
+	}
+	type entry struct {
+		Version float64 `json:"version"`
+	}
+	var wrapped struct {
+		Versions []entry `json:"versions"`
+	}
+	var list []entry
+	if json.Unmarshal(b, &wrapped) != nil {
+		_ = json.Unmarshal(b, &list)
+	} else {
+		list = wrapped.Versions
+	}
+	out := []float64{}
+	for _, e := range list {
+		out = append(out, e.Version)
+	}
+	return out
+}
+
+// releaseStatus returns the status of the last revision of a release.
+func (l *live) releaseStatus(ns, release string) string {
+	out, err := l.helm("status", release, "--namespace", ns, "-o", "json")
+	var st struct {
+		Info struct {
+			Status string `json:"status"`
+		} `json:"info"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &st) != nil {
+		return fmt.Sprintf("unknown: %v %s", err, clip(out, 200))
+	}
+	return st.Info.Status
+}
+
+// rejection is the record of an upgrade that the API server rejected.
+type rejection struct {
+	Error         string       `json:"error"`
+	ReleaseStatus string       `json:"releaseStatus"`
+	Timeline      []string     `json:"timeline"`
+	Before        dashSnapshot `json:"before"`
+	After         dashSnapshot `json:"after"`
+}
+
+// rejectedUpgrade runs an upgrade that changes an immutable field of the
+// release's GrafanaDashboard objects. The names do not change, so Helm
+// patches the objects, and the API server must reject the patch with want.
+// The objects and the dashboards must not change, and Grafana must serve the
+// dashboards all the time. A failure without want (a dropped connection of
+// the disposable cluster) is retried.
+func (l *live) rejectedUpgrade(g *grafanaAPI, what, ns, release, chart string, uids []string, want string, set ...string) rejection {
+	t := l.t
+	t.Helper()
+	r := rejection{Before: g.snapshot(ns, release, uids)}
+	args := []string{"upgrade", release, chart, "--namespace", ns, "--wait", "--timeout", "3m", "--reuse-values"}
+	for _, s := range set {
+		args = append(args, "--set", s)
+	}
+	for attempt := 0; ; attempt++ {
+		out, err := l.helm(args...)
+		if err == nil {
+			t.Fatalf("%s: helm upgrade succeeded, want the API server to reject it with %q\n%s", what, want, out)
+		}
+		if strings.Contains(out, want) {
+			for _, line := range strings.Split(out, "\n") {
+				if strings.Contains(line, want) {
+					r.Error = clip(strings.TrimSpace(line), 600)
+					break
+				}
+			}
+			break
+		}
+		if attempt == 2 {
+			t.Fatalf("%s: helm upgrade failed without %q: %v\n%s", what, want, err, out)
+		}
+		time.Sleep(10 * time.Second)
+	}
+	if r.ReleaseStatus = l.releaseStatus(ns, release); r.ReleaseStatus != "failed" {
+		t.Fatalf("%s: release %s is %q after the rejected upgrade, want failed", what, release, r.ReleaseStatus)
+	}
+	r.Timeline = g.observe(30*time.Second, uids...)
+	if len(r.Timeline) != 1 || !strings.HasSuffix(r.Timeline[0], strings.TrimSpace(strings.Repeat(" 200", len(uids)))) {
+		t.Fatalf("%s: Grafana did not serve the dashboards all the time after the rejected upgrade: %v", what, r.Timeline)
+	}
+	r.After = g.snapshot(ns, release, uids)
+	if !reflect.DeepEqual(r.Before, r.After) {
+		t.Fatalf("%s: the rejected upgrade changed the objects or the dashboards\nbefore: %s\nafter:  %s", what, toJSON(r.Before), toJSON(r.After))
+	}
+	return r
+}
+
+// recoverUpgrade upgrades the release with --reuse-values and no other value
+// after a rejected upgrade, and checks that the objects and the dashboards
+// are still equal to want and that the release is deployed again.
+func (l *live) recoverUpgrade(g *grafanaAPI, ns, release, chart string, uids []string, want dashSnapshot) map[string]any {
+	t := l.t
+	t.Helper()
+	l.helmRetry("upgrade", release, chart, "--namespace", ns, "--wait", "--timeout", "3m", "--reuse-values")
+	timeline := g.observe(15*time.Second, uids...)
+	got := g.snapshot(ns, release, uids)
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("the recovery upgrade changed the objects or the dashboards\nbefore: %s\nafter:  %s", toJSON(want), toJSON(got))
+	}
+	status := l.releaseStatus(ns, release)
+	if status != "deployed" {
+		t.Fatalf("release %s is %q after the recovery upgrade", release, status)
+	}
+	return map[string]any{"upgrade": "--reuse-values only", "releaseStatus": status, "timeline": timeline, "unchanged": true}
 }
 
 // observe polls the UIDs once a second for d and returns each change of the

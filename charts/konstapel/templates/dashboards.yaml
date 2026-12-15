@@ -25,17 +25,19 @@ data:
   {{ $name }}.json: {{ include "konstapel.dashboardJSON" (dict "root" $ "name" $name) | toJson }}
 {{- else }}
 {{- /*
-Optional Grafana Operator delivery. spec.uid and spec.instanceSelector are
-immutable in the operator API, so the name carries a hash of both: a change
-renames the resource and Helm replaces it instead of patching it (see
-docs/charts.md).
+Optional Grafana Operator delivery. The name depends only on the release and
+the dashboard, never on a value: an upgrade updates the same object and never
+replaces it, because the operator's finalizer on a replaced object deletes
+the dashboard UID in Grafana (compatibility.md of add-grafana-dashboards,
+open question 7). spec.uid and spec.instanceSelector are immutable in the
+operator API, so the API server rejects an upgrade that changes them (see
+docs/charts.md, "Change of an immutable value").
 */}}
 {{- $sel := $d.grafanaOperator.instanceSelector }}
-{{- $hash := printf "%s|%s" $uid (toJson $sel) | sha256sum | trunc 8 }}
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaDashboard
 metadata:
-  name: {{ printf "%s-dashboard-%s-%s" $.Release.Name $name $hash }}
+  name: {{ printf "%s-dashboard-%s" $.Release.Name $name }}
   namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "konstapel.labels" $ | nindent 4 }}
