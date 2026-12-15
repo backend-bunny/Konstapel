@@ -16,6 +16,8 @@ const gdAPI = "grafana.integreatly.org/v1beta1/GrafanaDashboard"
 var (
 	dashboardNames = []string{"assessment-overview", "operational-health"}
 	uidPattern     = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+	// Kubernetes object names (RFC 1123 subdomain, at most 253 characters).
+	dnsSubdomain = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
 )
 
 const (
@@ -222,7 +224,8 @@ func TestDashboardJSONOnlyDiffersInUIDAndDatasource(t *testing.T) {
 func TestDashboardsTwoReleases(t *testing.T) {
 	seenNames := map[string]string{}
 	seenUIDs := map[string]string{}
-	releases := []string{"konstapel", "konstapel-b", "prod.eu-west-1", "prod-eu-west-1", "a-release-name-that-is-longer-than-twenty-chars", "a-release-name-that-is-longer-than-twenty-other"}
+	// The last release name has the Helm maximum of 53 characters.
+	releases := []string{"konstapel", "konstapel-b", "prod.eu-west-1", "prod-eu-west-1", "a-release-name-that-is-longer-than-twenty-chars", "a-release-name-that-is-longer-than-twenty-other", strings.Repeat("r", 53)}
 	for _, mode := range []struct{ values string }{{cmOn}, {goOn}} {
 		clear(seenNames)
 		clear(seenUIDs)
@@ -237,8 +240,11 @@ func TestDashboardsTwoReleases(t *testing.T) {
 			}
 			for i, o := range objs {
 				n := objName(o)
-				if !strings.HasPrefix(n, rel+"-dashboard-") {
-					t.Errorf("name %q is not scoped to release %q", n, rel)
+				if want := rel + "-dashboard-" + dashboardNames[i]; n != want {
+					t.Errorf("name %q, want %q: only the release and the dashboard name it", n, want)
+				}
+				if len(n) > 253 || !dnsSubdomain.MatchString(n) {
+					t.Errorf("name %q is not a DNS subdomain name", n)
 				}
 				if prev, dup := seenNames[n]; dup {
 					t.Errorf("name %q of %q collides with %q", n, rel, prev)
@@ -298,18 +304,26 @@ func TestDashboardsUpgradeStability(t *testing.T) {
 			t.Errorf("%s change changes the UIDs: %v", name, got)
 		}
 	}
-	// Immutable inputs change the resource name, so Helm replaces the
-	// resource instead of patching an immutable field.
+	// The name depends only on the release and the dashboard. A change of
+	// an immutable field (instanceSelector, uid) keeps the name, so Helm
+	// patches the same object and never replaces it: a replaced object's
+	// finalizer deletes the dashboard UID in Grafana (compatibility.md,
+	// open question 7). The API server rejects that patch (the CRD's
+	// immutability rules), which the live monitoring group asserts.
 	for name, change := range map[string][]string{
-		"instance selector": {"dashboards.grafanaOperator.instanceSelector.matchLabels.dashboards=other"},
-		"UID prefix":        {"dashboards.uidPrefix=new"},
+		"instance selector":     {"dashboards.grafanaOperator.instanceSelector.matchLabels.dashboards=other"},
+		"added selector label":  {"dashboards.grafanaOperator.instanceSelector.matchLabels.team=platform"},
+		"selector expression":   {"dashboards.grafanaOperator.instanceSelector.matchExpressions[0].key=team", "dashboards.grafanaOperator.instanceSelector.matchExpressions[0].operator=Exists"},
+		"UID prefix":            {"dashboards.uidPrefix=new"},
+		"UID prefix and select": {"dashboards.uidPrefix=new", "dashboards.grafanaOperator.instanceSelector.matchLabels.dashboards=other"},
 	} {
-		got := names(mustRender(t, []string{gdAPI}, goOn, change...))
-		for i := range got {
-			if got[i] == base[i] {
-				t.Errorf("%s change keeps the name %s", name, got[i])
-			}
+		docs := mustRender(t, []string{gdAPI}, goOn, change...)
+		if got := names(docs); !reflect.DeepEqual(got, base) {
+			t.Errorf("%s change renames the resources: %v, want %v", name, got, base)
 		}
+	}
+	if got := uids(t, dashboardObjects(mustRender(t, []string{gdAPI}, goOn, "dashboards.uidPrefix=new"))); !reflect.DeepEqual(got, []string{"new-assessment-overview", "new-operational-health"}) {
+		t.Errorf("UID prefix change renders UIDs %v", got)
 	}
 	// A selector that only reorders keys is the same selector.
 	reordered := "dashboards:\n  datasource:\n    uid: prom-main\n  grafanaOperator:\n    enabled: true\n    instanceSelector:\n      matchLabels:\n        dashboards: grafana\n"
