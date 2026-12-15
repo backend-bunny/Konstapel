@@ -56,6 +56,13 @@ const (
 	KindMissingEvidence Kind = "missing-evidence"
 	// KindGolden: the result differs from the reviewed golden.
 	KindGolden Kind = "golden"
+	// KindDeclaration: the provider's outcome-capability declarations are
+	// missing, incomplete or contradictory, or none is for the input's
+	// payload and evaluator version.
+	KindDeclaration Kind = "declaration"
+	// KindUndeclared: an evaluation produced a state or outcome that the
+	// provider's declaration for the input's versions does not allow.
+	KindUndeclared Kind = "undeclared-outcome"
 )
 
 // Violation kinds of the lifecycle checks (CheckLifecycle).
@@ -91,7 +98,7 @@ const (
 var AllKinds = []Kind{KindCase, KindInventory, KindEvaluate, KindNondeterministic, KindUnexpected, KindDuplicate,
 	KindDropped, KindRawOutcome, KindNormalizedOutcome, KindNormalization, KindSourceTime, KindStaleEvidence,
 	KindOutcomeWithoutEvidence, KindState, KindSummary, KindIndependence, KindMissingEvidence, KindGolden,
-	KindCollection, KindCancellation, KindWrite, KindUnavailableSource, KindReplay, KindContent, KindProjection}
+	KindDeclaration, KindUndeclared, KindCollection, KindCancellation, KindWrite, KindUnavailableSource, KindReplay, KindContent, KindProjection}
 
 // Violation is one broken conformance rule.
 type Violation struct {

@@ -7,10 +7,12 @@ import (
 
 // The deliberate regressions cover every rule the suite enforces. The
 // remaining kinds are a malformed case (TestHarnessRejectsMalformedCases),
-// an adapter error, and an invalid summary, which Summarize cannot produce
-// from valid observations.
+// an adapter error, an invalid summary, which Summarize cannot produce
+// from valid observations, and the outcome-capability declaration and its
+// output check, which the declaration tests cover by kind
+// (declaration_test.go, TestDeclarationIsEnforcedOnEveryEvaluation).
 func TestMutationsCoverEveryRule(t *testing.T) {
-	notMutated := []Kind{KindCase, KindEvaluate, KindSummary}
+	notMutated := []Kind{KindCase, KindEvaluate, KindSummary, KindDeclaration, KindUndeclared}
 	names := map[string]bool{}
 	for _, m := range mutations() {
 		if names[m.name] {

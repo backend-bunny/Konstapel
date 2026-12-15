@@ -2,6 +2,7 @@ package conformance_test
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,6 +103,56 @@ func TestHarnessRejectsMalformedCases(t *testing.T) {
 			mutate := tc.mutate
 			mutate(&c2, &w2)
 			errs := conformance.Verify(reporttest.Adapter{}, c2, w2)
+			if kinds := conformance.Kinds(errs); !slices.Contains(kinds, tc.want) {
+				t.Fatalf("reported %q, want %q: %v", kinds, tc.want, errs)
+			}
+		})
+	}
+}
+
+// declared is the synthetic adapter with other declarations.
+type declared struct {
+	reporttest.Adapter
+	ds []conformance.Declaration
+}
+
+func (d declared) Declarations() []conformance.Declaration { return d.ds }
+
+// The declaration is enforced on every evaluation the suite makes: an
+// outcome the declaration does not allow fails conformance
+// (KindUndeclared), and a missing, contradictory or unkeyed declaration
+// fails as KindDeclaration. The unmodified declaration passes.
+func TestDeclarationIsEnforcedOnEveryEvaluation(t *testing.T) {
+	c, want := reportingCase(t)
+	d := reporttest.Adapter{}.Declarations()[0]
+	if errs := conformance.Verify(declared{ds: []conformance.Declaration{d}}, c, want); len(errs) > 0 {
+		t.Fatalf("the reviewed declaration fails: %v", errs)
+	}
+	// The same evaluator, declared without not-applicable outcomes, which
+	// the case produces.
+	noNA := d
+	noNA.Supported = slices.DeleteFunc(slices.Clone(d.Supported), func(c conformance.Capability) bool { return c == conformance.CapNotApplicable })
+	noNA.Unsupported = maps.Clone(d.Unsupported)
+	noNA.Unsupported[conformance.CapNotApplicable] = "claimed for the test"
+	noNA.NotApplicable = map[string]string{"not applicable counted as an outcome": "claimed for the test"}
+	if err := noNA.Validate(reporttest.Contract); err != nil {
+		t.Fatal(err)
+	}
+	other := d
+	other.Versions.Payload = 2
+	contradictory := d
+	contradictory.Unsupported = map[conformance.Capability]string{conformance.CapSkip: "x", conformance.CapPass: "x"}
+	for name, tc := range map[string]struct {
+		ds   []conformance.Declaration
+		want conformance.Kind
+	}{
+		"undeclared outcome":        {[]conformance.Declaration{noNA}, conformance.KindUndeclared},
+		"no declaration":            {nil, conformance.KindDeclaration},
+		"no declaration of version": {[]conformance.Declaration{other}, conformance.KindDeclaration},
+		"contradictory":             {[]conformance.Declaration{contradictory}, conformance.KindDeclaration},
+	} {
+		t.Run(name, func(t *testing.T) {
+			errs := conformance.Verify(declared{ds: tc.ds}, c, want)
 			if kinds := conformance.Kinds(errs); !slices.Contains(kinds, tc.want) {
 				t.Fatalf("reported %q, want %q: %v", kinds, tc.want, errs)
 			}

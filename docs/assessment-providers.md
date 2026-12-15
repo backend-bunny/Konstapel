@@ -2011,7 +2011,8 @@ Kyverno package. `TestHarnessHasNoKyvernoDependencies` checks this with
 
 The harness rejects unknown case versions and unknown fields. A provider
 supplies a `conformance.Provider`: its `Adapter` (`Inventory`, `Evaluate`,
-`WithoutEvidence`, `MaxEvidenceAge`), its `Lifecycle` (`Cluster`, `Collect`,
+`WithoutEvidence`, `MaxEvidenceAge`, `Versions`, `Declarations`), its
+`Lifecycle` (`Cluster`, `Collect`,
 `Retain`, `Replay`) and its `Projector` (`Namespaces`, `Extract`,
 `Validate`). `conformance.Run` requires all three, so no provider passes on
 evaluation alone. Besides the golden comparison, every case must satisfy
@@ -2034,6 +2035,9 @@ these rules:
   field, such as a warning, count once as `unknown`, and the raw value is
   kept. `NotApplicable` is never a pass.
 - Evaluation is deterministic for the same input and time.
+- Each evaluation stays in the provider's outcome-capability declaration
+  for the payload and evaluator version of the input
+  ([Outcome-capability declarations](#outcome-capability-declarations)).
 
 `CheckLifecycle` drives the provider through the host's own paths for the
 same case. The Kyverno and reporting suites use `provider.Collect` over
@@ -2065,10 +2069,13 @@ expected observation. Projection never changes an observation's result. A
 scope without a namespace instance is refused.
 
 Each violation is a `conformance.Violation` whose `Kind` names the broken
-rule. `conformance.RunMutations` applies the harness's catalog of
+rule. `conformance.RunMutations` applies the harness's catalog of 30
 deliberate regressions to every case that can expose them. The suite must
-report each regression's own kind, and some case must expose every
-regression. The catalog covers evaluation, lifecycle and projection:
+report each regression's own kind. Some case must expose every applicable
+regression. A regression is not applicable only when the provider's
+declaration states all of its required capabilities as unsupported
+([Outcome-capability declarations](#outcome-capability-declarations)). The
+catalog covers evaluation, lifecycle and projection:
 
 - The evaluation regressions are missing evidence that passes, an inventory
   derived from evidence, a warning counted as a pass and an outcome on
@@ -2087,7 +2094,79 @@ regression. The catalog covers evaluation, lifecycle and projection:
 providers.
 `TestMutationsCoverEveryRule` checks that every rule has a regression,
 except a malformed case, which `TestHarnessRejectsMalformedCases` covers by
-kind, an adapter error and an invalid summary.
+kind, an adapter error and an invalid summary. The declaration rules have
+their own tests (`declaration_test.go` and
+`TestDeclarationIsEnforcedOnEveryEvaluation`).
+
+### Outcome-capability declarations
+
+Each provider gives a reviewed outcome-capability declaration
+(`conformance.Declaration`) for each payload and evaluator version that its
+cases use. `Versions` returns the versions of an input. `Declarations`
+returns the declarations. The declaration states each of ten capabilities
+once, as supported or as unsupported with a reviewed reason:
+
+- The four observation states: `state:Attributable`, `state:Missing`,
+  `state:Rejected` and `state:Unresolved`.
+- The six outcomes of attributable evidence: `outcome:pass`, `outcome:fail`,
+  `outcome:error`, `outcome:skip`, `outcome:unknown` and
+  `outcome:not-applicable`.
+
+An attributable `unknown` outcome, an unknown evidence state and incomplete
+evidence are three different things. `outcome:unknown` is only the first.
+Completeness is not a capability: it follows from the states.
+
+The harness refuses a declaration in these conditions (`KindDeclaration`):
+
+- It is for another contract, or it has no positive payload or evaluator
+  version.
+- It states a capability twice, in both lists, or not at all, or it names a
+  capability that the harness does not know.
+- It gives no reason for an unsupported capability.
+- It supports `state:Attributable` without an outcome, or an outcome without
+  `state:Attributable`.
+- A mutation that is not applicable has no justification of its own, or a
+  justification names an applicable or unknown mutation.
+- Two declarations are for the same versions, or no declaration is for the
+  versions of a case.
+
+The harness checks each evaluation that `Check`, `CheckLifecycle` and
+`CheckProjection` make against the declaration. A state or outcome that the
+declaration does not support fails as `KindUndeclared`. The shared rules
+above apply to every provider, whatever its declaration.
+
+Each mutation names the capabilities that it requires. 17 mutations require
+none and always apply. `conformance.Mutate` skips a mutation only when the
+declaration states each required capability as unsupported. `RunMutations`
+then reports the mutation as skipped with the prefix `NOT APPLICABLE`, the
+reasons of the declaration and the justification of the mutation. A skipped
+mutation is never caught and never passes. Each applicable mutation is
+mandatory. If no case of the declared versions exposes it, it fails as
+`not exposed`. A declaration that adds a supported outcome without a case
+for it fails.
+
+A declaration is a reviewed claim. Tests and the output checks of each
+evaluation enforce it. A finite set of fixtures does not prove that an
+undeclared outcome can never occur. Declare an outcome as unsupported only
+when no valid production input of the versions can produce it.
+Production decoding, evaluation and replay must refuse a test-only input of
+the evaluator.
+
+The declarations in this repository:
+
+- `konstapel-kyverno/v1`, payload version 2 and evaluator version 1:
+  every capability.
+- `konstapel-reporttest/v1`, payload version 1 and evaluator version 1:
+  every capability except `outcome:skip`.
+- `konstapel-trivy/v1`, payload version 1 and evaluator version 1
+  (`trivyV1Declaration`): `state:Missing`, `state:Rejected` and
+  `state:Unresolved` only. Payload version 1 proves no evaluation time, so
+  no report is usable and no observation is attributable. Seven mutations
+  are not applicable, each with its own justification. The other 23 are
+  caught. This is contract conformance for payload version 1. It is not
+  Trivy assessment support. A later version that proves an evaluation time
+  must declare the outcomes that it can produce. Its cases must catch the
+  mutations that then apply before a writer of that version is enabled.
 
 This harness tests providers compiled into the repository. Remote
 providers of the `konstapel.provider.v1` protocol have their own public
@@ -2642,8 +2721,14 @@ to `error`, `NotApplicable` to not applicable, and anything else to
 `unknown` (`reporttest.Evaluate` and `normalized` in `reporttest.go`).
 
 Then implement `conformance.Adapter` over the provider's case input:
-`Inventory` from the frozen scope alone, `Evaluate`, `WithoutEvidence` and
-`MaxEvidenceAge` (`reporttest.Adapter`).
+`Inventory` from the frozen scope alone, `Evaluate`, `WithoutEvidence`,
+`MaxEvidenceAge`, `Versions` and `Declarations` (`reporttest.Adapter`).
+Write one outcome-capability declaration for each payload and evaluator
+version. Declare each state and outcome that the evaluator can produce.
+Give a reviewed reason for each capability that it never produces, and a
+justification for each mutation that is then not applicable
+([Outcome-capability declarations](#outcome-capability-declarations)).
+A reviewer examines the declaration together with the evaluator.
 
 ### 5. Write a capture payload
 
@@ -2823,7 +2908,7 @@ The Go types (`provider.Descriptor`, `Registry`, `Selection`, `Scope`,
 `Extractor`, `collector.Snapshot`, `ReadSnapshot`, `SnapshotProvider`,
 `c2p.Provider`,
 `conformance.Adapter`, `Lifecycle`, `Projector`, `Provider`, `Violation`,
-`RunMutations`, `RecordingClient`, `PagingClient`, and the provider
+`Declaration`, `Versions`, `Mutate`, `RunMutations`, `RecordingClient`, `PagingClient`, and the provider
 adapters) are internal to this repository. They are not a stable
 third-party SDK, Go module API or plugin interface, and may change in any
 commit. The descriptor's Go fields and its JSON form in this guide document the in-tree contract. They are not a file format anyone loads. The

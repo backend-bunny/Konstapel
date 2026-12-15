@@ -124,9 +124,19 @@ func CheckLifecycle(p Provider, c Case) []error {
 	var errs []error
 	fail := func(k Kind, format string, args ...any) { errs = append(errs, violation(k, format, args...)) }
 	at := c.EvaluationTime
+	d, err := declarationFor(p, c.Input)
+	if err != nil {
+		fail(KindDeclaration, "%v", err)
+		return errs
+	}
+	// Every evaluation of the lifecycle stays within the declaration.
 	evaluate := func(input json.RawMessage) (Evaluation, error) {
 		ev, err := p.Evaluate(input, at)
-		return normalize(ev), err
+		ev = normalize(ev)
+		if err == nil {
+			errs = append(errs, undeclaredErrors(d, "lifecycle ", ev)...)
+		}
+		return ev, err
 	}
 	want, err := evaluate(c.Input)
 	if err != nil {
@@ -292,6 +302,10 @@ func CheckProjection(p Provider, c Case) []error {
 	if err != nil {
 		return append(errs, violation(KindEvaluate, "evaluate: %v", err))
 	}
+	d, err := declarationFor(p, c.Input)
+	if err != nil {
+		return append(errs, violation(KindDeclaration, "%v", err))
+	}
 	byKey := map[Expectation]Observation{}
 	for _, o := range normalize(full).Observations {
 		byKey[Expectation{Subject: o.Subject, Check: o.Check}] = o
@@ -339,6 +353,7 @@ func CheckProjection(p Provider, c Case) []error {
 			fail("%s: evaluate the extract: %v", name, err)
 			continue
 		}
+		errs = append(errs, undeclaredErrors(d, name+" extract ", normalize(ev))...)
 		for _, o := range normalize(ev).Observations {
 			if want, ok := byKey[Expectation{Subject: o.Subject, Check: o.Check}]; ok && !sameJSON(o, want) {
 				fail("%s: projection changes %s / %s from %s %q to %s %q", name, o.Subject, o.Check, want.State, want.Raw, o.State, o.Raw)

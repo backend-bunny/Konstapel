@@ -20,6 +20,18 @@ package trivy_test
 // (design open point O1). No case asserts an outcome or fresh,
 // attributable coverage, and TestTrivyConformanceNeverPasses pins that for
 // every case at its own time and later.
+//
+// This is payload version 1 contract conformance at an explicitly bounded
+// scope (owner decisions D and O4, 2026-12-15): Trivy's reviewed
+// outcome-capability declaration (trivyV1Declaration) states no
+// attributable outcome, the harness checks every evaluation against it,
+// every applicable mutation is caught, and the mutations that need an
+// attributable observation are reported as not applicable, never caught.
+// It is not Trivy assessment support. The synthetic proven-time tests of
+// the evaluator (evaluate_test.go) test the algorithm, not live Trivy
+// compatibility, and never satisfy this declaration: the adapter evaluates
+// with the production evaluator only
+// (TestTrivyConformanceUsesTheProductionEvaluator).
 
 import (
 	"bytes"
@@ -28,6 +40,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -88,6 +104,75 @@ type trivyAdapter struct{ root string }
 var _ conformance.Provider = trivyAdapter{}
 
 func (trivyAdapter) Contract() string { return trivy.Contract }
+
+// Versions are payload version 1 and evaluator version 1: the adapter
+// evaluates every case with the production evaluator (trivy.Reporting's
+// Evaluate) of those versions, never with the test-only proven-time path.
+func (trivyAdapter) Versions(raw json.RawMessage) (conformance.Versions, error) {
+	if _, _, err := decodeTrivyInput(raw); err != nil {
+		return conformance.Versions{}, err
+	}
+	return conformance.Versions{Payload: trivy.CaptureVersion, Evaluator: trivy.EvaluatorVersion}, nil
+}
+
+// trivyV1Declaration is the reviewed outcome-capability declaration of
+// konstapel-trivy/v1 payload version 1 and evaluator version 1 (owner
+// decision D and open point O4, 2026-12-15). Under it no observation is
+// attributable, so Trivy states no pass, failure, attributable unknown or
+// not-applicable outcome (owner decision A, design open point O1).
+//
+// It holds by construction of the production path, which tests enforce:
+// trivy.Evaluate passes no proof of evaluation time
+// (TestProductionPassesNoEvaluationTimeProof), payload version 1 cannot
+// carry one (TestPayloadVersion1CarriesNoEvaluationTimeProof, and the
+// package tests in internal/controller), and the harness checks every
+// evaluation output against this declaration. That is not a proof that no
+// input can ever give an outcome: it is a reviewed claim that tests and
+// output checks enforce.
+//
+// A payload or evaluator version that proves an evaluation time must
+// declare the outcomes it can then produce and cover the mutations that
+// become applicable (TestTrivyDeclarationCannotClaimUncoveredOutcomes)
+// before a writer is enabled (tasks 3.15 and 2.1).
+var trivyV1Declaration = conformance.Declaration{
+	Contract:  trivy.Contract,
+	Versions:  conformance.Versions{Payload: trivy.CaptureVersion, Evaluator: trivy.EvaluatorVersion},
+	Supported: []conformance.Capability{conformance.CapMissing, conformance.CapRejected, conformance.CapUnresolved},
+	Unsupported: map[conformance.Capability]string{
+		conformance.CapAttributable: "payload version 1 proves no evaluation time: processedAt is only an upper bound of the scan time, " +
+			"the decoder refuses a known scan time, and trivy.Evaluate passes no proof, so no report is usable (owner decision A, design open point O1)",
+		conformance.CapFail: "exposure fails only on a disallowed finding of a usable report, and no payload version 1 report is usable (design open point O1); " +
+			"a disallowed finding stays in the reasons beside its freshness reason or the stale label",
+		conformance.CapPass:  "payload version 1 records no scan provenance (design seam row 13), so evaluator version 1 has no passing outcome",
+		conformance.CapError: "evaluator version 1 states no error outcome: a report it cannot use is a reason of a Missing, Rejected or Unresolved observation",
+		conformance.CapSkip:  "evaluator version 1 states no skip outcome",
+		conformance.CapUnknown: "evaluator version 1 states no attributable unknown outcome (choice 16): evidence it cannot decide is a Missing, " +
+			"Rejected or Unresolved state, never an outcome",
+		conformance.CapNotApplicable: "evaluator version 1 states no not-applicable outcome (choice 16): excluded (Windows) and unsupported " +
+			"(ephemeral) container uses are scope limitations outside the denominator, named in the reasons",
+	},
+	NotApplicable: map[string]string{
+		"outcome outside the vocabulary": "it rewrites the outcome of attributable observations, and payload version 1 gives none; " +
+			"the shared normalized-outcome and undeclared-outcome checks still run on every evaluation",
+		"unknown outcome counted as pass": "it needs an attributable unknown outcome; Trivy states undecided evidence as an unknown state, " +
+			"which 'unresolved treated as attributable', 'rejected evidence carries an outcome' and 'missing evidence passes' cover",
+		"not applicable counted as an outcome": "it needs a not-applicable observation; Trivy keeps excluded and unsupported container uses " +
+			"out of the denominator as named scope limitations",
+		"raw outcome dropped": "it needs an attributable raw outcome, and payload version 1 gives none",
+		"report update time as freshness": "it moves the source evaluation time of attributable evidence, and payload version 1 gives none; " +
+			"the Trivy counterpart (processedAt used as the proven evaluation time) is a deliberate break of the task 4.2 evaluator tests",
+		"evaluation time ignored": "it needs attributable evidence that becomes stale, and payload version 1 gives none; " +
+			"stale-findings-1.1 pins that reports older than maxEvidenceAge are Rejected, and the synthetic proven-time tests of task 4.2 " +
+			"pin the freshness boundary of the evaluator logic",
+		"inconsistent normalization": "it needs two attributable observations with one raw outcome, and payload version 1 gives none",
+	},
+}
+
+// Declarations are Trivy's reviewed declarations: payload version 1 and
+// evaluator version 1 only.
+func (trivyAdapter) Declarations() []conformance.Declaration {
+	return []conformance.Declaration{trivyV1Declaration}
+}
 
 func decodeTrivyInput(raw json.RawMessage) (conformanceInput, time.Duration, error) {
 	var in conformanceInput
@@ -575,13 +660,130 @@ func TestTrivyConformance(t *testing.T) {
 	conformance.Run(t, trivyAdapter{root: root}, filepath.Join(root, conformanceCases), *updateConformance)
 }
 
-// conformance.RunMutations is not run for Trivy: it requires every
-// deliberate regression to be exposed by some case, and some regressions
-// need evidence that Trivy under the current contract never gives (an
-// attributable outcome, or an attributable unknown or not applicable
-// outcome). The reviewed outcome-capability declaration (owner decision
-// D, task 4.6) and design open point O4 decide how the harness records
-// that.
+// The catalog of deliberate regressions under Trivy's reviewed
+// declaration (owner decision D, task 4.5): every applicable mutation is
+// exposed by a case and caught, and the mutations that need an
+// attributable observation are reported as not applicable, never caught.
+func TestTrivyConformanceCatchesRegressions(t *testing.T) {
+	root := conformanceRoot(t)
+	conformance.RunMutations(t, trivyAdapter{root: root}, filepath.Join(root, conformanceCases))
+}
+
+// trivyNotApplicable are the mutations that payload version 1 makes not
+// applicable: each needs an attributable observation. They are 7 of the
+// 13 mutations that the superseded-revision case alone did not expose
+// (design, Conformance as implemented); the other 6 need rejected or
+// unresolved evidence, which the stale and unproven cases give.
+var trivyNotApplicable = []string{
+	"evaluation time ignored", "inconsistent normalization", "not applicable counted as an outcome", "outcome outside the vocabulary",
+	"raw outcome dropped", "report update time as freshness", "unknown outcome counted as pass",
+}
+
+// The 13 mutations reviewed one by one (owner decision D): no blanket
+// exemption. Each not-applicable result has the declaration's own reason
+// and justification, and every other mutation is caught.
+func TestTrivyMutationReview(t *testing.T) {
+	root := conformanceRoot(t)
+	results, err := conformance.Mutate(trivyAdapter{root: root}, filepath.Join(root, conformanceCases))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != len(conformance.Mutations()) {
+		t.Fatalf("%d results for %d mutations", len(results), len(conformance.Mutations()))
+	}
+	reviewed := []string{"outcome outside the vocabulary", "unknown outcome counted as pass", "not applicable counted as an outcome",
+		"rejected evidence carries an outcome", "unresolved treated as attributable", "raw outcome dropped", "report update time as freshness",
+		"evaluation time ignored", "inconsistent normalization", "collection drops evidence", "collection reuses the input's evidence",
+		"retention drops evidence", "extract drops evidence"}
+	var skipped []string
+	for _, r := range results {
+		switch {
+		case !slices.Contains(conformance.Mutations(), r.Name):
+			t.Errorf("unknown mutation %q", r.Name)
+		case r.Status == conformance.MutationNotApplicable:
+			skipped = append(skipped, r.Name)
+			if !slices.Contains(reviewed, r.Name) || !strings.Contains(r.Reason, trivyV1Declaration.NotApplicable[r.Name]) ||
+				!strings.Contains(r.Reason, " unsupported (") {
+				t.Errorf("%s: not applicable with reason %q", r.Name, r.Reason)
+			}
+		case r.Status != conformance.MutationCaught:
+			t.Errorf("%s: %s %v", r.Name, r.Status, r.Failures)
+		}
+	}
+	slices.Sort(skipped)
+	if !slices.Equal(skipped, trivyNotApplicable) {
+		t.Errorf("not applicable %q, want %q", skipped, trivyNotApplicable)
+	}
+}
+
+// A declaration that claimed attributable failures for payload version 1
+// would make the attributable mutations applicable, and no case exposes
+// them: conformance fails for each instead of skipping it. A future
+// payload or evaluator version that proves an evaluation time must cover
+// them with cases of its own; the synthetic proven-time tests never do.
+func TestTrivyDeclarationCannotClaimUncoveredOutcomes(t *testing.T) {
+	root := conformanceRoot(t)
+	d := trivyV1Declaration
+	d.Supported = append(slices.Clone(d.Supported), conformance.CapAttributable, conformance.CapFail)
+	d.Unsupported, d.NotApplicable = maps.Clone(d.Unsupported), maps.Clone(d.NotApplicable)
+	delete(d.Unsupported, conformance.CapAttributable)
+	delete(d.Unsupported, conformance.CapFail)
+	for _, name := range []string{"outcome outside the vocabulary", "raw outcome dropped", "report update time as freshness", "evaluation time ignored", "inconsistent normalization"} {
+		delete(d.NotApplicable, name)
+	}
+	results, err := conformance.Mutate(declaring{trivyAdapter{root: root}, d}, filepath.Join(root, conformanceCases))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unexposed []string
+	for _, r := range results {
+		if r.Status == conformance.MutationNotExposed {
+			unexposed = append(unexposed, r.Name)
+		}
+	}
+	slices.Sort(unexposed)
+	want := []string{"evaluation time ignored", "inconsistent normalization", "outcome outside the vocabulary", "raw outcome dropped", "report update time as freshness"}
+	if !slices.Equal(unexposed, want) {
+		t.Errorf("not exposed %q, want %q", unexposed, want)
+	}
+}
+
+// The conformance adapter never reaches the test-only proven-time path:
+// payload version 1 conformance is the production evaluator's (owner
+// decision O1).
+func TestTrivyConformanceUsesTheProductionEvaluator(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "conformance_test.go", nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evaluators := 0
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			switch sel.Sel.Name {
+			case "EvaluateWithProvenEvaluationTimes":
+				t.Errorf("the conformance adapter names the test-only %s", sel.Sel.Name)
+			case "Evaluate":
+				if call, ok := sel.X.(*ast.CompositeLit); ok {
+					if typ, ok := call.Type.(*ast.SelectorExpr); ok && typ.Sel.Name == "Reporting" {
+						evaluators++
+					}
+				}
+			}
+		}
+		return true
+	})
+	if evaluators != 1 {
+		t.Errorf("the adapter calls trivy.Reporting{}.Evaluate %d times, want once", evaluators)
+	}
+}
+
+// declaring is a provider with other declarations.
+type declaring struct {
+	trivyAdapter
+	d conformance.Declaration
+}
+
+func (x declaring) Declarations() []conformance.Declaration { return []conformance.Declaration{x.d} }
 
 // Under the current contract nothing passes (seam row 13) and nothing
 // fails (owner decision A, design open point O1): no golden and no
