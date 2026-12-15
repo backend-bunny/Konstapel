@@ -39,7 +39,10 @@ import (
 // Reporting is the konstapel-trivy/v1 in-tree reporting implementation.
 type Reporting struct{}
 
-var _ provider.Reporting = Reporting{}
+var (
+	_ provider.Reporting          = Reporting{}
+	_ provider.PackageConsistency = Reporting{}
+)
 
 // Collect implements provider.Reporting: the read-only collection of task
 // 3.2 (the package-level Collect) over the run's frozen inputs, encoded as
