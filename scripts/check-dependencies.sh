@@ -33,7 +33,8 @@ fi
 jq -e --slurpfile config devbox.json '
   . as $lock | all($config[0].packages[];
     . as $pkg | (if ($pkg | startswith("github:"))
-      then $lock.packages[$pkg].resolved == $pkg
+      then ($pkg | test("^github:[^/]+/[^/]+/[0-9a-f]{40}#[^#]+$"))
+        and $lock.packages[$pkg].resolved == $pkg
       else $lock.packages[$pkg].version == ($pkg | split("@") | last) end)
       and ($lock.packages[$pkg].resolved | type == "string"))
 ' devbox.lock >/dev/null
