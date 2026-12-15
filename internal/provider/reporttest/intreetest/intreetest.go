@@ -318,6 +318,37 @@ func rebindCoverage(t testing.TB, dir string, capture []byte) {
 	RewriteFile(t, dir, coverage.TextFile, f.Text)
 }
 
+// RebindCoverage records the current digest of every file that a package's
+// coverage report names as a source and re-renders both coverage files, so a
+// test that edits such a file (for example evaluation.json) reaches the check
+// it targets instead of the coverage source check. A package without
+// coverage is unchanged.
+func RebindCoverage(t testing.TB, dir string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, coverage.JSONFile))
+	if err != nil {
+		return
+	}
+	r, err := coverage.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range r.Sources {
+		b, err := os.ReadFile(filepath.Join(dir, r.Sources[i].Path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(b)
+		r.Sources[i].SHA256 = hex.EncodeToString(sum[:])
+	}
+	f, err := coverage.Render(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	RewriteFile(t, dir, coverage.JSONFile, f.JSON)
+	RewriteFile(t, dir, coverage.TextFile, f.Text)
+}
+
 // RewriteFile replaces a package file and its descriptor entry (size and
 // digest), so a test changes what the package says without breaking its
 // file inventory.
