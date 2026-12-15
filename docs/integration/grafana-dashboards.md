@@ -149,7 +149,7 @@ The upgrade changed `dashboards.uidPrefix` or `dashboards.grafanaOperator.instan
 
 ### A dashboard disappeared after an upgrade
 
-Make sure that two methods do not own the same UID. A delete by one owner removes the dashboard of the other owner.
+Make sure that two methods do not own the same UID. When one owner deletes the dashboard, the other owner loses it too.
 
 ### A binding shows failures
 
