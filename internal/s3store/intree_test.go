@@ -117,8 +117,9 @@ func TestReaderOnlyInstallationValidatesInTreePackages(t *testing.T) {
 	}
 }
 
-// The production registry installs no in-tree reporting-only provider, so
-// it refuses every test-only provider's package as an unsupported
+// The production registry installs no test-only provider (its only
+// in-tree reporting-only reader is Trivy's, task 3.14), so it refuses
+// every test-only provider's package as an unsupported
 // provider, captured or not.
 func TestProductionRefusesTestOnlyInTreePackages(t *testing.T) {
 	for name, o := range inTreeKinds() {

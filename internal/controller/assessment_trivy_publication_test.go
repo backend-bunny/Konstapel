@@ -48,9 +48,10 @@ import (
 // download, with no Trivy-specific publication code. Record validation
 // (s3store.ValidatePackageWith, task 3.7) validates the package with the
 // Trivy extractor for namespace disclosure, and offline replay (task 3.8)
-// recomputes it. Every test installs Trivy in a test registry; the
-// production registry installs neither its descriptor nor its in-tree
-// implementation and refuses every Trivy package (TestProductionRefusesTrivyPackages).
+// recomputes it. Every test writes with Trivy in a test registry; the
+// production registry installs the Trivy package reader only (task 3.14):
+// it writes no Trivy package and reads every supported one
+// (TestProductionReadsTrivyPackages).
 
 // publishedTrivyEnv is a trivyEnv whose runs pin the destination
 // "primary", which requires signing with the key in Secret "signing-a".
@@ -195,16 +196,37 @@ func (e *publishedTrivyEnv) expired(r *v1alpha1.AssessmentRun, path string) {
 	}
 }
 
-// refusedByProduction requires the production registry to refuse a Trivy
-// package in storage validation and replay, explicitly as an unsupported
-// capture.
-func refusedByProduction(t *testing.T, dir string) {
+// readByProduction requires the production registry, which installs the
+// Trivy package reader and no runtime registration (owner decision B, task
+// 3.14), to read a Trivy package that the test registry reg wrote: storage
+// validation gives the same descriptor, and offline replay gives the same
+// status, stored evaluation and recomputation as with reg. The package is
+// a synthetic reader fixture. It validates the reader and is no evidence
+// that real Trivy assessments are ready.
+func readByProduction(t *testing.T, dir string, reg *provider.Registry) {
 	t.Helper()
-	if _, err := s3store.ValidatePackage(dir); !errors.Is(err, collector.ErrUnsupportedCapture) || !strings.Contains(err.Error(), trivy.Contract) {
+	want, err := s3store.ValidatePackageWith(dir, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s3store.ValidatePackage(dir)
+	if err != nil {
 		t.Fatalf("production storage validation: %v", err)
 	}
-	if _, err := c2p.ReplayPackage(dir); !errors.Is(err, collector.ErrUnsupportedCapture) || !strings.Contains(err.Error(), trivy.Contract) {
-		t.Fatalf("production replay: %v", err)
+	if got.Digest() != want.Digest() {
+		t.Fatalf("production validated %+v, the test registry %+v", got, want)
+	}
+	wr, werr := c2p.ReplayPackageWith(dir, reg)
+	gr, gerr := c2p.ReplayPackage(dir)
+	if werr != nil || gerr != nil {
+		t.Fatalf("replay: production %v, test registry %v", gerr, werr)
+	}
+	if gr.Status != wr.Status || (gr.Recomputed == nil) != (wr.Recomputed == nil) || !collector.SameEvaluation(gr.Stored, wr.Stored) ||
+		gr.Recomputed != nil && !collector.SameEvaluation(*gr.Recomputed, *wr.Recomputed) {
+		t.Fatalf("production replay %s, test registry %s", gr.Status, wr.Status)
+	}
+	if gr.Stored.Outcomes.Pass != 0 || gr.Recomputed != nil && gr.Recomputed.Outcomes.Pass != 0 {
+		t.Fatalf("a production Trivy replay passes: %+v", gr.Stored.Outcomes)
 	}
 }
 
@@ -264,8 +286,8 @@ func explained(t *testing.T, rp c2p.Replay, namespaces ...string) {
 // record validation with the Trivy extractor. Offline replay of the
 // downloaded package after report deletion and content-cache eviction
 // recomputes the stored evaluation and the per-workload aggregate with
-// its container explanation, and never a pass. The production registry
-// refuses both packages. At expiry the existing retention deletes them.
+// its container explanation, and never a pass. The production registry,
+// which installs the Trivy package reader only, reads both packages. At expiry the existing retention deletes them.
 func TestTrivyPackagesPublishThroughTheSharedPath(t *testing.T) {
 	t.Run("binding", func(t *testing.T) {
 		e := newPublishedTrivyEnv(t, trivyRunRegistry(t, nil))
@@ -284,7 +306,7 @@ func TestTrivyPackagesPublishThroughTheSharedPath(t *testing.T) {
 		if rec := inTreeRecordOf(t, dir); rec.Provider.Contract != trivy.Contract || rec.Uncaptured != nil {
 			t.Fatalf("record %+v", rec.Provider)
 		}
-		refusedByProduction(t, dir)
+		readByProduction(t, dir, e.reg)
 		explained(t, e.replayedAway(dir), "team-a", "team-b")
 		e.expired(r, base+"/download")
 	})
@@ -341,7 +363,7 @@ func TestTrivyPackagesPublishThroughTheSharedPath(t *testing.T) {
 				}
 			}
 		}
-		refusedByProduction(t, dir)
+		readByProduction(t, dir, e.reg)
 		explained(t, e.replayedAway(dir), "team-a")
 		e.expired(r, base+"/download?uid=uid-request")
 	})
@@ -373,7 +395,22 @@ func TestTrivyExportFailuresAreExplicit(t *testing.T) {
 			rp.Stored.Outcomes.Pass != 0 {
 			t.Fatalf("replay %s %v: %v", rp.Status, rp.Reason, err)
 		}
-		refusedByProduction(t, dir)
+		readByProduction(t, dir, e.reg)
+	})
+	t.Run("no frozen reference time", func(t *testing.T) {
+		// A Trivy implementation that does not freeze the closure into
+		// its payload (owner decision O3) cannot publish: the collected
+		// payload lacks freshnessAssessedAt, so the evaluation refuses it
+		// and nothing is committed.
+		e := newPublishedTrivyEnv(t, trivyRunRegistry(t, struct{ provider.Reporting }{trivy.Reporting{}}))
+		name := e.started()
+		e.step(name)
+		r := e.run(name)
+		c := findCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+		if r.Status.Phase != v1alpha1.RunFailed || c == nil || c.Reason != "ExportFailed" || !strings.Contains(c.Message, "freshnessAssessedAt is required") ||
+			e.store.Commits() != 0 {
+			t.Fatalf("phase %s condition %s, %d commits", r.Status.Phase, js(c), e.store.Commits())
+		}
 	})
 	t.Run("evaluation failure", func(t *testing.T) {
 		e := newPublishedTrivyEnv(t, trivyRunRegistry(t, failingEvaluation{trivy.Reporting{}}))
@@ -394,6 +431,10 @@ type failingEvaluation struct{ provider.Reporting }
 
 func (failingEvaluation) Evaluate(provider.ReportingInput) (provider.ReportingEvaluation, error) {
 	return provider.ReportingEvaluation{}, errors.New("the evaluator failed")
+}
+
+func (f failingEvaluation) FreezeReferenceTime(payload json.RawMessage, at time.Time) (json.RawMessage, error) {
+	return freezeWith(f.Reporting, payload, at)
 }
 
 func findCondition(cs []metav1.Condition, t string) *metav1.Condition {
@@ -605,6 +646,16 @@ func trivyCaptureOf(t *testing.T, dir string, reg *provider.Registry) (collector
 	return doc.Header, doc.Payload
 }
 
+// setTrivyAssessedAt rewrites the frozen freshnessAssessedAt of the
+// package's payload only, keeping the file inventory consistent.
+func setTrivyAssessedAt(t *testing.T, dir string, reg *provider.Registry, at time.Time) {
+	t.Helper()
+	h, payload := trivyCaptureOf(t, dir, reg)
+	p := trivyPayloadOf(t, payload)
+	p.FreshnessAssessedAt = trivy.FormatReferenceTime(at)
+	intreetest.RewriteCapture(t, dir, h, mustTrivyPayload(t, p))
+}
+
 // setTrivyAge rewrites the frozen maxEvidenceAge of the package's payload
 // only, keeping the file inventory consistent.
 func setTrivyAge(t *testing.T, dir string, reg *provider.Registry, age string) {
@@ -639,11 +690,23 @@ func TestTrivyMaxEvidenceAgeCopiesMustAgree(t *testing.T) {
 				if rec, p := inTreeRecordOf(t, src), trivyPayloadOf(t, payload); rec.Inputs.MaxEvidenceAge != "2h0m0s" || p.MaxEvidenceAge != rec.Inputs.MaxEvidenceAge {
 					t.Fatalf("record %q, payload %q; want both the frozen effective 2h0m0s", rec.Inputs.MaxEvidenceAge, p.MaxEvidenceAge)
 				}
+				rec := inTreeRecordOf(t, src)
 				edits := map[string]func(dir string){
 					"only the record": func(dir string) {
 						rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "3h0m0s" })
 					},
 					"only the payload": func(dir string) { setTrivyAge(t, dir, run, "3h0m0s") },
+					// The evidence-age reference time (owner decision O3):
+					// the payload's copy one nanosecond or one second off
+					// the record's evaluatedAt.
+					"only the payload's reference time, 1ns": func(dir string) { setTrivyAssessedAt(t, dir, run, rec.EvaluatedAt.Add(time.Nanosecond)) },
+					"only the payload's reference time, 1s":  func(dir string) { setTrivyAssessedAt(t, dir, run, rec.EvaluatedAt.Add(-time.Second)) },
+					"only the record's evaluatedAt": func(dir string) {
+						rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) {
+							r.EvaluatedAt = r.EvaluatedAt.Add(time.Second)
+							r.View.Window.Closed = r.EvaluatedAt
+						})
+					},
 				}
 				for name, edit := range edits {
 					t.Run(name, func(t *testing.T) {
@@ -682,6 +745,17 @@ func TestTrivyMaxEvidenceAgeCopiesMustAgree(t *testing.T) {
 			})
 		}
 	}
+}
+
+// otherPayloadVersion rewrites a package to record payload version 2 in
+// its record and its capture header, consistently, with the payload
+// unchanged.
+func otherPayloadVersion(t *testing.T, dir string, reg *provider.Registry) {
+	t.Helper()
+	h, payload := trivyCaptureOf(t, dir, reg)
+	h.PayloadVersion = trivy.CaptureVersion + 1
+	intreetest.RewriteCapture(t, dir, h, payload)
+	rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Provider.PayloadVersion = h.PayloadVersion })
 }
 
 // otherEvaluator rewrites a package to record evaluator version 2 in its
@@ -727,6 +801,11 @@ func TestTrivyReplayKeepsTheFrozenEvidenceAgeInputs(t *testing.T) {
 	if !in.At.Equal(rec.EvaluatedAt) || in.MaxEvidenceAge != 2*time.Hour {
 		t.Fatalf("the evaluation input is at %s with %s, not the record's %s and 2h", in.At, in.MaxEvidenceAge, rec.EvaluatedAt)
 	}
+	// The run froze its closure once in the payload (owner decision O3):
+	// the same instant as the record's evaluatedAt, in canonical form.
+	if got := trivyPayloadOf(t, payload).FreshnessAssessedAt; got != trivy.FormatReferenceTime(rec.EvaluatedAt) {
+		t.Fatalf("the payload freezes freshnessAssessedAt %q, the record's evaluatedAt is %s", got, trivy.FormatReferenceTime(rec.EvaluatedAt))
+	}
 	before := replayed(t, dir, reg)
 	if before.MaxEvidenceAge != "2h0m0s" {
 		t.Fatalf("replay names maxEvidenceAge %q", before.MaxEvidenceAge)
@@ -748,6 +827,9 @@ func TestTrivyReplayKeepsTheFrozenEvidenceAgeInputs(t *testing.T) {
 	// another one.
 	later := in
 	later.At = rec.EvaluatedAt.Add(30 * 24 * time.Hour)
+	lp := trivyPayloadOf(t, payload)
+	lp.FreshnessAssessedAt = trivy.FormatReferenceTime(later.At)
+	later.Payload = mustTrivyPayload(t, lp)
 	shorter := in
 	shorter.MaxEvidenceAge = time.Minute
 	p := trivyPayloadOf(t, payload)
@@ -905,11 +987,17 @@ func mustTrivyPayload(t *testing.T, p trivy.Payload) []byte {
 	return b
 }
 
-// The production registry installs no Trivy provider, so production
-// refuses every Trivy package explicitly at each reader: storage
-// validation, the S3 publisher's staging (which archives nothing), and
-// offline replay. Binding, namespace and Diagnostic packages alike.
-func TestProductionRefusesTrivyPackages(t *testing.T) {
+// Release R of owner decision B (task 3.14): the production registry
+// installs the Trivy package reader and no runtime registration, so every
+// production reader reads a supported Trivy package that a test registry
+// wrote: storage validation, offline replay and the S3 publisher's
+// validation before upload. Binding, namespace and Diagnostic packages
+// alike. No production run writes such a package
+// (TestProductionRunsNoTrivy), so the publisher receives one only when a
+// release with a Trivy writer staged it (for example before a rollback to
+// R). The packages are synthetic reader fixtures, not evidence that real
+// Trivy assessments are ready.
+func TestProductionReadsTrivyPackages(t *testing.T) {
 	reg := trivyRunRegistry(t, nil)
 	binding, namespace := trivyBindingAndNamespacePackages(t, reg)
 
@@ -933,22 +1021,53 @@ func TestProductionRefusesTrivyPackages(t *testing.T) {
 			if dir == "" {
 				t.Fatal("no package")
 			}
-			if _, err := s3store.ValidatePackageWith(dir, reg); err != nil {
-				t.Fatalf("the test registry refuses the package: %v", err)
+			readByProduction(t, dir, reg)
+			desc, err := publication.LoadDescriptor(dir)
+			if err != nil {
+				t.Fatal(err)
 			}
-			refusedByProduction(t, dir)
+			staged, err := pub.Stage(context.Background(), publication.StageRequest{Run: desc.Run, Dir: dir})
+			if err != nil {
+				t.Fatalf("the production publisher does not read the Trivy package: %v", err)
+			}
+			if staged.DescriptorSHA256 != desc.Digest() {
+				t.Fatalf("staged descriptor %s, want %s", staged.DescriptorSHA256, desc.Digest())
+			}
+		})
+	}
+	// Unsupported versions stay refused explicitly by every production
+	// reader, never as an empty or passing package.
+	for what, edit := range map[string]func(dir string){
+		"payload version 2":   func(dir string) { otherPayloadVersion(t, dir, reg) },
+		"evaluator version 2": func(dir string) { otherEvaluator(t, dir, reg) },
+	} {
+		t.Run(what, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "pkg")
+			copyTree(t, binding, dir)
+			edit(dir)
+			if _, err := s3store.ValidatePackage(dir); !errors.Is(err, collector.ErrUnsupportedCapture) {
+				t.Fatalf("production storage validation: %v", err)
+			}
+			rp, err := c2p.ReplayPackage(dir)
+			switch what {
+			case "evaluator version 2":
+				// Replay does not require the evaluator version: it
+				// verifies the stored evaluation and recomputes nothing.
+				if err != nil || rp.Status != c2p.Unavailable || rp.Recomputed != nil || !errors.Is(rp.Reason, collector.ErrReevaluationUnavailable) {
+					t.Fatalf("production replay: %s %v %v", rp.Status, rp.Reason, err)
+				}
+			default:
+				if !errors.Is(err, collector.ErrUnsupportedCapture) {
+					t.Fatalf("production replay: %s %v", rp.Status, err)
+				}
+			}
 			desc, err := publication.LoadDescriptor(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := pub.Stage(context.Background(), publication.StageRequest{Run: desc.Run, Dir: dir}); !errors.Is(err, collector.ErrUnsupportedCapture) {
-				t.Fatalf("the production publisher staged a Trivy package: %v", err)
+				t.Fatalf("the production publisher staged an unsupported version: %v", err)
 			}
 		})
-	}
-	f.Lock()
-	defer f.Unlock()
-	if len(f.Objects) != 0 {
-		t.Fatalf("the production publisher stored %d objects", len(f.Objects))
 	}
 }

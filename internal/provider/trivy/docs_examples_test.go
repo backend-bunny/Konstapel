@@ -42,8 +42,9 @@ func TestDocumentedTrivyExamples(t *testing.T) {
 	}
 	var frozen struct {
 		Payload struct {
-			PayloadVersion any `json:"payloadVersion"`
-			MaxEvidenceAge any `json:"maxEvidenceAge"`
+			PayloadVersion      any `json:"payloadVersion"`
+			MaxEvidenceAge      any `json:"maxEvidenceAge"`
+			FreshnessAssessedAt any `json:"freshnessAssessedAt"`
 		} `json:"payload"`
 	}
 	if err := json.Unmarshal(raw, &frozen); err != nil {
@@ -77,7 +78,8 @@ func TestDocumentedTrivyExamples(t *testing.T) {
 		"use-correlated":  use("shop"),
 		"use-unavailable": use("gone"),
 		"namespaces":      any(g.Payload.Namespaces),
-		"frozen-inputs":   map[string]any{"payloadVersion": frozen.Payload.PayloadVersion, "maxEvidenceAge": frozen.Payload.MaxEvidenceAge},
+		"frozen-inputs": map[string]any{"payloadVersion": frozen.Payload.PayloadVersion, "maxEvidenceAge": frozen.Payload.MaxEvidenceAge,
+			"freshnessAssessedAt": frozen.Payload.FreshnessAssessedAt},
 	}
 
 	doc, err := os.ReadFile("../../../docs/assessment-providers.md")

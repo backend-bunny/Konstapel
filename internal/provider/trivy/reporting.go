@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/projection"
@@ -22,11 +23,13 @@ import (
 // stages, validates or publishes: those are the shared path's, unchanged.
 //
 // Trivy stays unregistered. The production registry
-// (internal/provider/installed) installs neither Descriptor nor Reporting,
-// so no production run reaches the in-tree path for konstapel-trivy/v1,
-// production writes no Trivy capture or record, and production storage
-// validation and replay refuse every Trivy package (the contract is not
-// installed). Only test registries install Reporting
+// (internal/provider/installed) installs Descriptor only as a package
+// reader (PackageReader, owner decision B, task 3.14) and never Reporting,
+// so no production run reaches the in-tree path for konstapel-trivy/v1 and
+// production writes no Trivy capture or record. Production storage
+// validation, replay and conversion read Trivy packages of payload version
+// 1 and evaluator version 1 from their frozen inputs, and refuse other
+// versions explicitly. Only test registries install Reporting
 // (Registry.WithReporting), as task 3.9's tests install the test-only
 // provider. Registration waits on the scan attribution blocker (design
 // seam row 13) and task 6.2.
@@ -40,14 +43,17 @@ import (
 type Reporting struct{}
 
 var (
-	_ provider.Reporting          = Reporting{}
-	_ provider.PackageConsistency = Reporting{}
+	_ provider.Reporting            = Reporting{}
+	_ provider.PackageConsistency   = Reporting{}
+	_ provider.ReferenceTimeFreezer = Reporting{}
 )
 
 // Collect implements provider.Reporting: the read-only collection of task
 // 3.2 (the package-level Collect) over the run's frozen inputs, encoded as
-// the payload of task 3.3. A host bound or the end of ctx is returned
-// unchanged, so the host discards everything read.
+// the payload of task 3.3 without its evidence-age reference time, which
+// the in-tree run freezes at its closure (FreezeReferenceTime). A host
+// bound or the end of ctx is returned unchanged, so the host discards
+// everything read.
 func (Reporting) Collect(ctx context.Context, in provider.ReportingCollection, src provider.Sources) (json.RawMessage, []string, error) {
 	c, limits, err := Collect(ctx, in, src)
 	if err != nil {
@@ -55,11 +61,30 @@ func (Reporting) Collect(ctx context.Context, in provider.ReportingCollection, s
 	}
 	// The payload freezes the run's effective maxEvidenceAge, the value
 	// the provider record records (owner decision C, task 3.13).
-	payload, err := encodePayload(c, in.MaxEvidenceAge)
+	payload, err := encodeCollected(c, in.MaxEvidenceAge)
 	if err != nil {
 		return nil, nil, err
 	}
 	return payload, limits, nil
+}
+
+// FreezeReferenceTime implements provider.ReferenceTimeFreezer: it freezes
+// the run's closure at, the provider record's evaluatedAt, into a payload
+// that Collect returned, as freshnessAssessedAt (owner decision O3). It
+// refuses a zero time and a payload that is not a collected payload of
+// this version, including one whose reference time is frozen already: the
+// time is frozen once. It is the writer's step only; a package reader
+// never calls it (PackageReader has no such method).
+func (Reporting) FreezeReferenceTime(payload json.RawMessage, at time.Time) (json.RawMessage, error) {
+	if at.IsZero() {
+		return nil, fmt.Errorf("%s payload: the reference time to freeze is the zero time", Contract)
+	}
+	p, err := decodeCollected(payload)
+	if err != nil {
+		return nil, err
+	}
+	age, _ := p.Age()
+	return encodePayload(p.Collection, age, at)
 }
 
 // Extractor implements provider.Reporting: the namespace extractor of
@@ -85,6 +110,53 @@ func (Reporting) Evaluate(in provider.ReportingInput) (provider.ReportingEvaluat
 func (Reporting) CheckPackageConsistency(in provider.ReportingInput) error {
 	_, err := CheckPackageConsistency(in)
 	return err
+}
+
+// PackageReader is Trivy's package reader (owner decision B, task 3.14):
+// the pure evaluator Evaluate, the namespace extractor and the package
+// consistency validation of Reporting, without Collect. The production
+// registry (internal/provider/installed) installs it as a reader
+// capability (provider.Registry.WithReaders) through ReaderCapability, so
+// production storage validation, offline replay and C2P conversion read
+// konstapel-trivy/v1 packages from their frozen inputs only, and no
+// production run collects, writes or evaluates new Trivy evidence.
+//
+// It has no Collect by type, so the reader capability cannot collect even
+// through a type assertion, and it keeps CheckPackageConsistency, so a
+// production read refuses a package whose payload and provider record
+// disagree on a frozen input (task 3.13). That check is package
+// consistency validation, not cryptographic verification.
+type PackageReader struct{}
+
+var (
+	_ provider.ReportingReader    = PackageReader{}
+	_ provider.PackageConsistency = PackageReader{}
+)
+
+// Evaluate implements provider.ReportingReader with the pure evaluator
+// Evaluate, as Reporting.Evaluate does.
+func (PackageReader) Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) {
+	return Evaluate(in)
+}
+
+// Extractor implements provider.ReportingReader with Reporting.Extractor.
+func (PackageReader) Extractor(payloadVersion int) projection.Extractor {
+	return Reporting{}.Extractor(payloadVersion)
+}
+
+// CheckPackageConsistency implements provider.PackageConsistency with
+// CheckPackageConsistency, as Reporting.CheckPackageConsistency does.
+func (PackageReader) CheckPackageConsistency(in provider.ReportingInput) error {
+	_, err := CheckPackageConsistency(in)
+	return err
+}
+
+// ReaderCapability is Trivy's package-reader capability: Descriptor and
+// PackageReader, with no runtime registration. Installing it makes no
+// binding resolve, no Trivy content compatible and no collection
+// possible (provider.Registry.WithReaders).
+func ReaderCapability() provider.ReaderCapability {
+	return provider.ReaderCapability{Descriptor: Descriptor(), Reader: PackageReader{}}
 }
 
 // Extractor is the projection.Extractor of the konstapel-trivy/v1 payload
@@ -134,10 +206,12 @@ func (Extractor) Extract(raw json.RawMessage, ns projection.Scope) (json.RawMess
 			out.Uses = append(out.Uses, u)
 		}
 	}
-	// The extract keeps the run's frozen maxEvidenceAge, so a namespace
-	// package agrees with its record as the binding package does.
+	// The extract keeps the run's frozen maxEvidenceAge and reference
+	// time, so a namespace package agrees with its record as the binding
+	// package does.
 	age, _ := p.Age()
-	return encodePayload(out, age)
+	at, _ := p.AssessedAt()
+	return encodePayload(out, age, at)
 }
 
 // Disclosures lists every namespace-attributable item of an extract, read

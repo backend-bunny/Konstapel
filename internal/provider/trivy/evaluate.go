@@ -196,6 +196,11 @@ func evaluate(in provider.ReportingInput, proof evaluationTimeProof) (provider.R
 		return provider.ReportingEvaluation{}, err
 	}
 	age, _ := p.Age()
+	// The reference time of evidence age is the payload's frozen
+	// freshnessAssessedAt, which package consistency requires to be the
+	// record's evaluatedAt (owner decision O3): never a clock or the
+	// binding's current configuration.
+	at, _ := p.AssessedAt()
 	if err := p.CheckInventory(inv); err != nil {
 		return provider.ReportingEvaluation{}, err
 	}
@@ -215,7 +220,7 @@ func evaluate(in provider.ReportingInput, proof evaluationTimeProof) (provider.R
 	for _, r := range p.Reports {
 		reports[r.ReportRef] = r
 	}
-	e := evaluation{at: in.At, maxAge: age, proof: proof}
+	e := evaluation{at: at, maxAge: age, proof: proof}
 	out := provider.ReportingEvaluation{Observations: []provider.ReportingObservation{}}
 	for _, s := range in.Subjects {
 		uses, err := e.uses(byWorkload[s.NamespaceUID+"/"+s.UID], attributions, reports)

@@ -22,6 +22,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
+	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/kyverno"
 	"github.com/backend-bunny/Konstapel/internal/provider/reporttest"
 	"github.com/backend-bunny/Konstapel/internal/provider/reporttest/intreetest"
@@ -31,8 +32,8 @@ import (
 
 // The package reader is installed separately from the runtime
 // registration (add-trivy-vulnerability-assessment owner decision B, task
-// 3.12), with test registries only: production installs no reader
-// capability (internal/provider/installed). A reader capability reads
+// 3.12). Production installs one reader capability, Trivy's (task 3.14,
+// internal/provider/installed). A reader capability reads
 // packages; only the runtime registration resolves bindings, makes content
 // compatible, provides readiness and watches, reads the provider's
 // sources and runs the writer.
@@ -146,23 +147,20 @@ func mustMarshal(t *testing.T, v any) string {
 	return string(b)
 }
 
-// trivyReaderRegistry installs Trivy as a package reader only, beside the
-// runtime-registered Kyverno provider: the installation of release R
-// (task 3.14), here in a test registry.
+// trivyReaderRegistry is the production registry, the installation of
+// release R (owner decision B, task 3.14): Trivy as a package reader only,
+// beside the runtime-registered Kyverno provider.
 func trivyReaderRegistry(t *testing.T) *provider.Registry {
 	t.Helper()
-	r, err := provider.New(kyverno.Contract, kyverno.Descriptor())
-	if err == nil {
-		r, err = r.WithReaders(provider.ReaderCapability{Descriptor: trivy.Descriptor(), Reader: intreetest.ReaderOnly{ReportingReader: trivy.Reporting{}}})
-	}
-	if err != nil {
-		t.Fatal(err)
+	r := installed.Registry()
+	if _, serr := r.Readers().Lookup(trivy.Contract); serr != nil {
+		t.Fatalf("the production registry does not install the Trivy reader: %v", serr)
 	}
 	return r
 }
 
-// Spec scenario "Only the Trivy package reader is installed", with a test
-// registry: a binding that selects Trivy content does not resolve, the
+// Spec scenario "Only the Trivy package reader is installed", with the
+// production registry (task 3.14): a binding that selects Trivy content does not resolve, the
 // provider is unknown, and no readiness, watch, bundle compatibility or
 // run exists for it. With the runtime registration the same binding
 // resolves (TestTrivyBindingReportsProviderReadinessSeparately).

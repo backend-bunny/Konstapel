@@ -11,15 +11,19 @@
 // in-tree implementation Reporting that runs Trivy on the shared in-tree
 // run path with them (task 3.4).
 //
-// The descriptor is deliberately not part of the production registry
-// (internal/provider/installed). Task 2.1 registers it in installed.Registry()
-// only in the change where the live acceptance group of task 6.2 is
-// required and green; until then a binding cannot select Trivy content and
-// the production compatibility check refuses konstapel-trivy/v1 bundles, so
-// no partial Trivy support is advertised. Reporting is an in-tree
-// reporting implementation (provider.Reporting), but only test registries
-// install it, so no production run collects, writes or evaluates Trivy
-// evidence.
+// The descriptor is deliberately not a runtime registration of the
+// production registry (internal/provider/installed). Since task 3.14
+// (release R of owner decision B) the production registry installs it as a
+// package reader only (ReaderCapability, PackageReader): storage
+// validation, offline replay and C2P conversion read Trivy packages from
+// their frozen inputs. Task 2.1 adds the runtime registration only in a
+// later release, after the decision B prerequisites and the live
+// acceptance group pass; until then a binding cannot select Trivy content
+// and the production compatibility check refuses konstapel-trivy/v1
+// bundles, so no partial Trivy support is advertised. Reporting is an
+// in-tree reporting implementation (provider.Reporting), but only test
+// registries install it, so no production run collects, writes or
+// evaluates new Trivy evidence.
 //
 // Selection, parameter validation and the binding reasons are the shared
 // ones: Registry.Select and Registry.TargetingSelector judge Trivy
@@ -48,9 +52,9 @@ const (
 	// CaptureVersion is the konstapel-trivy/v1 capture payload version
 	// (task 3.3, Payload): the descriptor's capture.read and capture.write.
 	// ReadCapture reads it. Reporting.Collect writes it on the shared
-	// in-tree run (task 3.4), but no production registry installs the
-	// descriptor or Reporting, so production writes none (readers before
-	// writers).
+	// in-tree run (task 3.4), but the production registry installs the
+	// descriptor as a package reader only and never Reporting, so
+	// production reads it and writes none (readers before writers).
 	CaptureVersion = 1
 
 	// CheckAPIVersion is the group/version of Trivy check definitions in

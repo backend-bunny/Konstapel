@@ -116,7 +116,7 @@ cannot:
   RBAC or its capability requirements. These come from the descriptor in
   code, the Helm chart and `internal/capability`.
 
-The C2P plugin binary `konstapel-provider` and its manifest are build
+The C2P plugin binary `konstapel-provider` and its manifests are build
 outputs (`scripts/build.sh`). They are not bundle content. The pinned C2P-Go v2
 packaging stays authoritative.
 
@@ -901,27 +901,34 @@ descriptor):
 
 #### Trivy evidence fields (partly implemented)
 
-This text describes the fields of the Trivy capture payload version 1. The provider is not registered. No release writes this payload. The fields show what the producer does not prove. They are not a support claim.
+This text describes the fields of the Trivy capture payload version 1. The provider is not registered. No release writes this payload. The release after 0.6.0 reads it ([Trivy package reader](#trivy-package-reader)). The fields show what the producer does not prove. They are not a support claim.
 
 The examples below are parts of the golden capture `internal/provider/trivy/testdata/capture-v1-mixed.json`. The reports in the golden are test reports with test values. The test `TestDocumentedTrivyExamples` compares each example with the golden. The example and the golden cannot differ.
 
-The payload keeps the `maxEvidenceAge` of the run. This value is the age limit that the binding gave when the run started. The provider record keeps the same value in `inputs.maxEvidenceAge`.
+The payload keeps two frozen values of the run:
+
+- `maxEvidenceAge` is the age limit that the binding gave when the run started. The provider record keeps the same value in `inputs.maxEvidenceAge`.
+- `freshnessAssessedAt` is the reference time for the age of the evidence. It is the closure of the run, when Konstapel assessed the freshness. The provider record keeps the same time in `evaluatedAt`.
 
 <!-- trivy-example:frozen-inputs -->
 ```json
 {
   "payloadVersion": 1,
-  "maxEvidenceAge": "2h0m0s"
+  "maxEvidenceAge": "2h0m0s",
+  "freshnessAssessedAt": "2026-12-15T12:00:00.000000000Z"
 }
 ```
 
-Read the value in this way:
+Read the values in this way:
 
-- The two values must be equal. The value must be a positive duration in the canonical Go form, for example `2h0m0s`. Konstapel refuses a payload without this value.
-- Storage validation and replay compare the two values. They refuse a package in which only one value is different. This is a package consistency check.
-- The consistency check does not prove the source of a package. A person can change the two values to one new value. Only the signature and the receipt of the run show that change.
-- The evaluation time for the age of the evidence is the `evaluatedAt` time of the provider record. It is the end of the collection window. The payload does not keep it.
-- Replay uses only these two frozen values. It does not use the clock or the current binding.
+- The two copies of each value must be equal. Konstapel refuses a payload without one of the values.
+- `maxEvidenceAge` must be a positive duration in the canonical Go form, for example `2h0m0s`.
+- `freshnessAssessedAt` must be an RFC 3339 time in UTC with exactly nine fractional digits. The two copies are equal when they show the same instant to the nanosecond. A time with an offset or with another number of digits is not valid.
+- The run writes `freshnessAssessedAt` one time, at its closure. Nothing changes it later.
+- Storage validation and replay compare the two copies. They refuse a package in which only one copy is different. This is a package consistency check.
+- The consistency check does not prove the source of a package. A person can change the two copies to one new value. Only the signature and the receipt of the run show that change.
+- `freshnessAssessedAt` is not the scan time. It does not show when Trivy scanned an image, and it does not make a report usable evidence.
+- Evaluation and replay use only these frozen values. They do not use the clock or the current binding.
 
 Konstapel added this value to payload version 1 before a release wrote or read the payload. Thus no payload version 1 without the value exists. If a later payload version adds a frozen value, Konstapel will read older payloads with a weaker consistency check. It will not add a missing value from the current state.
 
@@ -1049,7 +1056,7 @@ Konstapel does not guess a result for them. A namespace outside the scope has no
 
 ##### Trivy outcomes, completeness and scan cadence (partly implemented)
 
-This text describes what `trivy.Evaluate` returns today. The provider is not registered. The evaluator never starts in a release. The text is not a support claim.
+This text describes what `trivy.Evaluate` returns today. The provider is not registered. From the release after 0.6.0, the evaluator runs only when storage validation, offline replay or the plugin reads a retained package ([Trivy package reader](#trivy-package-reader)). It never runs for a new assessment. The text is not a support claim.
 
 Under the current contract the evaluator never gives an outcome. It never gives an exposure pass, and it never gives an exposure failure. It never gives `Attributable` coverage.
 
@@ -1201,7 +1208,7 @@ No example comes from a live cluster. Examples of a clean or a fresh live result
 
 ###### Scan cadence and the maximum evidence age
 
-The binding has a `maxEvidenceAge` limit. The default is 2 hours. The evaluator compares the `processedAt` time of each report with the evaluation time.
+The binding has a `maxEvidenceAge` limit. The default is 2 hours. The evaluator compares the `processedAt` time of each report with the evaluation time. The evaluation time is the frozen `freshnessAssessedAt` of the payload, which is equal to `evaluatedAt` of the provider record.
 
 - A report older than `maxEvidenceAge` gives `OlderThanMaxEvidenceAge`. The state is `Rejected`, also when the report has a finding.
 - A report newer than the evaluation time gives `EvaluationTimeInFuture`.
@@ -1996,6 +2003,12 @@ releases would pass them too.
 - **Older package readers fail closed.** A role a reader does not know
   refuses the package. 0.2.0 cannot read packages with coverage or
   supporting evidence, as recorded in the 0.3.0 rollback constraints.
+- **Trivy packages.** The release after 0.6.0 is the oldest release that
+  reads Trivy packages (payload version 1, evaluator version 1). 0.6.0 and
+  earlier refuse them explicitly. A package that a release can read does not
+  make a rollback of the controller or the CRDs safe. Check the controller
+  and CRD compatibility of each rollback separately
+  ([Trivy package reader](#trivy-package-reader)).
 
 ## Conformance
 
@@ -2278,6 +2291,10 @@ controller freezes both before export. A package retains them as
     decodes it strictly and validates it as `Export` does
     (`collector.ReadSnapshot`). For payload 3 that evaluation must also be
     the re-evaluation of the recorded inputs.
+  - The `capture.json` of a provider record version 3 package also goes to
+    `SnapshotProvider`, after in-tree replay recomputes the stored
+    evaluation. The production registry reads only Trivy packages of this
+    type ([Trivy package reader](#trivy-package-reader)).
   - Any other capture is an `ErrUnsupportedCapture` that names the
     capture. This includes the capture of another provider in the registry, an
     evaluator that is not installed and an unknown version. No OSCAL is
@@ -2329,12 +2346,13 @@ The identity checks differ by type. Both types share these rules:
 | Evaluation | The provider records it. The host does not recompute it | The installed pure evaluator recomputes it. It must equal the record's results and the stored evaluation |
 | Namespace disclosure | `external.Disclosures` | The provider's namespace extractor, before anything evaluates the payload |
 
-The production registry installs Kyverno only. It refuses every version 3
-package as an unsupported provider
+The production registry registers Kyverno only. Its only reader of version
+3 packages is the Trivy package reader of the release after 0.6.0
+([Trivy package reader](#trivy-package-reader)). It refuses every other
+version 3 package as an unsupported provider
 (`TestInTreePackagesRequireTheInstalledProvider`,
 `TestProductionRefusesTestOnlyInTreePackages`). Trivy is not registered and
-is not supported. Its upstream attribution question is open. Nothing here is
-Trivy's collection, payload or evaluator.
+is not supported. Its upstream attribution question is open.
 
 Readers ship before writers:
 
@@ -2342,7 +2360,7 @@ Readers ship before writers:
 | --- | --- |
 | 0.5.0 and earlier | Refuse it explicitly. Storage validation, replay and the plugin fail with `provider-record.json: json: unknown field "provider"`. Nothing reads it as a registered, Kyverno or empty package |
 | 0.6.0 | Reads it in storage validation, `c2p.ReplayPackage`, `konstapel replay` and the plugin. It writes none |
-| The next release | Is the first to contain the shared in-tree run, the version 3 writer. It still writes none in production, because production has no in-tree reporting provider. A release that installs one needs a later, separate decision |
+| The release after 0.6.0 | Is the first to contain the shared in-tree run, the version 3 writer. It still writes none in production, because production registers no in-tree reporting provider. It reads Trivy version 3 packages with the Trivy package reader only. A release that registers a writer needs a later, separate decision |
 
 Rolling back to 0.6.0 or later reads every package this project could have
 written. Rolling back to 0.5.0 or earlier refuses version 3 packages and
@@ -2510,17 +2528,18 @@ storage validation, it does not require the evaluator version.
 | Lacks the in-tree implementation for a captured package | Error (`ErrUnsupportedCapture`) | 1 |
 | Finds a remote identity, a header that is not the record's provider, another stored evaluation or an undisclosed namespace | Error, never `Unavailable` | 1 |
 | Cannot reproduce the recorded results | Error, never `Unavailable` | 1 |
-| Finds a payload value that is not equal to the record's value, for example the Trivy `maxEvidenceAge` | Error, never `Unavailable`. This is a package consistency check, not a signature check | 1 |
+| Finds a payload value that is not equal to the record's value, for example the Trivy `maxEvidenceAge` or `freshnessAssessedAt` | Error, never `Unavailable`. This is a package consistency check, not a signature check | 1 |
 
-`konstapel replay` uses the production registry, which installs no in-tree
-provider. It therefore exits 1 for every version 3 package today
-("provider ... is not installed"). The tests check the statuses with
-test-only packages and a test registry. They are
+`konstapel replay` uses the production registry. Its only in-tree reader is
+the Trivy package reader ([Trivy package reader](#trivy-package-reader)).
+The command therefore replays supported Trivy packages. It exits 1 for
+every other version 3 package ("provider ... is not installed").
+
+The tests check the statuses with test-only packages and a test registry. They are
 `TestReplayCommandReadsInTreePackages` in `cmd/konstapel` and
-`TestInTreePackagesReplay` in `internal/provider/c2p`. No shipped command
-replays a version 3 package. The plugin converts a version 3 package's
-`capture.json` only under the conditions of `Recomputed`, and never
-generates.
+`TestInTreePackagesReplay` in `internal/provider/c2p`. The plugin converts a
+version 3 package's `capture.json` only under the conditions of
+`Recomputed`, and never generates.
 
 In a version 3 package, each converted subject has one `evaluator-reason`
 property for each reason of its observation. Export and the plugin give
@@ -2541,6 +2560,75 @@ devbox run -- go test ./internal/provider/external ./internal/s3store ./internal
 devbox run -- go test ./internal/controller -run 'RegisteredReadersAreUnchanged|InTree|ProductionRunsWriteNoInTreeRecord'
 devbox run -- go test ./internal/provider/installed
 ```
+
+### Trivy package reader
+
+The release after 0.6.0 installs a Trivy package reader. It does not install
+Trivy as a provider. Trivy is not supported. The release gives reader-only
+support. It does not support live integration with the Trivy Operator, and
+no live Trivy acceptance group runs. The reader is release R of the
+[owner decisions of 2026-12-15](../openspec/changes/add-trivy-vulnerability-assessment/design.md#b-the-package-reader-is-separate-from-runtime-registration).
+
+The reader is `trivy.ReaderCapability()` in `installed.Registry()`. Only the
+reader set of the registry (`Registry.Readers()`) contains it. It holds the
+descriptor's capture compatibility, the payload version 1 decoder, the pure
+evaluator `trivy.Evaluate` (evaluator version 1) and the namespace
+extractor. It reads only the frozen inputs of a package. It never reads a
+cluster, an operator, a binding or the current configuration. It has no
+`Collect` method.
+
+These readers use it:
+
+- Storage validation (`s3store.ValidatePackage`), also in the publisher
+  before an upload.
+- Offline replay (`c2p.ReplayPackage` and `konstapel replay`).
+- The plugin conversion (`c2p.Provider`). The image ships the manifest
+  `c2p-konstapel-trivy-manifest.json` for the `konstapel-trivy` component.
+  It names the same `konstapel-provider` executable. Its only option is the
+  required `capture`, so it converts a retained package and cannot render
+  policy.
+
+The reader does not make Trivy available for new assessments:
+
+- A binding that selects `konstapel-trivy/v1` content does not resolve. The
+  provider is unknown (`UnknownProvider`).
+- The bundle compatibility check refuses Trivy content.
+- No readiness condition, metric series, watch, RBAC rule, collection, run,
+  capture or provider record exists for Trivy.
+
+The reader refuses other versions explicitly. A package of payload version 2
+or of contract `konstapel-trivy/v2` fails with `ErrUnsupportedCapture`.
+Storage validation also refuses a package of evaluator version 2. Replay
+returns its verified stored evaluation as `Unavailable` and recomputes
+nothing. No result is empty or passes by default.
+
+The reader checks package consistency. The payload and the provider record
+must contain the same frozen `maxEvidenceAge` and the same reference time
+(`freshnessAssessedAt` and `evaluatedAt`). This check is not
+cryptographic verification. Only the signature of the package and the
+receipt of the run detect a change of both copies.
+
+**Rollback.** The release after 0.6.0 is the oldest release that reads Trivy
+packages. Obey these constraints:
+
+- A rollback to 0.6.0 or earlier refuses Trivy packages explicitly.
+- A later release can register Trivy and write Trivy packages. A rollback
+  from that release to the release after 0.6.0 removes the registration.
+  Trivy bindings then do not resolve, and no new Trivy assessment runs.
+- A package that a release can read does not make a rollback of the
+  controller or the CRDs safe. Check the controller and CRD compatibility of
+  each rollback separately.
+
+**Tests.** The tests use synthetic packages that test registries write. They
+validate the reader. They do not show that real Trivy assessments are ready.
+
+| Claim | Tests |
+| --- | --- |
+| Production installs the reader and no runtime registration. The reader cannot collect and keeps the consistency check | `TestProductionInstallsOnlyTheTrivyReader`, `TestProductionTrivyReaderKeepsConsistencyAndCannotCollect`, `TestProductionRegistryIsKyvernoOnly`, `TestNoProductionWriterOfTrivyCaptures` |
+| The reader reads the payload golden and the conformance captures, and refuses other versions | `TestProductionReaderReadsTheGoldenAndConformanceCaptures` |
+| Production validation, replay, the publisher and the plugin read Trivy packages | `TestProductionReadsTrivyPackages`, `TestTrivyPackagesPublishThroughTheSharedPath`, `TestTrivyPackageConvertsThroughTheSharedRecordPath`, `TestTrivyMaxEvidenceAgeCopiesMustAgree` |
+| The plugin manifest serves conversion only | `TestTrivyPluginManifestServesConversionOnly`, `TestTrivyPluginManifestConvertsOnly`, `task image:test` |
+| Trivy is not available for new assessments | `TestOnlyTheTrivyReaderIsInstalled`, `TestProductionRunsNoTrivy`, `TestProductionRegistryProducesNoTrivyRevision` |
 
 ## Test-only boundary
 
@@ -2576,7 +2664,8 @@ and identities (its contract name, source group and check kind):
   must show the markers, so the scan is real.
 - `TestImagePayloadCarriesNoTestOnlyProvider` scans the rest of the image
   payload. The rest is the content tree, the notices, and the script that
-  writes the C2P plugin manifest for the built-in Kyverno provider.
+  writes the C2P plugin manifests: the Kyverno provider and the Trivy
+  package reader.
 - `TestShippedBundlesNameNoTestOnlyProvider` builds every bundle under
   `bundles/` as it is published. Each one must name a built-in production
   provider, and no file in it may carry the markers.
@@ -2922,7 +3011,7 @@ provider's contract.
 | --- | --- | --- |
 | `konstapel-kyverno/v1` (Kyverno 1.19.2 ValidatingPolicy and PolicyReport) | Installed and supported: the only provider in the production registry | The saved live Kyverno 1.19.2 reports, the Kyverno conformance cases, and the live acceptance groups |
 | `konstapel-reporttest/v1` | Test-only. Never registered, shipped or selectable | Synthetic fixtures. They prove the shared plumbing only |
-| Trivy Operator 0.36.1 (chart 0.38.1, scanner 0.76.1) | Not supported, not registered. Blocked upstream: reports cannot be attributed to their scan execution and effective configuration | The retained live evidence under `testdata/trivy-operator` (tasks 1.1 to 1.4 and the 2026-12-11 attribution investigation). It records what the producer does and does not prove; it is not a support claim |
+| Trivy Operator 0.36.1 (chart 0.38.1, scanner 0.76.1) | Not supported, not registered. Blocked upstream: reports cannot be attributed to their scan execution and effective configuration. From the release after 0.6.0, a package reader only: it reads retained packages and makes no new assessment ([Trivy package reader](#trivy-package-reader)) | The retained live evidence under `testdata/trivy-operator` (tasks 1.1 to 1.4 and the 2026-12-11 attribution investigation). It records what the producer does and does not prove; it is not a support claim. The reader tests use synthetic packages. They are not producer evidence |
 | Any other producer | Not supported | None. Each needs its own change with live producer compatibility tests |
 
 ## What this contract does not establish

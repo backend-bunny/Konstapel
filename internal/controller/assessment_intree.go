@@ -81,8 +81,10 @@ import (
 // provider record version 3, and only a registry with an in-tree reporting
 // implementation reaches it. Production installs installed.Registry()
 // (inTreeProviders), which has none, so no production run takes this path
-// or writes such a record; production storage validation refuses every
-// package of a contract it does not install (s3store.ValidatePackage).
+// or writes such a record; production storage validation reads only the
+// packages of the contracts its reader set installs (Kyverno, and Trivy's
+// package reader since task 3.14) and refuses every other
+// (s3store.ValidatePackage).
 // TestProductionRunsWriteNoInTreeRecord pins both.
 
 const (
@@ -373,6 +375,7 @@ func (r *AssessmentRunReconciler) collectInTree(ctx context.Context, run *v1alph
 	}
 	deadline := run.Status.Window.Started.Add(timeout)
 	closed = inTreeClosure{Expected: p.Inventory.Expectations(), Limitations: slices.Clone(p.Limitations)}
+	var closedAt time.Time
 	switch now := r.now(); {
 	case len(p.Inventory.Subjects) == 0:
 		// Nothing to collect: nothing is read.
@@ -398,6 +401,20 @@ func (r *AssessmentRunReconciler) collectInTree(ctx context.Context, run *v1alph
 				return &payload, limits, nil
 			})
 		var capture []byte
+		if err == nil && out != nil {
+			// The closure is fixed once the collection returned, and a
+			// provider whose payload freezes the evidence-age reference
+			// time receives it before anything is encoded or hashed
+			// (provider.ReferenceTimeFreezer): the payload's copy and the
+			// record's evaluatedAt are the same instant.
+			closedAt = r.closureTime()
+			if f, ok := impl.(provider.ReferenceTimeFreezer); ok {
+				var frozen json.RawMessage
+				if frozen, err = f.FreezeReferenceTime(*out, closedAt); err == nil {
+					out = &frozen
+				}
+			}
+		}
 		if err == nil && out != nil {
 			capture, err = collector.EncodeEnvelope(p.Provider.Header(), *out)
 		}
@@ -426,17 +443,26 @@ func (r *AssessmentRunReconciler) collectInTree(ctx context.Context, run *v1alph
 	if closed.Stop != nil {
 		closed.Limitations = append(closed.Limitations, closed.Stop.Limitation(p.Provider.Contract))
 	}
-	// The closure is the evaluation time: rounded up to the second, so
-	// evidence observed during the collection is never after it.
-	closed.Closed = r.now()
-	if r.Now == nil && closed.Closed.Before(time.Now()) {
-		closed.Closed = closed.Closed.Add(time.Second)
+	if closedAt.IsZero() {
+		closedAt = r.closureTime()
 	}
+	closed.Closed = closedAt
 	if err := assessment.Write(filepath.Join(dir, inTreeClosed), closed); err != nil {
 		return true, ctrl.Result{}, err
 	}
 	res, err := r.finishInTree(ctx, run, b, &p, &closed)
 	return true, res, err
+}
+
+// closureTime is an in-tree run's closure, its evaluation time: one
+// second after the clock when the real clock is used, so evidence observed
+// during the collection is never after it.
+func (r *AssessmentRunReconciler) closureTime() time.Time {
+	closed := r.now()
+	if r.Now == nil && closed.Before(time.Now()) {
+		closed = closed.Add(time.Second)
+	}
+	return closed
 }
 
 // inTreeSummary is the evidence summary of a closure: nothing is

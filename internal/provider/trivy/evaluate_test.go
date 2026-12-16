@@ -113,12 +113,36 @@ func payloadOf(t *testing.T, inv collector.ContainerInventory, scope provider.Sc
 	return encode(t, c)
 }
 
+// closedAt is in as a run over the same collection that closes at at
+// would freeze it: its evaluation time and the payload's reference time
+// (owner decision O3) are both at.
+func closedAt(t *testing.T, in provider.ReportingInput, at time.Time) provider.ReportingInput {
+	t.Helper()
+	in.At, in.Payload = at, mustAssessedAt(t, in.Payload, at)
+	return in
+}
+
+func mustAssessedAt(t *testing.T, payload json.RawMessage, at time.Time) json.RawMessage {
+	t.Helper()
+	b, err := trivy.WithAssessedAt(payload, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 // inputOf is the frozen evaluation input of a run over inv that expects
 // the coverage check and the exposure check (with parameters exposure)
 // for every workload.
 func inputOf(t *testing.T, inv collector.ContainerInventory, payload json.RawMessage, at time.Time, exposure string) provider.ReportingInput {
 	t.Helper()
 	raw, err := json.Marshal(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The run that closes at at freezes it as the payload's reference
+	// time (owner decision O3).
+	payload, err = trivy.WithAssessedAt(payload, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,8 +431,7 @@ func TestEvaluateFreshFailureBecomesStale(t *testing.T) {
 		"payload version 1 at a stale time":  {staleAt, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			later := in
-			later.At = c.at
+			later := closedAt(t, in, c.at)
 			got := observeWith(t, later, c.proof)
 			exp, cov := got["shop-pod/exposure"], got["shop-pod/coverage"]
 			if name == "exactly the age is not stale" {
@@ -800,7 +823,7 @@ func TestEvaluateIsDeterministicAndReplayCompatible(t *testing.T) {
 		t.Fatal(err)
 	}
 	replayed := in
-	replayed.Payload = encode(t, p.Collection)
+	replayed.Payload = mustAssessedAt(t, encode(t, p.Collection), in.At)
 	if got, err := trivy.Evaluate(replayed); err != nil || !reflect.DeepEqual(got, first) {
 		t.Fatalf("the payload read back evaluates differently: %v", err)
 	}
@@ -1174,7 +1197,11 @@ func withAge(t *testing.T, payload json.RawMessage, age time.Duration) json.RawM
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := trivy.EncodePayload(p.Collection, age)
+	at, err := p.AssessedAt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := trivy.EncodePayload(p.Collection, age, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1206,8 +1233,7 @@ func TestEvaluateUsesTheFrozenMaxEvidenceAge(t *testing.T) {
 	}
 	// The evaluation time is the input's, never the clock: only a later
 	// explicit time makes the same reports stale.
-	later := frozen
-	later.At = evalAt.Add(2 * time.Hour)
+	later := closedAt(t, frozen, evalAt.Add(2*time.Hour))
 	if o := observe(t, later)["shop-pod/coverage"]; o.State != string(collector.Rejected) || !strings.Contains(reasonLine(o, "app"), trivy.ReasonOlderThanMaxEvidenceAge) {
 		t.Fatalf("a later explicit time: %+v", o)
 	}

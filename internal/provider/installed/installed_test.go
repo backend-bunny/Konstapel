@@ -45,10 +45,10 @@ func TestProductionRegistryIsKyvernoOnly(t *testing.T) {
 			t.Errorf("%s is test-only", d.Contract())
 		}
 	}
-	// No package-reader capability is installed without its runtime
-	// registration yet (owner decision B: task 3.14 installs Trivy's), so
-	// production reads exactly what it runs.
-	if got := r.Readers().Contracts(); !slices.Equal(got, r.Contracts()) {
+	// Release R of owner decision B (task 3.14): the only package-reader
+	// capability without a runtime registration is Trivy's, so production
+	// reads Kyverno and Trivy packages and runs Kyverno only.
+	if got := r.Readers().Contracts(); !slices.Equal(got, []string{"konstapel-kyverno/v1", "konstapel-trivy/v1"}) {
 		t.Fatalf("production reads %v, runs %v", got, r.Contracts())
 	}
 }

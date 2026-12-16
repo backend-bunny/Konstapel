@@ -178,7 +178,8 @@ type AssessmentReconciler struct {
 	// (assessment_intree.go): a run takes it only when its content names a
 	// contract with an installed in-tree reporting implementation
 	// (provider.Registry.ReportingContracts). Production installs
-	// installed.Registry() (inTreeProviders), which has none, so no
+	// installed.Registry() (inTreeProviders), which has none (its Trivy
+	// package reader is no in-tree reporting implementation), so no
 	// production run takes that path or writes a provider record version
 	// 3. Nil is a registry without any.
 	InTree *provider.Registry

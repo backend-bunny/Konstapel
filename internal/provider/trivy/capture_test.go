@@ -58,9 +58,15 @@ func envelope(t *testing.T, h collector.CaptureHeader, payload json.RawMessage) 
 // default of 2 hours, which every test input's record also states.
 const frozenAge = 2 * time.Hour
 
+// goldenAssessedAt is the frozen evidence-age reference time (owner
+// decision O3) of payloads that tests encode directly, as in the golden.
+// Evaluation inputs replace it with their own evaluation time
+// (inputOf, trivy.WithAssessedAt), as a run that closes then freezes it.
+var goldenAssessedAt = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+
 func encode(t *testing.T, c trivy.Collection) json.RawMessage {
 	t.Helper()
-	p, err := trivy.EncodePayload(c, frozenAge)
+	p, err := trivy.EncodePayload(c, frozenAge, goldenAssessedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,8 +519,8 @@ func TestCaptureDecoderIsStrict(t *testing.T) {
 			if _, _, err := trivy.ReadCapture(envelope(t, trivyHeader(), raw), trivyRegistry(t)); !errors.Is(err, collector.ErrUnsupportedCapture) {
 				t.Fatalf("ReadCapture: %v", err)
 			}
-			if _, err := trivy.EncodePayload(decodeLoose(t, raw), frozenAge); err == nil && !strings.HasPrefix(name, "unknown") &&
-				!strings.HasPrefix(name, "maxEvidenceAge") && name != "payload version 0" {
+			if _, err := trivy.EncodePayload(decodeLoose(t, raw), frozenAge, goldenAssessedAt); err == nil && !strings.HasPrefix(name, "unknown") &&
+				!strings.HasPrefix(name, "maxEvidenceAge") && !strings.HasPrefix(name, "freshnessAssessedAt") && name != "payload version 0" {
 				t.Errorf("the encoder writes a payload the decoder refuses")
 			}
 		})
@@ -525,7 +531,7 @@ func TestCaptureDecoderIsStrict(t *testing.T) {
 	// The writer refuses a bound the decoder would refuse, and writes the
 	// canonical form.
 	for _, age := range []time.Duration{0, -time.Hour} {
-		if _, err := trivy.EncodePayload(c, age); err == nil {
+		if _, err := trivy.EncodePayload(c, age, goldenAssessedAt); err == nil {
 			t.Errorf("the encoder wrote maxEvidenceAge %s", age)
 		}
 	}
@@ -680,10 +686,14 @@ func kyvernoV3(t *testing.T, v2 []byte) []byte {
 
 // The production writer of Trivy captures is the shared in-tree run,
 // through Trivy's in-tree implementation (task 3.4): the payload encoder
-// is called only by Reporting.Collect and by the namespace extractor
-// (Extractor.Extract), and the production registry installs neither the
-// descriptor nor that implementation, so no production run writes a
-// konstapel-trivy/v1 capture and production reads none.
+// is called only by Reporting.FreezeReferenceTime, the in-tree run's
+// freezing of its closure into what Reporting.Collect collected (owner
+// decision O3), and by the namespace extractor (Extractor.Extract). The production registry installs the descriptor
+// only as a package reader (owner decision B, task 3.14), with
+// PackageReader, which has no Collect. Its runtime registration, which
+// the in-tree run reads its own captures back with, knows no Trivy
+// contract and installs no writer, so no production run writes a
+// konstapel-trivy/v1 capture. Only the reader set reads one.
 func TestNoProductionWriterOfTrivyCaptures(t *testing.T) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
@@ -716,12 +726,20 @@ func TestNoProductionWriterOfTrivyCaptures(t *testing.T) {
 		}
 	}
 	slices.Sort(callers)
-	if want := []string{"reporting.go:Extractor.Extract", "reporting.go:Reporting.Collect"}; !slices.Equal(callers, want) {
+	if want := []string{"reporting.go:Extractor.Extract", "reporting.go:Reporting.FreezeReferenceTime"}; !slices.Equal(callers, want) {
 		t.Fatalf("production callers of the Trivy payload writer %v, want %v", callers, want)
 	}
 	r := installed.Registry()
 	if err := r.CheckCapture(trivy.Contract, trivy.CaptureVersion); err == nil {
-		t.Error("the production registry reads Trivy captures: Trivy is registered")
+		t.Error("the production runtime registry reads Trivy captures: Trivy is registered")
+	}
+	if err := r.Readers().CheckCapture(trivy.Contract, trivy.CaptureVersion); err != nil {
+		t.Errorf("the production reader set does not read Trivy captures: %v", err)
+	}
+	if impl, err := r.Readers().ReportingReader(trivy.Contract); err != nil {
+		t.Error(err)
+	} else if _, collects := impl.(provider.Reporting); collects {
+		t.Error("the production Trivy reader is a writer")
 	}
 	if _, err := r.Reporting(trivy.Contract); err == nil || slices.Contains(r.ReportingContracts(), trivy.Contract) {
 		t.Error("the production registry installs a Trivy in-tree implementation (a writer)")

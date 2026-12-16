@@ -454,6 +454,22 @@ func (c countingImpl) Evaluate(in provider.ReportingInput) (provider.ReportingEv
 	return c.Reporting.Evaluate(in)
 }
 
+// FreezeReferenceTime forwards to the wrapped implementation's freezing
+// of the closure (provider.ReferenceTimeFreezer), and keeps the payload of
+// one that freezes none.
+func (c countingImpl) FreezeReferenceTime(payload json.RawMessage, at time.Time) (json.RawMessage, error) {
+	return freezeWith(c.Reporting, payload, at)
+}
+
+// freezeWith freezes at into payload as impl does, if it freezes a
+// reference time at all.
+func freezeWith(impl provider.Reporting, payload json.RawMessage, at time.Time) (json.RawMessage, error) {
+	if f, ok := impl.(provider.ReferenceTimeFreezer); ok {
+		return f.FreezeReferenceTime(payload, at)
+	}
+	return payload, nil
+}
+
 // The evaluation is staged before it is used: a controller that crashes
 // after staging it, and restarts with its staging, packages the same
 // result without evaluating again.

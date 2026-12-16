@@ -35,9 +35,9 @@ import (
 // continuous export (collector.Export) converted it: the record's
 // host-built scope view and the stored evaluation, once the installed
 // pure evaluator, trivy.Evaluate, has recomputed that evaluation from the
-// package alone. Every test installs Trivy in a test registry; the
-// production registry installs neither its descriptor nor its in-tree
-// implementation and refuses every Trivy package.
+// package alone. Every test writes with Trivy in a test registry; the
+// production registry installs the Trivy package reader only (task 3.14)
+// and converts supported Trivy packages to the same results.
 
 // trivyPolicy is the C2P policy of the two Trivy checks.
 func trivyPolicy() policy.Policy {
@@ -376,15 +376,39 @@ func TestTrivyPackageConvertsThroughTheSharedRecordPath(t *testing.T) {
 			if string(a) != string(b) {
 				t.Fatalf("the dispatch's results are not the direct conversion's\n%s\n%s", a, b)
 			}
+
+			// The production plugin (nil Readers: installed.Registry(),
+			// which installs the Trivy package reader only, task 3.14)
+			// converts the test-written package to the same results. The
+			// package is a synthetic reader fixture, not evidence that
+			// real Trivy assessments are ready.
+			prod := &c2p.Provider{}
+			if err := prod.Configure(ctx, map[string]string{"capture": filepath.Join(dir, collector.CaptureFile)}); err != nil {
+				t.Fatalf("the production plugin does not convert the package: %v", err)
+			}
+			pr, err := prod.GetResults(ctx, trivyPolicy())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c, _ := json.Marshal(pr); string(c) != string(a) {
+				t.Fatalf("the production conversion differs\n%s\n%s", c, a)
+			}
+			if err := prod.Generate(ctx, trivyPolicy()); err == nil || !strings.Contains(err.Error(), "never regenerated") {
+				t.Fatalf("the production plugin regenerated a frozen Trivy package: %v", err)
+			}
+			if calls.Load() != 0 || hits.Load() != 0 || len(cluster.lists) != 0 || len(cluster.writes) != 0 {
+				t.Fatalf("the production conversion collected (%d), made requests (%d) or reached the cluster (%v %v)", calls.Load(), hits.Load(), cluster.lists, cluster.writes)
+			}
 		})
 	}
 }
 
 // What the conversion cannot read is an explicit error, never a guessed
-// or empty result: the production registry (Trivy is unregistered), a
-// registry without Trivy, another contract version, another payload or
-// evaluator version, no in-tree implementation, an unknown record
-// version and a capture under another name. A package whose record and
+// or empty result: a registry without Trivy, another contract version,
+// another payload or evaluator version (in a test registry, and in a
+// package that the production reader of payload version 1 and evaluator
+// version 1 reads, task 3.14), no in-tree implementation, an unknown
+// record version and a capture under another name. A package whose record and
 // stored evaluation claim an exposure pass is refused, because
 // trivy.Evaluate does not reproduce it: the plugin never presents a pass
 // the evaluator did not make. A failed Configure leaves nothing
@@ -428,8 +452,15 @@ func TestTrivyConversionRefusesWhatItCannotRead(t *testing.T) {
 		edit    func(t *testing.T, dir string) string
 		want    string
 	}{
-		"the production registry":   {nil, nil, "is not installed"},
-		"a registry without Trivy":  {kyvernoOnly, nil, "is not installed"},
+		"a registry without Trivy": {kyvernoOnly, nil, "is not installed"},
+		"production, another evaluator version": {nil, func(t *testing.T, dir string) string {
+			otherEvaluator(t, dir, reg)
+			return filepath.Join(dir, collector.CaptureFile)
+		}, "evaluator version"},
+		"production, another payload version": {nil, func(t *testing.T, dir string) string {
+			otherPayloadVersion(t, dir, reg)
+			return filepath.Join(dir, collector.CaptureFile)
+		}, "konstapel-trivy/v1"},
 		"another contract version":  {with(func(d *provider.Descriptor) { d.Version = 2 }, trivy.Reporting{}), nil, "konstapel-trivy/v1 is not installed"},
 		"another evaluator version": {with(func(d *provider.Descriptor) { d.EvaluatorVersion = 2 }, trivy.Reporting{}), nil, "evaluator version"},
 		"another payload version": {with(func(d *provider.Descriptor) { d.Capture = provider.CaptureCompatibility{Write: 2, Read: []int{2}} }, trivy.Reporting{}),

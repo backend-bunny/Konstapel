@@ -23,9 +23,10 @@ import (
 // binding or a package names, adds or replaces one, and no registration,
 // endpoint or remote identity is involved.
 //
-// The production registry installs none (internal/provider/installed):
-// no in-tree reporting-only provider is registered, so production reads
-// no in-tree package and writes none. Test registries install the
+// The production registry registers none (internal/provider/installed),
+// so production writes no in-tree package. It installs one package reader,
+// Trivy's (owner decision B, task 3.14), so it reads Trivy's supported
+// in-tree packages and no other. Test registries install the
 // test-only provider's (internal/provider/reporttest).
 //
 // Reading and running are separate installations (owner decision B,
@@ -101,6 +102,22 @@ type PackageConsistency interface {
 	// refuses it when a frozen input it repeats is not the record's value
 	// in in. It reads only in and evaluates nothing.
 	CheckPackageConsistency(in ReportingInput) error
+}
+
+// ReferenceTimeFreezer is implemented by an in-tree reporting
+// implementation whose payload freezes the evidence-age reference time,
+// for example Trivy's freshnessAssessedAt (add-trivy-vulnerability-
+// assessment owner decision O3). The in-tree run calls FreezeReferenceTime
+// once per capture, after collection and before the capture is encoded,
+// written or hashed, with the run's closure: the time the provider record
+// records as evaluatedAt and the evaluation's ReportingInput.At. Package
+// readers never call it. A PackageConsistency check then requires the
+// payload's copy to be the record's.
+type ReferenceTimeFreezer interface {
+	// FreezeReferenceTime returns the collected payload with at frozen
+	// as its reference time. It refuses a payload whose reference time is
+	// frozen already, and a zero time.
+	FreezeReferenceTime(payload json.RawMessage, at time.Time) (json.RawMessage, error)
 }
 
 // ReportingInput is one evaluation's frozen input: what a provider record

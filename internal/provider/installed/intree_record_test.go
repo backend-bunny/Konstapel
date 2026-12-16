@@ -19,10 +19,12 @@ import (
 // Readers before writers (add-trivy-vulnerability-assessment design
 // Decision 5, tasks 3.6 and 3.9): this release reads provider record
 // version 3, the in-tree reporting-only provider's record, and production
-// writes none. The production registry installs no in-tree reporting-only
-// provider and no in-tree reporting implementation, so production has
-// nothing to write a version 3 record for and validates none (it refuses
-// the test-only provider's packages, internal/s3store). The only code
+// writes none. The production registry registers no in-tree
+// reporting-only provider and installs no in-tree reporting
+// implementation, so production has nothing to write a version 3 record
+// for. It validates only the version 3 packages of the Trivy package
+// reader (task 3.14) and refuses the test-only provider's
+// (internal/s3store). The only code
 // that constructs a version 3 record outside its readers is the shared
 // in-tree run (task 3.9, internal/controller assessment_intree.go), which
 // runs only for a contract with an installed in-tree reporting

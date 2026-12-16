@@ -16,6 +16,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/provider/reporttest"
+	"github.com/backend-bunny/Konstapel/internal/provider/trivy"
 )
 
 // The test-only reporting provider is absent from what Konstapel ships
@@ -199,19 +200,26 @@ func TestReferenceProviderIsNotInstalled(t *testing.T) {
 	}
 }
 
-// Task 5.2 of add-trivy-vulnerability-assessment: the image ships one C2P
-// plugin manifest, the Kyverno one, and the single konstapel-provider
-// executable. The pinned C2P-Go v2 framework derives the plugin ID of an
-// OSCAL validation component from its lowercased title
-// (framework/actions/input.go, GetPluginIDFromComponent) and
-// plugin.FindPlugins loads c2p-<id>-manifest.json for it
-// (plugin/discovery.go, manifest.ID must equal that ID). So a Trivy
+// Task 5.2 of add-trivy-vulnerability-assessment: the image ships the
+// single konstapel-provider executable. The pinned C2P-Go v2 framework
+// derives the plugin ID of an OSCAL validation component from its
+// lowercased title (framework/actions/input.go, GetPluginIDFromComponent)
+// and plugin.FindPlugins loads c2p-<id>-manifest.json for it
+// (plugin/discovery.go, manifest.ID must equal that ID). So the Trivy
 // component titled konstapel-trivy needs its own manifest entry, naming the
-// same konstapel-provider executable, once konstapel-trivy/v1 is registered
-// and the plugin converts it. Trivy is unregistered and unsupported, so no
-// entry exists yet. This test fails when either side changes, so the entry
-// is added together with the registration and not forgotten.
-func TestTrivyPluginManifestIsAddedOnlyWithRegistration(t *testing.T) {
+// same executable, for the plugin to convert a Trivy package.
+//
+// Task 3.14 (owner decision B, release R) installs the Trivy package
+// reader, so the plugin converts supported Trivy packages, and the entry
+// comes with the reader: it serves conversion only. Its only option is the
+// package's capture (required), so under it the plugin cannot render
+// policy (the prototype needs root, output, namespace and owner) and every
+// capture it is given is converted from a frozen package, never
+// regenerated. Its description advertises no assessment support. The
+// runtime registration (task 2.1) must revise this entry and this test.
+// TestTrivyPluginManifestConvertsOnly (internal/controller) starts the
+// built plugin through the pinned framework with this entry.
+func TestTrivyPluginManifestServesConversionOnly(t *testing.T) {
 	root := repoRoot(t)
 	raw, err := os.ReadFile(filepath.Join(root, "bundles", "konstapel-trivy-image-checks", "content", "component-definition.json"))
 	if err != nil {
@@ -237,15 +245,39 @@ func TestTrivyPluginManifestIsAddedOnlyWithRegistration(t *testing.T) {
 	if !slices.Equal(ids, []string{"konstapel-trivy"}) {
 		t.Fatalf("Trivy validation component plugin IDs = %v, want [konstapel-trivy]", ids)
 	}
+	r := installed.Registry()
+	if _, serr := r.Readers().Lookup(trivy.Contract); serr != nil {
+		t.Fatalf("the Trivy manifest is shipped, but production installs no Trivy reader: %v", serr)
+	}
+	if _, serr := r.Lookup(trivy.Contract); serr == nil {
+		t.Fatal("Trivy is runtime-registered: revise the konstapel-trivy plugin manifest (conversion only) and this test with the registration")
+	}
 	build, err := os.ReadFile(filepath.Join(root, "scripts/build.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := string(build)
-	if strings.Count(b, "c2p-") != 1 || !strings.Contains(b, "c2p-konstapel-kyverno-manifest.json") || strings.Contains(strings.ToLower(b), "trivy") {
-		t.Errorf("scripts/build.sh must write exactly the Kyverno plugin manifest while konstapel-trivy/v1 is unregistered; add the konstapel-trivy manifest, with the same executablePath, together with its registration")
+	if strings.Count(b, "> bin/c2p-") != 2 || !strings.Contains(b, "> bin/c2p-konstapel-kyverno-manifest.json") || !strings.Contains(b, "> bin/c2p-konstapel-trivy-manifest.json") {
+		t.Errorf("scripts/build.sh must write exactly the Kyverno manifest and the konstapel-trivy package-reader manifest")
 	}
-	if strings.Count(b, "go build") > 2 || strings.Contains(b, "konstapel-trivy") {
+	var line string
+	for _, l := range strings.Split(b, "\n") {
+		if strings.HasSuffix(l, "> bin/c2p-konstapel-trivy-manifest.json") {
+			line = l
+		}
+	}
+	for _, want := range []string{`id:"konstapel-trivy"`, `executablePath:"konstapel-provider"`, `sha256:$hash`, `types:["pvp"]`,
+		`configuration:[{name:"capture",required:true}]`, "Offline conversion", "Trivy assessment is not supported"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the konstapel-trivy manifest does not have %s: %s", want, line)
+		}
+	}
+	for _, unwanted := range []string{`"root"`, `"output"`, `"namespace"`, `"owner"`, `"action"`} {
+		if strings.Contains(line, unwanted) {
+			t.Errorf("the konstapel-trivy manifest has the policy-rendering option %s", unwanted)
+		}
+	}
+	if strings.Count(b, "go build") > 2 || strings.Contains(b, "-o bin/konstapel-trivy") {
 		t.Errorf("scripts/build.sh builds an unexpected executable")
 	}
 }

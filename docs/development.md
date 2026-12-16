@@ -31,7 +31,7 @@ devbox run -- task check
 
 | Task | Behavior |
 | --- | --- |
-| `task build` | Build the runner and C2P provider, including the provider manifest. |
+| `task build` | Build the runner and C2P provider, including the provider manifests. |
 | `task test [PACKAGES="./a ./b"] [PARTS=go,python]` | Run the Go tests (all packages, or only `PACKAGES`). They include the real provider handshake and the saved-evidence checks. Run the independent external-provider example module through `scripts/examples/external-provider.sh`. This covers tidiness, `gofmt`, `go vet`, its tests and the commands of the documented [quickstart](integration/external-provider-quickstart.md). Run the CI decision tests and the shell logging regression tests. Evaluate the documented Prometheus queries and the starter alerts that Helm renders (`promtool check rules`, `promtool test rules`). Use the promtool image that is pinned by digest (`scripts/promtool.sh`). |
 | `task lint` | Check Go formatting, `go vet`, generated API files, Helm chart metadata, versions and values-schema fixtures (`scripts/charts/check.sh`), and shell syntax. |
 | `task docs:preview [PORT=3000]` | Check the LikeC4 architecture model. Build the Docusaurus documentation site with the pinned Devbox Node runtime and the frozen `site/package-lock.json`. Serve the site at `http://127.0.0.1:PORT/Konstapel/`. The output stays in ignored directories. |

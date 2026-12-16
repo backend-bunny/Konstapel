@@ -24,8 +24,11 @@
 //     (task 5.1): for Trivy, the containers that decided it.
 //     The package is read as offline replay reads it (ReplayInTree) and
 //     must be recomputed by the installed provider's pure evaluator to its
-//     stored evaluation. The production registry installs no in-tree
-//     reporting-only provider, so it refuses every such capture.
+//     stored evaluation. The production registry installs one in-tree
+//     reporting-only provider, Trivy, as a package reader only
+//     (add-trivy-vulnerability-assessment task 3.14), so production
+//     converts supported Trivy packages and refuses every other such
+//     capture.
 //   - anything else, including another installed provider without a
 //     version 3 package: an explicit error. No OSCAL is guessed for it and
 //     it is never read as Kyverno's.
