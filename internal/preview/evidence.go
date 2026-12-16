@@ -221,6 +221,8 @@ func judgeEvidence(ob *ObservedEvidence, bs *bindingSubjects, at time.Time) (Evi
 		return EvidenceUnattributable, "status.assessment.current does not match the supported contract: " + ob.Invalid
 	case cur == nil:
 		return EvidenceMissing, "no current evidence is recorded: continuous assessment is not installed or has not evaluated this binding yet"
+	case cur.Basis != nil && cur.Basis.State != v1alpha1.BasisUsable:
+		return unavailableBasis(cur.Basis)
 	case cur.NextExpiry != nil && !at.Before(cur.NextExpiry.Time):
 		return EvidenceStale, fmt.Sprintf("the owner's current evidence expired at %s, before the end of the observation; it is not current until the owner evaluates again", cur.NextExpiry.UTC().Format(time.RFC3339))
 	case ob.ObservedGeneration != ob.Generation:
@@ -247,6 +249,24 @@ func judgeEvidence(ob *ObservedEvidence, bs *bindingSubjects, at time.Time) (Evi
 	}
 	return EvidenceIncomplete, fmt.Sprintf("%d of %d expected observations of the binding lack attributable evidence (missing %d, rejected %d, unresolved %d); the owner's status does not say which subjects",
 		e.Expected-e.Attributable, e.Expected, e.Missing, e.Rejected, e.Unresolved)
+}
+
+// unavailableBasis judges current evidence from a last-assessment basis
+// that is not Usable: its counts are unavailable, not zero, whatever the
+// record's mandatory count fields contain.
+func unavailableBasis(b *v1alpha1.CurrentBasis) (EvidenceState, string) {
+	why := fmt.Sprintf("the owner's current evidence comes from the last assessment, and its basis is %s", b.State)
+	if b.Reason != "" {
+		why += " (" + b.Reason + ")"
+	}
+	why += "; its evidence and outcome counts are unavailable, not zero"
+	switch b.State {
+	case v1alpha1.BasisNoAssessment:
+		return EvidenceMissing, why
+	case v1alpha1.BasisExpired:
+		return EvidenceStale, why
+	}
+	return EvidenceUnattributable, why
 }
 
 func timePtr(t *time.Time) *time.Time {

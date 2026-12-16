@@ -118,6 +118,10 @@ type CurrentView struct {
 	// expiry). From then on the view is unknown until the owner re-evaluates;
 	// republishing the same summary never extends it.
 	ValidUntil *time.Time
+	// Unavailable marks a last-assessment basis that is not Usable
+	// (status.assessment.current.basis): its counts are unavailable, not
+	// zero, and the view is unknown.
+	Unavailable bool
 }
 
 // ClosedRun is the latest closed full-binding run, including incomplete and
@@ -307,7 +311,7 @@ func (s AssessmentSnapshot) clone() AssessmentSnapshot {
 	out := AssessmentSnapshot{Bindings: make([]BindingAssessment, len(s.Bindings))}
 	for i, b := range s.Bindings {
 		if b.Current != nil {
-			c := CurrentView{Summary: b.Current.Summary.clone(), ValidUntil: clonePtr(b.Current.ValidUntil)}
+			c := CurrentView{Summary: b.Current.Summary.clone(), ValidUntil: clonePtr(b.Current.ValidUntil), Unavailable: b.Current.Unavailable}
 			b.Current = &c
 		}
 		if b.LatestClosed != nil {

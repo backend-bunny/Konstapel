@@ -29,6 +29,20 @@ func ownerEvidence(n int32, completeness v1alpha1.EvidenceCompleteness, expiry t
 	return c
 }
 
+// unavailableEvidence is the owner's current evidence of a last-assessment
+// basis that is not Usable: the mandatory counts are zero (unavailable).
+func unavailableEvidence(expiry *metav1.Time) *v1alpha1.CurrentEvidence {
+	return &v1alpha1.CurrentEvidence{Evidence: v1alpha1.EvidenceSummary{Completeness: "Incomplete"}, EvaluatedAt: metav1.NewTime(fixedNow.Add(-time.Hour)), NextExpiry: expiry}
+}
+
+func withBasis(c *v1alpha1.CurrentEvidence, state v1alpha1.CurrentBasisState) *v1alpha1.CurrentEvidence {
+	c.Basis = &v1alpha1.CurrentBasis{Source: v1alpha1.CurrentBasisLastAssessment, State: state}
+	if state != v1alpha1.BasisUsable {
+		c.Basis.Reason = "a test reason"
+	}
+	return c
+}
+
 // Each binding state follows the owner's precedence: nothing recorded,
 // expiry, then whether the record can describe the observed revisions.
 func TestJudgeEvidenceFollowsTheOwnersRules(t *testing.T) {
@@ -67,11 +81,23 @@ func TestJudgeEvidenceFollowsTheOwnersRules(t *testing.T) {
 		{"evidence does not add up", ob(3, 3, miscounted), subjects, EvidenceUnattributable},
 		{"no targets, none expected", ob(3, 3, ownerEvidence(0, "NoTargets", later)), none, EvidenceNoTargets},
 		{"no targets, subjects expected", ob(3, 3, ownerEvidence(0, "NoTargets", later)), subjects, EvidenceUnattributable},
+		{"usable last-assessment basis", ob(3, 3, withBasis(ownerEvidence(4, "Complete", later), v1alpha1.BasisUsable)), subjects, EvidenceCurrent},
+		{"no assessment", ob(3, 3, withBasis(unavailableEvidence(nil), v1alpha1.BasisNoAssessment)), none, EvidenceMissing},
+		{"expired basis", ob(3, 3, withBasis(unavailableEvidence(mt(at.Add(-time.Minute))), v1alpha1.BasisExpired)), subjects, EvidenceStale},
+		{"changed basis", ob(3, 3, withBasis(unavailableEvidence(nil), v1alpha1.BasisChanged)), subjects, EvidenceUnattributable},
+		{"unusable basis", ob(3, 3, withBasis(unavailableEvidence(nil), v1alpha1.BasisUnusable)), subjects, EvidenceUnattributable},
+		{"unknown basis", ob(3, 3, withBasis(unavailableEvidence(nil), v1alpha1.BasisUnknown)), subjects, EvidenceUnattributable},
+		// The zero counts of an unavailable basis with no expected subject
+		// are not an evaluated empty scope.
+		{"unknown basis, nothing expected", ob(3, 3, withBasis(unavailableEvidence(nil), v1alpha1.BasisUnknown)), none, EvidenceUnattributable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, reason := judgeEvidence(tc.ob, tc.bs, at)
 			if got != tc.want || reason == "" {
 				t.Fatalf("%s (%q), want %s", got, reason, tc.want)
+			}
+			if b := tc.ob.Current; b != nil && b.Basis != nil && b.Basis.State != v1alpha1.BasisUsable && !strings.Contains(reason, "unavailable, not zero") {
+				t.Fatalf("an unavailable basis does not say its counts are unavailable: %q", reason)
 			}
 		})
 	}

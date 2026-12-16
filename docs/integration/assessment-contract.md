@@ -1169,7 +1169,28 @@ The controller uses a basis run only if the same controller process started
 that run. After a restart or a change of the leader, the state is `Unknown`.
 Equal inputs do not show that the inputs did not change while no controller
 observed them. The state stays `Unknown` until a run that the new process
-starts closes.
+starts closes. But the durable records and the present inputs can show a
+change or an expiry without continuous observation. Then the state is
+`Changed` or `Expired`, also after a restart. An observed change stays
+`Changed` when the inputs return to the frozen values.
+
+The expiry is the oldest recorded source evaluation time plus the smaller of
+the `maxEvidenceAge` that the run recorded and the present `maxEvidenceAge` of
+the binding. The controller keeps the earliest expiry for the basis run in
+`earliestExpiry`. A shorter `maxEvidenceAge` moves the expiry earlier
+immediately. A longer `maxEvidenceAge`, the publication of the package, a
+status write or a reconciliation does not move it later. A new basis run has
+its own expiry. A basis run without attributable evidence has no expiry, and
+its counts include no pass and no fail.
+
+The counts are current only when the summary of the basis run proves the
+source evaluation times. The state is `Unknown` when the summary has
+attributable evidence without `oldestEvaluation`, has `oldestEvaluation`
+without attributable evidence, has `oldestEvaluation` after the closure, has
+outcome counts that are not equal to the attributable evidence, or has no valid
+recorded `maxEvidenceAge`. A Trivy `processedAt` time is not a source
+evaluation time. Trivy evidence with only that time is not attributable, so it
+gives no pass and no fail.
 
 After an upgrade, the runs that closed before the upgrade have no
 `applicability`. The basis state of a reporting-only binding is then `Unknown`

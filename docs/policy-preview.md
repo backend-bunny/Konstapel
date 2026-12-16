@@ -146,12 +146,17 @@ end of the observation, in this order:
 
 | `state` | Meaning |
 | --- | --- |
-| `missing` | No current evidence is recorded: continuous assessment is not installed or has not evaluated the binding yet |
-| `stale` | The owner's `nextExpiry` passed by the end of the observation |
-| `unattributable` | The record cannot describe the observed revisions: it does not match the supported contract, the targeting controller has not observed the binding's current generation, part of the observed configuration is a stale scope, the counts do not add up, or the owner evaluated no targets while subjects are expected |
+| `missing` | No current evidence is recorded: continuous assessment is not installed or has not evaluated the binding yet. Or the last-assessment basis is `NoAssessment` |
+| `stale` | The owner's `nextExpiry` passed by the end of the observation. Or the last-assessment basis is `Expired` |
+| `unattributable` | The record cannot describe the observed revisions: it does not match the supported contract, the targeting controller has not observed the binding's current generation, part of the observed configuration is a stale scope, the counts do not add up, or the owner evaluated no targets while subjects are expected. Or the last-assessment basis is `Changed`, `Unusable` or `Unknown` |
 | `no-targets` | The owner evaluated an empty scope and none is expected. Not a pass |
 | `incomplete` | Fresh and consistent, but some expected observations lack attributable evidence; the owner's status does not say which |
 | `current` | Fresh, consistent and `Complete`: every expected observation of the binding is attributable |
+
+A record with a `basis` comes from the last assessment of a reporting-only
+binding. When its `state` is not `Usable`, the counts of the record are
+unavailable, not zero. The preview then uses the basis state before the other
+rules, and the reason shows that the counts are unavailable.
 
 `evidence.entries` has one entry per subject of those bindings, plus one per
 subject that only the proposal has (a new contribution or a newly targeted

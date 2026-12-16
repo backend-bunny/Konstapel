@@ -230,6 +230,35 @@ func TestCurrentFromStatus(t *testing.T) {
 	}
 }
 
+// add-reporting-current-status: a last-assessment basis that is not
+// Usable projects the current view as unknown with its counts omitted
+// (the status's mandatory zero counts are unavailable, never known
+// zeroes), also before its expiry; a Usable basis projects its counts, and
+// the snapshot copy keeps the mark.
+func TestUnavailableBasisProjectsUnknown(t *testing.T) {
+	exp := metav1.NewTime(t0.Add(time.Hour))
+	for _, state := range []v1alpha1.CurrentBasisState{v1alpha1.BasisUsable, v1alpha1.BasisExpired, v1alpha1.BasisChanged, v1alpha1.BasisUnusable,
+		v1alpha1.BasisUnknown, v1alpha1.BasisNoAssessment} {
+		status := &v1alpha1.CurrentEvidence{Evidence: v1alpha1.EvidenceSummary{Completeness: "Incomplete"}, EvaluatedAt: metav1.NewTime(t0),
+			Basis: &v1alpha1.CurrentBasis{Source: v1alpha1.CurrentBasisLastAssessment, State: state}}
+		if state == v1alpha1.BasisUsable {
+			status.Evidence = v1alpha1.EvidenceSummary{Completeness: "Complete", Expected: 2, Attributable: 2}
+			status.Outcomes, status.NextExpiry = v1alpha1.OutcomeCounts{Pass: 2}, &exp
+		}
+		c := CurrentFromStatus(status)
+		snap := AssessmentSnapshot{Bindings: []BindingAssessment{{Current: c}}}.clone()
+		for _, v := range []*CurrentView{c, snap.Bindings[0].Current} {
+			p := projectCurrent(v, t0)
+			switch {
+			case state == v1alpha1.BasisUsable && (p.status != AssessmentKnown || p.counts["pass"] != 2):
+				t.Errorf("%s: %+v", state, p)
+			case state != v1alpha1.BasisUsable && (p.status != AssessmentUnknown || p.counts != nil || p.complete != nil || p.oldest != nil):
+				t.Errorf("%s projects counts: %+v", state, p)
+			}
+		}
+	}
+}
+
 // Equivalent summaries attributed to different OSCAL catalogs and mappings
 // expose the same metrics; framework attribution never reaches the
 // contract. This does not claim runtime support for another framework.
