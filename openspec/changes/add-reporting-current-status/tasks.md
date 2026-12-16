@@ -1,6 +1,6 @@
 # Tasks
 
-Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.3 are complete. The other tasks are not.
+Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.3 and 3.6 are complete. The other tasks are not.
 
 ## 1. API fields and readers
 
@@ -28,7 +28,7 @@ Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.3 are com
   <!-- agent: tier=deep risk=high reason="Invalidation rules decide whether historical evidence is shown as current" -->
 - [ ] 3.5 Expiry: set `nextExpiry` to the earlier of its persisted value for this basis and `oldestEvaluation + min(recorded age, present age)` and let the existing requeue fire it (design Decision 5). Verify with a fake clock and no further run or event that the status moves from `Usable` to `Expired` at that time with unavailable counts and `nextExpiry` kept; that publishing the basis package later, re-applying status, and repeated reconciliation before expiry leave `nextExpiry` unchanged; that a shorter `maxEvidenceAge` moves the expiry earlier at once and a longer one never extends it, including after a temporary reduction and restart; that a basis with no attributable observation has no expiry and no pass; and that the requeue delay equals the expiry within one second.
   <!-- agent: tier=deep risk=high reason="Freshness semantics; age must never be refreshed by closure, publication or reconciliation" -->
-- [ ] 3.6 Add the triggers of design Decision 6: `AssessmentProvider` changes through `bindingsForProvider`, a fan-out of `bundles.bindingEvents` to the assessment controller, and Pod events only when an installed in-tree provider declares the `Containers` shape. Verify with tests that a registration replacement and a bundle revision change each reconcile the affected binding and reach `Changed` without another event, that unrelated bindings are not enqueued, that the binding controller still receives every bundle event, and that production (no `Containers` provider) adds no Pod watch. Add the bounded five-minute periodic recheck, test dropped events, and verify expired timestamps cause no busy loop or provider calls.
+- [x] 3.6 Add the triggers of design Decision 6: `AssessmentProvider` changes through `bindingsForProvider`, a fan-out of `bundles.bindingEvents` to the assessment controller, and Pod events only when an installed in-tree provider declares the `Containers` shape. Verify with tests that a registration replacement and a bundle revision change each reconcile the affected binding and reach `Changed` without another event, that unrelated bindings are not enqueued, that the binding controller still receives every bundle event, and that production (no `Containers` provider) adds no Pod watch. Add the bounded five-minute periodic recheck, test dropped events, and verify expired timestamps cause no busy loop or provider calls.
   <!-- agent: tier=standard risk=medium -->
 
 ## 4. Restart and binding identity

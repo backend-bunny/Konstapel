@@ -266,6 +266,13 @@ func (r *AssessmentReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			}
 		}
 	}
+	if current.Basis != nil {
+		// A reporting-only binding is rechecked from cached objects at
+		// least every ReportingRecheck, which catches dropped events.
+		if d := recheckAfter(string(b.UID)); after == 0 || d < after {
+			after = d
+		}
+	}
 	return ctrl.Result{RequeueAfter: max(after, 0)}, nil
 }
 
@@ -828,7 +835,7 @@ func bindingForPolicy(c client.Client) handler.EventHandler {
 
 // setupAssessments registers the assessment reconciler with the manager.
 func setupAssessments(mgr manager.Manager, content targeting.ContentSource, engine, reports EngineAvailable, watches []providerWatch, capabilityEvents <-chan event.GenericEvent, cluster string, poll time.Duration, observe RunObserver,
-	attachmentStore *AttachmentStorage, limits provider.Limits, ext *ExternalCollection) error {
+	attachmentStore *AttachmentStorage, limits provider.Limits, ext *ExternalCollection, triggers assessmentTriggers) error {
 	rt := currentRuntime()
 	r := &AssessmentReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Content: content, Engine: engine, Reports: reports, Cluster: cluster, Boundaries: NewBoundaryTracker(), Runtime: rt,
 		CollectionLimits: limits, External: ext, InTree: inTreeProviders()}
@@ -841,6 +848,17 @@ func setupAssessments(mgr manager.Manager, content targeting.ContentSource, engi
 		Watches(&v1alpha1.EvidenceDestination{}, allBindings(mgr.GetClient()))
 	if capabilityEvents != nil {
 		b = b.WatchesRawSource(source.Channel(capabilityEvents, &handler.EnqueueRequestForObject{}))
+	}
+	// Triggers of the last-assessment status (task 3.6, design Decision 6).
+	if triggers.Providers {
+		b = b.Watches(&v1alpha1.AssessmentProvider{}, handler.EnqueueRequestsFromMapFunc(bindingsForProvider(mgr.GetClient(), content)),
+			builder.WithPredicates(providerSelectionChanged()))
+	}
+	if triggers.BindingEvents != nil {
+		b = b.WatchesRawSource(source.Channel(triggers.BindingEvents, handler.EnqueueRequestsFromMapFunc(bindingsForProfile(mgr.GetClient()))))
+	}
+	if needsPodWatch(r.InTree) {
+		b = b.Watches(&corev1.Pod{}, handler.EnqueueRequestsFromMapFunc(bindingsForPod(mgr.GetClient())), builder.WithPredicates(podInventoryChanged()))
 	}
 	for _, res := range sortedKeys(workloadKinds) {
 		obj, _ := workloadKinds[res]()
