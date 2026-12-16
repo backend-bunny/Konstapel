@@ -387,6 +387,24 @@
       "groupName": "GitHub Actions",
       "semanticCommitType": "ci",
       "semanticCommitScope": "deps"
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchFileNames": [
+        "scripts/runtime.env"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "description": "Digest-only refreshes of the test images pinned in scripts/runtime.env are frequent and low-value; batch them into one weekly window. Tag updates keep the default schedule",
+      "schedule": [
+        "before 6am on monday"
+      ]
     }
   ],
   "lockFileMaintenance": {
