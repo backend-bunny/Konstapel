@@ -1339,7 +1339,9 @@ When you change the `instanceSelector` or `uidPrefix`, do these steps:
 2. Make sure that Grafana does not show the dashboards of the release.
 3. Set the new value and `dashboards.grafanaOperator.enabled=true`. Then upgrade the release.
 
-These steps delete the dashboards in Grafana and create them again. Grafana does not keep the version history of the old dashboards. After a move, the old Grafana instance does not show the dashboards.
+These steps delete the dashboards in Grafana and create them again. The dashboards are not available between step 1 and step 3, so plan for downtime. Grafana does not keep the version history of the old dashboards. After a move, the old Grafana instance does not show the dashboards. The chart has no migration, hook or `lookup` check for this case. The API server rejects the in-place change.
+
+The earlier hash-based object names never shipped in a release. The project fixed them before adoption. No user action is necessary for this.
 
 The ConfigMap names do not depend on any dashboard value.
 

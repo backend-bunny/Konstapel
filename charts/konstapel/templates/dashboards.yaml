@@ -28,7 +28,7 @@ data:
 Optional Grafana Operator delivery. The name depends only on the release and
 the dashboard, never on a value: an upgrade updates the same object and never
 replaces it, because the operator's finalizer on a replaced object deletes
-the dashboard UID in Grafana (compatibility.md of add-grafana-dashboards,
+the dashboard UID in Grafana (compatibility.md of the archived add-grafana-dashboards,
 open question 7). spec.uid and spec.instanceSelector are immutable in the
 operator API, so the API server rejects an upgrade that changes them (see
 docs/charts.md, "Change of an immutable value").

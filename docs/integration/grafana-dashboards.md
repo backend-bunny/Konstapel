@@ -71,7 +71,9 @@ If you change the UID of the datasource, change `dashboards.datasource.uid` and 
 
 **The API server rejects a change of the `instanceSelector` or the `uidPrefix`.** The Grafana Operator API does not let you change these fields. The upgrade fails, and the dashboards in Grafana do not change. Upgrade again with the previous values. Then use the route "disable, upgrade, enable".
 
-The route deletes the dashboards and their version history in Grafana. The project has not decided on a chart-level check.
+The route deletes the dashboards and their version history in Grafana. The dashboards are not available in Grafana until you enable the release again, so plan for downtime. The chart has no check or hook for this case. The API server is the guard.
+
+The earlier hash-based object names never shipped in a release. The project fixed them before adoption. No user action is necessary for this.
 
 The [chart guide](../charts.md#ownership-and-retention) has the table of owners and the steps.
 
