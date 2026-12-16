@@ -88,6 +88,7 @@ Run status records these items:
 - the frozen scope summary (cluster ID, namespace UID for namespace runs,
   namespace count, scope revision and SHA-256)
 - the binding configuration and enforcement revisions
+- the applicability basis (`applicability`) of a reporting-only run
 - the capture window
 - the summary
 - the package descriptor digest
@@ -99,6 +100,25 @@ counts by automation state, the sha256 of the report, an inputs digest and
 `validUntil`. It is set at closure only when the package carries that exact
 report, and it is never changed afterwards
 ([inspecting coverage](../control-coverage.md#inspecting-coverage)).
+
+A reporting-only run, registered or in-tree, records `status.applicability`
+once, at its start. The controller writes it from the frozen plan of the run,
+before the run collects evidence from its provider. It has these fields:
+
+| Field | Value |
+| --- | --- |
+| `version` | The version of the canonical applicability inputs, now `1` |
+| `sha256` | The hex SHA-256 of the canonical inputs |
+| `maxEvidenceAge` | The effective `maxEvidenceAge` of the binding at the start of the run |
+
+The canonical inputs are the binding UID, the scope namespace UIDs, the profile
+selection and the scan authorization with its effective namespace scope. They
+also include the provider identity, the bundle, the revision and canonical
+parameters of each check, and the frozen target inventory. The schedule
+interval, the collection timeout, the retention, the destination, the scan
+limits and `maxEvidenceAge` are not inputs. The API server rejects a change or
+a removal of `applicability`. Runs of the Kyverno path and runs that started
+before this field existed do not have it.
 
 ## Access control
 
@@ -1003,6 +1023,9 @@ runs are created. Current evidence status (above) works without a publisher.
   `nextExpiry`. It never changes the run, its package, or the evidence and
   outcomes of `current`
   ([inspecting coverage](../control-coverage.md#inspecting-coverage)).
+- `current.basis` identifies current evidence that comes from the last
+  full-binding run of a reporting-only binding. Refer to
+  [last-assessment basis](#last-assessment-basis).
 - Each binding has at most one active run (`schedule.activeRun`). When the slot
   frees, an overdue scheduled run starts before queued platform manual runs,
   which wait as `Pending` in creation order. Manual runs never move the
@@ -1104,6 +1127,49 @@ state.
 Deleting a request does not cancel a run that started. The controller retains
 its publication record. A recreated request or namespace is never adopted.
 Requests never change the binding's schedule, settings, or enforcement.
+
+### Last-assessment basis
+
+Status of implementation: the API field is implemented. The controller does
+not write it yet (planned, `add-reporting-current-status`).
+
+The current status of a binding whose content selects a reporting-only
+provider comes from the last concluded full-binding run of that binding. It is
+not continuously observed. The optional `status.assessment.current.basis`
+identifies this source. When `basis` is absent, the current status comes from
+continuous observation, as on the Kyverno path.
+
+| Field | Value |
+| --- | --- |
+| `source` | `LastAssessment`, the only value |
+| `state` | The basis state (next table) |
+| `run` | The name and UID of the basis run. Absent for `NoAssessment` |
+| `closed` | The closure time of the basis run. Absent when the run did not close |
+| `changedAt` | The time of the first observed change of the inputs for the basis run |
+| `reason` | Why the state is not `Usable`, at most 256 characters |
+| `watermark` | The ordering key of the newest concluded full-binding run that the controller observed |
+| `earliestExpiry` | The earliest evidence expiry for the watermark run |
+
+| State | Meaning |
+| --- | --- |
+| `Usable` | The inputs of the basis run apply, and its evidence is not too old |
+| `Expired` | The evidence-age limit passed for the oldest recorded source evaluation time |
+| `Changed` | The controller observed inputs that are different from the frozen inputs of the basis run |
+| `Unusable` | The basis run closed as a diagnostic or a lost capture, has no summary, or failed without a closure |
+| `Unknown` | The controller cannot establish applicability |
+| `NoAssessment` | No full-binding run concluded, and no watermark exists |
+
+A state other than `Usable` makes the counts of `current.evidence` and
+`current.outcomes` unavailable. The API requires these fields, so they contain
+zero values. A zero value is then not a known zero. Read `basis.state` before
+you use the counts.
+
+After an upgrade, the runs that closed before the upgrade have no
+`applicability`. The basis state of a reporting-only binding is then `Unknown`
+until a new run supplies usable evidence. A closure alone does not make the
+state `Usable`. If you go back to an earlier controller, it does not write
+`basis` and drops it at its next status write. The `applicability` of a run
+stays on the run, and earlier controllers ignore it.
 
 ## Collector evidence rules
 

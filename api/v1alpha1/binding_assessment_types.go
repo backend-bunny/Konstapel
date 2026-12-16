@@ -146,6 +146,103 @@ type CurrentEvidence struct {
 	// never re-evaluated and never changes the evidence above.
 	// +optional
 	Coverage *CurrentCoverage `json:"coverage,omitempty"`
+
+	// basis identifies current evidence that comes from the binding's
+	// last full-binding assessment run, not from continuous observation.
+	// Absent means continuous observation (the policy-engine path). When
+	// its state is not Usable, the evidence and outcome counts above are
+	// unavailable: their zero values are not known zeroes.
+	// +optional
+	Basis *CurrentBasis `json:"basis,omitempty"`
+}
+
+// CurrentBasisSource is where current evidence comes from.
+// +kubebuilder:validation:Enum=LastAssessment
+type CurrentBasisSource string
+
+// CurrentBasisLastAssessment: current evidence is the summary of the
+// binding's last concluded full-binding run.
+const CurrentBasisLastAssessment CurrentBasisSource = "LastAssessment"
+
+// CurrentBasisState is whether the last assessment is usable as current
+// evidence now.
+// +kubebuilder:validation:Enum=Usable;Expired;Changed;Unusable;Unknown;NoAssessment
+type CurrentBasisState string
+
+const (
+	// BasisUsable: the basis run's inputs still apply and its evidence has
+	// not aged out. The counts are the run's own.
+	BasisUsable CurrentBasisState = "Usable"
+	// BasisExpired: the evidence-age limit passed for the oldest recorded
+	// source evaluation time.
+	BasisExpired CurrentBasisState = "Expired"
+	// BasisChanged: the controller observed present inputs other than the
+	// ones the basis run froze. It stays Changed for that run.
+	BasisChanged CurrentBasisState = "Changed"
+	// BasisUnusable: the basis run closed as a diagnostic or a lost
+	// capture, has no summary, or failed without a closure.
+	BasisUnusable CurrentBasisState = "Unusable"
+	// BasisUnknown: applicability cannot be established, for example
+	// because the run recorded no applicability basis.
+	BasisUnknown CurrentBasisState = "Unknown"
+	// BasisNoAssessment: no full-binding run of this binding concluded and
+	// no watermark is recorded.
+	BasisNoAssessment CurrentBasisState = "NoAssessment"
+)
+
+// CurrentBasis is the last-assessment basis of a binding's current
+// evidence. Only the assessment controller writes it.
+// +kubebuilder:validation:XValidation:rule="self.state != 'NoAssessment' || (!has(self.run) && !has(self.closed) && !has(self.watermark) && !has(self.earliestExpiry))",message="a NoAssessment basis names no run"
+// +kubebuilder:validation:XValidation:rule="!has(self.closed) || has(self.run)",message="closed requires run"
+type CurrentBasis struct {
+	// +required
+	Source CurrentBasisSource `json:"source"`
+	// +required
+	State CurrentBasisState `json:"state"`
+	// run is the basis run. Absent for NoAssessment.
+	// +optional
+	Run *RunReference `json:"run,omitempty"`
+	// closed is the basis run's collection closure. Absent when it never
+	// closed.
+	// +optional
+	Closed *metav1.Time `json:"closed,omitempty"`
+	// changedAt is when the controller first observed a relevant input
+	// change for the basis run. It is kept for that run, also while
+	// another state is shown.
+	// +optional
+	ChangedAt *metav1.Time `json:"changedAt,omitempty"`
+	// reason is why the state is not Usable.
+	// +optional
+	// +kubebuilder:validation:MaxLength=256
+	Reason string `json:"reason,omitempty"`
+	// watermark is the newest concluded full-binding run the controller
+	// observed. An older run never replaces it, also after the run is
+	// deleted or the controller restarts.
+	// +optional
+	Watermark *BasisWatermark `json:"watermark,omitempty"`
+	// earliestExpiry is the earliest evidence expiry derived for the
+	// watermark run. A longer evidence-age limit never moves it later.
+	// +optional
+	EarliestExpiry *metav1.Time `json:"earliestExpiry,omitempty"`
+}
+
+// BasisWatermark is the ordering key of a concluded full-binding run: its
+// closure, collection start and name for a closed run, or its creation
+// time and name for a run that failed without a closure.
+// +kubebuilder:validation:XValidation:rule="has(self.closed) ? (has(self.started) && !has(self.created)) : (has(self.created) && !has(self.started))",message="a closed run has closed and started; a run that failed without a closure has created only"
+type BasisWatermark struct {
+	// +required
+	Run RunReference `json:"run"`
+	// closed is the run's collection closure.
+	// +optional
+	Closed *metav1.Time `json:"closed,omitempty"`
+	// started is the run's collection start, for a closed run.
+	// +optional
+	Started *metav1.Time `json:"started,omitempty"`
+	// created is the run's creation time, for a run that failed without a
+	// closure.
+	// +optional
+	Created *metav1.Time `json:"created,omitempty"`
 }
 
 // CurrentCoverageState is whether a published coverage report still

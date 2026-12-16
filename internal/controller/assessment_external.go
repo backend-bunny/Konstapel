@@ -128,6 +128,13 @@ type externalPlan struct {
 	// Checks are the contributions' verified check definitions, which
 	// evaluation sends with the payload.
 	Checks []external.CheckDefinition `json:"checks"`
+	// CheckRevisions are the contributions' revisions by check name, an
+	// input of the run's applicability basis (assessment_applicability.go).
+	CheckRevisions map[string]string `json:"checkRevisions,omitempty"`
+
+	// applicability is the canonical applicability inputs of the plan,
+	// which the run's start records. It is not staged.
+	applicability *applicabilityInputs
 }
 
 // expected is the number of the inventory's expected observations.
@@ -208,6 +215,15 @@ func (x *ExternalCollection) plan(ctx context.Context, r *AssessmentReconciler, 
 	if err := p.freezeView(br, s.content, namespaceUID); err != nil {
 		return nil, nil, err
 	}
+	p.CheckRevisions = map[string]string{}
+	for _, ct := range br.Contributions {
+		p.CheckRevisions[ct.Policy] = ct.Revision
+	}
+	in, err := reportingApplicability(b, s.profile, s.in.Namespaces, p.applicabilitySource())
+	if err != nil {
+		return nil, nil, err
+	}
+	p.applicability = &in
 	return p, nil, nil
 }
 
@@ -375,6 +391,13 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 	run.Status.Phase = v1alpha1.RunCollecting
 	run.Status.Binding = &v1alpha1.ResolvedBinding{Name: b.Name, UID: string(b.UID)}
 	run.Status.BindingConfiguration = bindingConfiguration(b)
+	if run.Status.Applicability == nil {
+		// Recorded once, from the frozen plan, before anything is
+		// dispatched (assessment_applicability.go).
+		if run.Status.Applicability, err = p.applicabilityRecord(b); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: nsUID, NamespaceCount: int32(len(scope.NamespaceUIDs)), Revision: scope.Revision, SHA256: scope.Digest()}
 	run.Status.Window = &v1alpha1.CaptureWindow{Started: metav1.NewTime(now)}
 	msg := fmt.Sprintf("collecting %d expected observations from registration %s (%s)", p.expected(), p.Frozen.Registration, p.Contract)

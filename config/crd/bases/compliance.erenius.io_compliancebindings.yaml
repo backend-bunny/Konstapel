@@ -531,6 +531,120 @@ spec:
                       from historical snapshots and from EngineReady, which never asserts
                       compliance.
                     properties:
+                      basis:
+                        description: |-
+                          basis identifies current evidence that comes from the binding's
+                          last full-binding assessment run, not from continuous observation.
+                          Absent means continuous observation (the policy-engine path). When
+                          its state is not Usable, the evidence and outcome counts above are
+                          unavailable: their zero values are not known zeroes.
+                        properties:
+                          changedAt:
+                            description: |-
+                              changedAt is when the controller first observed a relevant input
+                              change for the basis run. It is kept for that run, also while
+                              another state is shown.
+                            format: date-time
+                            type: string
+                          closed:
+                            description: |-
+                              closed is the basis run's collection closure. Absent when it never
+                              closed.
+                            format: date-time
+                            type: string
+                          earliestExpiry:
+                            description: |-
+                              earliestExpiry is the earliest evidence expiry derived for the
+                              watermark run. A longer evidence-age limit never moves it later.
+                            format: date-time
+                            type: string
+                          reason:
+                            description: reason is why the state is not Usable.
+                            maxLength: 256
+                            type: string
+                          run:
+                            description: run is the basis run. Absent for NoAssessment.
+                            properties:
+                              name:
+                                maxLength: 253
+                                type: string
+                              uid:
+                                maxLength: 128
+                                type: string
+                            required:
+                            - name
+                            - uid
+                            type: object
+                          source:
+                            description: CurrentBasisSource is where current evidence
+                              comes from.
+                            enum:
+                            - LastAssessment
+                            type: string
+                          state:
+                            description: |-
+                              CurrentBasisState is whether the last assessment is usable as current
+                              evidence now.
+                            enum:
+                            - Usable
+                            - Expired
+                            - Changed
+                            - Unusable
+                            - Unknown
+                            - NoAssessment
+                            type: string
+                          watermark:
+                            description: |-
+                              watermark is the newest concluded full-binding run the controller
+                              observed. An older run never replaces it, also after the run is
+                              deleted or the controller restarts.
+                            properties:
+                              closed:
+                                description: closed is the run's collection closure.
+                                format: date-time
+                                type: string
+                              created:
+                                description: |-
+                                  created is the run's creation time, for a run that failed without a
+                                  closure.
+                                format: date-time
+                                type: string
+                              run:
+                                description: RunReference identifies an AssessmentRun.
+                                properties:
+                                  name:
+                                    maxLength: 253
+                                    type: string
+                                  uid:
+                                    maxLength: 128
+                                    type: string
+                                required:
+                                - name
+                                - uid
+                                type: object
+                              started:
+                                description: started is the run's collection start,
+                                  for a closed run.
+                                format: date-time
+                                type: string
+                            required:
+                            - run
+                            type: object
+                            x-kubernetes-validations:
+                            - message: a closed run has closed and started; a run
+                                that failed without a closure has created only
+                              rule: 'has(self.closed) ? (has(self.started) && !has(self.created))
+                                : (has(self.created) && !has(self.started))'
+                        required:
+                        - source
+                        - state
+                        type: object
+                        x-kubernetes-validations:
+                        - message: a NoAssessment basis names no run
+                          rule: self.state != 'NoAssessment' || (!has(self.run) &&
+                            !has(self.closed) && !has(self.watermark) && !has(self.earliestExpiry))
+                        - message: closed requires run
+                          rule: '!has(self.closed) || has(self.run)'
                       coverage:
                         description: |-
                           coverage is the binding's newest published full-binding coverage

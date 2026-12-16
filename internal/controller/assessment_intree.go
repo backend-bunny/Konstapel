@@ -124,6 +124,10 @@ type inTreePlan struct {
 	// and check revisions.
 	Checks []external.InTreeCheck `json:"checks"`
 	Inputs external.InTreeInputs  `json:"inputs"`
+
+	// applicability is the canonical applicability inputs of the plan,
+	// which the run's start records. It is not staged.
+	applicability *applicabilityInputs
 }
 
 // inTreeClosure is a closed in-tree collection.
@@ -224,6 +228,11 @@ func (r *AssessmentReconciler) planInTree(ctx context.Context, b *v1alpha1.Compl
 		p.Checks = append(p.Checks, external.InTreeCheck{Kind: kinds[def.Name], Name: def.Name, Definition: def.Definition,
 			Parameters: ct.Check.Parameters, CheckRevision: ct.Revision})
 	}
+	in, err := reportingApplicability(b, s.profile, s.in.Namespaces, p.applicabilitySource())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	p.applicability = &in
 	return p, s.profile, nil, nil
 }
 
@@ -327,6 +336,13 @@ func (r *AssessmentRunReconciler) startInTree(ctx context.Context, run *v1alpha1
 	run.Status.Phase = v1alpha1.RunCollecting
 	run.Status.Binding = &v1alpha1.ResolvedBinding{Name: b.Name, UID: string(b.UID)}
 	run.Status.BindingConfiguration = bindingConfiguration(b)
+	if run.Status.Applicability == nil {
+		// Recorded once, from the frozen plan, before anything is read
+		// (assessment_applicability.go).
+		if run.Status.Applicability, err = p.applicabilityRecord(); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: runNamespaceUID(run), NamespaceCount: int32(len(scope.NamespaceUIDs)),
 		Revision: scope.Revision, SHA256: scope.Digest()}
 	run.Status.Window = &v1alpha1.CaptureWindow{Started: metav1.NewTime(now)}

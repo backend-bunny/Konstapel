@@ -141,6 +141,52 @@ spec:
               can write status; users cannot set resolved scope, captured data, or
               publication state.
             properties:
+              applicability:
+                description: |-
+                  applicability is the applicability basis of a reporting-only run,
+                  recorded once at its start from its frozen plan. Absent on runs of
+                  the policy-engine path and on runs that started before this field
+                  existed; such runs never give a usable last-assessment current
+                  status.
+                properties:
+                  maxEvidenceAge:
+                    description: |-
+                      maxEvidenceAge is the binding's effective maxEvidenceAge at the
+                      run's start. It is not part of the digest.
+                    maxLength: 32
+                    minLength: 2
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be a duration such as 24h, 90m or 2160h; days,
+                        cron expressions and signs are not supported
+                      rule: self.matches('^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$')
+                    - message: must be a positive duration
+                      rule: '!self.matches(''^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$'')
+                        || duration(self) > duration(''0s'')'
+                  sha256:
+                    description: |-
+                      sha256 is the hex SHA-256 of the canonical inputs: the binding UID,
+                      the scope namespace UIDs, the profile selection, the scan
+                      authorization, the provider identity, the bundle, each check's
+                      revision and canonical parameters, and the frozen target inventory.
+                    pattern: ^[0-9a-f]{64}$
+                    type: string
+                  version:
+                    description: |-
+                      version is the version of the canonical applicability inputs. A
+                      controller that does not support the version does not compare the
+                      digest, and the current status is Unknown.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                required:
+                - maxEvidenceAge
+                - sha256
+                - version
+                type: object
+                x-kubernetes-validations:
+                - message: applicability is written once
+                  rule: self == oldSelf
               binding:
                 description: |-
                   ResolvedBinding records the binding identity a request or run resolved.
@@ -1585,6 +1631,9 @@ spec:
         - message: status.scan is never removed
           rule: '!has(oldSelf.status) || !has(oldSelf.status.scan) || (has(self.status)
             && has(self.status.scan))'
+        - message: status.applicability is never removed
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.applicability) || (has(self.status)
+            && has(self.status.applicability))'
     served: true
     storage: true
     subresources:

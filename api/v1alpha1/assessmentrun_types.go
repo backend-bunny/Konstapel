@@ -136,6 +136,32 @@ type ObservedSelectionChange struct {
 	Observed *BundleReference `json:"observed,omitempty"`
 }
 
+// RunApplicability is the applicability basis a reporting-only run records
+// at its start, from the plan it froze, before anything is dispatched or
+// read from its provider. The current status of a reporting-only binding
+// uses the run's results only while the binding's present inputs give the
+// same digest under the same version. It is written once.
+// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="applicability is written once"
+type RunApplicability struct {
+	// version is the version of the canonical applicability inputs. A
+	// controller that does not support the version does not compare the
+	// digest, and the current status is Unknown.
+	// +required
+	// +kubebuilder:validation:Minimum=1
+	Version int32 `json:"version"`
+	// sha256 is the hex SHA-256 of the canonical inputs: the binding UID,
+	// the scope namespace UIDs, the profile selection, the scan
+	// authorization, the provider identity, the bundle, each check's
+	// revision and canonical parameters, and the frozen target inventory.
+	// +required
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
+	SHA256 string `json:"sha256"`
+	// maxEvidenceAge is the binding's effective maxEvidenceAge at the
+	// run's start. It is not part of the digest.
+	// +required
+	MaxEvidenceAge Duration `json:"maxEvidenceAge"`
+}
+
 // AssessmentRunStatus holds controller-resolved fields. Only the controller
 // can write status; users cannot set resolved scope, captured data, or
 // publication state.
@@ -148,6 +174,13 @@ type AssessmentRunStatus struct {
 	// +optional
 	// +kubebuilder:validation:MaxLength=128
 	BindingConfiguration string `json:"bindingConfiguration,omitempty"`
+	// applicability is the applicability basis of a reporting-only run,
+	// recorded once at its start from its frozen plan. Absent on runs of
+	// the policy-engine path and on runs that started before this field
+	// existed; such runs never give a usable last-assessment current
+	// status.
+	// +optional
+	Applicability *RunApplicability `json:"applicability,omitempty"`
 	// +optional
 	// +listType=set
 	// +kubebuilder:validation:MaxItems=64
@@ -220,6 +253,7 @@ type AssessmentRunStatus struct {
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.signingRecovery) || !has(oldSelf.status.signingRecovery.recovered) || (has(self.status) && has(self.status.signingRecovery) && has(self.status.signingRecovery.recovered))",message="status.signingRecovery.recovered is never removed"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.observedSelectionChange) || (has(self.status) && has(self.status.observedSelectionChange))",message="status.observedSelectionChange is never removed"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.scan) || (has(self.status) && has(self.status.scan))",message="status.scan is never removed"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.applicability) || (has(self.status) && has(self.status.applicability))",message="status.applicability is never removed"
 type AssessmentRun struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
