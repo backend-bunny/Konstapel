@@ -575,10 +575,11 @@ func freeze(ctx context.Context, g release.Git, req release.Request, dir string,
 
 // releaseEvaluators is the explicit set of reporting fixture evaluators a
 // release supports, by exact pinned contract (add-policy-bundle-distribution
-// 6.6). It is empty: no reporting-only provider has a production evaluator
-// yet, so freeze refuses every reporting-only bundle. Trivy's is added only
-// with its evaluator and fixtures (add-trivy-vulnerability-assessment 4.1
-// and 5.4). The test-only provider's evaluator can never be added: linking
+// 6.6). It is empty, so freeze refuses every reporting-only bundle. Trivy's
+// evaluator exists, but under payload version 1 it gives no attributable
+// outcome (owner decision O1), so no fixture can show a result; Trivy is
+// added only with a proven-time contract and fixtures
+// (add-trivy-vulnerability-assessment 5.4). The test-only provider's evaluator can never be added: linking
 // it into this binary panics, and Freeze refuses test-only evaluators
 // because AllowTestOnly is never set here.
 func releaseEvaluators() *reportfixture.Set {
