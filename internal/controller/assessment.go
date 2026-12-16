@@ -183,6 +183,10 @@ type AssessmentReconciler struct {
 	// production run takes that path or writes a provider record version
 	// 3. Nil is a registry without any.
 	InTree *provider.Registry
+	// continuity is this process's record of the reporting-only runs it
+	// started, which the last-assessment current status of a
+	// reporting-only binding needs (assessment_lastassessment.go).
+	continuity basisContinuity
 }
 
 // collectionLimits are the bounds of one collection for b: its collection
@@ -231,7 +235,12 @@ func (r *AssessmentReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return ctrl.Result{}, err
 	}
 	if limit != "" {
-		current.Limitations = boundLimitations(append([]string{limit}, current.Limitations...))
+		if current.Basis != nil && len(current.Limitations) > 0 {
+			// The basis limitation stays first.
+			current.Limitations = boundLimitations(append([]string{current.Limitations[0], limit}, current.Limitations[1:]...))
+		} else {
+			current.Limitations = boundLimitations(append([]string{limit}, current.Limitations...))
+		}
 	}
 	// Destination selection is evidence readiness only; it never touches
 	// enforcement status. It is not yet used to route publication (run pins
@@ -244,7 +253,13 @@ func (r *AssessmentReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	// current coverage report expires (without waiting for an event or a
 	// snapshot tick), or when the next run is due.
 	var after time.Duration
-	for _, t := range []time.Time{nextDue, ptrTime(current.NextExpiry), coverageExpiry(current.Coverage)} {
+	expiry := ptrTime(current.NextExpiry)
+	if current.Basis != nil && !expiry.After(now) {
+		// An Expired basis keeps its passed expiry queryable; it is never
+		// requeued again (no busy loop).
+		expiry = time.Time{}
+	}
+	for _, t := range []time.Time{nextDue, expiry, coverageExpiry(current.Coverage)} {
 		if !t.IsZero() {
 			if d := t.Sub(now) + time.Second; after == 0 || d < after {
 				after = d
@@ -627,7 +642,25 @@ func (r *AssessmentReconciler) listContainerInventory(ctx context.Context, d pro
 }
 
 // evaluate builds the current-evidence status for b at time now.
+//
+// A binding whose content names a reporting-only contract, registered or
+// in-tree, takes the last-assessment derivation instead
+// (assessment_lastassessment.go). Every other binding takes
+// evaluatePolicyEngine, the unchanged policy-engine evaluation, which never
+// sets a basis.
 func (r *AssessmentReconciler) evaluate(ctx context.Context, b *v1alpha1.ComplianceBinding, now time.Time) (*v1alpha1.CurrentEvidence, error) {
+	switch kind, why, err := r.reportingContract(ctx, b); {
+	case err != nil:
+		return nil, err
+	case kind != notReporting:
+		return r.lastAssessment(ctx, b, now, kind, why)
+	}
+	return r.evaluatePolicyEngine(ctx, b, now)
+}
+
+// evaluatePolicyEngine is the continuous current evidence of a binding on
+// the policy-engine path at time now.
+func (r *AssessmentReconciler) evaluatePolicyEngine(ctx context.Context, b *v1alpha1.ComplianceBinding, now time.Time) (*v1alpha1.CurrentEvidence, error) {
 	capture, limits, maxAge, profile, _, err := r.snapshotContent(ctx, b, now)
 	if err != nil {
 		return nil, err

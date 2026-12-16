@@ -18,9 +18,11 @@ import (
 )
 
 // restart replaces the controller process: a new instance ID and an empty
-// boundary tracker, with the same staging directory and publisher.
+// boundary tracker and continuity record, with the same staging directory
+// and publisher.
 func (e *runEnv) restart() {
 	e.ar.Boundaries = NewBoundaryTracker()
+	e.ar.continuity.reset()
 	e.rr = &AssessmentRunReconciler{Client: e.c, Assess: e.ar, Runtime: e.rr.Runtime, Now: e.rr.Now, Instance: e.rr.Instance + "-restarted"}
 }
 

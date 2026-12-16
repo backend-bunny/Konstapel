@@ -105,6 +105,23 @@ func (c *Catalog) BuiltIn(name string) bool {
 //
 // The result freezes the selected registration's current revision.
 func (c *Catalog) Resolve(contract string, need ...v1alpha1.AssessmentProviderCapability) (Selected, *provider.SelectionError) {
+	return c.resolve(contract, false, need)
+}
+
+// ResolveIdentity selects the provider of contract by identity only: the
+// rules of Resolve without its capability and readiness rules. The one
+// Enabled registration of the contract is selected whatever its status
+// shows (Ready or not, probed or not, observed how long ago), and its
+// identity is the registration's own (Expected), never an observation.
+// It starts no work: the current derivation of a reporting-only binding
+// (add-reporting-current-status design Decision 4) compares the identity
+// with the one a run froze, and readiness or probe age never decides
+// that comparison.
+func (c *Catalog) ResolveIdentity(contract string) (Selected, *provider.SelectionError) {
+	return c.resolve(contract, true, nil)
+}
+
+func (c *Catalog) resolve(contract string, identityOnly bool, need []v1alpha1.AssessmentProviderCapability) (Selected, *provider.SelectionError) {
 	if contract == "" {
 		contract = c.builtIn.Default()
 	}
@@ -157,6 +174,9 @@ func (c *Catalog) Resolve(contract string, need ...v1alpha1.AssessmentProviderCa
 	}
 	ap := &enabled[0]
 	f := Expected(ap)
+	if identityOnly {
+		return Selected{Contract: f.Contract(), External: &f}, nil
+	}
 	for _, n := range need {
 		if !f.Allows(n) {
 			return fail(provider.ReasonUnsupportedCapability, "registration %s of %s does not allow %s (allows %v)", ap.Name, contract, n, f.Capabilities)
@@ -266,6 +286,26 @@ func list(s []string) string {
 // (provider.ExceptionProblem over RegisteredCheckKind), whatever the
 // registration allows.
 func (c *Catalog) TargetingSelector() targeting.ProviderSelector {
+	return c.selector(func(contract string) *provider.SelectionError {
+		_, serr := c.Resolve(contract)
+		return serr
+	})
+}
+
+// IdentitySelector is TargetingSelector with registered contracts
+// resolved by ResolveIdentity: a registration that is not Ready, not yet
+// probed or observed too long ago does not reject the binding. Every other
+// rule is TargetingSelector's. Only the current derivation of a
+// reporting-only binding uses it, to resolve what a run starting now
+// would freeze without depending on readiness; no work is started from it.
+func (c *Catalog) IdentitySelector() targeting.ProviderSelector {
+	return c.selector(func(contract string) *provider.SelectionError {
+		_, serr := c.ResolveIdentity(contract)
+		return serr
+	})
+}
+
+func (c *Catalog) selector(resolve func(contract string) *provider.SelectionError) targeting.ProviderSelector {
 	builtIn := c.builtIn.TargetingSelector()
 	return func(req targeting.SelectionRequest) targeting.SelectionVerdict {
 		name, _, err := provider.ParseContract(req.Provider)
@@ -273,7 +313,7 @@ func (c *Catalog) TargetingSelector() targeting.ProviderSelector {
 			return builtIn(req)
 		}
 		var errs []provider.SelectionError
-		if _, serr := c.Resolve(req.Provider); serr != nil {
+		if serr := resolve(req.Provider); serr != nil {
 			errs = append(errs, *serr)
 		}
 		for _, chk := range req.Checks {
