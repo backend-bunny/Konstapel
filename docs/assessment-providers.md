@@ -2630,6 +2630,48 @@ validate the reader. They do not show that real Trivy assessments are ready.
 | The plugin manifest serves conversion only | `TestTrivyPluginManifestServesConversionOnly`, `TestTrivyPluginManifestConvertsOnly`, `task image:test` |
 | Trivy is not available for new assessments | `TestOnlyTheTrivyReaderIsInstalled`, `TestProductionRunsNoTrivy`, `TestProductionRegistryProducesNoTrivyRevision` |
 
+### Deferred live Trivy coverage
+
+No live Trivy acceptance group exists. The owner deferred it on
+2026-12-15 (decision E of the
+[design](../openspec/changes/add-trivy-vulnerability-assessment/design.md#e-the-live-trivy-group-is-deferred-while-registration-is-blocked)).
+The reason is that registration is blocked. A mandatory live group would
+run 20 to 30 minutes and would test nothing that production can use.
+
+The coverage is as follows:
+
+- `task check` runs the cluster-free evaluator, reader, replay and
+  conformance tests. These tests use no cluster.
+- Reader-only support is not live integration support. The reader tests
+  use synthetic packages. They do not show that the Trivy Operator and
+  Konstapel work together.
+- The saved real operator output in `testdata/trivy-operator` is evidence
+  of the producer. It is not a live test of Konstapel.
+
+The project keeps the pinned live reproduction tooling runnable:
+
+- The pins in `scripts/runtime.env`. `task deps:check` checks them.
+- `scripts/capture-trivy-fixtures.sh` and its `rollout`, `correlation`,
+  `scanner-behavior`, `evaluation-time` and `attribution` scenarios.
+- `testdata/trivy-operator/attribution/reproduce.sh`.
+
+Run a targeted producer or provenance investigation with this tooling when
+a change requires it. Two changes require it:
+
+- A bump of a Trivy Operator chart, operator or scanner pin, or of a Trivy
+  fixture image.
+- A change of the upstream provenance of a report. Examples are a new
+  source of the scan time, the scan owner or the image digest.
+
+Serialize each live run with `flock /tmp/konstapel-live-cluster.lock`.
+Compare the new output with the saved evidence. Do not change a fixture
+until you know the reason for the difference.
+
+Before registration or production writing is enabled, the live Trivy group
+must be implemented, must pass and must be one of the release acceptance
+gates. It lands before the registration or with it. It never lands after
+it.
+
 ## Test-only boundary
 
 `internal/provider/reporttest` (`konstapel-reporttest/v1`) is a synthetic
