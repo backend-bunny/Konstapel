@@ -1,6 +1,6 @@
 # Tasks
 
-Decisions are resolved in design.md. Groups 1 to 4 and task 5.1 are complete. The other tasks are not.
+Decisions are resolved in design.md. All tasks are complete.
 
 ## 1. API fields and readers
 
@@ -42,7 +42,7 @@ Decisions are resolved in design.md. Groups 1 to 4 and task 5.1 are complete. Th
 
 - [x] 5.1 Project a non-`Usable` basis as `view="current"` `unknown` with counts omitted, and add `konstapel_binding_current_basis`, `konstapel_binding_current_basis_state` and `konstapel_binding_current_basis_closed_timestamp_seconds` to `internal/observability/catalog.go` (design Decision 8). Update `testdata/observability/exposition.txt` and the generated catalog table in `docs/integration/metrics.md` (between `catalog:begin` and `catalog:end`). Verify with hub tests that Kyverno series are byte-identical apart from `basis="continuous"`, that each basis state projects as specified, that `latest_closed` is unchanged after current expires or changes, that series are bounded enums keyed by binding UID and absent while the projection is not ready, and with the catalog, exposition and guide tests.
   <!-- agent: tier=deep risk=medium reason="Monitoring semantics of current evidence; must not show stale passes" -->
-- [ ] 5.2 Update the prose of `docs/integration/metrics.md` (views, status precedence, stale evidence) and check `docs/integration/alert-runbooks.md` and the starter alerts for assumptions that the current view is continuously observed. Add example queries for the basis. Write in ASD-STE100 and verify with the docs lint, `internal/observability` query and guide tests, and `promtool` through `task check`.
+- [x] 5.2 Update the prose of `docs/integration/metrics.md` (views, status precedence, stale evidence) and check `docs/integration/alert-runbooks.md` and the starter alerts for assumptions that the current view is continuously observed. Add example queries for the basis. Write in ASD-STE100 and verify with the docs lint, `internal/observability` query and guide tests, and `promtool` through `task check`.
   <!-- agent: tier=standard risk=low -->
 
 ## 6. Integration
@@ -50,7 +50,7 @@ Decisions are resolved in design.md. Groups 1 to 4 and task 5.1 are complete. Th
 - [x] 6.1 Run `devbox run -- task check`, and the live `external-providers` acceptance on kind with an added step: after a registered run closes, the binding's current status is `Usable` with the run's counts, and after a `maxEvidenceAge` reduction that puts the oldest observation out of age it is `Expired` without another run. Tear down the cluster on success or failure. Record the results here.
   <!-- agent: tier=standard risk=medium -->
   Results (2026-12-17): CI run 50020990648 on PR #679, `acceptance-live (external-providers)` passed (`TestLiveHelmExternalProviders`, 349 s). The step recorded `Usable` with evidence `{Complete 2 2 0 0 0 0}` and outcomes `{1 1 0 0 0 0 0}` equal to run `hx-runs-s-eb179d809ec7f601`, then `Expired` 17 s after the reduction, with no new run. The CI `checks` job (`task check` steps) passed. Locally, `task check` passed every package except `internal/controller`, which reached the 30-minute package timeout under host load. A local kind run passed this step and failed later in the unrelated worker-replacement step under load. The CI job and the local run deleted their clusters.
-- [ ] 6.2 Update `docs/assessment-providers.md` (registered providers) to say that the current view of a reporting-only binding comes from its last full-binding run, with a link to the status contract. Write in ASD-STE100 and verify with the docs lint and the site build.
+- [x] 6.2 Update `docs/assessment-providers.md` (registered providers) to say that the current view of a reporting-only binding comes from its last full-binding run, with a link to the status contract. Write in ASD-STE100 and verify with the docs lint and the site build.
   <!-- agent: tier=standard risk=low -->
 
 ## Additional acceptance cases

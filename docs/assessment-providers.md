@@ -1232,6 +1232,18 @@ answers stay separate. None of them is a compliance verdict.
 | Does enforcement apply? (**nonapplicable enforcement**) | Condition `EngineReady` on the binding | `False` with reason `NotApplicable`. The checks deliver no engine policies and never consult Kyverno delivery. `ReportingOnly` states the same fact before the controller reads capabilities. It is never `True`. A conflict or a pending replacement replaces it |
 | Does every expected check have attributable evidence? (**evidence gaps**) | `status.assessment.current.evidence` and condition `EvidenceComplete` | `completeness` is `Complete`, `Incomplete` or `NoTargets`. The counts `expected`, `attributable`, `missing`, `rejected`, `unresolved` and `staleScopes` show where the gap is. Outcome counts such as `pass`, `fail` and `notApplicable` stay separate. They have no total pass |
 
+The current view of a reporting-only binding comes from its last
+full-binding run. The controller does not observe it continuously. The
+`status.assessment.current.basis` field gives the state of this view. If the
+state is not `Usable`, the counts in `current.evidence` and `current.outcomes`
+are not available, and a zero value is not a known zero. The
+[status contract](integration/assessment-contract.md#last-assessment-basis)
+defines the states.
+
+The [metrics guide](integration/metrics.md#basis-of-the-current-view)
+shows how to read them in Prometheus. No provider in the production registry
+gives this view today, because Kyverno is the only provider that it installs.
+
 The three signals combine as follows:
 
 - `ProviderReady=False` means the controller cannot read the source now.

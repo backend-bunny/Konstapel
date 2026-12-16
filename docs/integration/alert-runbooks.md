@@ -139,7 +139,7 @@ The `EngineReady` reasons (`EngineAPINotServed`, `EngineResourceMissing`, `Engin
 
 These items do **not** meet the obligation: diagnostic exports, lost captures, deleted or manual runs, and namespace requests. They can advance the latest closure (`konstapel_binding_last_closed_timestamp_seconds`), but not the due time. A run whose publication fails after the run closes does meet the obligation. `KonstapelPublicationFailing` reports that failure separately.
 
-**Impact.** The assessment evidence of the binding is older than its schedule promises. The current evidence may also be expired. See the stale-evidence query below.
+**Impact.** The assessment evidence of the binding is older than its schedule promises. The current evidence may also be expired. For a reporting-only binding, a usable current view needs a new full-binding run. See the stale-evidence query below.
 
 **Diagnose.**
 
@@ -250,10 +250,16 @@ sum by (job, binding) (
 )
 ```
 
-Stale current evidence. There is no `stale` state. The freshness gauge keeps the expiry time of the owner, and the current view is `unknown` from then until the owner evaluates again:
+Stale current evidence. There is no `stale` state. The freshness gauge keeps the expiry time of the owner, and the current view is `unknown` from then until the owner evaluates again. For a reporting-only binding, the current view is the last assessment, and the owner does not observe it continuously. Check `konstapel_binding_current_basis_state` for the reason that the view has no counts:
 
 ```promql
 time() >= max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds)
+```
+
+The bindings whose current view is the last assessment. These views have counts only in the basis state `usable`:
+
+```promql
+max by (job, binding) (konstapel_binding_current_basis{basis="last_assessment"}) == 1
 ```
 
 A known current summary whose evidence is incomplete. A summary can be available when its evidence is not complete:

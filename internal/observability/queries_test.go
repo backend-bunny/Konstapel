@@ -45,14 +45,17 @@ func queryFixture(t *testing.T) map[string]*Hub {
 	leader, follower := newHub(), newHub()
 	term := leader.Acquire()
 	payments, legacy := BindingRef{Name: "payments", UID: "uid-payments"}, BindingRef{Name: "legacy", UID: "uid-legacy"}
+	ledger := BindingRef{Name: "ledger", UID: "uid-ledger"}
 	three := 3
 	mustOK(t, leader.PublishTargeting(term, at, TargetingSnapshot{
 		Bindings: []BindingTargeting{
 			{Binding: payments, Created: time.Unix(0, 0), Resolved: StatusTrue, EngineReady: StatusTrue, TargetNamespaces: &three},
 			{Binding: legacy, Created: time.Unix(0, 0), Resolved: StatusFalse, EngineReady: StatusFalse},
+			{Binding: ledger, Created: time.Unix(0, 0), Resolved: StatusTrue, EngineReady: StatusTrue, TargetNamespaces: &three},
 		},
 		Capabilities: map[Capability]Status{CapabilityPolicyDelivery: StatusTrue, CapabilityAssessment: StatusTrue},
 	}))
+	closed := time.Unix(20, 0)
 	expiry, due, oldest := time.Unix(7200, 0), time.Unix(120, 0), time.Unix(0, 0)
 	mustOK(t, leader.PublishAssessment(term, at, AssessmentSnapshot{Bindings: []BindingAssessment{
 		{Binding: payments,
@@ -63,6 +66,11 @@ func queryFixture(t *testing.T) map[string]*Hub {
 			LatestClosed: &ClosedRun{Summary: completeSummary(40, 2), CollectionStarted: time.Unix(10, 0), Closed: time.Unix(20, 0)},
 			Interval:     time.Hour, MaxEvidenceAge: 2 * time.Hour, CollectionTimeout: 5 * time.Minute, Due: &due},
 		{Binding: legacy, Interval: 24 * time.Hour, MaxEvidenceAge: 2 * time.Hour, CollectionTimeout: 5 * time.Minute},
+		// A reporting-only binding whose last-assessment basis expired.
+		{Binding: ledger,
+			Current:      &CurrentView{LastAssessment: &LastAssessment{State: BasisExpired, Closed: &closed}, Unavailable: true},
+			LatestClosed: &ClosedRun{Summary: completeSummary(10, 0), CollectionStarted: time.Unix(10, 0), Closed: closed},
+			Interval:     time.Hour, MaxEvidenceAge: 2 * time.Hour, CollectionTimeout: 5 * time.Minute},
 	}}))
 	mustOK(t, leader.PublishBundleResolution(term, at))
 	blocked := time.Unix(0, 0)
