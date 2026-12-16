@@ -1039,6 +1039,13 @@ func (m *obsRun) bindingValues(metric string) map[string]float64 {
 	return v
 }
 
+// handoverMetrics are the per-binding gauges that leaderKilled compares
+// before and after the handover. Every binding must expose all of them
+// before the snapshot: konstapel_binding_target_namespaces appears only
+// once the binding's status is observed for its current generation, after
+// the creation time is already exposed.
+var handoverMetrics = []string{"konstapel_binding_created_timestamp_seconds", "konstapel_binding_target_namespaces", "konstapel_binding_assessment_interval_seconds"}
+
 // leaderKilled (6.3) force-deletes the leader pod while a run is in
 // flight: a surviving replica takes the Lease, reconstructs and becomes the
 // only owner; every binding is exposed once with the same values; the
@@ -1048,7 +1055,7 @@ func (m *obsRun) leaderKilled() {
 	l, t := m.l, m.l.t
 	t.Helper()
 	before := map[string]map[string]float64{}
-	for _, metric := range []string{"konstapel_binding_created_timestamp_seconds", "konstapel_binding_target_namespaces", "konstapel_binding_assessment_interval_seconds"} {
+	for _, metric := range handoverMetrics {
 		before[metric] = m.bindingValues(metric)
 	}
 	run := l.createRun(obsAudit, "obs-audit-handover")
