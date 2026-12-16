@@ -149,6 +149,10 @@ The `acceptance-live` matrix runs every group in `scripts/acceptance-groups.json
 
 The other groups run in-process managers against a disposable cluster and install no chart. A release relies on their main-branch pass for the tagged commit (`scripts/ci/require-acceptance.py`). Tests stay sequential inside each cluster for three reasons. Failure probes stop shared Kyverno deployments. Managers watch cluster-wide resources. Tests configure process-global assessment settings.
 
+No acceptance group covers Trivy. The owner deferred the live Trivy group while registration is blocked. `task check` runs the cluster-free Trivy evaluator, reader, replay and conformance tests. Reader-only support is not live integration support. 
+
+The live Trivy reproduction tooling stays runnable: the Trivy pins of `scripts/runtime.env`, `scripts/capture-trivy-fixtures.sh` and `testdata/trivy-operator/attribution/reproduce.sh`. Run a targeted producer or provenance investigation when a pin bump or an upstream provenance change requires it. Before registration or production writing, the live Trivy group must exist, pass and be a release acceptance gate. See [deferred live Trivy coverage](assessment-providers.md#deferred-live-trivy-coverage).
+
 Matrix fail-fast is disabled, so every group can finish and upload diagnostics even if another group fails.
 
 Every group also states `"timeoutMinutes"`, its run budget. The budget is about 1.5 times the longest successful CI run of that group, rounded up to 5 minutes (at least 15). The `test` workflow passes it as `KONSTAPEL_ACCEPTANCE_TIMEOUT`. It sets the job timeout of the group 20 minutes higher, for the setup, the diagnostics after a timeout, the teardown and the evidence upload. Release acceptance runs each release group under the same budget, and the timeout of the acceptance job of the `charts` workflow covers their sum. `task test` checks both. Raise a budget when the successful runs of a group grow towards it.
