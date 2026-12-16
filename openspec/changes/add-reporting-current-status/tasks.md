@@ -1,6 +1,6 @@
 # Tasks
 
-Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.6 are complete. The other tasks are not.
+Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.6 and 5.1 are complete. The other tasks are not.
 
 ## 1. API fields and readers
 
@@ -40,7 +40,7 @@ Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.6 are com
 
 ## 5. Metrics
 
-- [ ] 5.1 Project a non-`Usable` basis as `view="current"` `unknown` with counts omitted, and add `konstapel_binding_current_basis`, `konstapel_binding_current_basis_state` and `konstapel_binding_current_basis_closed_timestamp_seconds` to `internal/observability/catalog.go` (design Decision 8). Update `testdata/observability/exposition.txt` and the generated catalog table in `docs/integration/metrics.md` (between `catalog:begin` and `catalog:end`). Verify with hub tests that Kyverno series are byte-identical apart from `basis="continuous"`, that each basis state projects as specified, that `latest_closed` is unchanged after current expires or changes, that series are bounded enums keyed by binding UID and absent while the projection is not ready, and with the catalog, exposition and guide tests.
+- [x] 5.1 Project a non-`Usable` basis as `view="current"` `unknown` with counts omitted, and add `konstapel_binding_current_basis`, `konstapel_binding_current_basis_state` and `konstapel_binding_current_basis_closed_timestamp_seconds` to `internal/observability/catalog.go` (design Decision 8). Update `testdata/observability/exposition.txt` and the generated catalog table in `docs/integration/metrics.md` (between `catalog:begin` and `catalog:end`). Verify with hub tests that Kyverno series are byte-identical apart from `basis="continuous"`, that each basis state projects as specified, that `latest_closed` is unchanged after current expires or changes, that series are bounded enums keyed by binding UID and absent while the projection is not ready, and with the catalog, exposition and guide tests.
   <!-- agent: tier=deep risk=medium reason="Monitoring semantics of current evidence; must not show stale passes" -->
 - [ ] 5.2 Update the prose of `docs/integration/metrics.md` (views, status precedence, stale evidence) and check `docs/integration/alert-runbooks.md` and the starter alerts for assumptions that the current view is continuously observed. Add example queries for the basis. Write in ASD-STE100 and verify with the docs lint, `internal/observability` query and guide tests, and `promtool` through `task check`.
   <!-- agent: tier=standard risk=low -->

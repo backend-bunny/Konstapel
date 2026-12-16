@@ -2884,6 +2884,27 @@
   {
    "file": "docs/integration/metrics.md",
    "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_current_basis` | gauge | `bin",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_current_basis_state` | gauge ",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
+   "line_starts_with": "| `konstapel_binding_current_basis_closed_timestamp_s",
+   "count": 1,
+   "reason": "table-docs/integration/metrics.md"
+  },
+  {
+   "file": "docs/integration/metrics.md",
+   "rule": "semicolon",
    "line_starts_with": "| `konstapel_binding_snapshot_collection_started_timestamp_seconds` | ",
    "count": 1,
    "reason": "table-docs/integration/metrics.md"
