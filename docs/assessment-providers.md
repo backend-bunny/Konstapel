@@ -905,23 +905,30 @@ This text describes the fields of the Trivy capture payload version 1. The provi
 
 The examples below are parts of the golden capture `internal/provider/trivy/testdata/capture-v1-mixed.json`. The reports in the golden are test reports with test values. The test `TestDocumentedTrivyExamples` compares each example with the golden. The example and the golden cannot differ.
 
-The payload keeps the `maxEvidenceAge` of the run. This value is the age limit that the binding gave when the run started. The provider record keeps the same value in `inputs.maxEvidenceAge`.
+The payload keeps two frozen values of the run:
+
+- `maxEvidenceAge` is the age limit that the binding gave when the run started. The provider record keeps the same value in `inputs.maxEvidenceAge`.
+- `freshnessAssessedAt` is the reference time for the age of the evidence. It is the closure of the run, when Konstapel assessed the freshness. The provider record keeps the same time in `evaluatedAt`.
 
 <!-- trivy-example:frozen-inputs -->
 ```json
 {
   "payloadVersion": 1,
-  "maxEvidenceAge": "2h0m0s"
+  "maxEvidenceAge": "2h0m0s",
+  "freshnessAssessedAt": "2026-12-15T12:00:00.000000000Z"
 }
 ```
 
-Read the value in this way:
+Read the values in this way:
 
-- The two values must be equal. The value must be a positive duration in the canonical Go form, for example `2h0m0s`. Konstapel refuses a payload without this value.
-- Storage validation and replay compare the two values. They refuse a package in which only one value is different. This is a package consistency check.
-- The consistency check does not prove the source of a package. A person can change the two values to one new value. Only the signature and the receipt of the run show that change.
-- The evaluation time for the age of the evidence is the `evaluatedAt` time of the provider record. It is the end of the collection window. The payload does not keep it.
-- Replay uses only these two frozen values. It does not use the clock or the current binding.
+- The two copies of each value must be equal. Konstapel refuses a payload without one of the values.
+- `maxEvidenceAge` must be a positive duration in the canonical Go form, for example `2h0m0s`.
+- `freshnessAssessedAt` must be an RFC 3339 time in UTC with exactly nine fractional digits. The two copies are equal when they show the same instant to the nanosecond. A time with an offset or with another number of digits is not valid.
+- The run writes `freshnessAssessedAt` one time, at its closure. Nothing changes it later.
+- Storage validation and replay compare the two copies. They refuse a package in which only one copy is different. This is a package consistency check.
+- The consistency check does not prove the source of a package. A person can change the two copies to one new value. Only the signature and the receipt of the run show that change.
+- `freshnessAssessedAt` is not the scan time. It does not show when Trivy scanned an image, and it does not make a report usable evidence.
+- Evaluation and replay use only these frozen values. They do not use the clock or the current binding.
 
 Konstapel added this value to payload version 1 before a release wrote or read the payload. Thus no payload version 1 without the value exists. If a later payload version adds a frozen value, Konstapel will read older payloads with a weaker consistency check. It will not add a missing value from the current state.
 
@@ -1201,7 +1208,7 @@ No example comes from a live cluster. Examples of a clean or a fresh live result
 
 ###### Scan cadence and the maximum evidence age
 
-The binding has a `maxEvidenceAge` limit. The default is 2 hours. The evaluator compares the `processedAt` time of each report with the evaluation time.
+The binding has a `maxEvidenceAge` limit. The default is 2 hours. The evaluator compares the `processedAt` time of each report with the evaluation time. The evaluation time is the frozen `freshnessAssessedAt` of the payload, which is equal to `evaluatedAt` of the provider record.
 
 - A report older than `maxEvidenceAge` gives `OlderThanMaxEvidenceAge`. The state is `Rejected`, also when the report has a finding.
 - A report newer than the evaluation time gives `EvaluationTimeInFuture`.
@@ -2521,7 +2528,7 @@ storage validation, it does not require the evaluator version.
 | Lacks the in-tree implementation for a captured package | Error (`ErrUnsupportedCapture`) | 1 |
 | Finds a remote identity, a header that is not the record's provider, another stored evaluation or an undisclosed namespace | Error, never `Unavailable` | 1 |
 | Cannot reproduce the recorded results | Error, never `Unavailable` | 1 |
-| Finds a payload value that is not equal to the record's value, for example the Trivy `maxEvidenceAge` | Error, never `Unavailable`. This is a package consistency check, not a signature check | 1 |
+| Finds a payload value that is not equal to the record's value, for example the Trivy `maxEvidenceAge` or `freshnessAssessedAt` | Error, never `Unavailable`. This is a package consistency check, not a signature check | 1 |
 
 `konstapel replay` uses the production registry. Its only in-tree reader is
 the Trivy package reader ([Trivy package reader](#trivy-package-reader)).
@@ -2596,7 +2603,8 @@ returns its verified stored evaluation as `Unavailable` and recomputes
 nothing. No result is empty or passes by default.
 
 The reader checks package consistency. The payload and the provider record
-must contain the same frozen `maxEvidenceAge`. This check is not
+must contain the same frozen `maxEvidenceAge` and the same reference time
+(`freshnessAssessedAt` and `evaluatedAt`). This check is not
 cryptographic verification. Only the signature of the package and the
 receipt of the run detect a change of both copies.
 

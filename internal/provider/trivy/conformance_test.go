@@ -292,8 +292,20 @@ func (a trivyAdapter) payload(in conformanceInput, f frozen) (json.RawMessage, e
 		return nil, err
 	}
 	payload, _, err := trivy.Reporting{}.Collect(context.Background(), f.collection, stubSources{lists: map[string][]object{conformanceNamespace: rs}})
-	return payload, err
+	if err != nil {
+		return nil, err
+	}
+	return trivy.Reporting{}.FreezeReferenceTime(payload, conformanceAssessedAt)
 }
+
+// conformanceAssessedAt is the evidence-age reference time (owner decision
+// O3) the adapter freezes at collection, as the in-tree run freezes its
+// closure. The harness evaluates one input at several times, so Evaluate
+// models a run that closes at the harness's evaluation time: it sets that
+// time as the payload's reference time and the input's At together
+// (trivy.WithAssessedAt). Production freezes the time once and never
+// changes it.
+var conformanceAssessedAt = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 
 func subjectKey(s provider.ReportingSubject) string {
 	return fmt.Sprintf("%s %s uid=%s", s.Resource, s.Name, s.UID)
@@ -331,6 +343,9 @@ func (a trivyAdapter) Evaluate(raw json.RawMessage, at time.Time) (conformance.E
 	}
 	payload, err := a.payload(in, f)
 	if err != nil {
+		return conformance.Evaluation{}, err
+	}
+	if payload, err = trivy.WithAssessedAt(payload, at); err != nil {
 		return conformance.Evaluation{}, err
 	}
 	c := f.collection
@@ -416,6 +431,9 @@ func (a trivyAdapter) Collect(ctx context.Context, c client.Reader, raw json.Raw
 			return trivy.Reporting{}.Collect(ctx, f.collection, src)
 		})
 	if err != nil {
+		return nil, nil, err
+	}
+	if payload, err = (trivy.Reporting{}).FreezeReferenceTime(payload, conformanceAssessedAt); err != nil {
 		return nil, nil, err
 	}
 	in.Reports, in.Payload = nil, payload

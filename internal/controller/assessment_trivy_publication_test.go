@@ -397,6 +397,21 @@ func TestTrivyExportFailuresAreExplicit(t *testing.T) {
 		}
 		readByProduction(t, dir, e.reg)
 	})
+	t.Run("no frozen reference time", func(t *testing.T) {
+		// A Trivy implementation that does not freeze the closure into
+		// its payload (owner decision O3) cannot publish: the collected
+		// payload lacks freshnessAssessedAt, so the evaluation refuses it
+		// and nothing is committed.
+		e := newPublishedTrivyEnv(t, trivyRunRegistry(t, struct{ provider.Reporting }{trivy.Reporting{}}))
+		name := e.started()
+		e.step(name)
+		r := e.run(name)
+		c := findCondition(r.Status.Conditions, v1alpha1.ConditionPublished)
+		if r.Status.Phase != v1alpha1.RunFailed || c == nil || c.Reason != "ExportFailed" || !strings.Contains(c.Message, "freshnessAssessedAt is required") ||
+			e.store.Commits() != 0 {
+			t.Fatalf("phase %s condition %s, %d commits", r.Status.Phase, js(c), e.store.Commits())
+		}
+	})
 	t.Run("evaluation failure", func(t *testing.T) {
 		e := newPublishedTrivyEnv(t, trivyRunRegistry(t, failingEvaluation{trivy.Reporting{}}))
 		name := e.started()
@@ -416,6 +431,10 @@ type failingEvaluation struct{ provider.Reporting }
 
 func (failingEvaluation) Evaluate(provider.ReportingInput) (provider.ReportingEvaluation, error) {
 	return provider.ReportingEvaluation{}, errors.New("the evaluator failed")
+}
+
+func (f failingEvaluation) FreezeReferenceTime(payload json.RawMessage, at time.Time) (json.RawMessage, error) {
+	return freezeWith(f.Reporting, payload, at)
 }
 
 func findCondition(cs []metav1.Condition, t string) *metav1.Condition {
@@ -627,6 +646,16 @@ func trivyCaptureOf(t *testing.T, dir string, reg *provider.Registry) (collector
 	return doc.Header, doc.Payload
 }
 
+// setTrivyAssessedAt rewrites the frozen freshnessAssessedAt of the
+// package's payload only, keeping the file inventory consistent.
+func setTrivyAssessedAt(t *testing.T, dir string, reg *provider.Registry, at time.Time) {
+	t.Helper()
+	h, payload := trivyCaptureOf(t, dir, reg)
+	p := trivyPayloadOf(t, payload)
+	p.FreshnessAssessedAt = trivy.FormatReferenceTime(at)
+	intreetest.RewriteCapture(t, dir, h, mustTrivyPayload(t, p))
+}
+
 // setTrivyAge rewrites the frozen maxEvidenceAge of the package's payload
 // only, keeping the file inventory consistent.
 func setTrivyAge(t *testing.T, dir string, reg *provider.Registry, age string) {
@@ -661,11 +690,23 @@ func TestTrivyMaxEvidenceAgeCopiesMustAgree(t *testing.T) {
 				if rec, p := inTreeRecordOf(t, src), trivyPayloadOf(t, payload); rec.Inputs.MaxEvidenceAge != "2h0m0s" || p.MaxEvidenceAge != rec.Inputs.MaxEvidenceAge {
 					t.Fatalf("record %q, payload %q; want both the frozen effective 2h0m0s", rec.Inputs.MaxEvidenceAge, p.MaxEvidenceAge)
 				}
+				rec := inTreeRecordOf(t, src)
 				edits := map[string]func(dir string){
 					"only the record": func(dir string) {
 						rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) { r.Inputs.MaxEvidenceAge = "3h0m0s" })
 					},
 					"only the payload": func(dir string) { setTrivyAge(t, dir, run, "3h0m0s") },
+					// The evidence-age reference time (owner decision O3):
+					// the payload's copy one nanosecond or one second off
+					// the record's evaluatedAt.
+					"only the payload's reference time, 1ns": func(dir string) { setTrivyAssessedAt(t, dir, run, rec.EvaluatedAt.Add(time.Nanosecond)) },
+					"only the payload's reference time, 1s":  func(dir string) { setTrivyAssessedAt(t, dir, run, rec.EvaluatedAt.Add(-time.Second)) },
+					"only the record's evaluatedAt": func(dir string) {
+						rewriteTrivyRecord(t, dir, func(r *external.InTreeRecord) {
+							r.EvaluatedAt = r.EvaluatedAt.Add(time.Second)
+							r.View.Window.Closed = r.EvaluatedAt
+						})
+					},
 				}
 				for name, edit := range edits {
 					t.Run(name, func(t *testing.T) {
@@ -760,6 +801,11 @@ func TestTrivyReplayKeepsTheFrozenEvidenceAgeInputs(t *testing.T) {
 	if !in.At.Equal(rec.EvaluatedAt) || in.MaxEvidenceAge != 2*time.Hour {
 		t.Fatalf("the evaluation input is at %s with %s, not the record's %s and 2h", in.At, in.MaxEvidenceAge, rec.EvaluatedAt)
 	}
+	// The run froze its closure once in the payload (owner decision O3):
+	// the same instant as the record's evaluatedAt, in canonical form.
+	if got := trivyPayloadOf(t, payload).FreshnessAssessedAt; got != trivy.FormatReferenceTime(rec.EvaluatedAt) {
+		t.Fatalf("the payload freezes freshnessAssessedAt %q, the record's evaluatedAt is %s", got, trivy.FormatReferenceTime(rec.EvaluatedAt))
+	}
 	before := replayed(t, dir, reg)
 	if before.MaxEvidenceAge != "2h0m0s" {
 		t.Fatalf("replay names maxEvidenceAge %q", before.MaxEvidenceAge)
@@ -781,6 +827,9 @@ func TestTrivyReplayKeepsTheFrozenEvidenceAgeInputs(t *testing.T) {
 	// another one.
 	later := in
 	later.At = rec.EvaluatedAt.Add(30 * 24 * time.Hour)
+	lp := trivyPayloadOf(t, payload)
+	lp.FreshnessAssessedAt = trivy.FormatReferenceTime(later.At)
+	later.Payload = mustTrivyPayload(t, lp)
 	shorter := in
 	shorter.MaxEvidenceAge = time.Minute
 	p := trivyPayloadOf(t, payload)

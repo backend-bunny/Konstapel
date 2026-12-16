@@ -1,6 +1,7 @@
 package trivy
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/provider"
@@ -20,4 +21,21 @@ var (
 // only, never evidence that real Trivy assessments are ready.
 func EvaluateWithProvenEvaluationTimes(in provider.ReportingInput, proof func(Report) (time.Time, bool)) (provider.ReportingEvaluation, error) {
 	return evaluate(in, proof)
+}
+
+// WithAssessedAt is payload, frozen or only collected, with its
+// freshnessAssessedAt set to at. Test inputs only: it builds the payload a
+// run that closes at at would freeze, so one collection can be evaluated
+// at several times. The in-tree run freezes the time once
+// (Reporting.FreezeReferenceTime), and no production path changes it.
+func WithAssessedAt(payload json.RawMessage, at time.Time) (json.RawMessage, error) {
+	p, err := decodeMembers(CaptureVersion, payload)
+	if err != nil {
+		return nil, err
+	}
+	age, err := p.Age()
+	if err != nil {
+		return nil, err
+	}
+	return encodePayload(p.Collection, age, at)
 }

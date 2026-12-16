@@ -104,6 +104,22 @@ type PackageConsistency interface {
 	CheckPackageConsistency(in ReportingInput) error
 }
 
+// ReferenceTimeFreezer is implemented by an in-tree reporting
+// implementation whose payload freezes the evidence-age reference time,
+// for example Trivy's freshnessAssessedAt (add-trivy-vulnerability-
+// assessment owner decision O3). The in-tree run calls FreezeReferenceTime
+// once per capture, after collection and before the capture is encoded,
+// written or hashed, with the run's closure: the time the provider record
+// records as evaluatedAt and the evaluation's ReportingInput.At. Package
+// readers never call it. A PackageConsistency check then requires the
+// payload's copy to be the record's.
+type ReferenceTimeFreezer interface {
+	// FreezeReferenceTime returns the collected payload with at frozen
+	// as its reference time. It refuses a payload whose reference time is
+	// frozen already, and a zero time.
+	FreezeReferenceTime(payload json.RawMessage, at time.Time) (json.RawMessage, error)
+}
+
 // ReportingInput is one evaluation's frozen input: what a provider record
 // of version 3 records and the payload its capture retains.
 type ReportingInput struct {

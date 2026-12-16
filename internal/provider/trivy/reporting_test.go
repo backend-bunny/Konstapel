@@ -36,8 +36,13 @@ const (
 func reportingInput(t *testing.T, inv collector.ContainerInventory, scope provider.Scope, payload json.RawMessage) provider.ReportingInput {
 	t.Helper()
 	c := collectionOf(t, inv, scope)
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	payload, err := trivy.WithAssessedAt(payload, at)
+	if err != nil {
+		t.Fatal(err)
+	}
 	in := provider.ReportingInput{PayloadVersion: trivy.CaptureVersion, EvaluatorVersion: trivy.EvaluatorVersion, Payload: payload,
-		At: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC), Containers: c.Containers, MaxEvidenceAge: 2 * time.Hour,
+		At: at, Containers: c.Containers, MaxEvidenceAge: 2 * time.Hour,
 		Checks: []provider.ReportingCheck{{Name: coverageName, Kind: trivy.CoverageKind}, {Name: exposureName, Kind: trivy.ExposureKind, Parameters: json.RawMessage(`{"minimumSeverity":"Medium"}`)}}}
 	for _, s := range c.Subjects {
 		s.Checks = []string{coverageName, exposureName}
@@ -63,11 +68,27 @@ func TestReportingCollectsThePayload(t *testing.T) {
 	if err != nil || !slices.Equal(limits, wantLimits) {
 		t.Fatalf("limitations %v, want %v (%v)", limits, wantLimits, err)
 	}
-	_, p, err := trivy.ReadCapture(envelope(t, trivyHeader(), payload), trivyRegistry(t))
+	// The collected payload lacks its evidence-age reference time, so no
+	// reader accepts it until the in-tree run freezes the closure into it
+	// (owner decision O3), once.
+	if _, err := trivy.DecodePayload(trivy.CaptureVersion, payload); err == nil || !strings.Contains(err.Error(), "freshnessAssessedAt is required") {
+		t.Fatalf("the decoder accepts a collected payload without its reference time: %v", err)
+	}
+	if _, err := (trivy.Reporting{}).FreezeReferenceTime(payload, time.Time{}); err == nil {
+		t.Fatal("the zero time was frozen")
+	}
+	frozen, err := trivy.Reporting{}.FreezeReferenceTime(payload, goldenAssessedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(p.Collection, want) || !bytes.Equal(payload, encode(t, want)) {
+	if _, err := (trivy.Reporting{}).FreezeReferenceTime(frozen, goldenAssessedAt.Add(time.Hour)); err == nil || !strings.Contains(err.Error(), "frozen once") {
+		t.Fatalf("the reference time was frozen twice: %v", err)
+	}
+	_, p, err := trivy.ReadCapture(envelope(t, trivyHeader(), frozen), trivyRegistry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(p.Collection, want) || !bytes.Equal(frozen, encode(t, want)) || p.FreshnessAssessedAt != "2026-12-15T12:00:00.000000000Z" {
 		t.Fatal("the in-tree collection is not task 3.2's collection in task 3.3's payload")
 	}
 	if err := p.CheckInventory(inv); err != nil {

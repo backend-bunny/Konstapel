@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/projection"
@@ -42,14 +43,17 @@ import (
 type Reporting struct{}
 
 var (
-	_ provider.Reporting          = Reporting{}
-	_ provider.PackageConsistency = Reporting{}
+	_ provider.Reporting            = Reporting{}
+	_ provider.PackageConsistency   = Reporting{}
+	_ provider.ReferenceTimeFreezer = Reporting{}
 )
 
 // Collect implements provider.Reporting: the read-only collection of task
 // 3.2 (the package-level Collect) over the run's frozen inputs, encoded as
-// the payload of task 3.3. A host bound or the end of ctx is returned
-// unchanged, so the host discards everything read.
+// the payload of task 3.3 without its evidence-age reference time, which
+// the in-tree run freezes at its closure (FreezeReferenceTime). A host
+// bound or the end of ctx is returned unchanged, so the host discards
+// everything read.
 func (Reporting) Collect(ctx context.Context, in provider.ReportingCollection, src provider.Sources) (json.RawMessage, []string, error) {
 	c, limits, err := Collect(ctx, in, src)
 	if err != nil {
@@ -57,11 +61,30 @@ func (Reporting) Collect(ctx context.Context, in provider.ReportingCollection, s
 	}
 	// The payload freezes the run's effective maxEvidenceAge, the value
 	// the provider record records (owner decision C, task 3.13).
-	payload, err := encodePayload(c, in.MaxEvidenceAge)
+	payload, err := encodeCollected(c, in.MaxEvidenceAge)
 	if err != nil {
 		return nil, nil, err
 	}
 	return payload, limits, nil
+}
+
+// FreezeReferenceTime implements provider.ReferenceTimeFreezer: it freezes
+// the run's closure at, the provider record's evaluatedAt, into a payload
+// that Collect returned, as freshnessAssessedAt (owner decision O3). It
+// refuses a zero time and a payload that is not a collected payload of
+// this version, including one whose reference time is frozen already: the
+// time is frozen once. It is the writer's step only; a package reader
+// never calls it (PackageReader has no such method).
+func (Reporting) FreezeReferenceTime(payload json.RawMessage, at time.Time) (json.RawMessage, error) {
+	if at.IsZero() {
+		return nil, fmt.Errorf("%s payload: the reference time to freeze is the zero time", Contract)
+	}
+	p, err := decodeCollected(payload)
+	if err != nil {
+		return nil, err
+	}
+	age, _ := p.Age()
+	return encodePayload(p.Collection, age, at)
 }
 
 // Extractor implements provider.Reporting: the namespace extractor of
@@ -183,10 +206,12 @@ func (Extractor) Extract(raw json.RawMessage, ns projection.Scope) (json.RawMess
 			out.Uses = append(out.Uses, u)
 		}
 	}
-	// The extract keeps the run's frozen maxEvidenceAge, so a namespace
-	// package agrees with its record as the binding package does.
+	// The extract keeps the run's frozen maxEvidenceAge and reference
+	// time, so a namespace package agrees with its record as the binding
+	// package does.
 	age, _ := p.Age()
-	return encodePayload(out, age)
+	at, _ := p.AssessedAt()
+	return encodePayload(out, age, at)
 }
 
 // Disclosures lists every namespace-attributable item of an extract, read

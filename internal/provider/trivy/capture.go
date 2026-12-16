@@ -39,9 +39,10 @@ import (
 //
 // Readers ship before writers. Nothing in production writes this payload:
 // encodePayload is called only by Trivy's in-tree implementation
-// (Reporting.Collect and Extractor.Extract, task 3.4), whose only caller is
-// the shared in-tree run (task 3.9), and the production registry installs
-// neither the descriptor nor that implementation.
+// (Reporting.FreezeReferenceTime and Extractor.Extract, task 3.4), whose
+// only caller is the shared in-tree run (task 3.9), and the production
+// registry installs the descriptor as a package reader only (task 3.14),
+// never that implementation.
 //
 // Payload version 1 cannot state scan provenance. Under the pinned
 // operator no report records the scan execution or the configuration it
@@ -55,20 +56,32 @@ import (
 // C, task 3.13), in canonical Go duration form, beside the provider
 // record's inputs.maxEvidenceAge. The two must agree: CheckPackageConsistency
 // refuses a payload whose value is not the record's, and Evaluate calls it
-// before it evaluates with the frozen value. The reference time of
-// evidence age is not in the payload: it is the record's evaluatedAt (the
-// view's closure), which reaches Evaluate as ReportingInput.At (design
-// open point O3). Payload version 1 was revised in place to add the
-// value: no release wrote or read it (design "Owner decisions 2026-12-15",
-// decision C).
+// before it evaluates with the frozen value. Payload version 1 was revised
+// in place to add the value: no release wrote or read it (design "Owner
+// decisions 2026-12-15", decision C).
 //
-// Agreement of the two values is package consistency, not authenticity.
-// A change of both values to one new value is consistent, and only the
-// package's signature and the run's receipt detect it.
+// The payload also freezes the evidence-age reference time,
+// freshnessAssessedAt (owner decision O3, 2026-12-16): the run's closure,
+// at which freshness was assessed, equal to the provider record's
+// evaluatedAt. Its canonical form is RFC 3339 in UTC with exactly nine
+// fractional digits (ReferenceTimeLayout); the two copies are equal when
+// they name the same instant to the nanosecond. The in-tree run freezes it
+// once, after collection and before the capture is written
+// (Reporting.FreezeReferenceTime, provider.ReferenceTimeFreezer); a
+// collected payload without it is not a valid payload. It records when
+// freshness was assessed, never when Trivy scanned: it is no proof of an
+// evaluation time (design open point O1) and makes no report usable
+// evidence. Payload version 1 was revised in place again: no release
+// wrote or read it.
+//
+// Agreement of the copies is package consistency, not authenticity. A
+// change of both copies of a value to one new value is consistent, and
+// only the package's signature and the run's receipt detect it.
 
 // Payload is the konstapel-trivy/v1 capture payload, version
 // CaptureVersion: the payload version, the run's frozen effective
-// maxEvidenceAge and one read-only collection.
+// maxEvidenceAge, its frozen evidence-age reference time and one read-only
+// collection.
 type Payload struct {
 	// PayloadVersion repeats the envelope's payload version.
 	PayloadVersion int `json:"payloadVersion"`
@@ -77,7 +90,48 @@ type Payload struct {
 	// provider record's inputs.maxEvidenceAge. It is required and
 	// positive.
 	MaxEvidenceAge string `json:"maxEvidenceAge"`
+	// FreshnessAssessedAt is the run's frozen evidence-age reference
+	// time: its closure, at which freshness was assessed, equal to the
+	// provider record's evaluatedAt, in ReferenceTimeLayout. It is
+	// required in a payload; only a collected payload that the in-tree run
+	// has not yet frozen (Reporting.Collect) lacks it. It is not a scan
+	// time.
+	FreshnessAssessedAt string `json:"freshnessAssessedAt,omitempty"`
 	Collection
+}
+
+// ReferenceTimeLayout is the canonical form of freshnessAssessedAt:
+// RFC 3339 in UTC ("Z") with exactly nine fractional digits.
+const ReferenceTimeLayout = "2006-01-02T15:04:05.000000000Z"
+
+// FormatReferenceTime is t in ReferenceTimeLayout. t is converted to
+// UTC; its instant, to the nanosecond, is kept.
+func FormatReferenceTime(t time.Time) string {
+	return t.UTC().Format(ReferenceTimeLayout)
+}
+
+// AssessedAt is the payload's frozen evidence-age reference time. It
+// refuses an absent, zero or non-canonical value.
+func (p Payload) AssessedAt() (time.Time, error) {
+	return parseReferenceTime(p.FreshnessAssessedAt)
+}
+
+// parseReferenceTime parses a frozen freshnessAssessedAt: an instant in
+// ReferenceTimeLayout exactly (UTC, nine fractional digits), not zero.
+func parseReferenceTime(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, errors.New("freshnessAssessedAt is required")
+	}
+	t, err := time.Parse(ReferenceTimeLayout, s)
+	switch {
+	case err != nil:
+		return time.Time{}, fmt.Errorf("freshnessAssessedAt %q is not RFC 3339 UTC with nine fractional digits", bounded(s))
+	case t.IsZero():
+		return time.Time{}, errors.New("freshnessAssessedAt is the zero time")
+	case FormatReferenceTime(t) != s:
+		return time.Time{}, fmt.Errorf("freshnessAssessedAt %q is not in canonical form (%s)", bounded(s), FormatReferenceTime(t))
+	}
+	return t, nil
 }
 
 // Age is the payload's frozen maxEvidenceAge. It refuses an absent,
@@ -112,10 +166,12 @@ func bounded(s string) string {
 
 // CheckPackageConsistency is package consistency validation: it decodes the
 // payload of in strictly and requires its frozen maxEvidenceAge to be the
-// provider record's (in.MaxEvidenceAge, from inputs.maxEvidenceAge). It
-// reads only in. It is not cryptographic verification: values that agree
-// prove neither the package's origin nor that it is unchanged since it
-// was signed; only the signature and the run's receipt do.
+// provider record's (in.MaxEvidenceAge, from inputs.maxEvidenceAge) and its
+// frozen freshnessAssessedAt to be the same instant, to the nanosecond, as
+// the record's evaluatedAt (in.At). It reads only in. It is not
+// cryptographic verification: values that agree prove neither the
+// package's origin nor that it is unchanged since it was signed; only the
+// signature and the run's receipt do.
 func CheckPackageConsistency(in provider.ReportingInput) (Payload, error) {
 	p, err := decodePayload(in.PayloadVersion, in.Payload)
 	if err != nil {
@@ -127,6 +183,13 @@ func CheckPackageConsistency(in provider.ReportingInput) (Payload, error) {
 	}
 	if age != in.MaxEvidenceAge {
 		return Payload{}, fmt.Errorf("%s payload: the frozen maxEvidenceAge %s is not the provider record's %s, so the package is not consistent", Contract, p.MaxEvidenceAge, in.MaxEvidenceAge)
+	}
+	at, err := p.AssessedAt()
+	if err != nil {
+		return Payload{}, fmt.Errorf("%s payload: %w", Contract, err)
+	}
+	if in.At.IsZero() || !at.Equal(in.At) {
+		return Payload{}, fmt.Errorf("%s payload: the frozen freshnessAssessedAt %s is not the provider record's evaluatedAt %s, so the package is not consistent", Contract, p.FreshnessAssessedAt, FormatReferenceTime(in.At))
 	}
 	return p, nil
 }
@@ -163,6 +226,36 @@ func ReadCapture(raw []byte, readers collector.CaptureReaders) (collector.Captur
 // unknown member, no data after the payload, the payload's own version
 // equal to the header's, and every rule of validate.
 func decodePayload(version int, raw json.RawMessage) (Payload, error) {
+	p, err := decodeMembers(version, raw)
+	if err != nil {
+		return Payload{}, err
+	}
+	if err := p.validate(); err != nil {
+		return Payload{}, fmt.Errorf("%s payload: %w", Contract, err)
+	}
+	return p, nil
+}
+
+// decodeCollected decodes a collected payload that the in-tree run has not
+// yet frozen: decodePayload's rules except that freshnessAssessedAt must
+// be absent.
+func decodeCollected(raw json.RawMessage) (Payload, error) {
+	p, err := decodeMembers(CaptureVersion, raw)
+	if err != nil {
+		return Payload{}, err
+	}
+	if p.FreshnessAssessedAt != "" {
+		return Payload{}, fmt.Errorf("%s payload: freshnessAssessedAt is frozen already (%s); it is frozen once", Contract, bounded(p.FreshnessAssessedAt))
+	}
+	if err := p.validateCollected(); err != nil {
+		return Payload{}, fmt.Errorf("%s payload: %w", Contract, err)
+	}
+	return p, nil
+}
+
+// decodeMembers decodes a payload's members strictly, without the rules
+// of validate.
+func decodeMembers(version int, raw json.RawMessage) (Payload, error) {
 	if version != CaptureVersion {
 		return Payload{}, fmt.Errorf("%s payload version %d is not read by this build (it reads %d)", Contract, version, CaptureVersion)
 	}
@@ -178,20 +271,32 @@ func decodePayload(version int, raw json.RawMessage) (Payload, error) {
 	if p.PayloadVersion != version {
 		return Payload{}, fmt.Errorf("%s payload: payloadVersion %d is not the header's %d", Contract, p.PayloadVersion, version)
 	}
-	if err := p.validate(); err != nil {
-		return Payload{}, fmt.Errorf("%s payload: %w", Contract, err)
-	}
 	return p, nil
 }
 
 // encodePayload is the payload of a collection with the run's frozen
-// effective maxEvidenceAge, compact, as a capture envelope retains it. It
-// refuses a payload the decoder would refuse. Reporting.Collect and
-// Extractor.Extract call it; only test registries install them (readers
-// before writers).
-func encodePayload(c Collection, maxEvidenceAge time.Duration) (json.RawMessage, error) {
+// effective maxEvidenceAge and evidence-age reference time, compact, as a
+// capture envelope retains it. It refuses a payload the decoder would
+// refuse. Reporting.FreezeReferenceTime and Extractor.Extract call it;
+// only test registries install them (readers before writers).
+func encodePayload(c Collection, maxEvidenceAge time.Duration, assessedAt time.Time) (json.RawMessage, error) {
 	p := Payload{PayloadVersion: CaptureVersion, MaxEvidenceAge: maxEvidenceAge.String(), Collection: c}
+	if !assessedAt.IsZero() {
+		p.FreshnessAssessedAt = FormatReferenceTime(assessedAt)
+	}
 	if err := p.validate(); err != nil {
+		return nil, fmt.Errorf("%s payload: %w", Contract, err)
+	}
+	return json.Marshal(p)
+}
+
+// encodeCollected is a collected payload that the in-tree run has not yet
+// frozen: encodePayload without freshnessAssessedAt. Reporting.Collect
+// returns it, and Reporting.FreezeReferenceTime completes it. The decoder
+// refuses it.
+func encodeCollected(c Collection, maxEvidenceAge time.Duration) (json.RawMessage, error) {
+	p := Payload{PayloadVersion: CaptureVersion, MaxEvidenceAge: maxEvidenceAge.String(), Collection: c}
+	if err := p.validateCollected(); err != nil {
 		return nil, fmt.Errorf("%s payload: %w", Contract, err)
 	}
 	return json.Marshal(p)
@@ -238,8 +343,19 @@ var (
 // (CheckPackageConsistency adds it): a positive canonical maxEvidenceAge, every
 // list is present and in canonical order, every report is named by a use, every correlated
 // report is evidence for its use, each status is consistent with its
-// reasons and reports, and no provenance member is stated as known.
+// reasons and reports, and no provenance member is stated as known; and a
+// canonical freshnessAssessedAt (AssessedAt).
 func (p Payload) validate() error {
+	if _, err := p.AssessedAt(); err != nil {
+		return err
+	}
+	return p.validateCollected()
+}
+
+// validateCollected is validate without freshnessAssessedAt: the rules a
+// collected payload holds before the in-tree run freezes its reference
+// time.
+func (p Payload) validateCollected() error {
 	if _, err := p.Age(); err != nil {
 		return err
 	}
