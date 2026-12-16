@@ -448,7 +448,7 @@ func (l *live) hxCurrentStatus(binding string, run *v1alpha1.AssessmentRun) {
 	if after := runs(); !slices.Equal(before, after) {
 		l.t.Fatalf("runs of %s changed with the expiry: before %v, after %v", binding, before, after)
 	}
-	l.record("current status Expired without a run", map[string]any{"binding": binding, "run": run.Name, "current": got})
+	l.record("current status Expired without a run", map[string]any{"binding": binding, "run": run.Name, "current": toJSON(got)})
 	setAge("2h")
 }
 
