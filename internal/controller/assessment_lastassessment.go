@@ -54,10 +54,12 @@ import (
 //     start has observation continuity. A basis run started by another
 //     process (before a restart or a leader change) is Unknown: equal
 //     digests alone do not prove that nothing changed while no controller
-//     observed the inputs.
+//     observed the inputs. A change or an expiry that durable records and
+//     the present inputs establish still shows as Changed or Expired.
+//   - Counts are current only when the summary proves the source
+//     evaluation times behind them (unprovenFreshness).
 //
-// Minimal parts that later tasks verify fully: the Changed comparison
-// (task 3.4), the expiry (task 3.5) and the restart behavior (task 4.1).
+// The restart behavior is verified fully by task 4.1.
 
 // reportingKind is how evaluate derives a binding's current status.
 type reportingKind int
@@ -294,6 +296,11 @@ func deriveBasis(in basisInput) *v1alpha1.CurrentEvidence {
 	}
 
 	rec := run.Status.Applicability
+	// discontinuous says why this process cannot show that the basis
+	// still applies. It ranks below Changed and Expired: those follow from
+	// durable records and present inputs alone, so a restart never hides
+	// them (design Decision 7).
+	var discontinuous string
 	switch {
 	case unusable != "":
 	case rec == nil:
@@ -313,14 +320,13 @@ func deriveBasis(in basisInput) *v1alpha1.CurrentEvidence {
 		switch {
 		case in.present == nil:
 			unknown = in.why
-		case !continuous:
-			unknown = fmt.Sprintf("this controller process did not observe the inputs of the basis run %s continuously since its start, so equal inputs do not prove that it still applies", run.Name)
 		case in.ageErr != nil:
 			unknown = "the binding's maxEvidenceAge is not valid: " + in.ageErr.Error()
-		case sum.Evidence.Attributable > 0 && sum.OldestEvaluation == nil:
-			unknown = fmt.Sprintf("the basis run %s records attributable evidence without a source evaluation time", run.Name)
-		case sum.OldestEvaluation != nil && basis.EarliestExpiry == nil:
-			unknown = fmt.Sprintf("the basis run %s recorded maxEvidenceAge %q, which is not valid", run.Name, rec.MaxEvidenceAge)
+		default:
+			unknown = unprovenFreshness(run, basis.EarliestExpiry)
+		}
+		if !continuous {
+			discontinuous = fmt.Sprintf("this controller process did not observe the inputs of the basis run %s continuously since its start, so equal inputs do not prove that it still applies", run.Name)
 		}
 	}
 
@@ -338,6 +344,8 @@ func deriveBasis(in basisInput) *v1alpha1.CurrentEvidence {
 		basis.Reason = boundReason(fmt.Sprintf("the oldest source evaluation of the basis run %s (%s) is older than the evidence-age limit since %s",
 			run.Name, sum.OldestEvaluation.UTC().Format(time.RFC3339), basis.EarliestExpiry.UTC().Format(time.RFC3339)))
 		cur.NextExpiry = basis.EarliestExpiry.DeepCopy()
+	case discontinuous != "":
+		basis.State, basis.Reason = v1alpha1.BasisUnknown, boundReason(discontinuous)
 	default:
 		basis.State = v1alpha1.BasisUsable
 		cur.Evidence, cur.Outcomes, cur.OldestEvaluation = sum.Evidence, sum.Outcomes, sum.OldestEvaluation.DeepCopy()
@@ -351,6 +359,42 @@ func deriveBasis(in basisInput) *v1alpha1.CurrentEvidence {
 		}
 	}
 	return cur
+}
+
+// unprovenFreshness says why the summary of the closed basis run does not
+// prove the source evaluation times of the counts it would show as
+// current (design Decision 5), or "" when it does.
+//
+// The provider contracts define the times a summary records: a
+// registered evaluator's evaluated time is the source evaluation time of
+// attributable evidence (protocol v1), and in-tree evaluators attribute
+// only evidence with a proven evaluation time (Trivy's processedAt is
+// never one, so Trivy evidence stays unresolved). The host keeps only
+// attributable evidence evaluated no later than the run's evaluation
+// time, its closure, and records the oldest such time. A summary is
+// therefore usable only when its counts and that time agree: every
+// outcome counts one attributable observation, an attributable
+// observation has an oldest source evaluation time and nothing else has
+// one, that time is not after the closure, and the recorded
+// maxEvidenceAge gives it an expiry. Anything else is metadata that
+// cannot establish freshness, and the basis is Unknown; nothing is
+// reconstructed from present state.
+func unprovenFreshness(run *v1alpha1.AssessmentRun, expiry *metav1.Time) string {
+	sum, w := run.Status.Summary, run.Status.Window
+	e, o := sum.Evidence, sum.Outcomes
+	switch {
+	case o.Pass+o.Fail+o.Error+o.Skip+o.AcceptedRisk+o.NotApplicable+o.Unknown != e.Attributable:
+		return fmt.Sprintf("the basis run %s records outcome counts that do not equal its %d attributable observations", run.Name, e.Attributable)
+	case e.Attributable > 0 && sum.OldestEvaluation == nil:
+		return fmt.Sprintf("the basis run %s records attributable evidence without a source evaluation time", run.Name)
+	case e.Attributable == 0 && sum.OldestEvaluation != nil:
+		return fmt.Sprintf("the basis run %s records a source evaluation time without attributable evidence", run.Name)
+	case sum.OldestEvaluation != nil && (w == nil || w.Closed == nil || sum.OldestEvaluation.After(w.Closed.Time)):
+		return fmt.Sprintf("the basis run %s records a source evaluation time after its closure", run.Name)
+	case sum.OldestEvaluation != nil && expiry == nil:
+		return fmt.Sprintf("the basis run %s recorded maxEvidenceAge %q, which is not valid", run.Name, run.Status.Applicability.MaxEvidenceAge)
+	}
+	return ""
 }
 
 // basisExpiry is the earliest expiry of the basis: the earlier of the

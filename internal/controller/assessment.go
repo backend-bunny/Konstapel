@@ -254,10 +254,14 @@ func (r *AssessmentReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	// snapshot tick), or when the next run is due.
 	var after time.Duration
 	expiry := ptrTime(current.NextExpiry)
-	if current.Basis != nil && !expiry.After(now) {
-		// An Expired basis keeps its passed expiry queryable; it is never
-		// requeued again (no busy loop).
-		expiry = time.Time{}
+	if current.Basis != nil {
+		// A last-assessment basis expires at its earliest expiry in every
+		// state, also while it is Unknown (for example after a restart)
+		// and shows no nextExpiry. An Expired basis keeps its passed
+		// expiry queryable; it is never requeued again (no busy loop).
+		if expiry = ptrTime(current.Basis.EarliestExpiry); !expiry.After(now) {
+			expiry = time.Time{}
+		}
 	}
 	for _, t := range []time.Time{nextDue, expiry, coverageExpiry(current.Coverage)} {
 		if !t.IsZero() {

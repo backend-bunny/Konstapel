@@ -62,6 +62,13 @@ func wantBasis(t *testing.T, cur *v1alpha1.CurrentEvidence, state v1alpha1.Curre
 	if state != v1alpha1.BasisExpired && cur.NextExpiry != nil {
 		t.Fatalf("a %s basis has an expiry %v", state, cur.NextExpiry)
 	}
+	// Every consumer of the status reads the counts as unavailable: the
+	// metrics projection marks the view (projected unknown, counts
+	// omitted); the policy preview judges it by its basis state
+	// (internal/preview).
+	if v := observability.CurrentFromStatus(cur); v == nil || !v.Unavailable {
+		t.Fatalf("a %s basis is available to the metrics projection", state)
+	}
 }
 
 // freshExtEnv is an external environment whose provider reports evidence

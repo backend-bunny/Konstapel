@@ -50,9 +50,10 @@ func consistent(o publication.OutcomeCounts, attributable int) bool {
 }
 
 // projectCurrent projects current evidence at now. Expired evidence is
-// unknown until the owner re-evaluates it.
+// unknown until the owner re-evaluates it, and so is a last-assessment
+// basis that is not Usable: its counts are omitted, never zero.
 func projectCurrent(c *CurrentView, now time.Time) viewProjection {
-	if c == nil || (c.ValidUntil != nil && !now.Before(*c.ValidUntil)) {
+	if c == nil || c.Unavailable || (c.ValidUntil != nil && !now.Before(*c.ValidUntil)) {
 		return viewProjection{status: AssessmentUnknown}
 	}
 	return projectSummary(c.Summary)
@@ -94,7 +95,8 @@ func CurrentFromStatus(c *v1alpha1.CurrentEvidence) *CurrentView {
 	if c == nil {
 		return nil
 	}
-	v := &CurrentView{Summary: Summary{Evidence: evidenceFromStatus(c.Evidence), Outcomes: outcomesFromStatus(c.Outcomes), OldestEvaluated: timeOf(c.OldestEvaluation)}}
+	v := &CurrentView{Summary: Summary{Evidence: evidenceFromStatus(c.Evidence), Outcomes: outcomesFromStatus(c.Outcomes), OldestEvaluated: timeOf(c.OldestEvaluation)},
+		Unavailable: c.Basis != nil && c.Basis.State != v1alpha1.BasisUsable}
 	if c.NextExpiry != nil {
 		t := c.NextExpiry.Time
 		v.ValidUntil = &t
