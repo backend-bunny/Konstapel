@@ -90,6 +90,20 @@ func partial(s map[string]float64, binding string) string {
 	return ""
 }
 
+// currentSettled reports whether the binding's current assessment view is
+// computed from recorded evidence: it is not unknown and has check series.
+func currentSettled(s map[string]float64, binding string) bool {
+	unknown := fmt.Sprintf("konstapel_binding_assessment_status{binding=%q,status=\"unknown\",view=\"current\"}", binding)
+	checks := fmt.Sprintf("konstapel_binding_assessment_checks{binding=%q,", binding)
+	has := false
+	for k := range s {
+		if strings.HasPrefix(k, checks) && strings.HasSuffix(k, "view=\"current\"}") {
+			has = true
+		}
+	}
+	return has && s[unknown] == 0
+}
+
 func ownersReady(s map[string]float64) bool {
 	for _, d := range []string{"targeting", "assessment", "evidence_storage"} {
 		if s[fmt.Sprintf("konstapel_observation_ready{domain=%q}", d)] != 1 {
@@ -150,11 +164,21 @@ func TestLiveLeaderObservability(t *testing.T) {
 		}
 	})
 	l.waitReady(binding, 1)
+	// The successor rebuilds the series from the API, so the snapshot to
+	// compare with must come from a settled binding. The assessment owner
+	// records status.assessment.current some time after EngineReady; until
+	// then the current view is unknown and has no check series, while the
+	// successor reads the recorded evidence. Wait for that status, then for
+	// the leader's scrape to show the current view computed from it.
+	l.eventually(binding+" assessment current evidence recorded", func() (bool, string) {
+		b := l.binding(binding)
+		return b.Status.Assessment != nil && b.Status.Assessment.Current != nil, toJSON(b.Status)
+	})
 	var before map[string]float64
-	l.eventually("the leader's projections ready with the binding", func() (bool, string) {
+	l.eventually("the leader's projections ready with the settled binding", func() (bool, string) {
 		s := liveSeries(t, hubA)
 		before = bindingSeries(s, binding)
-		return ownersReady(s) && partial(s, binding) == "" && len(before) > 0, fmt.Sprint(s)
+		return ownersReady(s) && partial(s, binding) == "" && len(before) > 0 && currentSettled(before, binding), fmt.Sprint(s)
 	})
 	termA, ok := hubA.Term()
 	if !ok {
