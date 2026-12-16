@@ -53,7 +53,7 @@ func consistent(o publication.OutcomeCounts, attributable int) bool {
 // unknown until the owner re-evaluates it, and so is a last-assessment
 // basis that is not Usable: its counts are omitted, never zero.
 func projectCurrent(c *CurrentView, now time.Time) viewProjection {
-	if c == nil || c.Unavailable || (c.ValidUntil != nil && !now.Before(*c.ValidUntil)) {
+	if c == nil || c.unavailable() || (c.ValidUntil != nil && !now.Before(*c.ValidUntil)) {
 		return viewProjection{status: AssessmentUnknown}
 	}
 	return projectSummary(c.Summary)
@@ -97,11 +97,36 @@ func CurrentFromStatus(c *v1alpha1.CurrentEvidence) *CurrentView {
 	}
 	v := &CurrentView{Summary: Summary{Evidence: evidenceFromStatus(c.Evidence), Outcomes: outcomesFromStatus(c.Outcomes), OldestEvaluated: timeOf(c.OldestEvaluation)},
 		Unavailable: c.Basis != nil && c.Basis.State != v1alpha1.BasisUsable}
+	if c.Basis != nil {
+		v.LastAssessment = &LastAssessment{State: basisStateOf(c.Basis.State), Closed: timeOf(c.Basis.Closed)}
+		if v.LastAssessment.State == BasisNoAssessment {
+			v.LastAssessment.Closed = nil
+		}
+	}
 	if c.NextExpiry != nil {
 		t := c.NextExpiry.Time
 		v.ValidUntil = &t
 	}
 	return v
+}
+
+// basisStateOf renames a recorded basis state to its label token. A state
+// this version does not know is unknown, never usable.
+func basisStateOf(s v1alpha1.CurrentBasisState) BasisState {
+	switch s {
+	case v1alpha1.BasisUsable:
+		return BasisUsable
+	case v1alpha1.BasisExpired:
+		return BasisExpired
+	case v1alpha1.BasisChanged:
+		return BasisChanged
+	case v1alpha1.BasisUnusable:
+		return BasisUnusable
+	case v1alpha1.BasisNoAssessment:
+		return BasisNoAssessment
+	default:
+		return BasisUnknown
+	}
 }
 
 // ClosedFromRun adapts a closed full-binding run. Namespace-scope and

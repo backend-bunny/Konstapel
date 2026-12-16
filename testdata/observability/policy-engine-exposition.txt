@@ -1,0 +1,213 @@
+# HELP konstapel_binding_assessment_checks Expected check instances per display state; the states sum to the view's known inventory.
+# TYPE konstapel_binding_assessment_checks gauge
+konstapel_binding_assessment_checks{binding="alpha",state="accepted_risk",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="accepted_risk",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="error",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="error",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="fail",view="current"} 1
+konstapel_binding_assessment_checks{binding="alpha",state="fail",view="latest_closed"} 2
+konstapel_binding_assessment_checks{binding="alpha",state="missing",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="missing",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="out_of_scope",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="out_of_scope",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="pass",view="current"} 3
+konstapel_binding_assessment_checks{binding="alpha",state="pass",view="latest_closed"} 2
+konstapel_binding_assessment_checks{binding="alpha",state="rejected",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="rejected",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="skip",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="skip",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="unknown",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="unknown",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="unresolved",view="current"} 0
+konstapel_binding_assessment_checks{binding="alpha",state="unresolved",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="accepted_risk",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="error",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="fail",view="latest_closed"} 2
+konstapel_binding_assessment_checks{binding="beta",state="missing",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="out_of_scope",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="pass",view="latest_closed"} 2
+konstapel_binding_assessment_checks{binding="beta",state="rejected",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="skip",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="unknown",view="latest_closed"} 0
+konstapel_binding_assessment_checks{binding="beta",state="unresolved",view="latest_closed"} 0
+# HELP konstapel_binding_assessment_complete 1 when every expected observation in the view is attributable, otherwise 0.
+# TYPE konstapel_binding_assessment_complete gauge
+konstapel_binding_assessment_complete{binding="alpha",view="current"} 1
+konstapel_binding_assessment_complete{binding="alpha",view="latest_closed"} 1
+konstapel_binding_assessment_complete{binding="beta",view="latest_closed"} 1
+# HELP konstapel_binding_assessment_interval_seconds Effective scheduled assessment cadence.
+# TYPE konstapel_binding_assessment_interval_seconds gauge
+konstapel_binding_assessment_interval_seconds{binding="alpha"} 3600
+konstapel_binding_assessment_interval_seconds{binding="beta"} 3600
+konstapel_binding_assessment_interval_seconds{binding="gamma"} 3600
+# HELP konstapel_binding_assessment_status One-hot summary availability per view: known, no_targets, no_assessment or unknown.
+# TYPE konstapel_binding_assessment_status gauge
+konstapel_binding_assessment_status{binding="alpha",status="known",view="current"} 1
+konstapel_binding_assessment_status{binding="alpha",status="known",view="latest_closed"} 1
+konstapel_binding_assessment_status{binding="alpha",status="no_assessment",view="current"} 0
+konstapel_binding_assessment_status{binding="alpha",status="no_assessment",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="alpha",status="no_targets",view="current"} 0
+konstapel_binding_assessment_status{binding="alpha",status="no_targets",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="alpha",status="unknown",view="current"} 0
+konstapel_binding_assessment_status{binding="alpha",status="unknown",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="beta",status="known",view="current"} 0
+konstapel_binding_assessment_status{binding="beta",status="known",view="latest_closed"} 1
+konstapel_binding_assessment_status{binding="beta",status="no_assessment",view="current"} 0
+konstapel_binding_assessment_status{binding="beta",status="no_assessment",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="beta",status="no_targets",view="current"} 0
+konstapel_binding_assessment_status{binding="beta",status="no_targets",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="beta",status="unknown",view="current"} 1
+konstapel_binding_assessment_status{binding="beta",status="unknown",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="gamma",status="known",view="current"} 0
+konstapel_binding_assessment_status{binding="gamma",status="known",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="gamma",status="no_assessment",view="current"} 0
+konstapel_binding_assessment_status{binding="gamma",status="no_assessment",view="latest_closed"} 1
+konstapel_binding_assessment_status{binding="gamma",status="no_targets",view="current"} 0
+konstapel_binding_assessment_status{binding="gamma",status="no_targets",view="latest_closed"} 0
+konstapel_binding_assessment_status{binding="gamma",status="unknown",view="current"} 1
+konstapel_binding_assessment_status{binding="gamma",status="unknown",view="latest_closed"} 0
+# HELP konstapel_binding_collection_timeout_seconds Configured collection limit, used with the overdue grace period.
+# TYPE konstapel_binding_collection_timeout_seconds gauge
+konstapel_binding_collection_timeout_seconds{binding="alpha"} 300
+konstapel_binding_collection_timeout_seconds{binding="beta"} 300
+konstapel_binding_collection_timeout_seconds{binding="gamma"} 300
+# HELP konstapel_binding_current_evidence_expiry_timestamp_seconds When the oldest attributable current evidence exceeds the evidence-age limit; from then on the current view is unknown until re-evaluated.
+# TYPE konstapel_binding_current_evidence_expiry_timestamp_seconds gauge
+konstapel_binding_current_evidence_expiry_timestamp_seconds{binding="alpha"} 1.7945748e+09
+konstapel_binding_current_evidence_expiry_timestamp_seconds{binding="beta"} 1.79457114e+09
+# HELP konstapel_binding_last_closed_timestamp_seconds Closure time of the latest full-binding run, including incomplete and diagnostic closures.
+# TYPE konstapel_binding_last_closed_timestamp_seconds gauge
+konstapel_binding_last_closed_timestamp_seconds{binding="alpha"} 1.79457e+09
+konstapel_binding_last_closed_timestamp_seconds{binding="beta"} 1.79457e+09
+# HELP konstapel_binding_max_evidence_age_seconds Effective evidence-age limit.
+# TYPE konstapel_binding_max_evidence_age_seconds gauge
+konstapel_binding_max_evidence_age_seconds{binding="alpha"} 7200
+konstapel_binding_max_evidence_age_seconds{binding="beta"} 7200
+konstapel_binding_max_evidence_age_seconds{binding="gamma"} 7200
+# HELP konstapel_binding_oldest_evaluation_timestamp_seconds Oldest attributable source evaluation time in the view.
+# TYPE konstapel_binding_oldest_evaluation_timestamp_seconds gauge
+konstapel_binding_oldest_evaluation_timestamp_seconds{binding="alpha",view="current"} 1.7945706e+09
+# HELP konstapel_binding_scheduled_due_timestamp_seconds Earliest outstanding scheduled due time, or the next due time when none is outstanding.
+# TYPE konstapel_binding_scheduled_due_timestamp_seconds gauge
+konstapel_binding_scheduled_due_timestamp_seconds{binding="alpha"} 1.7945736e+09
+konstapel_binding_scheduled_due_timestamp_seconds{binding="beta"} 1.7945736e+09
+konstapel_binding_scheduled_due_timestamp_seconds{binding="gamma"} 1.7945736e+09
+# HELP konstapel_binding_snapshot_collection_started_timestamp_seconds Collection start of the latest closed full-binding run.
+# TYPE konstapel_binding_snapshot_collection_started_timestamp_seconds gauge
+konstapel_binding_snapshot_collection_started_timestamp_seconds{binding="alpha"} 1.7945697e+09
+konstapel_binding_snapshot_collection_started_timestamp_seconds{binding="beta"} 1.7945697e+09
+# HELP konstapel_observation_enabled 1 when the observation domain's feature is enabled and expected to report, 0 when disabled.
+# TYPE konstapel_observation_enabled gauge
+konstapel_observation_enabled{domain="assessment"} 1
+konstapel_observation_enabled{domain="bundle_resolution"} 0
+konstapel_observation_enabled{domain="evidence_storage"} 0
+konstapel_observation_enabled{domain="targeting"} 0
+# HELP konstapel_observation_ready 1 when this replica holds an enabled domain's synchronized leader projection within its maximum age, otherwise 0.
+# TYPE konstapel_observation_ready gauge
+konstapel_observation_ready{domain="assessment"} 1
+konstapel_observation_ready{domain="bundle_resolution"} 0
+konstapel_observation_ready{domain="evidence_storage"} 0
+konstapel_observation_ready{domain="targeting"} 0
+# HELP konstapel_observation_updated_timestamp_seconds Unix time the owner produced the domain's current projection from synchronized state.
+# TYPE konstapel_observation_updated_timestamp_seconds gauge
+konstapel_observation_updated_timestamp_seconds{domain="assessment"} 1.7945712e+09
+# HELP konstapel_operation_attempts_total Completed attempts of a bounded operation; each retry is a separate attempt.
+# TYPE konstapel_operation_attempts_total counter
+konstapel_operation_attempts_total{operation="bundle_resolution",result="failure"} 0
+konstapel_operation_attempts_total{operation="bundle_resolution",result="success"} 0
+konstapel_operation_attempts_total{operation="evidence_cleanup",result="failure"} 0
+konstapel_operation_attempts_total{operation="evidence_cleanup",result="success"} 0
+konstapel_operation_attempts_total{operation="evidence_publication",result="failure"} 0
+konstapel_operation_attempts_total{operation="evidence_publication",result="success"} 0
+# HELP konstapel_operation_duration_seconds Duration of completed attempts of a bounded operation.
+# TYPE konstapel_operation_duration_seconds histogram
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="0.05"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="0.1"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="0.25"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="0.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="1"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="2.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="5"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="10"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="30"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="60"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="120"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="300"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="failure",le="+Inf"} 0
+konstapel_operation_duration_seconds_sum{operation="bundle_resolution",result="failure"} 0
+konstapel_operation_duration_seconds_count{operation="bundle_resolution",result="failure"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="0.05"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="0.1"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="0.25"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="0.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="1"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="2.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="5"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="10"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="30"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="60"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="120"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="300"} 0
+konstapel_operation_duration_seconds_bucket{operation="bundle_resolution",result="success",le="+Inf"} 0
+konstapel_operation_duration_seconds_sum{operation="bundle_resolution",result="success"} 0
+konstapel_operation_duration_seconds_count{operation="bundle_resolution",result="success"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="0.05"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="0.1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="0.25"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="0.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="2.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="10"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="30"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="60"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="120"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="300"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="failure",le="+Inf"} 0
+konstapel_operation_duration_seconds_sum{operation="evidence_cleanup",result="failure"} 0
+konstapel_operation_duration_seconds_count{operation="evidence_cleanup",result="failure"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="0.05"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="0.1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="0.25"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="0.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="2.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="10"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="30"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="60"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="120"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="300"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_cleanup",result="success",le="+Inf"} 0
+konstapel_operation_duration_seconds_sum{operation="evidence_cleanup",result="success"} 0
+konstapel_operation_duration_seconds_count{operation="evidence_cleanup",result="success"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="0.05"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="0.1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="0.25"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="0.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="2.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="10"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="30"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="60"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="120"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="300"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="failure",le="+Inf"} 0
+konstapel_operation_duration_seconds_sum{operation="evidence_publication",result="failure"} 0
+konstapel_operation_duration_seconds_count{operation="evidence_publication",result="failure"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="0.05"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="0.1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="0.25"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="0.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="1"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="2.5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="5"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="10"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="30"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="60"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="120"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="300"} 0
+konstapel_operation_duration_seconds_bucket{operation="evidence_publication",result="success",le="+Inf"} 0
+konstapel_operation_duration_seconds_sum{operation="evidence_publication",result="success"} 0
+konstapel_operation_duration_seconds_count{operation="evidence_publication",result="success"} 0

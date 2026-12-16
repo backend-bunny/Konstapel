@@ -111,6 +111,39 @@ type Summary struct {
 	OldestEvaluated *time.Time
 }
 
+// Basis names where a binding's current view comes from.
+type Basis string
+
+const (
+	// BasisContinuous: the owner observes the current view continuously
+	// (the policy-engine path; status.assessment.current has no basis).
+	BasisContinuous Basis = "continuous"
+	// BasisLastAssessment: the current view is the summary of the last
+	// full-binding assessment (status.assessment.current.basis).
+	BasisLastAssessment Basis = "last_assessment"
+)
+
+// BasisState is the label token of a last-assessment basis state
+// (v1alpha1.CurrentBasisState).
+type BasisState string
+
+const (
+	BasisUsable       BasisState = "usable"
+	BasisExpired      BasisState = "expired"
+	BasisChanged      BasisState = "changed"
+	BasisUnusable     BasisState = "unusable"
+	BasisUnknown      BasisState = "unknown"
+	BasisNoAssessment BasisState = "no_assessment"
+)
+
+// LastAssessment is the owner's last-assessment basis of a current view.
+type LastAssessment struct {
+	State BasisState
+	// Closed is the basis run's collection closure; nil when it never
+	// closed or no basis run exists.
+	Closed *time.Time
+}
+
 // CurrentView is the binding's current evidence.
 type CurrentView struct {
 	Summary
@@ -122,6 +155,23 @@ type CurrentView struct {
 	// (status.assessment.current.basis): its counts are unavailable, not
 	// zero, and the view is unknown.
 	Unavailable bool
+	// LastAssessment is the last-assessment basis; nil for a continuously
+	// observed view. A basis that is not usable makes the view unknown
+	// whatever Unavailable says.
+	LastAssessment *LastAssessment
+}
+
+// Basis reports where the current view comes from.
+func (c *CurrentView) Basis() Basis {
+	if c.LastAssessment != nil {
+		return BasisLastAssessment
+	}
+	return BasisContinuous
+}
+
+// unavailable reports whether the view's counts are unavailable.
+func (c *CurrentView) unavailable() bool {
+	return c.Unavailable || (c.LastAssessment != nil && c.LastAssessment.State != BasisUsable)
 }
 
 // ClosedRun is the latest closed full-binding run, including incomplete and
@@ -260,6 +310,15 @@ func (s AssessmentSnapshot) validate() error {
 		if r := b.LatestClosed; r != nil && r.Closed.Before(r.CollectionStarted) {
 			return fmt.Errorf("binding %s: run closed before it started", b.Binding.Name)
 		}
+		if c := b.Current; c != nil && c.LastAssessment != nil {
+			la := c.LastAssessment
+			if !slices.Contains(BasisStates, string(la.State)) {
+				return fmt.Errorf("binding %s: unknown basis state %q", b.Binding.Name, la.State)
+			}
+			if la.State == BasisNoAssessment && la.Closed != nil {
+				return fmt.Errorf("binding %s: a no_assessment basis has no closure", b.Binding.Name)
+			}
+		}
 	}
 	return nil
 }
@@ -312,6 +371,9 @@ func (s AssessmentSnapshot) clone() AssessmentSnapshot {
 	for i, b := range s.Bindings {
 		if b.Current != nil {
 			c := CurrentView{Summary: b.Current.Summary.clone(), ValidUntil: clonePtr(b.Current.ValidUntil), Unavailable: b.Current.Unavailable}
+			if la := b.Current.LastAssessment; la != nil {
+				c.LastAssessment = &LastAssessment{State: la.State, Closed: clonePtr(la.Closed)}
+			}
 			b.Current = &c
 		}
 		if b.LatestClosed != nil {

@@ -386,6 +386,19 @@ func (h *Hub) gather(now time.Time) []prometheus.Metric {
 			if b.Current != nil && b.Current.ValidUntil != nil {
 				gauge("konstapel_binding_current_evidence_expiry_timestamp_seconds", ts(*b.Current.ValidUntil), n)
 			}
+			if c := b.Current; c != nil {
+				for _, v := range basisValues {
+					gauge("konstapel_binding_current_basis", b2f(string(c.Basis()) == v), n, v)
+				}
+				if la := c.LastAssessment; la != nil {
+					for _, v := range BasisStates {
+						gauge("konstapel_binding_current_basis_state", b2f(string(la.State) == v), n, v)
+					}
+					if la.Closed != nil {
+						gauge("konstapel_binding_current_basis_closed_timestamp_seconds", ts(*la.Closed), n)
+					}
+				}
+			}
 			if r := b.LatestClosed; r != nil {
 				gauge("konstapel_binding_snapshot_collection_started_timestamp_seconds", ts(r.CollectionStarted), n)
 				gauge("konstapel_binding_last_closed_timestamp_seconds", ts(r.Closed), n)

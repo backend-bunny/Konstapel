@@ -1532,6 +1532,9 @@ contract, the state table and query examples.
 | `status.assessment.current` counts | `konstapel_binding_assessment_checks{view="current", state}` and `konstapel_binding_assessment_complete{view="current"}`, with `konstapel_binding_assessment_status{view="current"}` = `known` or `no_targets` |
 | No current evaluation yet, stale scope, lost inventory, or counts that do not add up | `konstapel_binding_assessment_status{status="unknown"}` and no counts |
 | `current.oldestEvaluation` / `current.nextExpiry` | `konstapel_binding_oldest_evaluation_timestamp_seconds{view="current"}` / `konstapel_binding_current_evidence_expiry_timestamp_seconds`; at the expiry the current view becomes `unknown` until the owner evaluates again |
+| `status.assessment.current` with no `basis` (continuous observation) | `konstapel_binding_current_basis{basis="continuous"}` = 1 |
+| `current.basis.state` | `konstapel_binding_current_basis{basis="last_assessment"}` = 1 and the one-hot `konstapel_binding_current_basis_state{state}`. If the state is not `Usable`, `konstapel_binding_assessment_status{view="current"}` is `unknown` and the current view has no counts |
+| `current.basis.closed` | `konstapel_binding_current_basis_closed_timestamp_seconds` in all basis states. It is absent when the basis run did not close |
 | Latest closed full-binding run of this binding object, including incomplete and diagnostic closures | `view="latest_closed"` series, `konstapel_binding_snapshot_collection_started_timestamp_seconds`, `konstapel_binding_last_closed_timestamp_seconds`; with no closed run, `status="no_assessment"` |
 | Namespace-scope request runs | never the `latest_closed` view |
 | `schedule.outstandingSince`, else the first scheduled time after `lastScheduled` | `konstapel_binding_scheduled_due_timestamp_seconds` (absent while never planned) |
@@ -1552,6 +1555,7 @@ Producer tests: `TestOwnerRecordsOldestSourceEvaluation`,
 `TestScheduledObligationsAreRecorded`, `TestLostCaptureLeavesObligationOutstanding`,
 `TestPublicationFailureAfterExportMeetsObligation`, `TestLatestClosedSelection`,
 `TestCurrentEvidenceExpiresAtOwnerDeadline`, `TestStalePassNeverCountsAsCurrentPass`,
+`TestPolicyEngineSeriesGainOnlyContinuousBasis`, `TestLastAssessmentBasisStatesProject`,
 `TestWarnCountsOnceAsUnknown` and the live `TestLiveObservability`.
 
 ## Integration sequence

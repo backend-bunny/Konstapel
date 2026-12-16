@@ -51,6 +51,21 @@ konstapel_binding_condition{binding="example",condition="Resolved",status="unkno
 # HELP konstapel_binding_created_timestamp_seconds Creation time of the current binding object with this name.
 # TYPE konstapel_binding_created_timestamp_seconds gauge
 konstapel_binding_created_timestamp_seconds{binding="example"} 0
+# HELP konstapel_binding_current_basis One-hot source of the current view: continuous observation or the last full-binding assessment. The owner does not observe a last-assessment view continuously.
+# TYPE konstapel_binding_current_basis gauge
+konstapel_binding_current_basis{basis="continuous",binding="example"} 0
+konstapel_binding_current_basis{basis="last_assessment",binding="example"} 0
+# HELP konstapel_binding_current_basis_closed_timestamp_seconds Closure time of the run that is the basis of a last-assessment current view.
+# TYPE konstapel_binding_current_basis_closed_timestamp_seconds gauge
+konstapel_binding_current_basis_closed_timestamp_seconds{binding="example"} 0
+# HELP konstapel_binding_current_basis_state One-hot state of a last-assessment basis. The current view is unknown and has no counts unless the state is usable.
+# TYPE konstapel_binding_current_basis_state gauge
+konstapel_binding_current_basis_state{binding="example",state="changed"} 0
+konstapel_binding_current_basis_state{binding="example",state="expired"} 0
+konstapel_binding_current_basis_state{binding="example",state="no_assessment"} 0
+konstapel_binding_current_basis_state{binding="example",state="unknown"} 0
+konstapel_binding_current_basis_state{binding="example",state="unusable"} 0
+konstapel_binding_current_basis_state{binding="example",state="usable"} 0
 # HELP konstapel_binding_current_evidence_expiry_timestamp_seconds When the oldest attributable current evidence exceeds the evidence-age limit; from then on the current view is unknown until re-evaluated.
 # TYPE konstapel_binding_current_evidence_expiry_timestamp_seconds gauge
 konstapel_binding_current_evidence_expiry_timestamp_seconds{binding="example"} 0

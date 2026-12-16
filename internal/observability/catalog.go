@@ -61,6 +61,10 @@ var (
 	conditionValues  = []string{"Resolved", "EngineReady"}
 	capabilityValues = []string{"policy_delivery", "assessment", "exceptions", "assessment_trivy"}
 	viewValues       = []string{"current", "latest_closed"}
+	basisValues      = []string{"continuous", "last_assessment"}
+	// BasisStates are the mutually exclusive states of a last-assessment
+	// basis (v1alpha1.CurrentBasisState), renamed to label tokens.
+	BasisStates = []string{"usable", "expired", "changed", "unusable", "unknown", "no_assessment"}
 	// AssessmentStatuses are the mutually exclusive summary availability states.
 	AssessmentStatuses = []string{"known", "no_targets", "no_assessment", "unknown"}
 	// CheckStates are the mutually exclusive display states of one expected
@@ -101,6 +105,7 @@ var (
 	condition  = Label{Name: "condition", Values: conditionValues}
 	capability = Label{Name: "capability", Values: capabilityValues}
 	view       = Label{Name: "view", Values: viewValues}
+	basis      = Label{Name: "basis", Values: basisValues}
 	operation  = Label{Name: "operation", Values: operationValues}
 	result     = Label{Name: "result", Values: resultValues}
 	phase      = Label{Name: "phase", Values: RecoveryPhases}
@@ -156,6 +161,15 @@ var Catalog = []Metric{
 	{Name: "konstapel_binding_current_evidence_expiry_timestamp_seconds", Type: Gauge, Unit: "seconds", Labels: []Label{binding}, Domain: DomainAssessment,
 		Help:         "When the oldest attributable current evidence exceeds the evidence-age limit; from then on the current view is unknown until re-evaluated.",
 		Availability: "While the assessment projection is fresh and ready and the owner records a next expiry for current evidence, including after it has passed.", Reset: bindingLifetime},
+	{Name: "konstapel_binding_current_basis", Type: Gauge, Labels: []Label{binding, basis}, Domain: DomainAssessment,
+		Help:         "One-hot source of the current view: continuous observation or the last full-binding assessment. The owner does not observe a last-assessment view continuously.",
+		Availability: "While the assessment projection is fresh and ready and the owner records current evidence for the binding.", Reset: bindingLifetime},
+	{Name: "konstapel_binding_current_basis_state", Type: Gauge, Labels: []Label{binding, Label{Name: "state", Values: BasisStates}}, Domain: DomainAssessment,
+		Help:         "One-hot state of a last-assessment basis. The current view is unknown and has no counts unless the state is usable.",
+		Availability: "While the assessment projection is fresh and ready, only for a binding whose current view comes from the last assessment.", Reset: bindingLifetime},
+	{Name: "konstapel_binding_current_basis_closed_timestamp_seconds", Type: Gauge, Unit: "seconds", Labels: []Label{binding}, Domain: DomainAssessment,
+		Help:         "Closure time of the run that is the basis of a last-assessment current view.",
+		Availability: "While the assessment projection is fresh and ready and the owner records a basis run that closed, in every basis state.", Reset: bindingLifetime},
 	{Name: "konstapel_binding_snapshot_collection_started_timestamp_seconds", Type: Gauge, Unit: "seconds", Labels: []Label{binding}, Domain: DomainAssessment,
 		Help:         "Collection start of the latest closed full-binding run.",
 		Availability: "Only after a full-binding run has closed.", Reset: bindingLifetime},
