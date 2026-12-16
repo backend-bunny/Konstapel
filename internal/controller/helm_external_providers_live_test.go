@@ -287,6 +287,13 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 	first := l.hxFinished(b.Name, "")
 	retained := dl.assessment("scheduled run", first)
 
+	// The binding's current status comes from that run (task 6.1): Usable
+	// with the run's own counts, then Expired once a smaller maxEvidenceAge
+	// puts the oldest observation out of age, with no further run. This
+	// runs before the leader is lost: the successor cannot prove observation
+	// continuity for a run it did not start.
+	l.hxCurrentStatus(b.Name, first)
+
 	// 8. Failover: the controller leader is lost between runs; the
 	// successor probes the registration and the next run completes.
 	leader := l.leaderPod(hxNS, "")
@@ -370,6 +377,79 @@ func (l *live) hxRegistrationReady(what, release string) {
 			got.Status.Identity != nil && got.Status.Identity.ReleaseDigest == release, toJSON(got.Status)
 	})
 	l.record(what, map[string]any{"registration": hxRegistration, "release": release})
+}
+
+// hxCurrentStatus checks the current status of a binding whose basis run
+// closed: Usable with the run's counts, then Expired without another run
+// after maxEvidenceAge is reduced below the age of the oldest observation.
+// It restores maxEvidenceAge, so later runs freeze the original limit.
+func (l *live) hxCurrentStatus(binding string, run *v1alpha1.AssessmentRun) {
+	l.t.Helper()
+	sum := run.Status.Summary
+	if sum == nil || sum.OldestEvaluation == nil {
+		l.t.Fatalf("the basis run %s has no summary with an oldest evaluation: %s", run.Name, toJSON(run.Status))
+	}
+	runs := func() []string {
+		var list v1alpha1.AssessmentRunList
+		if err := l.c.List(l.ctx, &list); err != nil {
+			l.t.Fatal(err)
+		}
+		var names []string
+		for i := range list.Items {
+			if list.Items[i].Spec.BindingRef.Name == binding {
+				names = append(names, list.Items[i].Name)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	basis := func(state v1alpha1.CurrentBasisState) func() (bool, string) {
+		return func() (bool, string) {
+			cur := l.binding(binding).Status.Assessment
+			if cur == nil || cur.Current == nil || cur.Current.Basis == nil {
+				return false, "no current basis yet"
+			}
+			c := cur.Current
+			if c.Basis.State != state || c.Basis.Run == nil || c.Basis.Run.Name != run.Name {
+				return false, toJSON(c)
+			}
+			if state == v1alpha1.BasisUsable && (c.Evidence != sum.Evidence || c.Outcomes != sum.Outcomes) {
+				return false, toJSON(c)
+			}
+			return true, ""
+		}
+	}
+	before := runs()
+	l.eventually("current status Usable with the basis run's counts", basis(v1alpha1.BasisUsable))
+	l.record("current status Usable", map[string]any{"binding": binding, "run": run.Name, "evidence": sum.Evidence, "outcomes": sum.Outcomes})
+
+	setAge := func(age v1alpha1.Duration) {
+		l.eventually("maxEvidenceAge updated to "+string(age), func() (bool, string) {
+			b := l.binding(binding)
+			b.Spec.Assessment.MaxEvidenceAge = age
+			if err := l.c.Update(l.ctx, b); err != nil {
+				return false, err.Error()
+			}
+			return true, ""
+		})
+	}
+	// The oldest observation was evaluated before the run closed, so one
+	// second is already out of age. Expired is a distinct state, so the
+	// wait cannot match the snapshot from before the update.
+	setAge("1s")
+	l.eventually("current status Expired after the maxEvidenceAge reduction", basis(v1alpha1.BasisExpired))
+	got := l.binding(binding).Status.Assessment.Current
+	if got.NextExpiry == nil || !got.NextExpiry.Time.Before(time.Now()) || got.Basis.Reason == "" {
+		l.t.Fatalf("an Expired basis keeps its passed nextExpiry and a reason: %s", toJSON(got))
+	}
+	// No run is created for the expiry: the set is unchanged now and after
+	// the controller had time to reconcile again.
+	time.Sleep(15 * time.Second)
+	if after := runs(); !slices.Equal(before, after) {
+		l.t.Fatalf("runs of %s changed with the expiry: before %v, after %v", binding, before, after)
+	}
+	l.record("current status Expired without a run", map[string]any{"binding": binding, "run": run.Name, "current": got})
+	setAge("2h")
 }
 
 // hxFinished waits for the named run (or the binding's first) to end:
