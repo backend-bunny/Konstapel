@@ -2672,6 +2672,114 @@ must be implemented, must pass and must be one of the release acceptance
 gates. It lands before the registration or with it. It never lands after
 it.
 
+### Use of Trivy packages
+
+Status: reader-only. No supported way exists to run a Trivy assessment.
+This section shows the one workflow that works today, which is the offline
+reading of a retained package. The reader release is release R of the
+[Trivy package reader](#trivy-package-reader). Reader-only support is not
+live integration support.
+
+**Provider usage.** Do not try to create a Trivy binding. The controller does
+not resolve it (`UnknownProvider`), and the bundle compatibility check
+refuses the content. The example manifests in
+[Trivy examples](examples/trivy/audit.yaml) show the future shape only.
+The producer support table keeps Trivy at "Not supported".
+
+No version of the
+Trivy Operator passes the producer compatibility gate (task 6.2). The
+project therefore adds no producer support entry.
+
+**External scanner ownership.** The Trivy Operator stays operator-owned
+software. The cluster owner installs, configures, upgrades and monitors it.
+Konstapel does not install, start or configure a scanner.
+
+It does not own a
+scanner database or a scan schedule. The Trivy bundle carries no scanner. A
+future writer reads the reports of the operator and does not change them.
+
+The operator decides when it makes a new report. Compare the report time to
+live with `maxEvidenceAge` ([Scan cadence](#scan-cadence-and-the-maximum-evidence-age)).
+
+**Package validation and offline replay.** Run these commands on a package
+directory. The commands read only the files of the package. They use no
+cluster, no registry and no clock.
+
+```sh
+konstapel replay --package PACKAGE_DIR
+echo "exit=$?"
+```
+
+For a Trivy package, the status `Recomputed` and exit status 0 mean that the
+frozen inputs reproduce the stored evaluation.
+
+Exit status 2 means the
+stored evaluation is valid and replay recomputed nothing. Exit status 1
+means that the package cannot be read, or that it is inconsistent. See
+[Replay of an in-tree package](#replay-of-an-in-tree-package-record-version-3)
+for every case.
+
+A replay never reads the current binding, the current time
+or the current scanner state.
+
+A stale report stays `Rejected`, also when it
+holds a finding. The reasons carry the label `previously reported; current
+evidence stale`. A report with an unproven scan time carries the label
+`reported; freshness unverified`. The label does not say that the scan is
+old ([Trivy outcomes](#trivy-outcomes-completeness-and-scan-cadence-partly-implemented)).
+
+**Validation compared with verification.** Storage validation and replay
+check that the package is consistent.
+
+They compare the checksums of the
+package and the values that the payload repeats from the provider record.
+Examples are `maxEvidenceAge` and the reference time.
+
+This check is not
+cryptographic verification. A person who changes both copies and the
+checksums passes it. Only the signature of the package and the receipt of
+the run detect such a change. Check the signature and the receipt with the
+workflow in [Evidence signing](integration/evidence-signing.md) before you
+trust a downloaded package.
+
+**Bundle verification.** The Trivy check bundle is unreleased. Nobody
+publishes or signs it. A controller refuses it as incompatible.
+
+The reproducible build and the verification through the production stack run
+only in tests (`TestTrivyBundleThroughTheStack`). See the
+[Trivy check bundle](policy-bundles.md#trivy-check-bundle-unreleased). Do not
+use a bundle with the `konstapel-trivy/v1` provider in a cluster.
+
+**Exceptions.** Exceptions do not apply to Trivy checks. A `SelfService`
+setting for a Trivy check is `InvalidConfiguration`, and the controller
+refuses a workload-selector `ComplianceException` for it. Risk acceptance
+for vulnerabilities is the work of the change
+`add-vulnerability-risk-governance`. See
+[Namespace projection](#namespace-projection) and
+[Self-service policy exceptions](integration/policy-exceptions.md).
+
+**Compatibility, deployment order and rollback.**
+
+- Release R is the first release that installs the reader. It is the oldest
+  compatible reader. A release before R refuses Trivy packages explicitly.
+- The writer is release R+1 or later. Deploy the reader release first. Deploy
+  a writer only after the project tests its packages against the released
+  reader.
+- A retained package stays readable by release R and later. The reader
+  refuses payload version 2, evaluator version 2 and contract
+  `konstapel-trivy/v2` explicitly ([Trivy package reader](#trivy-package-reader)).
+- A rollback from a writer release to release R removes the registration.
+  Trivy bindings then do not resolve.
+- Package readability does not make a rollback of the controller or the CRDs
+  safe. Check the compatibility of the controller and of the CRDs for each
+  rollback ([Rollback](#rollback)).
+
+**Executed workflow.** The project ran the replay command on real packages.
+Test code wrote the packages through the production publication path
+(`trivyBindingAndNamespacePackages`). The change tasks record the commands
+and the outputs. They are evidence of the reader only. They are not evidence
+of the Trivy Operator.
+
 ## Test-only boundary
 
 `internal/provider/reporttest` (`konstapel-reporttest/v1`) is a synthetic
