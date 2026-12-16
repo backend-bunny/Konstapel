@@ -2526,8 +2526,9 @@ storage validation, it does not require the evaluator version.
 `konstapel replay` uses the production registry. Its only in-tree reader is
 the Trivy package reader ([Trivy package reader](#trivy-package-reader)).
 The command therefore replays supported Trivy packages. It exits 1 for
-every other version 3 package ("provider ... is not installed"). The tests
-check the statuses with test-only packages and a test registry. They are
+every other version 3 package ("provider ... is not installed").
+
+The tests check the statuses with test-only packages and a test registry. They are
 `TestReplayCommandReadsInTreePackages` in `cmd/konstapel` and
 `TestInTreePackagesReplay` in `internal/provider/c2p`. The plugin converts a
 version 3 package's `capture.json` only under the conditions of
