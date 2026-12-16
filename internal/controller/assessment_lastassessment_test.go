@@ -168,8 +168,9 @@ func TestLastAssessmentCompleteRunIsUsable(t *testing.T) {
 	case !strings.HasPrefix(cur.Limitations[0], "based on the last assessment "+name+", closed ") || !strings.Contains(cur.Limitations[0], "not continuously observed"):
 		t.Fatalf("limitations %v", cur.Limitations)
 	}
-	if want := expiry.Sub(e.now) + time.Second; res.RequeueAfter != want {
-		t.Fatalf("requeue after %v, want the expiry %v", res.RequeueAfter, want)
+	// The expiry is later than the bounded recheck, which fires first.
+	if want := recheckAfter(string(e.bindingNamed("rep").UID)); expiry.Sub(e.now)+time.Second < want || res.RequeueAfter != want {
+		t.Fatalf("requeue after %v, want the recheck %v (the expiry is %v)", res.RequeueAfter, want, expiry)
 	}
 	after, _ := json.Marshal(e.run(name).Status)
 	if string(before) != string(after) {

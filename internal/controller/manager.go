@@ -388,10 +388,19 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 	}
 	pb := builder.ControllerManagedBy(mgr).Named("complianceprofile").
 		For(&v1alpha1.ComplianceProfile{}, builder.WithPredicates(predicate.GenerationChangedPredicate{}))
+	var assessmentBundleEvents chan event.GenericEvent
 	if bundles != nil {
+		// A channel source has one consumer: the binding and the
+		// assessment controllers each receive every event through a
+		// fan-out.
+		bindingBundleEvents := make(chan event.GenericEvent)
+		assessmentBundleEvents = make(chan event.GenericEvent)
+		if err := mgr.Add(&fanOutEvents{in: bundles.bindingEvents, outs: []chan<- event.GenericEvent{bindingBundleEvents, assessmentBundleEvents}}); err != nil {
+			return nil, err
+		}
 		// Source configuration, trust and referenced-object changes
 		// re-reconcile the affected profiles and their bindings.
-		bb = bb.WatchesRawSource(source.Channel(bundles.bindingEvents, handler.EnqueueRequestsFromMapFunc(bindingsForProfile(mgr.GetClient()))))
+		bb = bb.WatchesRawSource(source.Channel(bindingBundleEvents, handler.EnqueueRequestsFromMapFunc(bindingsForProfile(mgr.GetClient()))))
 		pb = pb.WatchesRawSource(source.Channel(bundles.profileEvents, &handler.EnqueueRequestForObject{}))
 	}
 	bc, err := bb.Build(br)
@@ -430,7 +439,7 @@ func NewManager(cfg *rest.Config, opts Options) (manager.Manager, error) {
 		// frozen registration's source endpoint.
 		extRuns = &ExternalCollection{Catalog: br.Providers, Dialer: ext.dialer(mgr, currentRuntime().ControllerNamespace), CombinedEvidence: ext.CombinedEvidence}
 	}
-	if err := setupAssessments(mgr, opts.Content, engine, reports, watches, assessmentEvents, br.Cluster, opts.EnginePoll, observeRun, attachmentStore, opts.CollectionLimits, extRuns); err != nil {
+	if err := setupAssessments(mgr, opts.Content, engine, reports, watches, assessmentEvents, br.Cluster, opts.EnginePoll, observeRun, attachmentStore, opts.CollectionLimits, extRuns, assessmentTriggers{BindingEvents: assessmentBundleEvents, Providers: opts.ExternalProviders.Enabled()}); err != nil {
 		return nil, err
 	}
 	if opts.ExternalProviders.Enabled() {

@@ -88,7 +88,7 @@ func runKey(r v1alpha1.AssessmentRun) string {
 // requeueOf is the reconciler's timer for a binding's status: the
 // earliest of the next due time, the current evidence expiry and the
 // current coverage expiry, plus a second.
-func requeueOf(a *v1alpha1.BindingAssessmentStatus, now time.Time) time.Duration {
+func requeueOf(a *v1alpha1.BindingAssessmentStatus, uid string, now time.Time) time.Duration {
 	var after time.Duration
 	var due time.Time
 	if a.Schedule != nil && a.Schedule.NextDue != nil {
@@ -99,6 +99,12 @@ func requeueOf(a *v1alpha1.BindingAssessmentStatus, now time.Time) time.Duration
 			if d := t.Sub(now) + time.Second; after == 0 || d < after {
 				after = d
 			}
+		}
+	}
+	if a.Current.Basis != nil {
+		// A reporting-only binding is also rechecked (assessment_triggers.go).
+		if d := recheckAfter(uid); after == 0 || d < after {
+			after = d
 		}
 	}
 	return max(after, 0)
@@ -132,8 +138,8 @@ func kyvernoTimeline(t *testing.T, e *trivyEnv, withTrivy bool) []string {
 		}
 		res := e.assess("rep")
 		a := e.bindingNamed("rep").Status.Assessment
-		if res.RequeueAfter != requeueOf(a, e.now) || a.Schedule.NextDue == nil || res.RequeueAfter > a.Schedule.NextDue.Sub(e.now)+time.Second {
-			t.Fatalf("%s: the Trivy binding requeues after %v, want %v (next due %v)", step, res.RequeueAfter, requeueOf(a, e.now), a.Schedule.NextDue)
+		if res.RequeueAfter != requeueOf(a, string(e.bindingNamed("rep").UID), e.now) || a.Schedule.NextDue == nil || res.RequeueAfter > a.Schedule.NextDue.Sub(e.now)+time.Second {
+			t.Fatalf("%s: the Trivy binding requeues after %v, want %v (next due %v)", step, res.RequeueAfter, requeueOf(a, string(e.bindingNamed("rep").UID), e.now), a.Schedule.NextDue)
 		}
 		if a.Schedule.ActiveRun == nil {
 			return
@@ -143,7 +149,7 @@ func kyvernoTimeline(t *testing.T, e *trivyEnv, withTrivy bool) []string {
 		if r, dir := e.published(name); dir == "" || r.Status.Summary.Export != "Assessment" || r.Status.Summary.Outcomes.Fail != 0 || r.Status.Summary.Outcomes.Pass != 0 {
 			t.Fatalf("%s: Trivy run %s %+v", step, r.Status.Phase, r.Status.Summary)
 		}
-		if res := e.assess("rep"); res.RequeueAfter != requeueOf(e.bindingNamed("rep").Status.Assessment, e.now) {
+		if res := e.assess("rep"); res.RequeueAfter != requeueOf(e.bindingNamed("rep").Status.Assessment, string(e.bindingNamed("rep").UID), e.now) {
 			t.Fatalf("%s: the Trivy binding requeues after %v once its run completed", step, res.RequeueAfter)
 		}
 	}
