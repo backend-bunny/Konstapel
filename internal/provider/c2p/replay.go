@@ -89,9 +89,10 @@ type Replay struct {
 // (version 3) is replayed by ReplayInTree.
 //
 // The installed providers are the production registry
-// (installed.Registry), which installs no in-tree reporting-only
-// provider, so it refuses every version 3 package as an unsupported
-// capture.
+// (installed.Registry). Its only in-tree reporting-only provider is the
+// Trivy package reader (add-trivy-vulnerability-assessment task 3.14), so
+// it replays supported Trivy version 3 packages and refuses every other
+// version 3 package as an unsupported capture.
 func ReplayPackage(dir string) (Replay, error) {
 	return ReplayPackageWith(dir, installed.Registry())
 }

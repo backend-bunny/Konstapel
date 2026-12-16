@@ -22,11 +22,13 @@ import (
 // stages, validates or publishes: those are the shared path's, unchanged.
 //
 // Trivy stays unregistered. The production registry
-// (internal/provider/installed) installs neither Descriptor nor Reporting,
-// so no production run reaches the in-tree path for konstapel-trivy/v1,
-// production writes no Trivy capture or record, and production storage
-// validation and replay refuse every Trivy package (the contract is not
-// installed). Only test registries install Reporting
+// (internal/provider/installed) installs Descriptor only as a package
+// reader (PackageReader, owner decision B, task 3.14) and never Reporting,
+// so no production run reaches the in-tree path for konstapel-trivy/v1 and
+// production writes no Trivy capture or record. Production storage
+// validation, replay and conversion read Trivy packages of payload version
+// 1 and evaluator version 1 from their frozen inputs, and refuse other
+// versions explicitly. Only test registries install Reporting
 // (Registry.WithReporting), as task 3.9's tests install the test-only
 // provider. Registration waits on the scan attribution blocker (design
 // seam row 13) and task 6.2.
@@ -85,6 +87,53 @@ func (Reporting) Evaluate(in provider.ReportingInput) (provider.ReportingEvaluat
 func (Reporting) CheckPackageConsistency(in provider.ReportingInput) error {
 	_, err := CheckPackageConsistency(in)
 	return err
+}
+
+// PackageReader is Trivy's package reader (owner decision B, task 3.14):
+// the pure evaluator Evaluate, the namespace extractor and the package
+// consistency validation of Reporting, without Collect. The production
+// registry (internal/provider/installed) installs it as a reader
+// capability (provider.Registry.WithReaders) through ReaderCapability, so
+// production storage validation, offline replay and C2P conversion read
+// konstapel-trivy/v1 packages from their frozen inputs only, and no
+// production run collects, writes or evaluates new Trivy evidence.
+//
+// It has no Collect by type, so the reader capability cannot collect even
+// through a type assertion, and it keeps CheckPackageConsistency, so a
+// production read refuses a package whose payload and provider record
+// disagree on a frozen input (task 3.13). That check is package
+// consistency validation, not cryptographic verification.
+type PackageReader struct{}
+
+var (
+	_ provider.ReportingReader    = PackageReader{}
+	_ provider.PackageConsistency = PackageReader{}
+)
+
+// Evaluate implements provider.ReportingReader with the pure evaluator
+// Evaluate, as Reporting.Evaluate does.
+func (PackageReader) Evaluate(in provider.ReportingInput) (provider.ReportingEvaluation, error) {
+	return Evaluate(in)
+}
+
+// Extractor implements provider.ReportingReader with Reporting.Extractor.
+func (PackageReader) Extractor(payloadVersion int) projection.Extractor {
+	return Reporting{}.Extractor(payloadVersion)
+}
+
+// CheckPackageConsistency implements provider.PackageConsistency with
+// CheckPackageConsistency, as Reporting.CheckPackageConsistency does.
+func (PackageReader) CheckPackageConsistency(in provider.ReportingInput) error {
+	_, err := CheckPackageConsistency(in)
+	return err
+}
+
+// ReaderCapability is Trivy's package-reader capability: Descriptor and
+// PackageReader, with no runtime registration. Installing it makes no
+// binding resolve, no Trivy content compatible and no collection
+// possible (provider.Registry.WithReaders).
+func ReaderCapability() provider.ReaderCapability {
+	return provider.ReaderCapability{Descriptor: Descriptor(), Reader: PackageReader{}}
 }
 
 // Extractor is the projection.Extractor of the konstapel-trivy/v1 payload

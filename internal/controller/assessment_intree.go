@@ -81,8 +81,10 @@ import (
 // provider record version 3, and only a registry with an in-tree reporting
 // implementation reaches it. Production installs installed.Registry()
 // (inTreeProviders), which has none, so no production run takes this path
-// or writes such a record; production storage validation refuses every
-// package of a contract it does not install (s3store.ValidatePackage).
+// or writes such a record; production storage validation reads only the
+// packages of the contracts its reader set installs (Kyverno, and Trivy's
+// package reader since task 3.14) and refuses every other
+// (s3store.ValidatePackage).
 // TestProductionRunsWriteNoInTreeRecord pins both.
 
 const (

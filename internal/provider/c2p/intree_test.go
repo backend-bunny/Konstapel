@@ -313,8 +313,8 @@ func TestInTreeReplayWithoutTheRecordedEvaluator(t *testing.T) {
 }
 
 // Every other incompatibility is an explicit unsupported-capture error,
-// captured or not: the production registry (which installs no in-tree
-// reporting-only provider), an uninstalled contract or contract version,
+// captured or not: the production registry (which installs no test-only
+// provider), an uninstalled contract or contract version,
 // an unread payload version, another inventory shape or check kind, a
 // delivering provider, and a captured package whose provider has no
 // in-tree implementation. Nothing falls back to Kyverno, another provider

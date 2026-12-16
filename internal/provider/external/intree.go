@@ -54,7 +54,9 @@ import (
 // validation, offline replay (ReplayInTree, c2p.ReplayPackage and
 // `konstapel replay`) and the konstapel-provider plugin, and has no
 // production writer, because the production registry installs no in-tree
-// reporting-only provider (internal/provider/installed).
+// reporting implementation (internal/provider/installed). Its only in-tree
+// reporting-only provider is the Trivy package reader (task 3.14), which
+// reads and never writes.
 
 // RecordVersionInTree is the provider record version of an in-tree
 // reporting-only provider's package.

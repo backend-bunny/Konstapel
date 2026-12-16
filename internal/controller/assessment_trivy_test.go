@@ -41,8 +41,8 @@ import (
 // validation and replay are task 3.9's, unchanged; Trivy contributes only
 // its in-tree implementation (trivy.Reporting). Every test installs it
 // in a test registry beside Kyverno; the production registry installs
-// neither the descriptor nor the implementation, so nothing here runs in
-// production. The evaluator is task 4.1's trivy.Evaluate with task 4.2's
+// the descriptor as a package reader only (task 3.14) and never the
+// implementation, so nothing here runs in production. The evaluator is task 4.1's trivy.Evaluate with task 4.2's
 // freshness rule (owner decision A): under payload version 1 no report is
 // usable evidence (design open point O1), so nothing passes and nothing
 // fails. A correlated finding at or above the threshold is kept in the
@@ -253,7 +253,7 @@ func reportLists(lists []string) []string {
 // the packaged copy of the selected bundle, resolved from the package
 // alone. The package validates and replays offline after the reports,
 // the staging and the frozen content are gone; the production registry
-// refuses it. Exposure keeps the HIGH finding of both workloads (threshold
+// reads it with the Trivy package reader alone. Exposure keeps the HIGH finding of both workloads (threshold
 // Medium) and stays unresolved, as coverage does: nothing passes and
 // nothing fails.
 func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
@@ -362,12 +362,9 @@ func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
 	if rp.Stored.Outcomes.Pass != 0 || rp.Stored.Outcomes.Fail != 0 {
 		t.Fatalf("replay %+v", rp.Stored)
 	}
-	if _, err := s3store.ValidatePackage(dir); !errors.Is(err, collector.ErrUnsupportedCapture) {
-		t.Fatalf("production validation: %v", err)
-	}
-	if _, err := c2p.ReplayPackage(dir); !errors.Is(err, collector.ErrUnsupportedCapture) {
-		t.Fatalf("production replay: %v", err)
-	}
+	// The production registry reads the package with the Trivy package
+	// reader alone (task 3.14), after the sources are gone.
+	readByProduction(t, dir, reg)
 }
 
 // A report for another container, an old image or an old workload UID
@@ -610,15 +607,19 @@ func TestTrivyRestartContinuesFromTheStaging(t *testing.T) {
 	replayed(t, dir, reg)
 }
 
-// Production installs neither the Trivy descriptor nor its in-tree
-// implementation: a Trivy binding stages no in-tree plan and lists no
-// report under the production wiring.
+// Production installs the Trivy package reader only (owner decision B,
+// task 3.14): no runtime registration of the descriptor and no in-tree
+// implementation. A Trivy binding stages no in-tree plan and lists no
+// report under the production wiring, so no capture or record is written.
 func TestProductionRunsNoTrivy(t *testing.T) {
 	if _, err := inTreeProviders().Reporting(trivy.Contract); err == nil {
 		t.Fatal("production installs Trivy's in-tree implementation")
 	}
 	if _, err := inTreeProviders().Lookup(trivy.Contract); err == nil {
-		t.Fatal("production installs the Trivy descriptor")
+		t.Fatal("production registers the Trivy descriptor")
+	}
+	if _, err := inTreeProviders().Readers().ReportingReader(trivy.Contract); err != nil {
+		t.Fatalf("production does not install the Trivy package reader, so this test does not show that a reader stays inert: %v", err)
 	}
 	e := newTrivyEnv(t, inTreeProviders(), trivyOptions{})
 	rec := recordCalls(e.assessEnv)

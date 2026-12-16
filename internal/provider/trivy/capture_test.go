@@ -681,9 +681,12 @@ func kyvernoV3(t *testing.T, v2 []byte) []byte {
 // The production writer of Trivy captures is the shared in-tree run,
 // through Trivy's in-tree implementation (task 3.4): the payload encoder
 // is called only by Reporting.Collect and by the namespace extractor
-// (Extractor.Extract), and the production registry installs neither the
-// descriptor nor that implementation, so no production run writes a
-// konstapel-trivy/v1 capture and production reads none.
+// (Extractor.Extract). The production registry installs the descriptor
+// only as a package reader (owner decision B, task 3.14), with
+// PackageReader, which has no Collect. Its runtime registration, which
+// the in-tree run reads its own captures back with, knows no Trivy
+// contract and installs no writer, so no production run writes a
+// konstapel-trivy/v1 capture. Only the reader set reads one.
 func TestNoProductionWriterOfTrivyCaptures(t *testing.T) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
@@ -721,7 +724,15 @@ func TestNoProductionWriterOfTrivyCaptures(t *testing.T) {
 	}
 	r := installed.Registry()
 	if err := r.CheckCapture(trivy.Contract, trivy.CaptureVersion); err == nil {
-		t.Error("the production registry reads Trivy captures: Trivy is registered")
+		t.Error("the production runtime registry reads Trivy captures: Trivy is registered")
+	}
+	if err := r.Readers().CheckCapture(trivy.Contract, trivy.CaptureVersion); err != nil {
+		t.Errorf("the production reader set does not read Trivy captures: %v", err)
+	}
+	if impl, err := r.Readers().ReportingReader(trivy.Contract); err != nil {
+		t.Error(err)
+	} else if _, collects := impl.(provider.Reporting); collects {
+		t.Error("the production Trivy reader is a writer")
 	}
 	if _, err := r.Reporting(trivy.Contract); err == nil || slices.Contains(r.ReportingContracts(), trivy.Contract) {
 		t.Error("the production registry installs a Trivy in-tree implementation (a writer)")

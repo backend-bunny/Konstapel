@@ -23,9 +23,10 @@ import (
 // binding or a package names, adds or replaces one, and no registration,
 // endpoint or remote identity is involved.
 //
-// The production registry installs none (internal/provider/installed):
-// no in-tree reporting-only provider is registered, so production reads
-// no in-tree package and writes none. Test registries install the
+// The production registry registers none (internal/provider/installed),
+// so production writes no in-tree package. It installs one package reader,
+// Trivy's (owner decision B, task 3.14), so it reads Trivy's supported
+// in-tree packages and no other. Test registries install the
 // test-only provider's (internal/provider/reporttest).
 //
 // Reading and running are separate installations (owner decision B,

@@ -2,7 +2,9 @@
 
 Konstapel uses melange to build an APK and apko to assemble a non-root Linux
 amd64 image. The image packages the controller and assessment runner, C2P
-provider and manifest, reviewed policy/OSCAL content, and CA certificates.
+provider and manifests, reviewed policy/OSCAL content, and CA certificates.
+The second manifest is the Trivy package reader. It converts retained Trivy
+packages only ([Trivy package reader](assessment-providers.md#trivy-package-reader)).
 Cluster operations use Kubernetes Go clients. The image has no kubectl,
 shell, or package manager.
 

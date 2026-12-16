@@ -124,8 +124,9 @@ func TestReplayCommandExitStatuses(t *testing.T) {
 // with the installed providers: recomputed (0) when they read its payload
 // and evaluator versions, unavailable (2) without a capture or without its
 // evaluator version, and failed (1) otherwise. The production providers
-// install no in-tree reporting-only provider, so the command refuses the
-// test-only provider's packages.
+// install no test-only provider (their only in-tree reporting-only reader
+// is Trivy's, task 3.14), so the command refuses the test-only provider's
+// packages.
 func TestReplayCommandReadsInTreePackages(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
