@@ -462,12 +462,29 @@ func TestLiveHelmMonitoringFailover(t *testing.T) {
 	// in TestLiveHelmMonitoring, failures() creates that binding.
 	obs.createBinding(obsUnresolved, nil)
 	// leaderKilled compares every binding's series before and after the
-	// handover, so the new binding must be in the scrape first. Its series
-	// all come from the same scrape.
-	obs.wait("obs-unresolved series scraped", 2*time.Minute, func() (bool, string) {
-		_, ok, d := obs.one(`konstapel_binding_created_timestamp_seconds` + sel(`,binding="`+obsUnresolved+`"`))
-		return ok, d
+	// handover, so the new binding's settled series must be in the scrape
+	// first. The creation time is exposed when the binding is created, but
+	// the target count only after the controller records status for the
+	// current generation. A scrape between the two has no target count,
+	// and the successor's scrape would have one. Wait for that status, then
+	// for every compared series with the recorded count.
+	settled := obs.wait("obs-unresolved series scraped with its recorded status", 2*time.Minute, func() (bool, string) {
+		b := obs.l.binding(obsUnresolved)
+		if b.Status.ObservedGeneration != b.Generation || b.Status.TargetCount == nil {
+			return false, "status not observed for the current generation: " + toJSON(b.Status)
+		}
+		for _, metric := range handoverMetrics {
+			v, ok, d := obs.one(metric + sel(`,binding="`+obsUnresolved+`"`))
+			if !ok {
+				return false, d
+			}
+			if metric == "konstapel_binding_target_namespaces" && v != float64(*b.Status.TargetCount) {
+				return false, fmt.Sprintf("%s = %v, status targetCount %d", metric, v, *b.Status.TargetCount)
+			}
+		}
+		return true, ""
 	})
+	obs.l.record("handover-fixture", map[string]any{"binding": obsUnresolved, "settledSeriesScrapedAfterSeconds": settled.Seconds()})
 	obs.leaderKilled()
 	obs.noLeader()
 	obs.tokenRotation(m.monNS, m.readerAnchor, m.readerToken)
