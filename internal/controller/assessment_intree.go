@@ -342,6 +342,9 @@ func (r *AssessmentRunReconciler) startInTree(ctx context.Context, run *v1alpha1
 		if run.Status.Applicability, err = p.applicabilityRecord(); err != nil {
 			return ctrl.Result{}, err
 		}
+		if run.Spec.Scope == v1alpha1.RunScopeBinding {
+			r.Assess.continuity.started(string(run.UID), string(b.UID), run.Status.Applicability, now)
+		}
 	}
 	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: runNamespaceUID(run), NamespaceCount: int32(len(scope.NamespaceUIDs)),
 		Revision: scope.Revision, SHA256: scope.Digest()}

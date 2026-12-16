@@ -1,7 +1,6 @@
 package observability
 
 import (
-	"cmp"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -132,22 +131,9 @@ func ClosedFromDescriptor(d publication.Descriptor) (*ClosedRun, bool) {
 // LatestClosed selects the latest closed full-binding run of one binding
 // UID: the latest closure wins whether it is complete, incomplete or
 // diagnostic, and namespace-scope runs never replace it. Publication state
-// plays no part. Nil means no such run has closed.
+// plays no part. Nil means no such run has closed. It is SelectRuns'
+// history view.
 func LatestClosed(bindingUID string, runs []v1alpha1.AssessmentRun) *ClosedRun {
-	var best *ClosedRun
-	var bestName string
-	for i := range runs {
-		r := &runs[i]
-		if r.Status.Binding == nil || r.Status.Binding.UID != bindingUID {
-			continue
-		}
-		c, ok := ClosedFromRun(r)
-		if !ok {
-			continue
-		}
-		if best == nil || cmp.Or(c.Closed.Compare(best.Closed), c.CollectionStarted.Compare(best.CollectionStarted), cmp.Compare(r.Name, bestName)) > 0 {
-			best, bestName = c, r.Name
-		}
-	}
-	return best
+	c, _ := ClosedFromRun(SelectRuns(bindingUID, runs).LatestClosed)
+	return c
 }

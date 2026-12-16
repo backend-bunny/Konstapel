@@ -1130,8 +1130,9 @@ Requests never change the binding's schedule, settings, or enforcement.
 
 ### Last-assessment basis
 
-Status of implementation: the API field is implemented. The controller does
-not write it yet (planned, `add-reporting-current-status`).
+Status of implementation: partial. The controller writes `basis` for
+reporting-only bindings. Planned (`add-reporting-current-status`): the periodic
+recheck, and the watches of providers and bundles.
 
 The current status of a binding whose content selects a reporting-only
 provider comes from the last concluded full-binding run of that binding. It is
@@ -1163,6 +1164,12 @@ A state other than `Usable` makes the counts of `current.evidence` and
 `current.outcomes` unavailable. The API requires these fields, so they contain
 zero values. A zero value is then not a known zero. Read `basis.state` before
 you use the counts.
+
+The controller uses a basis run only if the same controller process started
+that run. After a restart or a change of the leader, the state is `Unknown`.
+Equal inputs do not show that the inputs did not change while no controller
+observed them. The state stays `Unknown` until a run that the new process
+starts closes.
 
 After an upgrade, the runs that closed before the upgrade have no
 `applicability`. The basis state of a reporting-only binding is then `Unknown`

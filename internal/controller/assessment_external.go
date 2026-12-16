@@ -182,38 +182,68 @@ type externalResult struct {
 // inventory. It returns nil for every other binding (the Kyverno path) and
 // a SelectionError when the contract cannot be selected for collection.
 func (x *ExternalCollection) plan(ctx context.Context, r *AssessmentReconciler, b *v1alpha1.ComplianceBinding, namespaceUID string) (*externalPlan, *provider.SelectionError, error) {
+	p, _, serr, err := x.resolvePlan(ctx, r, b, namespaceUID, false)
+	return p, serr, err
+}
+
+// presentPlan is the plan a full-binding run of b starting now would
+// freeze, with the registration selected by identity only
+// (external.Catalog.ResolveIdentity): readiness, probe age and allowed
+// capabilities never decide it. The current derivation of a
+// reporting-only binding (assessment_lastassessment.go) compares its
+// applicability inputs with the ones a run recorded. It starts nothing
+// and contacts no provider. It also returns the binding's profile.
+func (x *ExternalCollection) presentPlan(ctx context.Context, r *AssessmentReconciler, b *v1alpha1.ComplianceBinding) (*externalPlan, *v1alpha1.ComplianceProfile, *provider.SelectionError, error) {
+	return x.resolvePlan(ctx, r, b, "", true)
+}
+
+// resolvePlan is plan, and presentPlan when identityOnly is set.
+func (x *ExternalCollection) resolvePlan(ctx context.Context, r *AssessmentReconciler, b *v1alpha1.ComplianceBinding, namespaceUID string, identityOnly bool) (*externalPlan, *v1alpha1.ComplianceProfile, *provider.SelectionError, error) {
 	s, err := (&BindingReconciler{Client: r.Client, Content: r.Content, Cluster: r.Cluster, Providers: x.Catalog}).resolveInput(ctx, b)
 	if err != nil || s.content == nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	var cat *external.Catalog
+	if identityOnly {
+		if cat, err = x.Catalog.Catalog(ctx); err != nil {
+			return nil, nil, nil, err
+		}
+		s.in.Selector = cat.IdentitySelector()
 	}
 	res := targeting.Resolve(s.in)
 	if len(res.Bindings) != 1 || !res.Bindings[0].Registered {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	br := res.Bindings[0]
 	contract := s.content.Bundle.Provider
-	sel, serr, err := x.Catalog.Resolve(ctx, contract, v1alpha1.ProviderCapabilityCollect)
+	var sel external.Selected
+	var serr *provider.SelectionError
+	if identityOnly {
+		sel, serr = cat.ResolveIdentity(contract)
+	} else {
+		sel, serr, err = x.Catalog.Resolve(ctx, contract, v1alpha1.ProviderCapabilityCollect)
+	}
 	switch {
 	case err != nil:
-		return nil, nil, err
+		return nil, nil, nil, err
 	case serr != nil:
-		return nil, serr, nil
+		return nil, nil, serr, nil
 	case sel.External == nil:
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	if len(br.Contributions) == 0 {
 		msg := "the binding resolves no check of " + contract
 		if len(br.Errors) > 0 {
 			msg += ": " + br.Errors[0].Message
 		}
-		return nil, &provider.SelectionError{Reason: provider.ReasonProviderUnavailable, Message: msg}, nil
+		return nil, nil, &provider.SelectionError{Reason: provider.ReasonProviderUnavailable, Message: msg}, nil
 	}
 	p := &externalPlan{Contract: contract, Frozen: *sel.External, Bundle: s.content.Bundle.Ref(), Binding: br.Binding}
 	if p.Inventory, p.Limitations, err = r.externalInventory(ctx, br, s.content, namespaceUID); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := p.freezeView(br, s.content, namespaceUID); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	p.CheckRevisions = map[string]string{}
 	for _, ct := range br.Contributions {
@@ -221,10 +251,10 @@ func (x *ExternalCollection) plan(ctx context.Context, r *AssessmentReconciler, 
 	}
 	in, err := reportingApplicability(b, s.profile, s.in.Namespaces, p.applicabilitySource())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	p.applicability = &in
-	return p, nil, nil
+	return p, s.profile, nil, nil
 }
 
 // freezeView records the subjects, stale scopes and check definitions of
@@ -396,6 +426,9 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 		// dispatched (assessment_applicability.go).
 		if run.Status.Applicability, err = p.applicabilityRecord(b); err != nil {
 			return ctrl.Result{}, err
+		}
+		if run.Spec.Scope == v1alpha1.RunScopeBinding {
+			r.Assess.continuity.started(string(run.UID), string(b.UID), run.Status.Applicability, now)
 		}
 	}
 	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: nsUID, NamespaceCount: int32(len(scope.NamespaceUIDs)), Revision: scope.Revision, SHA256: scope.Digest()}
