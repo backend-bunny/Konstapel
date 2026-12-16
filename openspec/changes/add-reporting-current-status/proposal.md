@@ -39,7 +39,7 @@ every reporting-only provider. This change specifies that decision.
 - Record at each reporting-only run's start a once-written **applicability
   basis** on the run (digest of binding identity and relevant configuration,
   provider contract identity, check and content revisions, the frozen target
-  inventory, and the effective `maxEvidenceAge`). Current status is usable only
+  inventory, and separately the effective `maxEvidenceAge`). Current status is usable only
   while the binding's present inputs produce the same digest. A relevant change
   invalidates it until a newer full-binding run closes. If applicability
   cannot be established, current status is unknown.
@@ -58,7 +58,10 @@ every reporting-only provider. This change specifies that decision.
 - Metrics: the current view of a reporting-only binding comes from the new
   derivation. A new bounded gauge identifies the basis of each binding's
   current view, and the existing expiry gauge carries the basis expiry. See
-  design for the exact series (an owner question).
+  design for the three additive series and omitted unavailable counts.
+- Add a bounded periodic applicability recheck alongside watches and expiry.
+  Persist supersession, sticky invalidation and non-extending expiry state.
+  Preserve scan revocation and treat unproven source times as unavailable.
 - Documentation: `docs/integration/assessment-contract.md` (status),
   `docs/integration/metrics.md` (views and series) and
   `docs/assessment-providers.md` (registered providers) under the STE rule.

@@ -44,11 +44,9 @@ See proposal.md (Why) for the gap. The state of the code on `main` (be73cc8):
   passed, or on stale scopes) and `view="latest_closed"` from
   `LatestClosed`.
 
-The owner decision of 2026-12-15 (proposal) fixes the evidence source and the
-required properties. Where the code leaves a choice that the decision does not
-settle, this design states a **proposed default** and lists it under Open
-Questions for the owner. The specs encode the proposed defaults, so an owner
-answer that differs changes the matching scenario.
+The decisions below incorporate the owner's review in this chat on 2026-12-16.
+The earlier eleven proposed defaults are resolved here. Trivy remains subject
+to its separate provenance and reader-before-writer gates.
 
 ## Goals / Non-Goals
 
@@ -101,8 +99,7 @@ The candidate runs are the `AssessmentRun`s labelled with the binding UID
   on which run is latest.
 - **Concluded without closure:** a full-binding run in phase `Failed` with no
   `window.closed` that was created after the newest closure (for example
-  `ProviderUnavailable` at start) also concludes the sequence. Proposed
-  default (Open Question 7).
+  `ProviderUnavailable` at start) also concludes the sequence. Use creation time, then name, as a deterministic ordering key for these failures; do not fabricate a closure time.
 - Runs still in progress are ignored until they conclude.
 
 The newest concluded run is the **basis run**. Its outcome decides the state:
@@ -115,13 +112,16 @@ The newest concluded run is the **basis run**. Its outcome decides the state:
 
 An incomplete assessment is a usable basis: current status reports its own
 incomplete counts, never an older complete run's counts. Publication state
-plays no part (proposed default, Open Question 6), as for `latest_closed`.
+alone does not invalidate a durable valid assessment summary. Diagnostic, missing or lost-capture summaries remain unusable; publication health stays separate.
 
-**No fallback after deletion.** The binding status records the basis run
-(name, UID, closure time). If that run no longer exists and the newest
-remaining concluded run closed earlier than the recorded closure, the state is
-`Unknown` ("the basis run was deleted"), never the older run. A newer run
-replaces the record as usual.
+**No fallback after deletion.** Persist a supersession watermark on the binding:
+basis run name/UID, whether it closed, and its ordering key (closure/start/name
+for closed runs, creation/name for failed-without-closure runs). Use one pure
+selection helper with distinct outputs for latest closed history and current
+basis; a newer terminal failure overrides only current, not history. Persist
+the watermark before exposing the new basis. A missing basis with only older
+candidates yields Unknown, even after restart. A newer eligible run can replace
+it. NoAssessment applies only when there is neither a run nor a watermark.
 
 ### 3. Applicability basis recorded at run start
 
@@ -153,9 +153,14 @@ Canonical v1 inputs (JSON, sorted, versioned):
   resource, name, state revision, expected checks) and supplements, and, for
   the `Containers` shape, the digest of the frozen container inventory.
 
-Excluded, as not assessment-relevant (proposed default, Open Question 4): the
-schedule interval, collection timeout, retention, destination, the scan block
-and `maxEvidenceAge` (handled by Decision 5).
+Schedule interval, collection timeout, retention and destination alone do not
+invalidate the assessment. Handle maxEvidenceAge separately in Decision 5.
+Do not exclude the whole scan block: preserve the existing revocation contract
+for scan-derived contributions, including withdrawal and scope narrowing.
+Persist the contribution/disposition metadata needed to check validity without
+reading packages; insufficient metadata yields Unknown. Reporting workload
+exceptions remain rejected until supported; future support must explicitly
+extend applicability inputs.
 
 One function computes these inputs for both the run start and the current
 derivation, so digest equality means "same inputs", and a version bump of the
@@ -181,7 +186,7 @@ state `Unknown`.
 
 State, in order of precedence (most conservative first):
 
-1. `NoAssessment`: no basis run.
+1. `NoAssessment`: no basis run and no supersession watermark.
 2. `Unusable`: the basis run is a diagnostic, a lost capture, has no summary
    or failed without closing.
 3. `Unknown`: the basis run has no `applicability` (closed before the
@@ -190,7 +195,7 @@ State, in order of precedence (most conservative first):
    recorded basis run was deleted (Decision 2).
 4. `Changed`: the present digest differs from the recorded one, or the
    binding status already records `Changed` for the same basis run UID
-   (sticky, proposed default, Open Question 5).
+   (sticky).
 5. `Expired`: `now >= expiry` (Decision 5).
 6. `Usable`.
 
@@ -214,6 +219,8 @@ basis:
   continuously observed".
 - any other state: `evidence` is `Incomplete` with zero counts, `outcomes` are
   zero, `oldestEvaluation` is absent, and the limitation states the reason.
+  Zero-valued mandatory API fields mean unavailable, not known zero; all
+  consumers must check basis state. Omit optional counts where possible.
   `Expired` keeps `nextExpiry` (the passed time), so the existing expiry gauge
   stays queryable "including after it has passed". Proposed shape, Open
   Question 8.
@@ -222,31 +229,31 @@ basis:
   `evaluatedAt` alone.
 - `coverage` is computed by `currentCoverage` exactly as today.
 
-### 5. Expiry from recorded source evaluation times
+### 5. Expiry from proven source evaluation times
 
-`expiry = summary.oldestEvaluation + age`, where
-`age = min(applicability.maxEvidenceAge, binding's effective maxEvidenceAge now)`.
+Freeze the binding's effective maxEvidenceAge at start for both provider paths.
+For a basis with proven source times, derive the candidate expiry from the
+oldest usable source evaluation plus min(frozen age, current effective age).
+Persist the earliest derived expiry per basis; subsequent increases must not
+extend it or revive expired evidence. A new basis resets this high-water rule.
+The whole view expires at that time; per-observation decay is deferred.
 
-- `oldestEvaluation` is the run's oldest attributable **source** evaluation
-  time, recorded at closure from the evaluation (never collection, upload or
-  report-update time). Observations already older than the frozen age at
-  closure were rejected by the run's own evaluation and are not attributable.
-- Closure, publication, status writes, scrapes and reconciliation do not
-  appear in the formula, so they cannot refresh the age.
-- A shorter current age applies at once; a longer one never extends past the
-  frozen age, because the run did not evaluate under it (proposed default,
-  Open Question 2). For registered runs the recorded age is the binding's
-  effective age at start, since their plan records none today (Open
-  Question 3).
-- Whole-view expiry: the whole last-assessment view expires at the oldest
-  observation's expiry. This is the same rule as coverage `validUntil` and as
-  the current view of the metrics, and it needs no new per-observation data
-  (proposed default, Open Question 1).
-- No attributable observation: no expiry. The view never reports a pass in
-  that case, because its pass count is the run's, which is zero.
+Do not assume registered summaries already prove freshness. Validate that the
+provider contract establishes the source timestamp's meaning and that all
+counts reused as current were evaluated with the required age semantics.
+Where durable summary metadata is insufficient, add versioned provenance/
+freshness metadata to the run, or return Unknown. Do not relabel old results
+or reconstruct missing inputs from current state. Trivy processedAt is only
+an upper bound and does not establish a proven source evaluation time.
 
-`Reconcile` already requeues at `current.nextExpiry`, so the transition to
-`Expired` happens at that time without an event or another run.
+A diagnostic/missing-only summary can preserve incomplete counts with no pass
+and no expiry; a summary claiming attributable outcomes without proven source
+times cannot become Usable. Closure, publication, scraping and reconciliation
+never refresh age. Keep historical summaries unchanged.
+
+Requeue at the earliest future expiry and the bounded applicability interval.
+After expiry, keep its timestamp queryable but do not repeatedly requeue at a
+past timestamp (avoid a busy loop).
 
 ### 6. Triggers
 
@@ -267,18 +274,25 @@ workload state changes. This change adds:
   `Containers` inventory shape (none in production today), mapped to the
   bindings that select it.
 
-A change that no trigger reports is detected at the next reconciliation of the
-binding for any other reason. Open Question 9 asks whether a bounded periodic
-re-check is required.
+Add a periodic applicability recheck at most every five minutes for reporting
+bindings, alongside watches and exact expiry requeues. This is a conservative
+implementation default, not an external availability SLA under API outages.
+Document the bound, use cache-backed reads, and never contact providers or
+initiate scans. Jitter must stay within the bound. Verify dropped-event cases.
 
 ### 7. Restart, leader change and binding identity
 
 Every input is durable or re-readable: the run objects and their once-written
 `applicability`, the binding spec, the binding's own `current.basis` (for the
 sticky `Changed` state and the deleted-basis record) and the present cluster
-state. Nothing comes from staging or memory (`BoundaryTracker` is not used on
-this path). A new leader therefore derives the same state and the same
-`nextExpiry`, and `Reconcile` requeues at it. An expiry that passed while no
+state. No evidence comes from staging or memory. Observation continuity must be
+established independently before reusing a durable basis. A new leader reconstructs the watermark, sticky invalidation and earliest
+expiry. Until caches synchronize and applicability is safely established,
+status remains Unknown. If lost observation continuity prevents proving the
+basis still applies, keep it Unknown until new evidence or a proven continuity
+mechanism resolves that uncertainty; current digest equality alone cannot
+prove no transient change occurred during downtime. Reconciliation never
+claims to detect unobserved change-and-revert events. An expiry that passed while no
 controller ran is `Expired` at the first reconciliation.
 
 Candidates are filtered by binding UID, both by label and by
@@ -294,7 +308,7 @@ series by UID as today.
   projects like any current summary: counts, `complete`, the oldest
   evaluation and `konstapel_binding_current_evidence_expiry_timestamp_seconds`
   from `nextExpiry`.
-- New series (proposed, Open Question 8):
+- New additive series (existing metrics do not identify a last-assessment basis):
   - `konstapel_binding_current_basis{binding, basis}`: one-hot,
     `basis` in `continuous`, `last_assessment`.
   - `konstapel_binding_current_basis_state{binding, state}`: one-hot for
@@ -321,8 +335,7 @@ equal with and without the change, and that a Kyverno binding never has
 ## Risks / Trade-offs
 
 - [Whole-view expiry hides observations that are still fresh] → It never
-  overstates freshness. Open Question 1 offers a bounded per-observation
-  alternative if the owner wants it.
+  overstates freshness. Per-observation decay is deferred.
 - [An inventory digest churns on unrelated Pod changes for the `Containers`
   shape] → The digest covers only the frozen container fields the run used.
   Production installs no such provider. Re-measure when Trivy registers.
@@ -333,10 +346,9 @@ equal with and without the change, and that a Kyverno binding never has
   as for `observedSelectionChange`. Documented; a revert after an observed
   change stays `Changed`.
 - [Diverging "latest" selection between status and metrics] → One shared
-  selection function, with a test that both views pick the same run.
+  selection helper with separate outputs: history stays latest-closed while a terminal failure can supersede current only.
 - [Consumers read `current.outcomes` without `basis`] → Counts are zero
-  whenever the basis is not `Usable`, and docs state that `basis` marks a view
-  that is not continuously observed.
+  only where mandatory fields require them, marked unavailable by basis state; consumers must not read them as healthy zeroes. Metrics omit counts.
 
 ## Migration Plan
 
@@ -346,53 +358,18 @@ equal with and without the change, and that a Kyverno binding never has
 3. Enable the derivation and the metrics.
 
 All three may land in one release. After upgrade, each reporting-only binding
-is `Unknown` until its first run closes, then `Usable`. Kyverno bindings and
+is `Unknown` until a new run supplies sufficient applicable, proven evidence; closure alone does not guarantee `Usable`. Kyverno bindings and
 historical runs are unchanged. Rollback: an older controller ignores and does
 not write the new fields (`basis` is dropped on its next status apply), and
 returns to today's always-unknown view. The write-once `applicability` stays
 on runs and is harmless to older readers.
 
-## Open Questions
 
-These need the owner. Each has a proposed default that the specs and tasks
-use; a different answer changes the named scenario or task.
+## Decision record
 
-1. **Expiry granularity.** Proposed: the whole view expires at oldest
-   attributable source evaluation time plus the age (as coverage `validUntil`
-   and the current metric do). Alternative: record a bounded per-run
-   histogram of source evaluation times and outcomes at closure, and decay
-   counts to `rejected` step by step.
-2. **`maxEvidenceAge` change after the run.** Proposed: the shorter of the
-   frozen and the present age applies at once; a longer age never extends.
-   Alternative: any age change is a relevant configuration change and
-   invalidates (`Changed`).
-3. **Freshness contract of registered providers.** Their plan freezes no
-   `maxEvidenceAge` and the host applies none at closure. Proposed: record the
-   binding's effective age at start and apply it to the run's
-   `oldestEvaluation`. Confirm this is the applicable contract.
-4. **Relevant configuration.** Proposed relevant: namespace scope, profile
-   selection and parameters, provider identity, content and check revisions,
-   inventory. Proposed not relevant: interval, collection timeout, retention,
-   destination, scan block.
-5. **Sticky invalidation.** Proposed: once a relevant change is observed for a
-   basis run, the state stays `Changed` even if the inputs return, until a
-   newer run concludes. Alternative: usable again when the digest matches.
-6. **Publication failure.** Proposed: a closed run with an assessment export
-   is a usable basis whatever its publication state (as `latest_closed`).
-   Alternative: require a committed package (as `current.coverage`).
-7. **Failed without closure.** Proposed: a full-binding run created after the
-   newest closure that fails without closing (for example
-   `ProviderUnavailable`) makes the state `Unusable`. Alternative: only
-   closed runs supersede.
-8. **Status and metric shape.** Proposed: `current.basis` with zero counts when
-   not `Usable`, and three new gauges. Alternatives: keep the run's counts
-   beside a non-usable state, or add a `basis` label to existing series.
-9. **Missed triggers.** Proposed: no periodic re-check beyond the existing
-   triggers plus the new ones in Decision 6. Alternative: a bounded periodic
-   re-check of applicability for last-assessment bindings.
-10. **Exceptions.** Reporting-only check kinds reject workload exceptions
-    today, so no exception input exists. Proposed: defer; when they become
-    eligible, exception changes join the applicability inputs.
-11. **Upgrade.** Proposed: runs closed before the upgrade give `Unknown`.
-    Alternative: bootstrap the basis from the published package (reads the
-    destination).
+Whole-view expiry, a non-extending age limit, frozen external-provider age,
+semantic applicability including scan revocation, sticky observed invalidation,
+publication-independent valid summaries, terminal-failure supersession,
+unavailable counts, bounded periodic rechecks, deferred reporting exceptions,
+and Unknown for pre-upgrade runs are accepted. None enables Trivy registration
+or turns synthetic provenance into live producer support.

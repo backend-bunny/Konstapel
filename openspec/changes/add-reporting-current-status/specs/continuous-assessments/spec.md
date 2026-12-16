@@ -3,7 +3,7 @@
 ### Requirement: Reporting-only current status derives from the last full-binding assessment
 
 For a binding whose content selects a reporting-only provider, registered or
-in-tree, current status SHALL derive from the latest closed full-binding run of
+in-tree, current status SHALL use the latest closed full-binding run, subject to newer terminal-failure invalidation, of
 the same binding object. Status SHALL identify it as based on the last
 assessment, naming the run and its closure time. The latest closed run SHALL
 stay an unchanged historical view. Bindings on the policy-engine path SHALL
@@ -18,7 +18,7 @@ keep continuous current evaluation unchanged.
 
 #### Scenario: No full-binding run has closed
 
-- **WHEN** a reporting-only binding has no closed full-binding run
+- **WHEN** a reporting-only binding has no closed full-binding run, terminal failure or prior basis watermark
 - **THEN** current status reports that no assessment exists and never reports a pass
 
 #### Scenario: Registered and in-tree providers share the contract
@@ -116,12 +116,12 @@ age. Expiry SHALL change current status without an event or another run.
 #### Scenario: The evidence-age limit changes
 
 - **WHEN** the binding's evidence-age limit changes after the run froze its own
-- **THEN** a shorter limit applies at once to the recorded source evaluation time, and a longer limit never extends the expiry beyond the run's frozen limit
+- **THEN** a shorter limit applies at once to the recorded source evaluation time, and a longer limit never extends the earliest expiry already established for that basis, including after restart
 
 ### Requirement: Newer non-usable assessments never fall back to older results
 
 Current status SHALL follow the newest concluded full-binding run of the
-binding object, by closure time. A newer run that closed as a diagnostic or a
+binding object, using deterministic closure ordering and creation ordering for failures without closure. A newer run that closed as a diagnostic or a
 lost capture, or that failed without closing, SHALL make current status
 unknown. An incomplete assessment SHALL report its own incomplete counts.
 Namespace request runs and runs still in progress SHALL NOT replace the basis.
@@ -148,7 +148,7 @@ Namespace request runs and runs still in progress SHALL NOT replace the basis.
 
 #### Scenario: A run is in progress
 
-- **WHEN** a newer full-binding run is still collecting or publishing
+- **WHEN** a newer full-binding run has neither closed its assessment nor failed terminally
 - **THEN** current status keeps the latest concluded basis until that run concludes
 
 #### Scenario: The basis run is deleted
@@ -178,7 +178,7 @@ object.
 #### Scenario: The controller restarts before expiry
 
 - **WHEN** a new controller instance starts with a usable basis whose expiry has not passed
-- **THEN** it derives the same current status and schedules re-evaluation at the same expiry time
+- **THEN** it reconstructs the durable basis and expiry, verifies applicability before showing usable counts, and schedules re-evaluation without extending expiry
 
 #### Scenario: Expiry passes while the controller is down
 
@@ -194,3 +194,60 @@ object.
 
 - **WHEN** a binding is deleted and created again with the same name while runs of the earlier object remain
 - **THEN** the new binding reports that no assessment exists until one of its own full-binding runs closes
+
+### Requirement: Reporting applicability is checked periodically and preserves continuity
+
+Reporting-only applicability SHALL be checked through watches and a periodic
+recheck at most every five minutes during healthy controller operation. Lost
+observation continuity SHALL produce unknown status until applicability can be
+safely established. A digest match alone SHALL NOT prove no transient change
+occurred during downtime. No recheck SHALL initiate collection or scans.
+
+#### Scenario: An event is missed
+
+- **WHEN** a relevant current input changes but its watch event is missed
+- **THEN** the periodic recheck detects the changed input within five minutes under healthy operation
+- **AND** no provider is contacted
+
+#### Scenario: Observation continuity is lost
+
+- **WHEN** a restart or watch gap prevents establishing that the old basis still applies
+- **THEN** current status stays unknown until new evidence or a proven continuity mechanism establishes applicability
+- **AND** returning input values alone do not prove that no intervening change occurred
+
+### Requirement: Reporting freshness requires proven source times
+
+Current attributable outcomes SHALL require source evaluation times whose
+meaning is established by the provider contract and sufficient durable metadata
+to apply the frozen evidence-age limit. Unproven report times SHALL NOT become
+proven through closure or publication. Pre-upgrade runs lacking required inputs
+SHALL remain historical and yield unknown current status.
+
+#### Scenario: A report records only an upper bound
+
+- **WHEN** a Trivy report supplies processedAt but no proven scan evaluation time
+- **THEN** current status does not report its findings as fresh pass or fail outcomes
+- **AND** historical reported findings and provenance limitations remain unchanged
+
+### Requirement: Current projection preserves scan validity and publication independence
+
+Current projection SHALL honor scan authorization revocation and changes that
+invalidate scan-derived contributions under the existing scan contract.
+Publication failure alone SHALL NOT invalidate a durable valid assessment
+summary. Missing summaries and lost captures SHALL NOT become usable through
+publication status.
+
+#### Scenario: Scan contribution is revoked
+
+- **WHEN** revocation or scope narrowing invalidates a scan-derived contribution
+- **THEN** the current view cannot restore it by ignoring scan configuration or matching an older digest
+
+#### Scenario: A valid assessment fails publication
+
+- **WHEN** applicable fresh evidence has a durable valid summary but package publication fails
+- **THEN** assessment results remain available and publication failure is reported separately
+
+#### Scenario: A failed basis without closure is deleted
+
+- **WHEN** a terminal failure superseded current status and is then deleted before a restart
+- **THEN** the durable supersession watermark prevents fallback to older passing runs

@@ -29,3 +29,15 @@ run's own counts and times. Series SHALL be bounded and keyed by binding object.
 
 - **WHEN** a binding is deleted and created again with the same name
 - **THEN** its basis series start from the new object without values of the earlier object
+
+#### Scenario: API counters require zero-valued fields
+
+- **WHEN** a non-usable current basis contains mandatory zero-valued count fields
+- **THEN** consumers treat those fields as unavailable rather than known zeroes
+- **AND** Prometheus omits current check-count and completeness samples
+
+#### Scenario: Bounded basis metadata
+
+- **WHEN** basis metadata is exposed through metrics
+- **THEN** identity and state labels use bounded vocabularies and binding names only
+- **AND** run UIDs, run names and timestamps are not label values
