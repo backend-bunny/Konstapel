@@ -680,8 +680,10 @@ resources and scope).
 The bundle does **not** yet pass `bundlerelease freeze`. That step now tests
 reporting-only content through the evaluator supported for its pinned contract
 ([Reporting-only content](#reporting-only-content-pinned-evaluator-fixtures)).
-`konstapel-trivy/v1` has no evaluator yet, because `trivy.Evaluate` (task 4.1)
-is blocked on scan attribution. The bundle also has no reporting fixtures.
+The release freeze set has no fixture evaluator for `konstapel-trivy/v1`.
+`trivy.Evaluate` exists, but under payload version 1 it gives no attributable
+outcome, because the scan time is not proven. Thus a fixture cannot show a
+result. The bundle also has no reporting fixtures.
 `TestTrivyBundleCannotBeFrozenWithoutItsEvaluatorAndFixtures` pins this
 behavior.
 
