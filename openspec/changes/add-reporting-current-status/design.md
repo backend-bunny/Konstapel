@@ -194,8 +194,8 @@ State, in order of precedence (most conservative first):
    present inputs cannot be read, the contract resolves nothing, or the
    recorded basis run was deleted (Decision 2).
 4. `Changed`: the present digest differs from the recorded one, or the
-   binding status already records `Changed` for the same basis run UID
-   (sticky).
+   binding status retains `changedAt` for the same basis run UID
+   (sticky even while a higher-precedence Unknown/Unusable state is shown).
 5. `Expired`: `now >= expiry` (Decision 5).
 6. `Usable`.
 
@@ -207,7 +207,7 @@ basis:
   state: Usable                   # Usable|Expired|Changed|Unusable|Unknown|NoAssessment
   run: {name: ..., uid: ...}      # absent for NoAssessment
   closed: 2026-12-15T10:00:00Z    # basis run closure; absent if it never closed
-  changedAt: ...                  # first observation of a relevant change
+  changedAt: ...                  # sticky per basis UID, retained through Unknown
   reason: <bounded text>          # why the state is not Usable
 ```
 
