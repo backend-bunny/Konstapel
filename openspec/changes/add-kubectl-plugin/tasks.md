@@ -1,0 +1,40 @@
+# Tasks
+
+## 1. Shared user commands
+
+- [ ] 1.1 Extract preview, evidence and replay adapters into shared command code with explicit IO, context and version, retaining standalone behavior. Verify existing command tests and add regression cases for preview/replay exit codes, output errors and signal handling. Document the internal entry-point boundary in development guidance.
+  <!-- agent: tier=deep risk=high reason="Preserve caller authorization and evidence handling during command extraction" -->
+- [ ] 1.2 Add the thin kubectl entry point, root help and matching version output. Verify supported-command parity and rejection of service/prototype/unknown commands without startup side effects, and real kubectl discovery from PATH. Add interactive and standalone CI examples with existing flag meanings.
+  <!-- agent: tier=standard risk=medium -->
+- [ ] 1.3 Verify caller context and credentials, preview read-only requests, offline replay and separate evidence-service authorization through both entry points. Add negative access tests and document that attachment scope and RBAC are unchanged.
+  <!-- agent: tier=deep risk=high reason="Authentication and document disclosure boundaries" -->
+
+## 2. Read-only status views
+
+- [ ] 2.1 Implement bounded caller-authorized overview and named binding/run reads in the shared command package. Verify least-privilege named gets, Forbidden/NotFound/timeout errors, UID replacement and absence of writes, provider calls or document downloads. Document required get/list permissions and cluster scope.
+  <!-- agent: tier=deep risk=high reason="Caller authorization and cross-resource identity boundaries" -->
+- [ ] 2.2 Implement text and versioned JSON status reports with explicit query completeness and 0/1 exit semantics. Test missing/current/historical evidence, stale generations, elapsed expiry, unavailable counts, independent scan/publication states and output failures. Document both entry points and that query success is not a compliance verdict.
+  <!-- agent: tier=standard risk=medium -->
+- [ ] 2.3 Verify status through real kubectl and standalone in the existing Linux acceptance workflow with restricted credentials and a recorded assessment. Confirm identical semantics, partial-read errors and current versus historical display without initiating new assessments from status. Add tested overview and detail examples.
+  <!-- agent: tier=deep risk=high reason="Installed authorization and evidence presentation acceptance" -->
+
+## 3. Portable installation
+
+- [ ] 3.1 Implement packaged content discovery with explicit override precedence and unchanged controller defaults. Test relocated prefixes, symlinks, missing/corrupt content and invalid overrides without unsafe fallback. Document the installation layout and content errors.
+  <!-- agent: tier=deep risk=high reason="Bundle content integrity and trusted source resolution" -->
+- [ ] 3.2 Extend existing build helpers to produce both binaries and four native archives with matching content. Align the existing Nix package. Verify archive contents, version identity and Nix installation layout, and document supported platforms and removal steps without adding redundant Task wrappers.
+  <!-- agent: tier=standard risk=medium -->
+- [ ] 3.3 Add native installation/help/version and offline replay smoke checks for all four targets, plus representative preview and evidence plugin flows through existing Linux acceptance workflows. Verify standalone execution with kubectl absent and record the commands and runner coverage in development guidance.
+  <!-- agent: tier=standard risk=medium -->
+
+## 4. Release integration
+
+- [ ] 4.1 Integrate archives, checksums and authenticated artifact attestations into the existing approved release path. Verify source/version binding, publication gating and verification failure for altered archives in a non-public rehearsal. Document release verification and preserve separate maintainer authorization for actual publication.
+  <!-- agent: tier=deep risk=high reason="Release integrity, source provenance and publication authority" -->
+- [ ] 4.2 Run final `task check`, applicable CLI/live acceptance and four-target native validation through pinned tooling. Verify documentation examples from installed artifacts, existing image content behavior and unchanged package readers. Record results and any remaining blockers before marking the change complete.
+  <!-- agent: tier=deep risk=high reason="End-to-end authorization and distribution compatibility acceptance" -->
+
+## Workflow follow-up
+
+- Archive after implementation, review and required validation are complete. This planning PR does not mark implementation tasks complete.
+- Publish native assets only through a separately authorized release. Krew and Windows remain follow-up scope.
