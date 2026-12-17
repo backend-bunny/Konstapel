@@ -1206,6 +1206,19 @@ A restart, a rollout or a change of the leader can make many reporting-only
 bindings `Unknown` at the same time. The historical results stay visible. The
 `latest_closed` view and the run records do not change.
 
+Edits of a binding or its profile have a similar operating effect. The basis
+uses the strict revision of each check:
+
+- An edit of labels or annotations only does not change the state.
+- A spec edit that changes the expected revision of a check gives `Changed`.
+  This also applies when the edit has the same meaning. Examples are a new
+  order of `spec.policies`, or `parameters: {}` for a policy without
+  parameters.
+- An edit back to the earlier values does not make the old basis usable again.
+  Each spec edit gives a new revision.
+- Only a new run whose evidence has the expected revision makes the state
+  `Usable` again. The other rules also apply to that run.
+
 The controller never shows unavailable current counts as healthy zeroes. Each
 consumer marks them in its own way:
 

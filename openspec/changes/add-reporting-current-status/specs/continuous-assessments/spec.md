@@ -75,6 +75,17 @@ applicability cannot be established, current status SHALL be unknown.
 - **WHEN** the basis run recorded no applicability inputs, the present inputs cannot be read, or the binding's selection no longer resolves a provider
 - **THEN** current status is unknown and never reports the run's counts as current
 
+#### Scenario: Only metadata changes
+
+- **WHEN** only labels or annotations of the binding, its profile or the provider registration change
+- **THEN** current status stays usable
+
+#### Scenario: A spec edit changes the expected revision without changing its meaning
+
+- **WHEN** a profile spec edit changes the expected check revision, such as a new policy order or an empty parameters object instead of none
+- **THEN** current status reports the change
+- **AND** reverting the edit does not make the earlier run usable again; only a new run that recorded the expected revision does
+
 #### Scenario: A change is reverted
 
 - **WHEN** the controller observed a relevant change and the inputs later return to the frozen values

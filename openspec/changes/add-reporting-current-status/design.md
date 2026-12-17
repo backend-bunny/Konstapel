@@ -444,21 +444,30 @@ The owner reviewed the verification report and decided:
      `maxEvidenceAge` and its closure. `unprovenFreshness` keeps anything that
      does not add up `Unknown`; a summary without attributable evidence stays
      incomplete with no expiry.
-  2. *Profile edits.* Labels and annotations never invalidate: neither the
+  2. *Profile edits: strict revision-based invalidation, confirmed by the
+     owner (2026-12-17):* "Keep strict revision-based invalidation.
+     Metadata-only label and annotation edits remain excluded. Spec edits
+     that change the expected revision mark the basis Changed, even when
+     semantically equivalent. Reverting an edit must not revive the old
+     basis. Document this operating effect and test policy reordering,
+     omitted versus empty parameters, and change-then-revert. Recovery
+     requires a qualifying new run whose evidence matches the expected
+     revision. Any future semantic normalization must update revision
+     generation, evidence matching and current applicability together in a
+     separate design." Labels and annotations never invalidate: neither the
      binding nor the profile CRD bumps `generation` for metadata (status
      subresource), and the digest does not read them
-     (`TestLastAssessmentMetadataEditsKeepUsable`). The profile has no
-     descriptive spec field. Pending owner confirmation, the implementation
-     deliberately invalidates on some edits that do not change what is
-     assessed, because each check revision (`targeting.CheckRevision`, and
-     `EnforcementRevision` for registered contributions) hashes the profile
-     `generation`, the binding's enforcement epoch and the policy's
-     `ConfigurationDigest` (parameters and exception settings). Examples: a
-     reorder of `spec.policies`, writing `parameters: {}` where none were set,
-     and any edit later reverted. The revision is also the key the next run
-     expects evidence for, so hashing only assessment inputs would show
-     counts for a revision the system itself no longer expects; this was not
-     changed without the owner.
+     (`TestLastAssessmentMetadataEditsKeepUsable`). Each check revision
+     (`targeting.CheckRevision` in-tree, `EnforcementRevision` for
+     registered contributions) hashes the profile `generation`, the
+     binding's enforcement epoch and the policy's `ConfigurationDigest`
+     (parameters and exception settings), so a reorder of `spec.policies`,
+     `parameters: {}` where none were set, or any edit later reverted gives
+     `Changed`, and only a run that recorded the expected revision restores
+     `Usable` (`TestLastAssessmentRevisionEditsStayChanged`, registered and
+     in-tree). The revision is also the key the next run expects evidence
+     for, which is why it is kept strict. The operating effect is documented
+     in `docs/integration/assessment-contract.md`.
   3. *Registration identity.* The registration UID and the contract identity
      (provider, contract version, release digest, protocol and revision,
      evaluator and payload versions) are applicability inputs; the name is
