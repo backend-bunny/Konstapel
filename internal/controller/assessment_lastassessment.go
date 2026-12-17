@@ -59,7 +59,8 @@ import (
 //   - Counts are current only when the summary proves the source
 //     evaluation times behind them (unprovenFreshness).
 //
-// The restart behavior is verified fully by task 4.1.
+// Task 4.1 verifies the restart behavior and task 4.2 the binding identity
+// (assessment_restart_test.go).
 
 // reportingKind is how evaluate derives a binding's current status.
 type reportingKind int

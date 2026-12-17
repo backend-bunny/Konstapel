@@ -1,6 +1,6 @@
 # Tasks
 
-Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.6 and 5.1 are complete. The other tasks are not.
+Decisions are resolved in design.md. Groups 1 to 4 and task 5.1 are complete. The other tasks are not.
 
 ## 1. API fields and readers
 
@@ -33,9 +33,9 @@ Decisions are resolved in design.md. Groups 1 and 2 and tasks 3.1 to 3.6 and 5.1
 
 ## 4. Restart and binding identity
 
-- [ ] 4.1 Verify reconstruction from durable records only (design Decision 7). Tests with new reconciler instances and empty memory: a restart before expiry reconstructs the same durable basis/expiry, exposes Unknown while applicability cannot be established, and never treats current digest equality as proof of uninterrupted observation; an expiry that passed while no controller ran gives `Expired` at the first reconciliation; an observed `Changed` stays `Changed` after a restart even when the inputs returned; a leader change between closure and the next reconciliation derives the same basis; and nothing on this path reads staging (a test removes the staging directory before the new instance starts).
+- [x] 4.1 Verify reconstruction from durable records only (design Decision 7). Tests with new reconciler instances and empty memory: a restart before expiry reconstructs the same durable basis/expiry, exposes Unknown while applicability cannot be established, and never treats current digest equality as proof of uninterrupted observation; an expiry that passed while no controller ran gives `Expired` at the first reconciliation; an observed `Changed` stays `Changed` after a restart even when the inputs returned; a leader change between closure and the next reconciliation derives the same basis; and nothing on this path reads staging (a test removes the staging directory before the new instance starts).
   <!-- agent: tier=deep risk=high reason="Restart recovery of status and timers" -->
-- [ ] 4.2 Verify binding identity: delete a binding with closed runs, create it again with the same name, and check that the new object reports `NoAssessment` (no fallback to the old UID's runs or `Changed` record) until its own full-binding run closes, then `Usable` from that run only; and that metrics series of the old UID disappear and the new UID starts without values.
+- [x] 4.2 Verify binding identity: delete a binding with closed runs, create it again with the same name, and check that the new object reports `NoAssessment` (no fallback to the old UID's runs or `Changed` record) until its own full-binding run closes, then `Usable` from that run only; and that metrics series of the old UID disappear and the new UID starts without values.
   <!-- agent: tier=deep risk=high reason="Identity isolation across binding recreation" -->
 
 ## 5. Metrics
