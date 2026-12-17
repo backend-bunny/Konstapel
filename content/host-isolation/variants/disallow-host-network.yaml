@@ -1,0 +1,63 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-host-network
+  annotations:
+    compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27 pod-security-vpol/baseline/disallow-host-namespaces
+    compliance.erenius.io/source-sha256: 5c4d132818f5159ffb55a5b0e98e9501c37151826dd8120bde57df29735100e6
+    policies.kyverno.io/title: Disallow Host Network in ValidatingPolicy
+    policies.kyverno.io/category: Pod Security Standards (Baseline) in ValidatingPolicy
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/minversion: 1.19.1
+    kyverno.io/kubernetes-version: "1.30+"
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Host namespaces (Process ID namespace, Inter-Process Communication namespace, and
+      network namespace) allow access to shared information and can be used to elevate
+      privileges. Pods should not be allowed access to host namespaces. This policy ensures
+      the `hostNetwork` field, which shares the host network namespace, is unset or set to `false`.
+      It carries only the hostNetwork part of disallow-host-namespaces, so that its outcome is
+      reported independently of the other two host namespaces. Windows Pods are out of scope.
+spec:
+  validationActions:
+     - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["pods", "replicationcontrollers"]
+    - apiGroups: ["apps"]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["deployments", "daemonsets", "statefulsets", "replicasets"]
+    - apiGroups: ["batch"]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["jobs", "cronjobs"]
+    - apiGroups: [""]
+      apiVersions: ["v1"]
+      operations: ["UPDATE"]
+      resources: ["pods/ephemeralcontainers"]
+  variables:
+    - name: podSpec
+      expression: >-
+        object.spec.?jobTemplate.?spec.?template.?spec.orValue(
+        object.spec.?template.?spec.orValue(object.spec))
+    - name: hostNetwork
+      expression: >-
+        object.spec.?hostNetwork.orValue(false) ||
+        object.spec.?template.?spec.?hostNetwork.orValue(false) ||
+        object.spec.?jobTemplate.?spec.?template.?spec.?hostNetwork.orValue(false)
+    - name: isWindowsPod
+      expression: "variables.podSpec.?os.?name.orValue('') == 'windows'"
+  validations:
+    - expression: >-
+        variables.isWindowsPod ||
+        (!variables.hostNetwork || 'control:hostNetwork' in exceptions.allowedValues)
+      message: >-
+        Sharing the host network namespace is disallowed. The field spec.hostNetwork must be unset or set to `false`.
+        Windows Pods are out of scope.

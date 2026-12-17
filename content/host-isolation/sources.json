@@ -1,0 +1,87 @@
+{
+  "bundle": "host-isolation",
+  "change": "expand-workload-policy-bundles",
+  "sourceRepository": "https://github.com/kyverno/policies",
+  "sourceRevision": "39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27",
+  "sourceCommitDate": "2026-11-27T19:25:39Z",
+  "fetch": "git fetch --depth 1 https://github.com/kyverno/policies 39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27; the three directories are copied unchanged from pod-security-vpol/baseline.",
+  "license": {
+    "spdx": "Apache-2.0",
+    "file": "content/upstream/kyverno/LICENSE",
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "url": "https://github.com/kyverno/policies/blob/39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27/LICENSE",
+    "detail": "The LICENSE at this revision is byte-identical to the vendored file from fac1ccda72ab53594921ca1c040ac90b80afadcd, so both revisions use the one vendored copy."
+  },
+  "notices": "No NOTICE file exists in kyverno/policies at this revision.",
+  "checksums": "content/host-isolation/SHA256SUMS",
+  "sources": [
+    {
+      "source": "disallow-host-namespaces",
+      "title": "Disallow Host Namespaces",
+      "sourceUrl": "https://github.com/kyverno/policies/tree/39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27/pod-security-vpol/baseline/disallow-host-namespaces",
+      "sourcePath": "pod-security-vpol/baseline/disallow-host-namespaces",
+      "vendoredPath": "content/upstream/kyverno/disallow-host-namespaces",
+      "policyFile": "content/upstream/kyverno/disallow-host-namespaces/disallow-host-namespaces.yaml",
+      "policySha256": "5c4d132818f5159ffb55a5b0e98e9501c37151826dd8120bde57df29735100e6",
+      "apiVersion": "policies.kyverno.io/v1",
+      "kind": "ValidatingPolicy",
+      "subValidations": [
+        {
+          "index": 0,
+          "id": "disallow-host-namespaces.host-namespaces",
+          "summary": "One expression requires spec.hostNetwork, spec.hostIPC and spec.hostPID of the Pod or template to be unset or false; it combines three host settings, so it is not shipped as is."
+        }
+      ],
+      "checks": [
+        "disallow-host-network",
+        "disallow-host-pid",
+        "disallow-host-ipc"
+      ],
+      "modifications": "None: vendored byte-for-byte, including the hidden CLI and Chainsaw fixtures. Local variants live in content/host-isolation/variants and record their own digests."
+    },
+    {
+      "source": "disallow-host-path",
+      "title": "Disallow hostPath",
+      "sourceUrl": "https://github.com/kyverno/policies/tree/39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27/pod-security-vpol/baseline/disallow-host-path",
+      "sourcePath": "pod-security-vpol/baseline/disallow-host-path",
+      "vendoredPath": "content/upstream/kyverno/disallow-host-path",
+      "policyFile": "content/upstream/kyverno/disallow-host-path/disallow-host-path.yaml",
+      "policySha256": "ba6e6bc99588095ac1442930daf71122f1407dc7796db78943ba568684589562",
+      "apiVersion": "policies.kyverno.io/v1",
+      "kind": "ValidatingPolicy",
+      "subValidations": [
+        {
+          "index": 0,
+          "id": "disallow-host-path.no-host-path",
+          "summary": "No volume of the Pod or template has a hostPath source."
+        }
+      ],
+      "checks": [
+        "disallow-host-path"
+      ],
+      "modifications": "None: vendored byte-for-byte, including the hidden CLI and Chainsaw fixtures. Local variants live in content/host-isolation/variants and record their own digests."
+    },
+    {
+      "source": "disallow-host-ports",
+      "title": "Disallow hostPorts",
+      "sourceUrl": "https://github.com/kyverno/policies/tree/39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27/pod-security-vpol/baseline/disallow-host-ports",
+      "sourcePath": "pod-security-vpol/baseline/disallow-host-ports",
+      "vendoredPath": "content/upstream/kyverno/disallow-host-ports",
+      "policyFile": "content/upstream/kyverno/disallow-host-ports/disallow-host-ports.yaml",
+      "policySha256": "e0024acaabd53c45a777dcc5c0b13bdba309ce27ba7d9900abcc0f28bf79defc",
+      "apiVersion": "policies.kyverno.io/v1",
+      "kind": "ValidatingPolicy",
+      "subValidations": [
+        {
+          "index": 0,
+          "id": "disallow-host-ports.no-host-ports",
+          "summary": "Every port of every regular, init and ephemeral container has an unset or zero hostPort."
+        }
+      ],
+      "checks": [
+        "disallow-host-ports"
+      ],
+      "modifications": "None: vendored byte-for-byte, including the hidden CLI and Chainsaw fixtures. Local variants live in content/host-isolation/variants and record their own digests."
+    }
+  ]
+}
