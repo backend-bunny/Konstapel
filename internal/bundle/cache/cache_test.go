@@ -541,6 +541,51 @@ func TestConcurrentCapacity(t *testing.T) {
 	}
 }
 
+// Promotion moves an entry's charge from its reservation to used bytes in
+// one step. Only the staging overhead stays reserved until the staging
+// directory is removed. A concurrent reservation therefore sees the true
+// charge and is not refused for room that exists. Before this, the whole
+// reservation stayed held until Put returned. The new entry then counted
+// twice, and TestConcurrentCapacity sometimes admitted only k-1 entries.
+func TestPromotionSettlesReservation(t *testing.T) {
+	m0, l0 := variant(t, 0)
+	en, err := newEnv(t).open(t, Config{CheckContent: noCheck}).Put(bg(), m0, l0)
+	must(t, err)
+	cost := en.Bytes
+	e := newEnv(t)
+	var ffs *faultFS
+	c := e.open(t, Config{CheckContent: noCheck, wrapFS: withFault(&ffs)})
+	p := pauseAt(t, ffs, func(op, name string) bool {
+		return op == "removeall" && strings.HasPrefix(name, stagingDir+"/")
+	})
+	ma, la := variant(t, 1)
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := c.PutLeased(bg(), ma, la, bundle.HolderProfile, "a")
+		done <- err
+	}()
+	<-p.reached // the entry is promoted and leased, its staging not yet removed
+	if s := c.Stats(); s.UsedBytes != cost || s.ReservedBytes != stagingOverhead {
+		t.Errorf("after promotion: used %d, reserved %d; want %d and %d", s.UsedBytes, s.ReservedBytes, cost, stagingOverhead)
+	}
+	// Leave room for exactly one more entry and its staging. The first entry
+	// is leased, so nothing can be evicted to make more room.
+	hold := c.lim.CapacityBytes - (cost + stagingOverhead) - (cost + stagingOverhead)
+	must(t, c.reserve(hold, ""))
+	mb, lb := variant(t, 2)
+	if _, _, err := c.PutLeased(bg(), mb, lb, bundle.HolderProfile, "b"); err != nil {
+		t.Errorf("an entry that fits was refused: %v", err)
+	}
+	c.release(hold)
+	p.resume()
+	must(t, <-done)
+	if s := c.Stats(); s.UsedBytes != 2*cost || len(s.Entries) != 2 {
+		t.Fatalf("stats %+v (entry %d)", s, cost)
+	}
+	checkAccounting(t, c)
+	assertIdle(t, c)
+}
+
 // Capacity exhausted by leased entries: nothing can be evicted, so the
 // refusal evicts nothing, writes nothing at all and leaves the entries intact
 // and usable.

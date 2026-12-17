@@ -870,6 +870,17 @@ func (c *Cache) release(n int64) {
 	c.mu.Unlock()
 }
 
+// settleLocked ends n bytes of the reservation *held in the critical section
+// that charges what they paid for to used, so that those bytes are never
+// counted twice. Otherwise a concurrent reservation would see less room than
+// exists until the caller released, and would fail with ErrCapacity or evict
+// entries for nothing. The caller holds c.mu and later releases what remains
+// of *held.
+func (c *Cache) settleLocked(held *int64, n int64) {
+	c.reserved -= n
+	*held -= n
+}
+
 func hexOf(digest string) (string, error) {
 	const prefix = "sha256:"
 	if len(digest) != len(prefix)+64 || digest[:len(prefix)] != prefix || !hexPattern.MatchString(digest[len(prefix):]) {

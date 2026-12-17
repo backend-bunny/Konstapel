@@ -163,7 +163,8 @@ func (c *Cache) put(ctx context.Context, h string, manifest, layer []byte, layer
 	if err := c.reserve(need, ""); err != nil {
 		return nil, nil, err
 	}
-	defer c.release(need)
+	held := need // promotion settles all but the staging overhead
+	defer func() { c.release(held) }()
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -196,7 +197,7 @@ func (c *Cache) put(ctx context.Context, h string, manifest, layer []byte, layer
 			return nil, nil, classifyWrite(err)
 		}
 	}
-	existing, l, err := c.promote(ctx, stage, h, lh, manifest, layer, treeCost(inv, len(rec)), req)
+	existing, l, err := c.promote(ctx, stage, h, lh, manifest, layer, treeCost(inv, len(rec)), req, &held)
 	if existing != nil || err != nil {
 		return existing, l, err
 	}
@@ -283,8 +284,10 @@ func sameInventory(a, b *inventory) bool {
 // existing entry is never replaced.
 // It returns the existing entry when one was already promoted, or nil after
 // promoting ours, and the lease req asked for, taken while the entry is
-// indexed and the commit lock excludes eviction.
-func (c *Cache) promote(ctx context.Context, stage, h, lh string, manifest, layer []byte, entryCost int64, req *leaseRequest) (*Entry, *bundle.Lease, error) {
+// indexed and the commit lock excludes eviction. Indexing our entry settles
+// all of the reservation *held except the staging overhead, which stays
+// reserved until the staging directory is removed.
+func (c *Cache) promote(ctx context.Context, stage, h, lh string, manifest, layer []byte, entryCost int64, req *leaseRequest, held *int64) (*Entry, *bundle.Lease, error) {
 	replaced := false
 	defer func() { // after the commit lock is released
 		if replaced {
@@ -389,6 +392,7 @@ func (c *Cache) promote(ctx context.Context, stage, h, lh string, manifest, laye
 	c.gen++
 	c.entries[h] = &entryState{manifest: h, layer: lh, cost: entryCost, lastUsed: c.now(), gen: c.gen}
 	c.used += entryCost
+	c.settleLocked(held, *held-stagingOverhead)
 	delete(c.lost, h)
 	l, lerr := c.acquireLocked(h, req)
 	c.mu.Unlock()

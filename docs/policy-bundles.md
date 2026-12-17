@@ -3010,6 +3010,12 @@ reservations. `Stats()` reports the charge with these values:
 Reservation is the single admission point. Entry removal is a single internal
 path (detach from the index, then remove the files, then release the charge).
 
+When the cache indexes a new entry or new evidence, it moves the charge from the
+reservation to the used bytes under the mutex. Only the staging overhead stays
+in the reservation until the cache removes the staging directory. Thus the cache
+does not count the same bytes two times. A concurrent reservation sees the true
+free capacity.
+
 ### Leases and eviction
 
 `Cache.Acquire(digest, holder, owner)` pins a stored entry and returns a
