@@ -1189,6 +1189,35 @@ Equal inputs do not show that the inputs did not change while no controller
 observed them. The state stays `Unknown` until a run that the new process
 starts closes.
 
+A restart, a rollout or a change of the leader can make many reporting-only
+bindings `Unknown` at the same time. The historical results stay visible. The
+`latest_closed` view and the run records do not change.
+
+The controller never shows unavailable current counts as healthy zeroes. Each
+consumer marks them in its own way:
+
+- The API gives the state in `basis.state`. The counts are not available.
+- Prometheus gives `konstapel_binding_assessment_status{view="current"}` the
+  value `unknown`. It omits the series with the counts.
+- The policy preview marks the current view as unavailable.
+
+The recovery time has two parts. The first part is the wait for the next
+eligible run, which follows the schedule of the binding. The second part is
+the execution time of that run. The recovery is longer if that run fails. A
+failed run or a diagnostic run gives `Unusable`, not `Usable`.
+
+A platform operator can request an earlier run. The operator creates an
+`AssessmentRun` with `spec.scope` `Binding` and a `spec.trigger` that is absent
+or `Manual`. The run waits for the active run of the binding. It then follows
+the same rules as a scheduled run. It does not move the schedule.
+
+If a run that the new process starts concludes with a usable result, the state
+is `Usable` again. An `AssessmentRequest` does not do this, because it is a
+namespace run.
+
+A future mechanism for continuity must prove that the inputs did not change.
+It must not only keep the previous status.
+
 But the durable records and the present inputs can show a change or an expiry
 without continuous observation. Then the state is `Changed` or `Expired`, also
 after a restart. An observed change stays `Changed` when the inputs return to
