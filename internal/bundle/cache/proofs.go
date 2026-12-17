@@ -90,7 +90,8 @@ func (c *Cache) PutProofs(ctx context.Context, digest string, rb *verify.Recheck
 	if err := c.reserve(cost, h); err != nil {
 		return err
 	}
-	defer c.release(cost)
+	held := cost
+	defer func() { c.release(held) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -121,6 +122,7 @@ func (c *Cache) PutProofs(ctx context.Context, digest string, rb *verify.Recheck
 	}
 	st.proofs = &proofState{sum: sum, size: int64(len(file)), cost: cost}
 	c.used += cost
+	c.settleLocked(&held, cost)
 	c.mu.Unlock()
 	return classifyWrite(c.fs.SyncDir(proofsDir))
 }

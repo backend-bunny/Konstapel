@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/fstest"
@@ -449,6 +450,34 @@ func (w *faultWriter) Close() error {
 		err = cerr
 	}
 	return err
+}
+
+// pause blocks the first filesystem operation that its match accepts until
+// the test resumes it. Later matching operations run normally.
+type pause struct {
+	taken   atomic.Bool
+	reached chan struct{} // closed when the paused operation starts
+	resume  func()
+}
+
+// pauseAt installs a pause on f. The test cleanup resumes the paused
+// operation if the test did not.
+func pauseAt(t testing.TB, f *faultFS, match func(op, name string) bool) *pause {
+	t.Helper()
+	release := make(chan struct{})
+	var once sync.Once
+	p := &pause{reached: make(chan struct{}), resume: func() { once.Do(func() { close(release) }) }}
+	f.mu.Lock()
+	f.hook = func(op, name string) error {
+		if match(op, name) && p.taken.CompareAndSwap(false, true) {
+			close(p.reached)
+			<-release
+		}
+		return nil
+	}
+	f.mu.Unlock()
+	t.Cleanup(p.resume)
+	return p
 }
 
 func withFault(f **faultFS) func(fileSystem) fileSystem {

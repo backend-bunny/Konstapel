@@ -256,6 +256,43 @@ func TestProofsCorruption(t *testing.T) {
 	}
 }
 
+// Storing proof material moves its charge from the reservation to used
+// bytes in one step, so a concurrent reservation is not refused for room
+// that exists while PutProofs removes its temporary file.
+func TestProofsSettleReservation(t *testing.T) {
+	f, rb, _ := fixture(t)
+	pcost := blocks(int64(proofHeaderLen + len(encoded(t, rb))))
+	b := small(t, 0)
+	probe, err := newEnv(t).open(t, Config{CheckContent: noCheck}).Put(bg(), b.Manifest, b.Layer)
+	must(t, err)
+	e := newEnv(t)
+	var ffs *faultFS
+	c := e.open(t, Config{CheckContent: noCheck, wrapFS: withFault(&ffs)})
+	en, _, err := c.PutLeased(bg(), f.Manifest, f.Layer, bundle.HolderProfile, "a")
+	must(t, err)
+	p := pauseAt(t, ffs, func(op, name string) bool {
+		return op == "removeall" && strings.HasPrefix(name, stagingDir+"/proofs-")
+	})
+	done := make(chan error, 1)
+	go func() { done <- c.PutProofs(bg(), f.Subject, rb) }()
+	<-p.reached // the material is stored, its temporary name not yet removed
+	if s := c.Stats(); s.UsedBytes != en.Bytes+pcost || s.ReservedBytes != 0 {
+		t.Errorf("after storing proofs: used %d, reserved %d; want %d and 0", s.UsedBytes, s.ReservedBytes, en.Bytes+pcost)
+	}
+	// Leave room for exactly one more entry and its staging. The first entry
+	// is leased, so nothing can be evicted to make more room.
+	hold := c.lim.CapacityBytes - en.Bytes - pcost - (probe.Bytes + stagingOverhead)
+	must(t, c.reserve(hold, ""))
+	if _, _, err := c.PutLeased(bg(), b.Manifest, b.Layer, bundle.HolderProfile, "b"); err != nil {
+		t.Errorf("an entry that fits was refused: %v", err)
+	}
+	c.release(hold)
+	p.resume()
+	must(t, <-done)
+	checkAccounting(t, c)
+	assertIdle(t, c)
+}
+
 // Proof material is reserved before it is written: when it does not fit
 // and nothing but its own entry could be evicted, PutProofs fails with
 // ErrCapacity having written and evicted nothing. It never evicts its own
