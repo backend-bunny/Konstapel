@@ -36,9 +36,50 @@ type Env struct {
 	// Version is the entry point's build release. It is preview's
 	// --controller-version default.
 	Version string
+	// Name is the invocation name that help and error text show before a
+	// command, for example "konstapel" or "kubectl konstapel". Empty selects
+	// "konstapel".
+	Name string
 	// Now is preview's observation clock; nil selects the system clock.
 	// Tests fix it for golden reports. No other command reads it.
 	Now func() time.Time
+}
+
+// invocation returns the invocation name for help and error text.
+func (e Env) invocation() string {
+	if e.Name == "" {
+		return "konstapel"
+	}
+	return e.Name
+}
+
+// named rewrites the invocation name of "konstapel <command>" in text.
+func named(text, name, command string) string {
+	if name == "konstapel" {
+		return text
+	}
+	return strings.ReplaceAll(text, "konstapel "+command, name+" "+command)
+}
+
+// VersionText is the version line of every entry point. The standalone
+// binary and the kubectl plugin print the same text for the same build.
+func VersionText(env Env) string {
+	return "konstapel version " + env.Version + "\n"
+}
+
+// PluginHelp is the root help of the kubectl plugin: the user commands
+// only. Service and prototype commands are not part of the plugin.
+func PluginHelp(name string) string {
+	return named(`Usage: konstapel <command> [flags]
+
+Commands:
+  preview   preview a change of a compliance configuration against a cluster
+  evidence  register, upload, download and show supporting evidence
+  replay    re-evaluate a retained package offline
+  version   print the version
+
+Run "konstapel <command> -h" for the flags of a command.
+`, name, "<command>")
 }
 
 // Command runs one user command with the arguments after its name and

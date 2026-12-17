@@ -68,6 +68,8 @@ type evidenceCmd struct {
 	// context.Background().
 	ctx            context.Context
 	stdout, stderr io.Writer
+	// name is the invocation name in help; empty is "konstapel".
+	name string
 
 	kubeconfig, context string
 	requestTimeout      time.Duration
@@ -87,11 +89,18 @@ type evidenceCmd struct {
 // an error is written to stderr and exits 1. ctx is the parent of the
 // command's Kubernetes and transfer deadlines.
 func Evidence(ctx context.Context, env Env, args []string) int {
-	if err := (&evidenceCmd{ctx: ctx, stdout: env.Stdout, stderr: env.Stderr}).run(args); err != nil {
+	if err := (&evidenceCmd{ctx: ctx, stdout: env.Stdout, stderr: env.Stderr, name: env.invocation()}).run(args); err != nil {
 		fmt.Fprintln(env.Stderr, err)
 		return 1
 	}
 	return 0
+}
+
+func (e *evidenceCmd) invocationName() string {
+	if e.name == "" {
+		return "konstapel"
+	}
+	return e.name
 }
 
 func (e *evidenceCmd) run(args []string) error {
@@ -99,7 +108,7 @@ func (e *evidenceCmd) run(args []string) error {
 		e.ctx = context.Background()
 	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(e.stderr, evidenceUsage)
+		fmt.Fprintln(e.stderr, named(evidenceUsage, e.invocationName(), "evidence"))
 		if len(args) == 0 {
 			return errors.New("a command is required")
 		}
@@ -145,7 +154,7 @@ func (e *evidenceCmd) run(args []string) error {
 		}
 		return e.status(pos[0], *uid, *output)
 	}
-	fmt.Fprintln(e.stderr, evidenceUsage)
+	fmt.Fprintln(e.stderr, named(evidenceUsage, e.invocationName(), "evidence"))
 	return fmt.Errorf("unknown evidence command %q", args[0])
 }
 
