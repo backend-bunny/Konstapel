@@ -2,6 +2,7 @@ package targeting
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -35,7 +36,14 @@ type BundlePolicy struct {
 	Scope PolicyScope `json:"scope"`
 	// Parameters is true when the content defines how profile parameters are
 	// rendered. Parameters for any other policy are rejected, never dropped.
+	// Content sources set it exactly when the source policy declares typed
+	// parameters (ParameterTypes).
 	Parameters bool `json:"parameters,omitempty"`
+	// ParameterTypes are the typed parameters the source policy declares
+	// (PolicyParameterTypes), sorted by name. Every one is required: the
+	// resolver validates and canonicalizes the profile's parameters against
+	// them for every contribution of the policy.
+	ParameterTypes []TypedParameter `json:"parameterTypes,omitempty"`
 	// Kind is the policy document's check kind ("<group>/<version>/<Kind>")
 	// when the content source states it; empty for a source that does not
 	// (LocalContent), whose policies are engine policies.
@@ -295,6 +303,21 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
 			continue
 		}
+		var typed json.RawMessage
+		if len(bp.ParameterTypes) > 0 {
+			if evaluator != nil {
+				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q: typed parameters are rendered only into engine policies", pol.Name)
+				continue
+			}
+			var raw []byte
+			if pol.Parameters != nil {
+				raw = pol.Parameters.Raw
+			}
+			if typed, err = CanonicalTypedParameters(pol.Name, bp.ParameterTypes, raw); err != nil {
+				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
+				continue
+			}
+		}
 		c := Contribution{
 			Cluster:             cluster,
 			Binding:             br.Binding,
@@ -306,6 +329,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			Mode:                b.Spec.Mode,
 			NamespaceSelector:   selectorCopy,
 			Exceptions:          ex,
+			Parameters:          typed,
 		}
 		if evaluator != nil {
 			// A reporting-only check: identified by its CheckRevision,

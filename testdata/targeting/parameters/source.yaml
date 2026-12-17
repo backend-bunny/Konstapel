@@ -1,0 +1,34 @@
+# Test fixture for typed parameter rendering (targeting.Render). It is not
+# bundle content: the image-source checks belong to a later task. The
+# allowedRegistries variable is a placeholder that Render replaces with the
+# canonical RegistryAuthorities parameter of a contribution. Unrendered, the
+# empty list allows no registry.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: typed-registry-parameter-fixture
+  annotations:
+    compliance.erenius.io/parameter-types: '{"allowedRegistries":"RegistryAuthorities"}'
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: allowedRegistries
+      expression: "[]"
+    - name: allContainers
+      expression: >-
+        object.spec.containers + object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allContainers.all(c,
+        parseImageReference(c.image).registry() in variables.allowedRegistries)
+      message: "An image registry is not in the allowed registries."

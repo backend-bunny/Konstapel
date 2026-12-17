@@ -3398,10 +3398,17 @@ A changed `Revision` drops acceptances recorded under the old contract.
 
 ### Parameters
 
-The renderer does not render profile parameters, so `BundlePolicy.Parameters`
-stays `false` for OCI content exactly as for `LocalContent`. The targeting
-resolver keeps rejecting any non-empty parameters with `InvalidConfiguration`.
-It does not drop them.
+The renderer renders only typed parameters. A source policy declares them in
+the annotation `compliance.erenius.io/parameter-types`. For such a policy,
+`BundlePolicy.Parameters` is `true` and `BundlePolicy.ParameterTypes` lists the
+declaration. The policy must have a `parameterSchema` that is equal to
+`targeting.TypedParameterSchema` of the declaration. If not, the content is
+`Malformed`. Refer to
+[Typed parameters](integration/targeting-api.md#typed-parameters).
+
+For every other policy, `BundlePolicy.Parameters` stays `false` for OCI content
+exactly as for `LocalContent`. The targeting resolver keeps rejecting any
+non-empty parameters with `InvalidConfiguration`. It does not drop them.
 
 `content.ValidateParameters(src, policy, raw)` checks parameters against the
 declared contract with `bundle.ValidatePolicyParameters`. This function has the
@@ -4220,7 +4227,7 @@ binding. These cases are rejected:
 - An unknown property.
 - A wrong type.
 - Parameters for a policy without a schema.
-- Valid parameters that the renderer does not render yet.
+- Valid parameters that the renderer does not render.
 
 Content without a contract (`LocalContent`) keeps the generic rejection of the resolver
 on bindings. It has no parameter check on profiles.

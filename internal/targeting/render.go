@@ -1,6 +1,7 @@
 package targeting
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -43,6 +44,13 @@ const (
 	AnnotationSourceDigest  = annotationPrefix + "source-digest"
 	AnnotationCluster       = annotationPrefix + "cluster"
 	AnnotationMode          = annotationPrefix + "mode"
+	// AnnotationParameterTypes, on a source policy, declares its typed
+	// parameters (PolicyParameterTypes). Render copies it unchanged.
+	AnnotationParameterTypes = annotationPrefix + "parameter-types"
+	// AnnotationParameters records, on a rendered policy, the canonical
+	// typed parameters it was rendered with (Contribution.Parameters). It is
+	// absent when the policy has none.
+	AnnotationParameters = annotationPrefix + "parameters"
 )
 
 var nameUnsafe = regexp.MustCompile(`[^a-z0-9-]+`)
@@ -66,8 +74,14 @@ func PolicyHash(policy string) string { return hexSum([]byte(policy))[:40] }
 
 // Render produces the engine policy for one contribution from its unmodified
 // source. It replaces only what Konstapel owns: name, labels, annotations,
-// owner, validation action, background evaluation and namespace selector. The
-// source's rules, variables and validations are untouched.
+// owner, validation action, background evaluation and namespace selector, and
+// for a source that declares typed parameters (PolicyParameterTypes) the
+// expression of each declared variable, which becomes a CEL literal of the
+// contribution's canonical parameters. The source's rules, other variables
+// and validations are untouched. Parameters are never dropped: a
+// contribution with parameters for a source that declares none, without
+// parameters for a source that declares some, or with parameters that are
+// not canonical and valid is an error.
 func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error) {
 	if s, err := PolicyScopeOf(src.Manifest, StandardWorkloadScopes); err != nil {
 		return nil, err
@@ -87,6 +101,25 @@ func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error
 	}
 	if c.Mode != v1alpha1.ModeAudit && c.Mode != v1alpha1.ModeDeny {
 		return nil, fmt.Errorf("policy %s: unsupported mode %q", c.Policy, c.Mode)
+	}
+	declared, err := PolicyParameterTypes(src.Manifest)
+	if err != nil {
+		return nil, fmt.Errorf("policy %s: %w", c.Policy, err)
+	}
+	switch {
+	case len(declared) == 0 && len(c.Parameters) > 0:
+		return nil, fmt.Errorf("policy %s: the source declares no typed parameters; parameters are rejected, never dropped", c.Policy)
+	case len(declared) > 0:
+		canonical, err := CanonicalTypedParameters(c.Policy, declared, c.Parameters)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(canonical, c.Parameters) {
+			return nil, fmt.Errorf("policy %s: contribution parameters are not in canonical form", c.Policy)
+		}
+		if err := renderTypedParameters(obj.Object, declared, canonical); err != nil {
+			return nil, fmt.Errorf("policy %s: %w", c.Policy, err)
+		}
 	}
 
 	obj.SetName(PolicyName(c))
@@ -115,6 +148,10 @@ func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error
 		AnnotationMode:          string(c.Mode),
 	} {
 		annotations[k] = v
+	}
+	delete(annotations, AnnotationParameters)
+	if len(declared) > 0 {
+		annotations[AnnotationParameters] = string(c.Parameters)
 	}
 	obj.SetAnnotations(annotations)
 	controller := true

@@ -223,9 +223,10 @@ Notes on the Kyverno entry:
   sandbox, because adapters are trusted in-tree code and the RBAC of the
   controller service account is shared and broader. Do not read a descriptor as
   per-provider security isolation.
-- Parameters keep today's behavior. A policy's bundle schema validates them,
-  and delivery does not render parameters yet, so any non-empty parameters
-  are rejected, never dropped.
+- The bundle schema of a policy checks its parameters. Delivery renders only the
+  typed parameters that a source policy declares. It rejects all other
+  non-empty parameters and never drops them. Refer to
+  [Typed parameters](integration/targeting-api.md#typed-parameters).
 
 The production registry's contracts:
 
