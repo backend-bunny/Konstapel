@@ -129,7 +129,7 @@ one-hot `konstapel_binding_assessment_status`:
 | `known` | Nonempty, consistent inventory | All states. They sum to the inventory. | 1 when every expected observation is attributable |
 | `no_targets` | Known empty scope. It is not a pass. | All states. All are 0. | Absent |
 | `no_assessment` | No full-binding run has closed for this object (`latest_closed` only) | Absent | Absent |
-| `unknown` | No current evaluation yet, expired current evidence, a lost capture, a stale (unresolved) scope, or counts that do not add up | Absent | Absent |
+| `unknown` | No current evaluation yet, expired current evidence, a lost capture, a stale (unresolved) scope, counts that do not add up, or an unusable [basis](#basis-of-the-current-view) | Absent | Absent |
 
 `state` uses the normalized vocabulary of the assessment owner. The projection
 renames it and never reclassifies engine results:
@@ -145,8 +145,8 @@ renames it and never reclassifies engine results:
 | `unresolved` | `evidence.unresolved` | The scope changed during collection, or results conflict |
 
 The status follows a fixed precedence, most conservative first. The order is:
-current evidence expired, inventory lost, stale (unresolved) scope, counts
-that do not add up, no targets, known. Konstapel counts an accepted risk once, whatever
+basis not usable, current evidence expired, inventory lost, stale (unresolved)
+scope, counts that do not add up, no targets, known. Konstapel counts an accepted risk once, whatever
 the engine reported. A summary that would also count its raw outcome is
 withheld as `unknown`.
 
@@ -177,6 +177,69 @@ There is no `warn` or `stale` state:
   time. Namespace-scope request runs never replace it. Publication state does
   not choose it. Its source and closure times stay the times of the run. A
   later query does not make it current.
+- **Stale last-assessment evidence.** The current view of a reporting-only
+  binding is the summary of its last full-binding run. The owner does not
+  observe it continuously. It moves to the basis state `expired` at the expiry
+  time of the basis, and it has no counts from then. The same
+  expiry gauge keeps that time queryable, also after the expiry. See
+  [Basis of the current view](#basis-of-the-current-view).
+
+### Basis of the current view
+
+The owner derives the current view of a binding from one of two sources. The
+source is the `basis` label of `konstapel_binding_current_basis`. Exactly one
+value is 1 for each binding:
+
+| `basis` | Meaning |
+| --- | --- |
+| `continuous` | The owner observes the evidence continuously. This is the Kyverno path. Its series are the same as in earlier releases. |
+| `last_assessment` | The view is the summary of the last full-binding run of a reporting-only binding. The owner does not observe it continuously. |
+
+Read the metrics of a binding in this order:
+
+1. Read `konstapel_binding_current_basis`. A `continuous` view has no basis
+   state series.
+2. For `last_assessment`, read `konstapel_binding_current_basis_state`. The
+   states are `usable`, `expired`, `changed`, `unusable`, `unknown` and
+   `no_assessment`. The
+   [status contract](assessment-contract.md#last-assessment-basis) defines them.
+3. Use the counts of `view="current"` only if the state is `usable`.
+   In every other state, `konstapel_binding_assessment_status{view="current"}`
+   is `unknown`, and the series with counts are absent. An absent count is not a
+   zero. It never shows a pass.
+
+The basis state follows a fixed precedence, most conservative first. The order
+is: `no_assessment`, `unusable`, `unknown`, `changed`, `expired`, `usable`.
+A `changed` basis stays `changed` until a newer full-binding run closes. After
+a restart of the controller, the state is `unknown` until a run that the new
+process starts closes.
+
+`konstapel_binding_current_basis_closed_timestamp_seconds` is the closure time
+of the basis run. It is present in every basis state when the basis run closed.
+It is not a freshness time of the evidence. The expiry gauge and the oldest
+evaluation time show the age of the evidence.
+
+The `latest_closed` view does not change when the current view expires or
+changes. It stays the historical view of the latest closed full-binding run.
+
+This query shows the bindings whose current view is the last assessment:
+
+```promql
+max by (job, binding) (konstapel_binding_current_basis{basis="last_assessment"}) == 1
+```
+
+This query shows the basis state of a last-assessment view that has no usable
+counts:
+
+```promql
+max by (job, binding, state) (konstapel_binding_current_basis_state{state!="usable"}) == 1
+```
+
+This query shows the age of the run behind a last-assessment current view:
+
+```promql
+time() - max by (job, binding) (konstapel_binding_current_basis_closed_timestamp_seconds)
+```
 
 ### Storage backlog
 

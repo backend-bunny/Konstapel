@@ -85,6 +85,8 @@ cases:
     expr: time() - max by (job, binding) (konstapel_binding_last_closed_timestamp_seconds)
     eval_time: 1m
     exp_samples:
+      - labels: '{binding="ledger", job="konstapel"}'
+        value: 40
       - labels: '{binding="payments", job="konstapel"}'
         value: 40
   - name: failed publication attempts in 15m across replicas
@@ -124,6 +126,8 @@ cases:
     expr: count by (job, binding) (konstapel_binding_assessment_status{view="current"} == 1)
     eval_time: 1m
     exp_samples:
+      - labels: '{binding="ledger", job="konstapel"}'
+        value: 1
       - labels: '{binding="legacy", job="konstapel"}'
         value: 1
       - labels: '{binding="payments", job="konstapel"}'
@@ -149,3 +153,21 @@ cases:
     exp_samples:
       - labels: '{binding="payments", job="konstapel"}'
         value: 0
+  - name: current view is the last assessment, not continuous observation
+    expr: max by (job, binding) (konstapel_binding_current_basis{basis="last_assessment"}) == 1
+    eval_time: 1m
+    exp_samples:
+      - labels: '{binding="ledger", job="konstapel"}'
+        value: 1
+  - name: last-assessment current view without usable counts
+    expr: max by (job, binding, state) (konstapel_binding_current_basis_state{state!="usable"}) == 1
+    eval_time: 1m
+    exp_samples:
+      - labels: '{binding="ledger", job="konstapel", state="expired"}'
+        value: 1
+  - name: age of the run behind a last-assessment current view
+    expr: time() - max by (job, binding) (konstapel_binding_current_basis_closed_timestamp_seconds)
+    eval_time: 1m
+    exp_samples:
+      - labels: '{binding="ledger", job="konstapel"}'
+        value: 40
