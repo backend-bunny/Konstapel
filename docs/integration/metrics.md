@@ -207,17 +207,35 @@ Read the metrics of a binding in this order:
    In every other state, `konstapel_binding_assessment_status{view="current"}`
    is `unknown`, and the series with counts are absent. An absent count is not a
    zero. It never shows a pass.
+4. Read `konstapel_binding_assessment_complete{view="current"}`. The state
+   `usable` does not show that the evidence is complete.
+
+`konstapel_binding_current_basis_state` shows the state that the controller
+recorded in the status of the binding. The projection does not derive the
+state again. At the expiry time, the status of `view="current"` becomes
+`unknown` immediately. The basis state changes to `expired` when the controller
+records it.
+
+A `usable` basis without attributable evidence has `complete` 0, and its
+`pass` and `fail` counts are 0. It has no expiry series and no oldest
+evaluation series. These zero counts are not a clean result. Trivy evidence of
+payload version 1 is an example. Its observations are `unresolved`.
 
 The basis state follows a fixed precedence, most conservative first. The order
 is: `no_assessment`, `unusable`, `unknown`, `changed`, `expired`, `usable`.
-A `changed` basis stays `changed` until a newer full-binding run closes. After
-a restart of the controller, the state is `unknown` until a run that the new
-process starts closes.
+A `changed` basis stays `changed` until a newer full-binding run concludes. A
+newer run that fails without a closure gives the state `unusable`.
+
+After a restart of the controller, the state is `unknown` until a run that the
+new process starts closes. The state is also `unknown` after the controller
+cannot read the present inputs of the binding. It stays `unknown` until a run
+closes that started after the controller could read the inputs again.
 
 `konstapel_binding_current_basis_closed_timestamp_seconds` is the closure time
 of the basis run. It is present in every basis state when the basis run closed.
-It is not a freshness time of the evidence. The expiry gauge and the oldest
-evaluation time show the age of the evidence.
+It is historical data about the run. It does not show that the evidence is
+fresh. The expiry gauge and the oldest evaluation time show the age of the
+evidence.
 
 The `latest_closed` view does not change when the current view expires or
 changes. It stays the historical view of the latest closed full-binding run.

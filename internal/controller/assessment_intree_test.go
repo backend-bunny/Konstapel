@@ -94,6 +94,9 @@ type inTreeOptions struct {
 	selector map[string]v1alpha1.LabelValue
 	// parameters are the profile's parameters for the check.
 	parameters string
+	// policies are the profile's policies, in order, each a check of the
+	// test kind; only "posture" when nil. parameters apply to "posture".
+	policies []string
 	// postures replace the default postures (a: Passed, b: Violated, the
 	// init image: Passed).
 	postures []client.Object
@@ -101,13 +104,21 @@ type inTreeOptions struct {
 
 func newInTreeEnv(t *testing.T, reg *provider.Registry, o inTreeOptions) *inTreeEnv {
 	t.Helper()
-	src := newFrozenReportingFor(t, reporttest.Contract, reporttest.CheckKind, "posture")
-	pol := v1alpha1.ProfilePolicy{Name: "posture"}
-	if o.parameters != "" {
-		pol.Parameters = &apiextensionsv1.JSON{Raw: []byte(o.parameters)}
+	names := o.policies
+	if names == nil {
+		names = []string{"posture"}
+	}
+	src := newFrozenReportingFor(t, reporttest.Contract, reporttest.CheckKind, names...)
+	var pols []v1alpha1.ProfilePolicy
+	for _, n := range names {
+		pol := v1alpha1.ProfilePolicy{Name: n}
+		if o.parameters != "" && n == "posture" {
+			pol.Parameters = &apiextensionsv1.JSON{Raw: []byte(o.parameters)}
+		}
+		pols = append(pols, pol)
 	}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Policies: []v1alpha1.ProfilePolicy{pol}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Policies: pols}}
 	sel := o.selector
 	if sel == nil {
 		sel = map[string]v1alpha1.LabelValue{"team": "yes"}

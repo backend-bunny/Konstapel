@@ -243,12 +243,36 @@ func judgeEvidence(ob *ObservedEvidence, bs *bindingSubjects, at time.Time) (Evi
 		if len(bs.subjects) > 0 {
 			return EvidenceUnattributable, fmt.Sprintf("the owner evaluated no targets, but the observed configuration expects %d subjects", len(bs.subjects))
 		}
-		return EvidenceNoTargets, "the owner evaluated an empty scope; this is not a pass"
+		return EvidenceNoTargets, "the owner evaluated an empty scope; this is not a pass" + usableBasis(cur.Basis)
 	case publication.Complete:
-		return EvidenceCurrent, "every expected observation of the binding is attributable and fresh"
+		return EvidenceCurrent, "every expected observation of the binding is attributable and fresh" + usableBasis(cur.Basis)
+	}
+	if e.Attributable == 0 {
+		// Zero pass and zero fail without attributable evidence are never
+		// a clean assessment (owner decision C, 2026-12-17).
+		return EvidenceIncomplete, fmt.Sprintf("no expected observation of the binding has attributable evidence (%d expected: missing %d, rejected %d, unresolved %d); the zero pass and fail counts are not a clean assessment",
+			e.Expected, e.Missing, e.Rejected, e.Unresolved) + usableBasis(cur.Basis)
 	}
 	return EvidenceIncomplete, fmt.Sprintf("%d of %d expected observations of the binding lack attributable evidence (missing %d, rejected %d, unresolved %d); the owner's status does not say which subjects",
-		e.Expected-e.Attributable, e.Expected, e.Missing, e.Rejected, e.Unresolved)
+		e.Expected-e.Attributable, e.Expected, e.Missing, e.Rejected, e.Unresolved) + usableBasis(cur.Basis)
+}
+
+// usableBasis qualifies a reason judged from a Usable last-assessment
+// basis: Usable says that the basis run still applies, not that its
+// evidence is complete, and the run was not observed continuously. It is
+// "" for continuously observed evidence (no basis).
+func usableBasis(b *v1alpha1.CurrentBasis) string {
+	if b == nil {
+		return ""
+	}
+	run, closed := "", ""
+	if b.Run != nil {
+		run = " " + b.Run.Name
+	}
+	if b.Closed != nil {
+		closed = ", closed " + b.Closed.UTC().Format(time.RFC3339)
+	}
+	return fmt.Sprintf("; the evidence comes from the last assessment%s%s, not from continuous observation, and its basis state Usable says only that this assessment still applies", run, closed)
 }
 
 // unavailableBasis judges current evidence from a last-assessment basis

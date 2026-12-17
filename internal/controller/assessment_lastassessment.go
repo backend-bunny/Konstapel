@@ -56,8 +56,17 @@ import (
 //     digests alone do not prove that nothing changed while no controller
 //     observed the inputs. A change or an expiry that durable records and
 //     the present inputs establish still shows as Changed or Expired.
+//   - A time window in which the present inputs cannot be read is a lost
+//     continuity too. The binding status records it (continuityLost) and
+//     keeps it across basis runs: a basis run whose collection did not
+//     start in a later second than the inputs were read again is Unknown,
+//     also after the inputs return, the digests are equal again or the
+//     controller restarts (owner decision B, 2026-12-17). It ranks with
+//     the restart rule, below Changed and Expired.
 //   - Counts are current only when the summary proves the source
-//     evaluation times behind them (unprovenFreshness).
+//     evaluation times behind them (unprovenFreshness). Usable describes
+//     the basis, not the evidence: a Usable basis without attributable
+//     evidence says so in its limitations (owner decision C).
 //
 // Task 4.1 verifies the restart behavior and task 4.2 the binding identity
 // (assessment_restart_test.go).
@@ -247,6 +256,17 @@ func deriveBasis(in basisInput) *v1alpha1.CurrentEvidence {
 		}
 	}
 	in.continuity.observe(in.binding, presentSHA, applicabilityVersion, in.now)
+	// A time window in which the present inputs cannot be read is a loss
+	// of observation continuity. It is recorded in the binding status and
+	// kept across basis runs, so restored reads, equal digests and a
+	// restart never make a basis run that started before the inputs were
+	// read again Usable (owner decision B, 2026-12-17).
+	var prevGap *v1alpha1.ContinuityGap
+	if in.prev != nil {
+		prevGap = in.prev.ContinuityLost
+	}
+	basis.ContinuityLost = trackGap(laterGap(prevGap, in.continuity.gap(in.binding)), in.present != nil, in.now)
+	in.continuity.setGap(in.binding, basis.ContinuityLost)
 
 	sel := observability.SelectRuns(in.binding, in.runs)
 	var prevW *v1alpha1.BasisWatermark
@@ -326,8 +346,11 @@ func deriveBasis(in basisInput) *v1alpha1.CurrentEvidence {
 		default:
 			unknown = unprovenFreshness(run, basis.EarliestExpiry)
 		}
-		if !continuous {
+		switch {
+		case !continuous:
 			discontinuous = fmt.Sprintf("this controller process did not observe the inputs of the basis run %s continuously since its start, so equal inputs do not prove that it still applies", run.Name)
+		case !startedAfterGap(run, basis.ContinuityLost):
+			discontinuous = gapReason(run, basis.ContinuityLost)
 		}
 	}
 
@@ -354,12 +377,91 @@ func deriveBasis(in basisInput) *v1alpha1.CurrentEvidence {
 	}
 	cur.Limitations = limitationsFor(basis)
 	if basis.State == v1alpha1.BasisUsable {
-		if e := cur.Evidence; e.Expected > e.Attributable {
-			cur.Limitations = boundLimitations(append(cur.Limitations, fmt.Sprintf("%d of %d expected observations lack attributable evidence (missing %d, rejected %d, unresolved %d)",
-				e.Expected-e.Attributable, e.Expected, e.Missing, e.Rejected, e.Unresolved)))
+		// Usable describes the basis, not the evidence: zero pass and fail
+		// counts without attributable evidence are never a clean
+		// assessment (owner decision C, 2026-12-17).
+		e := cur.Evidence
+		switch {
+		case e.Attributable == 0 && e.Expected > 0:
+			cur.Limitations = append(cur.Limitations, "the basis applies, but no expected observation has attributable evidence with a proven source evaluation time: the zero pass and fail counts are not a clean assessment, and nothing expires")
+		case e.Attributable == 0:
+			cur.Limitations = append(cur.Limitations, "the basis applies, but its run expected no observation (no targets): this is not a pass")
 		}
+		if e.Expected > e.Attributable {
+			cur.Limitations = append(cur.Limitations, fmt.Sprintf("%d of %d expected observations lack attributable evidence (missing %d, rejected %d, unresolved %d)",
+				e.Expected-e.Attributable, e.Expected, e.Missing, e.Rejected, e.Unresolved))
+		}
+		cur.Limitations = boundLimitations(cur.Limitations)
 	}
 	return cur
+}
+
+// trackGap is the binding's recorded continuity gap g after an
+// observation at now that could (readable) or could not read the present
+// inputs: an unreadable observation opens a new gap unless one is open,
+// and the first readable observation after it records the restoration.
+// Times have the API's precision, so a restart reads the same values.
+func trackGap(g *v1alpha1.ContinuityGap, readable bool, now time.Time) *v1alpha1.ContinuityGap {
+	t := metav1.NewTime(now.UTC().Truncate(time.Second))
+	switch {
+	case !readable && (g == nil || g.Restored != nil):
+		return &v1alpha1.ContinuityGap{Since: t}
+	case readable && g != nil && g.Restored == nil:
+		out := g.DeepCopy()
+		if t.Before(&out.Since) {
+			t = out.Since // another process's clock; restored is never before since
+		}
+		out.Restored = &t
+		return out
+	}
+	return g.DeepCopy()
+}
+
+// laterGap is the more restrictive of two recorded gaps: an open one, or
+// else the later restoration.
+func laterGap(a, b *v1alpha1.ContinuityGap) *v1alpha1.ContinuityGap {
+	switch {
+	case a == nil:
+		return b
+	case b == nil:
+		return a
+	case a.Restored == nil && b.Restored == nil:
+		if b.Since.Before(&a.Since) {
+			return b
+		}
+		return a
+	case a.Restored == nil:
+		return a
+	case b.Restored == nil:
+		return b
+	case b.Restored.After(a.Restored.Time):
+		return b
+	}
+	return a
+}
+
+// startedAfterGap reports whether the closed run's collection started in
+// a later second than the gap g was restored, or no gap is recorded. A
+// run that started before or during the gap, or in its restoration
+// second, never restores usability.
+func startedAfterGap(run *v1alpha1.AssessmentRun, g *v1alpha1.ContinuityGap) bool {
+	if g == nil {
+		return true
+	}
+	if g.Restored == nil || run.Status.Window == nil {
+		return false
+	}
+	return run.Status.Window.Started.UTC().Truncate(time.Second).After(g.Restored.UTC().Truncate(time.Second))
+}
+
+// gapReason says why the gap g keeps the basis run from being Usable.
+func gapReason(run *v1alpha1.AssessmentRun, g *v1alpha1.ContinuityGap) string {
+	restored := "now"
+	if g.Restored != nil {
+		restored = g.Restored.UTC().Format(time.RFC3339)
+	}
+	return fmt.Sprintf("the present inputs could not be read from %s to %s, and the basis run %s did not start after %s",
+		g.Since.UTC().Format(time.RFC3339), restored, run.Name, restored)
 }
 
 // unprovenFreshness says why the summary of the closed basis run does not
@@ -445,7 +547,9 @@ func limitationsFor(b *v1alpha1.CurrentBasis) []string {
 		}
 		return boundLimitations([]string{fmt.Sprintf("based on the last assessment %s, closed %s; not continuously observed", b.Run.Name, closed)})
 	}
-	return boundLimitations([]string{fmt.Sprintf("last assessment %s: %s; evidence and outcome counts are unavailable, not zero", b.State, b.Reason)})
+	// The counts statement precedes the bounded reason, so truncating a
+	// long reason never removes it.
+	return boundLimitations([]string{fmt.Sprintf("last assessment %s; evidence and outcome counts are unavailable, not zero: %s", b.State, b.Reason)})
 }
 
 // boundReason bounds a basis reason to its API length.
@@ -466,6 +570,9 @@ func boundReason(s string) string {
 type basisContinuity struct {
 	mu   sync.Mutex
 	runs map[string]continuityEntry // by run UID
+	// gaps are the continuity gaps this process derived, by binding UID:
+	// a status write that fails never loses one.
+	gaps map[string]v1alpha1.ContinuityGap
 }
 
 type continuityEntry struct {
@@ -521,11 +628,52 @@ func (c *basisContinuity) observe(binding, sha string, version int32, now time.T
 	}
 }
 
-// reset forgets every run, as a new process starts.
+// reset forgets every run and gap, as a new process starts.
 func (c *basisContinuity) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.runs = nil
+	c.runs, c.gaps = nil, nil
+}
+
+// gap is the continuity gap this process derived for binding, or nil.
+func (c *basisContinuity) gap(binding string) *v1alpha1.ContinuityGap {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	g, ok := c.gaps[binding]
+	if !ok {
+		return nil
+	}
+	return g.DeepCopy()
+}
+
+// setGap records the continuity gap g (nil for none) derived for binding.
+// Beyond maxContinuityEntries the gaps restored first go first; an open
+// gap is never dropped. The binding status keeps every gap in any case.
+func (c *basisContinuity) setGap(binding string, g *v1alpha1.ContinuityGap) {
+	if c == nil || g == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gaps == nil {
+		c.gaps = map[string]v1alpha1.ContinuityGap{}
+	}
+	c.gaps[binding] = *g.DeepCopy()
+	for len(c.gaps) > maxContinuityEntries {
+		oldest := ""
+		for uid, x := range c.gaps {
+			if x.Restored != nil && (oldest == "" || x.Restored.Before(c.gaps[oldest].Restored)) {
+				oldest = uid
+			}
+		}
+		if oldest == "" {
+			return // every gap is open: none is dropped
+		}
+		delete(c.gaps, oldest)
+	}
 }
 
 // lookup is the record of the run runUID.

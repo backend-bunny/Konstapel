@@ -46,9 +46,9 @@ func (e *runEnv) wantNoStaging() {
 }
 
 // durableBasis is the part of a basis that durable records decide: the
-// watermark, the basis run, its closure, the sticky change and the
-// earliest expiry. The state and its reason also depend on this process's
-// observation continuity.
+// watermark, the basis run, its closure, the sticky change, the earliest
+// expiry and the recorded continuity gap. The state and its reason also
+// depend on this process's observation continuity.
 func durableBasis(b *v1alpha1.CurrentBasis) *v1alpha1.CurrentBasis {
 	d := b.DeepCopy()
 	d.State, d.Reason = "", ""
@@ -165,6 +165,12 @@ func TestRestartReconstructsTheDurableBasis(t *testing.T) {
 				}
 				cur, _ = e.derive("rep")
 				wantBasis(t, cur, v1alpha1.BasisUnknown, name)
+				// The window in which the inputs cannot be read is recorded
+				// (owner decision B); the rest of the basis stays durable.
+				if g := cur.Basis.ContinuityLost; g == nil || g.Restored != nil {
+					t.Fatalf("no open continuity gap: %+v", g)
+				}
+				before.ContinuityLost = cur.Basis.ContinuityLost.DeepCopy()
 				wantSameDurableBasis(t, "no registration", cur.Basis, before)
 				if !strings.Contains(cur.Basis.Reason, "does not resolve its provider") {
 					t.Fatalf("reason %q", cur.Basis.Reason)
@@ -175,13 +181,17 @@ func TestRestartReconstructsTheDurableBasis(t *testing.T) {
 				}
 				cur, _ = e.derive("rep")
 				wantBasis(t, cur, v1alpha1.BasisUnknown, name)
+				if g := cur.Basis.ContinuityLost; g == nil || g.Restored == nil || !g.Since.Equal(&before.ContinuityLost.Since) {
+					t.Fatalf("the restoration is not recorded: %+v", g)
+				}
+				before.ContinuityLost = cur.Basis.ContinuityLost.DeepCopy()
 				wantSameDurableBasis(t, "registration returned", cur.Basis, before)
 				e.wantNoStaging()
 			}
 
 			// New evidence resolves the uncertainty: a run the new process
-			// started concludes.
-			newer := e.concluded(run, "newer", time.Minute, true, func(r *v1alpha1.AssessmentRun) { r.Status.Applicability = e.presentRecord("rep") })
+			// started (after any recorded restoration) concludes.
+			newer := e.concluded(run, "newer", e.now.Sub(run.Status.Window.Started.Time)+time.Minute, true, func(r *v1alpha1.AssessmentRun) { r.Status.Applicability = e.presentRecord("rep") })
 			cur, _ = e.derive("rep")
 			wantBasis(t, cur, v1alpha1.BasisUsable, newer.Name)
 		})

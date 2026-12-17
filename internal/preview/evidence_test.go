@@ -29,6 +29,14 @@ func ownerEvidence(n int32, completeness v1alpha1.EvidenceCompleteness, expiry t
 	return c
 }
 
+// unattributable is the owner's current evidence of n expected
+// observations, none attributable (all unresolved), with no source
+// evaluation time: zero pass and zero fail that are not a clean result.
+func unattributable(n int32, expiry *metav1.Time) *v1alpha1.CurrentEvidence {
+	return &v1alpha1.CurrentEvidence{Evidence: v1alpha1.EvidenceSummary{Completeness: "Incomplete", Expected: n, Unresolved: n},
+		EvaluatedAt: metav1.NewTime(fixedNow.Add(-time.Hour)), NextExpiry: expiry}
+}
+
 // unavailableEvidence is the owner's current evidence of a last-assessment
 // basis that is not Usable: the mandatory counts are zero (unavailable).
 func unavailableEvidence(expiry *metav1.Time) *v1alpha1.CurrentEvidence {
@@ -82,6 +90,11 @@ func TestJudgeEvidenceFollowsTheOwnersRules(t *testing.T) {
 		{"no targets, none expected", ob(3, 3, ownerEvidence(0, "NoTargets", later)), none, EvidenceNoTargets},
 		{"no targets, subjects expected", ob(3, 3, ownerEvidence(0, "NoTargets", later)), subjects, EvidenceUnattributable},
 		{"usable last-assessment basis", ob(3, 3, withBasis(ownerEvidence(4, "Complete", later), v1alpha1.BasisUsable)), subjects, EvidenceCurrent},
+		// A Usable basis without attributable evidence (Trivy payload
+		// version 1): incomplete, never current.
+		{"usable basis without attributable evidence", ob(3, 3, withBasis(unattributable(4, nil), v1alpha1.BasisUsable)), subjects, EvidenceIncomplete},
+		{"usable incomplete basis", ob(3, 3, withBasis(ownerEvidence(4, "Incomplete", later), v1alpha1.BasisUsable)), subjects, EvidenceIncomplete},
+		{"usable basis without targets", ob(3, 3, withBasis(ownerEvidence(0, "NoTargets", later), v1alpha1.BasisUsable)), none, EvidenceNoTargets},
 		{"no assessment", ob(3, 3, withBasis(unavailableEvidence(nil), v1alpha1.BasisNoAssessment)), none, EvidenceMissing},
 		{"expired basis", ob(3, 3, withBasis(unavailableEvidence(mt(at.Add(-time.Minute))), v1alpha1.BasisExpired)), subjects, EvidenceStale},
 		{"changed basis", ob(3, 3, withBasis(unavailableEvidence(nil), v1alpha1.BasisChanged)), subjects, EvidenceUnattributable},
@@ -98,6 +111,19 @@ func TestJudgeEvidenceFollowsTheOwnersRules(t *testing.T) {
 			}
 			if b := tc.ob.Current; b != nil && b.Basis != nil && b.Basis.State != v1alpha1.BasisUsable && !strings.Contains(reason, "unavailable, not zero") {
 				t.Fatalf("an unavailable basis does not say its counts are unavailable: %q", reason)
+			}
+			// A Usable basis is told apart from usable evidence: the reason
+			// names the last assessment and what Usable says (owner
+			// decision C, 2026-12-17).
+			if b := tc.ob.Current; b != nil && b.Basis != nil && b.Basis.State == v1alpha1.BasisUsable &&
+				(!strings.Contains(reason, "last assessment") || !strings.Contains(reason, "says only that this assessment still applies")) {
+				t.Fatalf("a usable basis is not told apart from usable evidence: %q", reason)
+			}
+			if c := tc.ob.Current; c != nil && c.Basis == nil && strings.Contains(reason, "last assessment") {
+				t.Fatalf("continuous evidence names a last assessment: %q", reason)
+			}
+			if c := tc.ob.Current; got == EvidenceIncomplete && c.Evidence.Attributable == 0 && !strings.Contains(reason, "not a clean assessment") {
+				t.Fatalf("zero pass and fail without attributable evidence read as clean: %q", reason)
 			}
 		})
 	}

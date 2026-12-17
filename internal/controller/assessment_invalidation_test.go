@@ -329,6 +329,26 @@ func TestLastAssessmentNonApplicabilityEditsKeepUsable(t *testing.T) {
 	}
 }
 
+// Owner decision D (2026-12-17): labels and annotations of the binding,
+// its profile and the registration are not applicability inputs. They
+// never change a generation (both CRDs have a status subresource), and
+// the digest does not read them: each edit keeps the basis Usable.
+func TestLastAssessmentMetadataEditsKeepUsable(t *testing.T) {
+	e, name := freshExtEnv(t)
+	sum := e.run(name).Status.Summary
+	for _, obj := range []client.Object{bindingRef("rep"), profileNamed("rep"), &v1alpha1.AssessmentProvider{ObjectMeta: metav1.ObjectMeta{Name: e.ap.Name}}} {
+		edit(t, e.c, obj, func(o client.Object) {
+			o.SetLabels(map[string]string{"team": "audit", "edited": "yes"})
+			o.SetAnnotations(map[string]string{"example.com/note": "a descriptive edit"})
+		})
+		cur, _ := e.derive("rep")
+		wantBasis(t, cur, v1alpha1.BasisUsable, name)
+		if cur.Outcomes != sum.Outcomes || cur.Basis.ChangedAt != nil {
+			t.Fatalf("after editing the metadata of %T: %+v %+v", obj, cur.Outcomes, cur.Basis)
+		}
+	}
+}
+
 // 3.4: reverting an observed change stays Changed, also through a
 // temporary Unknown state (the contract resolves nothing) and a restart,
 // with the first changedAt kept; a newer full-binding run that closes
@@ -372,8 +392,12 @@ func TestLastAssessmentRevertStaysChanged(t *testing.T) {
 		}
 	}
 
-	// A newer full-binding run that this process started closes.
-	newer := e.concluded(e.run(name), "newer", time.Minute, true, func(r *v1alpha1.AssessmentRun) { r.Status.Applicability = e.presentRecord("rep") })
+	// A newer full-binding run that this process started after the
+	// registration returned closes (a run that started before then never
+	// restores usability: owner decision B).
+	base := e.run(name)
+	after := e.now.Sub(base.Status.Window.Started.Time) + time.Minute
+	newer := e.concluded(base, "newer", after, true, func(r *v1alpha1.AssessmentRun) { r.Status.Applicability = e.presentRecord("rep") })
 	cur, _ = e.derive("rep")
 	wantBasis(t, cur, v1alpha1.BasisUsable, newer.Name)
 	if cur.Basis.ChangedAt != nil || cur.Outcomes != newer.Status.Summary.Outcomes {

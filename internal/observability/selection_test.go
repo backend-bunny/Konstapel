@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -83,6 +84,22 @@ func TestSelectRunsSharesTheLatestClosedRun(t *testing.T) {
 	tie := failedUnclosed("tie", "uid-1", at(66).Add(400*time.Millisecond))
 	if sel = SelectRuns("uid-1", append(all, tie)); runName(sel.Current) != "tie" {
 		t.Fatalf("a failure in the closure's second: %q", runName(sel.Current))
+	}
+	// The tie rule applies only to times that are equal at the precision
+	// the API stores (seconds, the only precision AssessmentRun records): a
+	// failure created in the second before the closure is the older one
+	// (owner decision D, 2026-12-17).
+	justBefore := failedUnclosed("just-before", "uid-1", at(66).Add(-time.Second))
+	if sel = SelectRuns("uid-1", append(all, justBefore)); runName(sel.Current) != "incomplete" {
+		t.Fatalf("a failure one second before the closure superseded it: %q", runName(sel.Current))
+	}
+	// Two failures in the same second are ordered by name, whatever the
+	// list order, so every process and restart picks the same one.
+	tieA, tieB := failedUnclosed("tie-a", "uid-1", at(67)), failedUnclosed("tie-b", "uid-1", at(67).Add(700*time.Millisecond))
+	for _, order := range [][]v1alpha1.AssessmentRun{append(slices.Clone(all), tieA, tieB), append(slices.Clone(all), tieB, tieA)} {
+		if sel = SelectRuns("uid-1", order); runName(sel.Current) != "tie-b" {
+			t.Fatalf("failures in one second: %q, want tie-b", runName(sel.Current))
+		}
 	}
 	// A failed run that recorded another binding UID is not this object's.
 	other := failedUnclosed("other", "uid-1", at(100))

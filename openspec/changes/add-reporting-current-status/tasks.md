@@ -1,6 +1,6 @@
 # Tasks
 
-Decisions are resolved in design.md. All tasks are complete.
+Decisions are resolved in design.md, including the owner review of 2026-12-17. All tasks are complete.
 
 ## 1. API fields and readers
 
@@ -38,6 +38,17 @@ Decisions are resolved in design.md. All tasks are complete.
 - [x] 4.2 Verify binding identity: delete a binding with closed runs, create it again with the same name, and check that the new object reports `NoAssessment` (no fallback to the old UID's runs or `Changed` record) until its own full-binding run closes, then `Usable` from that run only; and that metrics series of the old UID disappear and the new UID starts without values.
   <!-- agent: tier=deep risk=high reason="Identity isolation across binding recreation" -->
 
+- [x] 4.3 Persist loss of observation continuity (owner decision B, 2026-12-17, design Decision 7): record a window in which the present inputs cannot be read in `current.basis.continuityLost` (`since`, `restored`, CEL `restored` not before `since`), keep it across basis runs, and make a basis run usable only when its collection started in a later second than `restored`. Verify that restored identical inputs stay `Unknown`, that the record survives a restart (new reconciler, empty memory) also while the window is open, that runs started before, during or in the restoration second do not restore usability and a run started after it does, and that the earlier same-UID registration test now expects `Unknown`.
+  <!-- agent: tier=deep risk=high reason="Recovery of status after a continuity gap; must never revive an old basis" -->
+  Evidence: `trackGap`, `laterGap`, `startedAfterGap` and the in-memory mirror in `internal/controller/assessment_lastassessment.go`; API field and validation in `api/v1alpha1/binding_assessment_types.go` and `current_basis_validation_test.go`. Tests: `TestLastAssessmentUnreadableInputsNeedARunStartedAfterRestore`, `TestLastAssessmentOpenGapSurvivesRestart`, `TestContinuityGapBookkeeping`, and the updated `TestLastAssessmentUnknownApplicability`, `TestRestartReconstructsTheDurableBasis` and `TestLastAssessmentRevertStaysChanged`.
+- [x] 4.4 Tell a `Usable` basis apart from usable evidence (owner decision C, 2026-12-17): a `Usable` basis without attributable evidence or without targets states in its limitations that it is no clean assessment; metrics keep `complete` 0; the policy preview names the last assessment and reports zero attributable evidence as `incomplete`, never `current`. Document it in the status contract, the metrics guide and the preview guide.
+  <!-- agent: tier=standard risk=medium -->
+  Evidence: `deriveBasis` limitations, `TestUsableBasisWithoutAttributableEvidenceIsNotClean` (`internal/observability`), `TestJudgeEvidenceFollowsTheOwnersRules` (`internal/preview`), `TestLastAssessmentTrivyProcessedAtIsNeverFresh`.
+
+- [x] 4.5 Keep strict revision-based invalidation (owner decision D2, 2026-12-17): metadata-only edits keep `Usable`; a spec edit that changes the expected check revision gives `Changed` even when it means the same; a revert does not revive the old basis; only a new run that recorded the expected revision restores `Usable`. Test policy reordering, omitted versus empty parameters and change-then-revert on the registered and in-tree paths, and document the operating effect.
+  <!-- agent: tier=deep risk=medium reason="Invalidation rules decide whether historical evidence is shown as current" -->
+  Evidence: `TestLastAssessmentRevisionEditsStayChanged` (`internal/controller/assessment_revision_invalidation_test.go`: registered and in-tree, each case `Changed` after the edit and after the revert, a run with the old revision stays `Changed`, a run with the expected revision is `Usable`), `TestLastAssessmentMetadataEditsKeepUsable`; `docs/integration/assessment-contract.md` (operating effect beside the restart effect).
+
 ## 5. Metrics
 
 - [x] 5.1 Project a non-`Usable` basis as `view="current"` `unknown` with counts omitted, and add `konstapel_binding_current_basis`, `konstapel_binding_current_basis_state` and `konstapel_binding_current_basis_closed_timestamp_seconds` to `internal/observability/catalog.go` (design Decision 8). Update `testdata/observability/exposition.txt` and the generated catalog table in `docs/integration/metrics.md` (between `catalog:begin` and `catalog:end`). Verify with hub tests that Kyverno series are byte-identical apart from `basis="continuous"`, that each basis state projects as specified, that `latest_closed` is unchanged after current expires or changes, that series are bounded enums keyed by binding UID and absent while the projection is not ready, and with the catalog, exposition and guide tests.
@@ -60,5 +71,5 @@ Decisions are resolved in design.md. All tasks are complete.
 
 ## Workflow follow-up
 
-- After this change is implemented, re-check task 4.3 of `add-trivy-vulnerability-assessment`: its freshness-timer criterion is met through this change for Trivy bindings on the test registry. Trivy choices 22 and 23 stay with that change.
+- After this change is implemented, re-check task 4.3 of `add-trivy-vulnerability-assessment`. Re-checked 2026-12-17 (owner decision C): the shared current-status integration is implemented, but the freshness-timer criterion stays unverified until production evidence has proven scan times, and task 4.3 stays open. Under payload version 1 a Trivy basis has no attributable observation and no expiry. Release R+1 alone does not satisfy the criterion: acceptance must show an attributable, fresh Trivy result that becomes stale at its recorded expiry without another run or input change. Trivy choices 22 and 23 stay with that change.
 - Archive the change after the owner review and implementation are complete.

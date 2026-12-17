@@ -96,7 +96,9 @@ status:
 
 // add-reporting-current-status 1.1: status.assessment.current.basis has
 // bounded enums and a bounded reason; a NoAssessment basis names no run;
-// a watermark has exactly one ordering key shape.
+// a watermark has exactly one ordering key shape; a recorded continuity
+// gap has a start and is never restored before it starts (owner decision
+// B, 2026-12-17).
 func TestCurrentBasisValidation(t *testing.T) {
 	v := crdtest.Load(t, "../../config/crd/bases")["ComplianceBinding"]
 	ref := map[string]any{"name": "rep-manual-1", "uid": "uid-run-1"}
@@ -117,6 +119,12 @@ func TestCurrentBasisValidation(t *testing.T) {
 		"changed": with(map[string]any{"source": "LastAssessment", "state": "Changed", "run": ref, "changedAt": "2026-12-16T09:30:00Z",
 			"reason": strings.Repeat("r", 256), "watermark": closedMark}),
 		"failed without closure": with(map[string]any{"source": "LastAssessment", "state": "Unusable", "run": ref, "watermark": failedMark}),
+		"continuity lost, open": with(map[string]any{"source": "LastAssessment", "state": "Unknown", "run": ref, "watermark": closedMark,
+			"continuityLost": map[string]any{"since": "2026-12-16T09:30:00Z"}}),
+		"continuity lost, restored": with(map[string]any{"source": "LastAssessment", "state": "Unknown", "run": ref, "watermark": closedMark,
+			"continuityLost": map[string]any{"since": "2026-12-16T09:30:00Z", "restored": "2026-12-16T09:30:00Z"}}),
+		"continuity lost before any run": with(map[string]any{"source": "LastAssessment", "state": "NoAssessment",
+			"continuityLost": map[string]any{"since": "2026-12-16T09:30:00Z", "restored": "2026-12-16T09:35:00Z"}}),
 	} {
 		if errs := v.Validate(o); len(errs) > 0 {
 			t.Errorf("%s rejected: %v", name, errs.ToAggregate())
@@ -144,6 +152,12 @@ func TestCurrentBasisValidation(t *testing.T) {
 			"watermark": map[string]any{"run": ref, "closed": "2026-12-16T09:00:00Z"}}, "a closed run has closed and started"},
 		"oversized run name": {map[string]any{"source": "LastAssessment", "state": "Unknown", "run": map[string]any{"name": strings.Repeat("a", 254), "uid": "u"}},
 			"Too long"},
+		"continuity restored before lost": {map[string]any{"source": "LastAssessment", "state": "Unknown",
+			"continuityLost": map[string]any{"since": "2026-12-16T09:30:00Z", "restored": "2026-12-16T09:29:59Z"}}, "restored is not before since"},
+		"continuity lost without since": {map[string]any{"source": "LastAssessment", "state": "Unknown",
+			"continuityLost": map[string]any{"restored": "2026-12-16T09:30:00Z"}}, "Required value"},
+		"continuity lost not a time": {map[string]any{"source": "LastAssessment", "state": "Unknown",
+			"continuityLost": map[string]any{"since": "yesterday"}}, "since"},
 	} {
 		errs := v.Validate(with(c.basis))
 		if len(errs) == 0 || !strings.Contains(errs.ToAggregate().Error(), c.want) {

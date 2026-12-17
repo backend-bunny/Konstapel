@@ -1130,9 +1130,9 @@ Requests never change the binding's schedule, settings, or enforcement.
 
 ### Last-assessment basis
 
-Status of implementation: partial. The controller writes `basis` for
-reporting-only bindings. Planned (`add-reporting-current-status`): the periodic
-recheck, and the watches of providers and bundles.
+Status of implementation: implemented. The controller writes `basis` for
+reporting-only bindings. It derives the state again at each trigger and at each
+periodic recheck.
 
 The current status of a binding whose content selects a reporting-only
 provider comes from the last concluded full-binding run of that binding. It is
@@ -1150,15 +1150,46 @@ continuous observation, as on the Kyverno path.
 | `reason` | Why the state is not `Usable`, at most 256 characters |
 | `watermark` | The ordering key of the newest concluded full-binding run that the controller observed |
 | `earliestExpiry` | The earliest evidence expiry for the watermark run |
+| `continuityLost` | The most recent time window in which the controller could not read the present inputs of the binding. It has `since` and, after the window, `restored` |
+
+The `closed` time is historical data about the basis run. It does not show
+that the evidence is fresh. Only `oldestEvaluation`, `nextExpiry` and
+`earliestExpiry` show the age of the evidence.
 
 | State | Meaning |
 | --- | --- |
-| `Usable` | The inputs of the basis run apply, and its evidence is not too old |
+| `Usable` | The inputs of the basis run apply, the controller observed them without a gap, and the evidence is not too old |
 | `Expired` | The evidence-age limit passed for the oldest recorded source evaluation time |
 | `Changed` | The controller observed inputs that are different from the frozen inputs of the basis run |
 | `Unusable` | The basis run closed as a diagnostic or a lost capture, has no summary, or failed without a closure |
 | `Unknown` | The controller cannot establish applicability |
 | `NoAssessment` | No full-binding run concluded, and no watermark exists |
+
+`Usable` is a state of the basis. It does not show that the evidence is
+complete. Read `current.evidence.completeness` for that.
+
+A `Usable` basis without attributable evidence has no pass, no fail and no
+expiry. Its zero counts are not a clean result, and `current.limitations`
+states this. Trivy evidence of payload version 1 is an example. Each
+observation is `unresolved`, and the package of the run gives the reasons.
+
+The controller derives the state again from these triggers:
+
+- A change of the binding, its profile, its namespaces or its runs.
+- A change of an `AssessmentProvider` registration. The controller watches
+  registrations only when you enable registered external providers.
+- A change of a bundle revision that a profile selects.
+- A change of the Pods in a namespace of the binding. The controller watches
+  Pods only when an installed in-tree provider declares the Containers shape.
+- The periodic recheck.
+
+The periodic recheck runs for each reporting-only binding. Its delay is between
+4 minutes 30 seconds and 5 minutes. The delay depends on the binding UID, so
+bindings do not recheck at the same time. The recheck reads cached objects. It
+does not call a provider and does not start a run.
+
+A missed event is therefore visible in the state after at most five minutes.
+An expiry earlier than the recheck sets the delay to the expiry time.
 
 A state other than `Usable` makes the counts of `current.evidence` and
 `current.outcomes` unavailable. The API requires these fields, so they contain
@@ -1170,6 +1201,65 @@ that run. After a restart or a change of the leader, the state is `Unknown`.
 Equal inputs do not show that the inputs did not change while no controller
 observed them. The state stays `Unknown` until a run that the new process
 starts closes.
+
+A restart, a rollout or a change of the leader can make many reporting-only
+bindings `Unknown` at the same time. The historical results stay visible. The
+`latest_closed` view and the run records do not change.
+
+Edits of a binding or its profile have a similar operating effect. The basis
+uses the strict revision of each check:
+
+- An edit of labels or annotations only does not change the state.
+- A spec edit that changes the expected revision of a check gives `Changed`.
+  This also applies when the edit has the same meaning. Examples are a new
+  order of `spec.policies`, or `parameters: {}` for a policy without
+  parameters.
+- An edit back to the earlier values does not make the old basis usable again.
+  Each spec edit gives a new revision.
+- Only a new run whose evidence has the expected revision makes the state
+  `Usable` again. The other rules also apply to that run.
+
+The controller never shows unavailable current counts as healthy zeroes. Each
+consumer marks them in its own way:
+
+- The API gives the state in `basis.state`. The counts are not available.
+- Prometheus gives `konstapel_binding_assessment_status{view="current"}` the
+  value `unknown`. It omits the series with the counts.
+- The policy preview marks the current view as unavailable.
+
+The recovery time has two parts. The first part is the wait for the next
+eligible run, which follows the schedule of the binding. The second part is
+the execution time of that run. The recovery is longer if that run fails. A
+failed run or a diagnostic run gives `Unusable`, not `Usable`.
+
+A platform operator can request an earlier run. The operator creates an
+`AssessmentRun` with `spec.scope` `Binding` and a `spec.trigger` that is absent
+or `Manual`. The run waits for the active run of the binding. It then follows
+the same rules as a scheduled run. It does not move the schedule.
+
+If a run that the new process starts concludes with a usable result, the state
+is `Usable` again. An `AssessmentRequest` does not do this, because it is a
+namespace run.
+
+The controller also loses continuity when it cannot read the present inputs
+of a binding. For example, the registration of the provider does not resolve,
+or the content of the binding cannot be read. The controller then records
+`continuityLost.since`. When it can read the inputs again, it records
+`continuityLost.restored`. The record stays in the status, also for later basis
+runs. A newer time window replaces it.
+
+A basis run is `Usable` only if its collection started in a later second than
+`continuityLost.restored`. A run that started before or during the time window
+stays `Unknown`. This rule also applies when the inputs return to the frozen
+values, when the digests are equal again, and after a restart.
+
+The API records times to the second. Thus a run that started in the same
+second as the restoration also stays `Unknown`. The usual rules for
+completeness, expiry and applicability also apply to the new run. The
+historical results stay visible.
+
+A future mechanism for continuity must prove that the inputs did not change.
+It must not only keep the previous status.
 
 But the durable records and the present inputs can show a change or an expiry
 without continuous observation. Then the state is `Changed` or `Expired`, also

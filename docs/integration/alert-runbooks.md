@@ -256,7 +256,7 @@ Stale current evidence. There is no `stale` state. The freshness gauge keeps the
 time() >= max by (job, binding) (konstapel_binding_current_evidence_expiry_timestamp_seconds)
 ```
 
-The bindings whose current view is the last assessment. These views have counts only in the basis state `usable`:
+The bindings whose current view is the last assessment. These views have counts only in the basis state `usable`. The state `usable` does not show that the evidence is complete. Use the next query for completeness:
 
 ```promql
 max by (job, binding) (konstapel_binding_current_basis{basis="last_assessment"}) == 1

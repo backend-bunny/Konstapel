@@ -3,13 +3,17 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/observability"
@@ -351,8 +355,9 @@ func TestLastAssessmentFollowsTheNewestConcludedRun(t *testing.T) {
 
 // 3.3: applicability that cannot be established is Unknown: a run without
 // a recorded applicability basis (pre-upgrade), a selection that resolves
-// no provider, and a basis run this process did not start. Identity, not
-// readiness, decides applicability: an unready registration keeps Usable.
+// no provider (also after it resolves again: owner decision B), and a
+// basis run this process did not start. Identity, not readiness, decides
+// applicability: an unready registration keeps Usable.
 func TestLastAssessmentUnknownApplicability(t *testing.T) {
 	e, first := freshExtEnv(t)
 	base := e.run(first)
@@ -383,13 +388,29 @@ func TestLastAssessmentUnknownApplicability(t *testing.T) {
 	if !strings.Contains(cur.Basis.Reason, "does not resolve its provider") {
 		t.Fatalf("reason %q", cur.Basis.Reason)
 	}
+	if g := cur.Basis.ContinuityLost; g == nil || g.Restored != nil {
+		t.Fatalf("no open continuity gap: %+v", g)
+	}
+	// The registration returns with its UID: the present inputs are equal
+	// to the frozen ones again, but the window in which they could not be
+	// read lost observation continuity. The basis stays Unknown until a
+	// run that starts after the restoration concludes (owner decision B,
+	// 2026-12-17).
 	ap.ResourceVersion = ""
 	if err := e.c.Create(context.Background(), ap); err != nil {
 		t.Fatal(err)
 	}
-	e.assess("rep")
-	if cur, _ = e.currentOf("rep"); cur.Basis.State != v1alpha1.BasisUsable {
-		t.Fatalf("the registration returned with its UID: %s %s", cur.Basis.State, cur.Basis.Reason)
+	if rec := e.presentRecord("rep"); rec.SHA256 != base.Status.Applicability.SHA256 {
+		t.Fatal("fixture: the returned registration changed the inputs")
+	}
+	for range 2 {
+		e.assess("rep")
+		cur, _ = e.currentOf("rep")
+		wantBasis(t, cur, v1alpha1.BasisUnknown, first)
+		if g := cur.Basis.ContinuityLost; g == nil || g.Restored == nil || !strings.Contains(cur.Basis.Reason, "present inputs could not be read from") {
+			t.Fatalf("the registration returned with its UID: %s %s %+v", cur.Basis.State, cur.Basis.Reason, cur.Basis.ContinuityLost)
+		}
+		e.now = e.now.Add(time.Minute)
 	}
 
 	// A newer run that recorded no applicability basis.
@@ -561,5 +582,99 @@ func TestCatalogResolveIdentityIgnoresReadiness(t *testing.T) {
 	cat, _ = external.NewCatalog(external.CatalogOptions{BuiltIn: installed.Registry(), External: true, Registrations: []v1alpha1.AssessmentProvider{*disabled}, Now: providersNow})
 	if _, serr := cat.ResolveIdentity(contract); serr == nil {
 		t.Fatal("a disabled registration resolves by identity")
+	}
+}
+
+// Decision 4: while the binding records a basis, content that cannot be
+// read gives Unknown, never the policy-engine view.
+func TestLastAssessmentUnreadableContentIsUnknown(t *testing.T) {
+	e, first := freshExtEnv(t)
+	e.assess("rep")
+	cur, _ := e.currentOf("rep")
+	wantBasis(t, cur, v1alpha1.BasisUsable, first)
+
+	if err := e.c.Delete(context.Background(), profileNamed("rep")); err != nil {
+		t.Fatal(err)
+	}
+	e.assess("rep")
+	cur, _ = e.currentOf("rep")
+	wantBasis(t, cur, v1alpha1.BasisUnknown, first)
+	if !strings.Contains(cur.Basis.Reason, "content cannot be read") {
+		t.Fatalf("reason %q", cur.Basis.Reason)
+	}
+	if strings.Contains(strings.Join(cur.Limitations, ";"), "stale scope") {
+		t.Fatalf("the policy-engine view: %v", cur.Limitations)
+	}
+}
+
+// Decision 4: a recorded applicability version that this controller does
+// not compute gives Unknown.
+func TestLastAssessmentUnsupportedApplicabilityVersionIsUnknown(t *testing.T) {
+	e, first := freshExtEnv(t)
+	base := e.run(first)
+	newer := e.concluded(base, "future-version", time.Hour, true, func(r *v1alpha1.AssessmentRun) {
+		r.Status.Applicability.Version = applicabilityVersion + 1
+	})
+	e.assess("rep")
+	cur, _ := e.currentOf("rep")
+	wantBasis(t, cur, v1alpha1.BasisUnknown, newer.Name)
+	if !strings.Contains(cur.Basis.Reason, "applicability version") {
+		t.Fatalf("reason %q", cur.Basis.Reason)
+	}
+}
+
+// Decision 4: present inputs that cannot be read give Unknown.
+func TestLastAssessmentUnreadablePresentInputsAreUnknown(t *testing.T) {
+	e, first := freshExtEnv(t)
+	e.assess("rep")
+	cur, _ := e.currentOf("rep")
+	wantBasis(t, cur, v1alpha1.BasisUsable, first)
+
+	fail := errors.New("injected inventory failure")
+	e.ar.Client = interceptor.NewClient(e.c.(client.WithWatch), interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*appsv1.DeploymentList); ok {
+				return fail
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+	e.assess("rep")
+	cur, _ = e.currentOf("rep")
+	wantBasis(t, cur, v1alpha1.BasisUnknown, first)
+	if !strings.Contains(cur.Basis.Reason, "present inputs cannot be read") {
+		t.Fatalf("reason %q", cur.Basis.Reason)
+	}
+}
+
+// 3.5 for an in-tree provider: with a fake clock and no event, the basis
+// moves from Usable to Expired, and the derivation starts no work.
+func TestInTreeLastAssessmentExpiresWithoutAnEvent(t *testing.T) {
+	e := newInTreeEnv(t, intreetest.ContainerRegistry(t), inTreeOptions{})
+	name := e.started()
+	if r, _ := e.published(name); r.Status.Phase != v1alpha1.RunCompleted {
+		t.Fatalf("run: %+v", r.Status.Conditions)
+	}
+	runs := len(e.runs())
+	cur, _ := e.derive("rep")
+	wantBasis(t, cur, v1alpha1.BasisUsable, name)
+	if cur.NextExpiry == nil {
+		t.Fatal("no expiry")
+	}
+	expiry := cur.NextExpiry.Time
+
+	e.now = expiry.Add(-time.Second)
+	cur, _ = e.derive("rep")
+	wantBasis(t, cur, v1alpha1.BasisUsable, name)
+
+	e.now = expiry
+	cur, res := e.derive("rep")
+	wantBasis(t, cur, v1alpha1.BasisExpired, name)
+	if cur.NextExpiry == nil || !cur.NextExpiry.Time.Equal(expiry) {
+		t.Fatalf("expiry %v, want %v kept", cur.NextExpiry, expiry)
+	}
+	wantRecheckOnly(t, res, e.bindingNamed("rep").UID)
+	if len(e.runs()) != runs {
+		t.Fatalf("the expiry started a run: %d, was %d", len(e.runs()), runs)
 	}
 }
