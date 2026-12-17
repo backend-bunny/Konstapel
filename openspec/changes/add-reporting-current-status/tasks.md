@@ -47,8 +47,9 @@ Decisions are resolved in design.md. Groups 1 to 4 and task 5.1 are complete. Th
 
 ## 6. Integration
 
-- [ ] 6.1 Run `devbox run -- task check`, and the live `external-providers` acceptance on kind with an added step: after a registered run closes, the binding's current status is `Usable` with the run's counts, and after a `maxEvidenceAge` reduction that puts the oldest observation out of age it is `Expired` without another run. Tear down the cluster on success or failure. Record the results here.
+- [x] 6.1 Run `devbox run -- task check`, and the live `external-providers` acceptance on kind with an added step: after a registered run closes, the binding's current status is `Usable` with the run's counts, and after a `maxEvidenceAge` reduction that puts the oldest observation out of age it is `Expired` without another run. Tear down the cluster on success or failure. Record the results here.
   <!-- agent: tier=standard risk=medium -->
+  Results (2026-12-17): CI run 50020990648 on PR #679, `acceptance-live (external-providers)` passed (`TestLiveHelmExternalProviders`, 349 s). The step recorded `Usable` with evidence `{Complete 2 2 0 0 0 0}` and outcomes `{1 1 0 0 0 0 0}` equal to run `hx-runs-s-eb179d809ec7f601`, then `Expired` 17 s after the reduction, with no new run. The CI `checks` job (`task check` steps) passed. Locally, `task check` passed every package except `internal/controller`, which reached the 30-minute package timeout under host load. A local kind run passed this step and failed later in the unrelated worker-replacement step under load. The CI job and the local run deleted their clusters.
 - [ ] 6.2 Update `docs/assessment-providers.md` (registered providers) to say that the current view of a reporting-only binding comes from its last full-binding run, with a link to the status contract. Write in ASD-STE100 and verify with the docs lint and the site build.
   <!-- agent: tier=standard risk=low -->
 
