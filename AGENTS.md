@@ -19,8 +19,8 @@
   before its PR is merged, or push changes directly to `main` unless the user
   explicitly requests an exception to this workflow.
 
-When asked to commit and merge, carry out the full branch, push, PR, and GitHub
-merge workflow above. Report the PR URL and merge result.
+Carry out this full branch, push, PR, and GitHub merge workflow for every change,
+unless the user explicitly asks to stop earlier. Report the PR URL and merge result.
 
 # Development tooling
 
@@ -107,9 +107,8 @@ merge workflow above. Report the PR URL and merge result.
   that a text conforms to ASD-STE100. The lint checks words against a list only
   when the maintainer sets a local word list. Every report says whether that
   check ran.
-- Existing documents move to this style under the OpenSpec change
-  `adopt-asd-ste100-documentation`. Until a document is migrated, apply the rule to
-  the text you add or change in it.
+- The published documentation already uses this style. Keep every new or changed
+  sentence in it conformant.
 - OpenSpec artifacts, `docs/research`, historical evidence files, this file, code
   comments and the generated `CHANGELOG.md` are out of scope for this rule.
 
