@@ -11,6 +11,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -282,5 +283,40 @@ func TestExpiredBasisCausesNoBusyLoopOrProviderCall(t *testing.T) {
 	}
 	if e.providerCalls() != calls || len(e.runs()) != runs {
 		t.Fatalf("an expired basis reached the provider (%d calls) or created runs (%d)", e.providerCalls(), len(e.runs()))
+	}
+}
+
+// 3.6: the bundle mapper enqueues the bindings of the profile only.
+func TestBundleMapperDoesNotEnqueueUnrelatedBindings(t *testing.T) {
+	e, _ := freshExtEnv(t)
+	ctx := context.Background()
+	for _, o := range []client.Object{
+		&v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "unrelated", UID: "uid-unrelated", Generation: 1},
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: e.ar.Content.(*frozenReporting).ref}},
+		bindingObj("unrelated", "unrelated", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"}),
+	} {
+		if err := e.c.Create(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := mappedNames(bindingsForProfile(e.c)(ctx, &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep"}}))
+	if !slices.Equal(got, []string{"rep"}) {
+		t.Fatalf("the profile maps to %v, want only rep", got)
+	}
+}
+
+// 3.6: the Pod mapper enqueues reporting-only bindings that select the
+// Pod's namespace. A binding without a basis in the same namespace is not
+// enqueued.
+func TestPodMapperDoesNotEnqueueUnrelatedBindings(t *testing.T) {
+	e, _ := freshExtEnv(t)
+	e.assess("rep")
+	ctx := context.Background()
+	if err := e.c.Create(ctx, bindingObj("plain", "plain", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"})); err != nil {
+		t.Fatal(err)
+	}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "p", UID: "uid-p"}}
+	if got := mappedNames(bindingsForPod(e.c)(ctx, pod)); !slices.Equal(got, []string{"rep"}) {
+		t.Fatalf("the Pod maps to %v, want only rep", got)
 	}
 }

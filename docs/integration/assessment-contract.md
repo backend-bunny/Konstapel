@@ -1130,9 +1130,9 @@ Requests never change the binding's schedule, settings, or enforcement.
 
 ### Last-assessment basis
 
-Status of implementation: partial. The controller writes `basis` for
-reporting-only bindings. Planned (`add-reporting-current-status`): the periodic
-recheck, and the watches of providers and bundles.
+Status of implementation: implemented. The controller writes `basis` for
+reporting-only bindings. It derives the state again at each trigger and at each
+periodic recheck.
 
 The current status of a binding whose content selects a reporting-only
 provider comes from the last concluded full-binding run of that binding. It is
@@ -1158,6 +1158,24 @@ continuous observation, as on the Kyverno path.
 | `Changed` | The controller observed inputs that are different from the frozen inputs of the basis run |
 | `Unusable` | The basis run closed as a diagnostic or a lost capture, has no summary, or failed without a closure |
 | `Unknown` | The controller cannot establish applicability |
+
+The controller derives the state again from these triggers:
+
+- A change of the binding, its profile, its namespaces or its runs.
+- A change of an `AssessmentProvider` registration. The controller watches
+  registrations only when you enable registered external providers.
+- A change of a bundle revision that a profile selects.
+- A change of the Pods in a namespace of the binding. The controller watches
+  Pods only when an installed in-tree provider declares the Containers shape.
+- The periodic recheck.
+
+The periodic recheck runs for each reporting-only binding. Its delay is between
+4 minutes 30 seconds and 5 minutes. The delay depends on the binding UID, so
+bindings do not recheck at the same time. The recheck reads cached objects. It
+does not call a provider and does not start a run.
+
+A missed event is therefore visible in the state after at most five minutes.
+An expiry earlier than the recheck sets the delay to the expiry time.
 | `NoAssessment` | No full-binding run concluded, and no watermark exists |
 
 A state other than `Usable` makes the counts of `current.evidence` and

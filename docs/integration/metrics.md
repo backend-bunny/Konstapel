@@ -210,8 +210,9 @@ Read the metrics of a binding in this order:
 
 The basis state follows a fixed precedence, most conservative first. The order
 is: `no_assessment`, `unusable`, `unknown`, `changed`, `expired`, `usable`.
-A `changed` basis stays `changed` until a newer full-binding run closes. After
-a restart of the controller, the state is `unknown` until a run that the new
+A `changed` basis stays `changed` until a newer full-binding run concludes. A
+newer run that fails without a closure gives the state `unusable`. After a
+restart of the controller, the state is `unknown` until a run that the new
 process starts closes.
 
 `konstapel_binding_current_basis_closed_timestamp_seconds` is the closure time

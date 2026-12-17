@@ -1147,6 +1147,10 @@ flag, every run takes that path unchanged.
   These are errors: an incompatible evaluator, an unavailable evaluator, and
   results that differ. No source, scan, registry or executable is reached.
 
+The current view of a reporting-only binding of a registered provider comes
+from its last full-binding run. The
+[status contract](assessment-contract.md#last-assessment-basis) defines it.
+
 ## Evidence formats and offline replay
 
 The package of a registered provider is the shared continuous package
