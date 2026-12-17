@@ -211,7 +211,7 @@ The `preview`, `evidence` and `replay` commands are user commands. The `internal
 
 To run a user command from an entry point, do these steps:
 
-1. Get the command with `usercmd.Lookup`. For a name that is not a user command, `usercmd.Lookup` returns `false`.
+1. Find the command with `usercmd.Lookup`. For a name that is not a user command, `usercmd.Lookup` returns `false`.
 2. Before the command starts, call `usercmd.ProcessSignals` with the command name.
 3. Call the stop function that `usercmd.ProcessSignals` returns after the command.
 4. Give the command a `usercmd.Env` value with the standard input, output and error streams and the build version.
@@ -221,7 +221,7 @@ The package does not read the process arguments, the standard streams or the bui
 
 The user commands use the kubeconfig credentials of the caller. The `evidence upload` and `evidence download` commands also use the bearer token of the download service. The package does not start the controller manager, the download server, the C2P provider, delivery or a metrics server. These service and prototype commands stay in `cmd/konstapel`. The test `TestNoServiceStartup` makes sure that the package does not import the startup packages.
 
-Do not make the flags, defaults, output or exit statuses different for one entry point. `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
+Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
 
 ## Nix package
 
