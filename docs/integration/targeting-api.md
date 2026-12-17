@@ -325,8 +325,9 @@ Konstapel owns:
 
 Render rejects a source that sets its own `namespaceSelector`. It does not
 overwrite it. It never changes rules and validations. It changes only the
-variables that a source declares as typed parameters. The golden
-output for the Audit-all and Deny-production example is in
+variables that a source declares as typed parameters.
+
+The golden output for the Audit-all and Deny-production example is in
 `testdata/targeting/rendered/`. `task policies:test` runs the Kyverno CLI
 against it. Kyverno CLI 1.19 reports resources that a selector excludes as
 passing. Therefore a Go test also checks selector inclusion.
