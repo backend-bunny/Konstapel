@@ -1,6 +1,7 @@
-package main
+package usercmd
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -14,9 +15,9 @@ import (
 // Replay exit statuses: a stored evaluation is never reported as a
 // recomputed one, including in the exit status.
 const (
-	exitReplayRecomputed  = 0
-	exitReplayFailed      = 1
-	exitReplayUnavailable = 2
+	ExitReplayRecomputed  = 0
+	ExitReplayFailed      = 1
+	ExitReplayUnavailable = 2
 )
 
 const replayUsage = `Usage: konstapel replay --package DIR
@@ -43,13 +44,14 @@ Exit status:
 Flags:
 `
 
-// runReplay runs `konstapel replay` with the production providers and
-// returns its exit status.
-func runReplay(args []string, stdout, stderr io.Writer) int {
-	return replayWith(args, stdout, stderr, installed.Registry())
+// Replay runs `konstapel replay` with the production providers and returns
+// its exit status. Replay reads local files only and finishes without
+// waiting on anything external, so it does not observe ctx.
+func Replay(_ context.Context, env Env, args []string) int {
+	return replayWith(args, env.Stdout, env.Stderr, installed.Registry())
 }
 
-// replayWith is runReplay with the given installed providers; tests pass a
+// replayWith is Replay with the given installed providers; tests pass a
 // registry that installs the test-only reporting provider.
 func replayWith(args []string, stdout, stderr io.Writer, readers *provider.Registry) int {
 	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
@@ -60,16 +62,16 @@ func replayWith(args []string, stdout, stderr io.Writer, readers *provider.Regis
 	}
 	dir := fs.String("package", "", "package directory (descriptor.json, capture.json, evaluation.json, ...)")
 	if err := fs.Parse(args); err != nil {
-		return exitReplayFailed
+		return ExitReplayFailed
 	}
 	if *dir == "" || fs.NArg() != 0 {
 		fs.Usage()
-		return exitReplayFailed
+		return ExitReplayFailed
 	}
 	r, err := c2p.ReplayPackageWith(*dir, readers)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return exitReplayFailed
+		return ExitReplayFailed
 	}
 	b, err := json.MarshalIndent(r.Report(), "", "  ")
 	if err == nil {
@@ -77,10 +79,10 @@ func replayWith(args []string, stdout, stderr io.Writer, readers *provider.Regis
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return exitReplayFailed
+		return ExitReplayFailed
 	}
 	if r.Status != c2p.Recomputed {
-		return exitReplayUnavailable
+		return ExitReplayUnavailable
 	}
-	return exitReplayRecomputed
+	return ExitReplayRecomputed
 }

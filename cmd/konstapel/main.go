@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/usercmd"
 	"github.com/oscal-compass/compliance-to-policy-go/v2/framework/actions"
 	"github.com/oscal-compass/compliance-to-policy-go/v2/plugin"
 	"github.com/oscal-compass/compliance-to-policy-go/v2/policy"
@@ -19,12 +18,12 @@ import (
 
 func main() {
 	ctx := context.Background()
-	if len(os.Args) > 1 && os.Args[1] == "preview" {
-		// A closed stdout must be a write error (exit 1), not a SIGPIPE
-		// death; an interrupt ends the preview with an incomplete report.
-		signal.Ignore(syscall.SIGPIPE)
+	if len(os.Args) > 1 {
+		// preview: a closed stdout must be a write error (exit 1), not a
+		// SIGPIPE death; an interrupt ends the preview with an incomplete
+		// report. Other commands keep the default signal handling.
 		var stop context.CancelFunc
-		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		ctx, stop = usercmd.ProcessSignals(ctx, os.Args[1])
 		defer stop()
 	}
 	code := dispatch(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
@@ -33,17 +32,20 @@ func main() {
 	}
 }
 
-// dispatch selects the command. preview is dispatched first with its own
-// exit statuses (0, 1 and 2) and none of the startup below; every other
-// command keeps its behavior: an error is printed and exits 1.
+// previewNow is the preview observation clock; tests fix it for golden
+// reports, and nil is the system clock.
+var previewNow func() time.Time
+
+// dispatch selects the command. The user commands (preview, evidence and
+// replay) run first through the shared internal/usercmd package, with their
+// own exit statuses (preview and replay: 0, 1 and 2) and none of the startup
+// below; every other command keeps its behavior: an error is printed and
+// exits 1.
 func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "preview" {
-		return runPreview(ctx, args[1:], stdin, stdout, stderr)
-	}
-	// replay has its own exit statuses too: re-evaluated, unavailable or
-	// failed.
-	if len(args) > 0 && args[0] == "replay" {
-		return runReplay(args[1:], stdout, stderr)
+	if len(args) > 0 {
+		if cmd, ok := usercmd.Lookup(args[0]); ok {
+			return cmd(ctx, usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Now: previewNow}, args[1:])
+		}
 	}
 	if err := run(args); err != nil {
 		fmt.Fprintln(stderr, err)
@@ -69,11 +71,6 @@ func run(args []string) error {
 	}
 	if command == "download-server" {
 		return runDownload(args[1:])
-	}
-	// Supporting-evidence documents: Kubernetes API and download service
-	// only; the C2P provider below is never started for them.
-	if command == "evidence" {
-		return runEvidence(args[1:], os.Stdout, os.Stderr)
 	}
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	root := fs.String("root", ".", "repository root")

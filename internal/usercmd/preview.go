@@ -1,4 +1,4 @@
-package main
+package usercmd
 
 import (
 	"bytes"
@@ -19,17 +19,19 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
-// `konstapel preview` (add-policy-change-preview group 6). It is dispatched
-// before every other command and uses none of their startup: no manager,
+// `konstapel preview` (add-policy-change-preview group 6). An entry point
+// dispatches it before every other command and it uses none of their
+// startup: no manager,
 // provider subprocess, delivery, metrics server or leader election. It reads
 // the cluster with the caller's kubeconfig only and never writes to it.
 
-// Preview exit statuses. Status selection is centralized here so that main
-// never collapses the impact outcome into its generic error status.
+// Preview exit statuses. Status selection is centralized here so that an
+// entry point never collapses the impact outcome into its generic error
+// status.
 const (
-	exitPreviewOK     = 0
-	exitPreviewFailed = 1
-	exitPreviewImpact = 2
+	ExitPreviewOK     = 0
+	ExitPreviewFailed = 1
+	ExitPreviewImpact = 2
 )
 
 // DefaultControllerNamespace is the namespace the charts install the
@@ -56,9 +58,6 @@ Exit status:
 Flags:
 `
 
-// previewNow is the observation clock; tests fix it for golden reports.
-var previewNow func() time.Time
-
 type previewInvocation struct {
 	opts         preview.RunOptions
 	format       string
@@ -67,9 +66,10 @@ type previewInvocation struct {
 	timeout      time.Duration
 }
 
-// parsePreview parses the preview flags. It returns flag.ErrHelp for -h and
-// writes nothing itself: usage and errors are in the returned text.
-func parsePreview(args []string) (*previewInvocation, string, error) {
+// parsePreview parses the preview flags; version is the default of
+// --controller-version. It returns flag.ErrHelp for -h and writes nothing
+// itself: usage and errors are in the returned text.
+func parsePreview(args []string, version string) (*previewInvocation, string, error) {
 	var msg bytes.Buffer
 	fs := flag.NewFlagSet("preview", flag.ContinueOnError)
 	fs.SetOutput(&msg)
@@ -153,11 +153,11 @@ func parsePreview(args []string) (*previewInvocation, string, error) {
 func previewExit(r *preview.Report, failOnImpact bool) int {
 	switch {
 	case !r.Complete:
-		return exitPreviewFailed
+		return ExitPreviewFailed
 	case failOnImpact && r.ImpactCount > 0:
-		return exitPreviewImpact
+		return ExitPreviewImpact
 	}
-	return exitPreviewOK
+	return ExitPreviewOK
 }
 
 // encodeReport renders the report in the requested format.
@@ -186,15 +186,17 @@ func writeReport(data []byte, output string, stdout io.Writer) error {
 	return f.Close()
 }
 
-// runPreview runs `konstapel preview` and returns its exit status. Flag
-// errors go to stderr only. Once flags are valid, every failure produces an
+// Preview runs `konstapel preview` and returns its exit status. Flag errors
+// go to stderr only. Once flags are valid, every failure produces an
 // incomplete report in the requested format, if it can be written; stdout
-// carries only the report and diagnostics go to stderr.
-func runPreview(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	inv, usage, err := parsePreview(args)
+// carries only the report and diagnostics go to stderr. Canceling ctx (an
+// interrupt, see ProcessSignals) ends the preview with an incomplete report.
+func Preview(ctx context.Context, env Env, args []string) int {
+	stdout, stderr := env.Stdout, env.Stderr
+	inv, usage, err := parsePreview(args, env.Version)
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = io.WriteString(stdout, usage)
-		return exitPreviewOK
+		return ExitPreviewOK
 	}
 	if err != nil {
 		if usage != "" {
@@ -202,26 +204,26 @@ func runPreview(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		} else {
 			fmt.Fprintf(stderr, "konstapel preview: %v\n", err)
 		}
-		return exitPreviewFailed
+		return ExitPreviewFailed
 	}
-	inv.opts.Stdin, inv.opts.Now = stdin, previewNow
+	inv.opts.Stdin, inv.opts.Now = env.Stdin, env.Now
 	ctx, cancel := context.WithTimeout(ctx, inv.timeout)
 	defer cancel()
 	report := preview.Run(ctx, inv.opts)
 	data, err := encodeReport(report, inv.format)
 	if err != nil {
 		fmt.Fprintf(stderr, "konstapel preview: encoding the report: %v\n", err)
-		return exitPreviewFailed
+		return ExitPreviewFailed
 	}
 	if err := writeReport(data, inv.output, stdout); err != nil {
 		fmt.Fprintf(stderr, "konstapel preview: writing the report: %v\n", err)
-		return exitPreviewFailed
+		return ExitPreviewFailed
 	}
 	code := previewExit(report, inv.failOnImpact)
 	switch code {
-	case exitPreviewFailed:
+	case ExitPreviewFailed:
 		fmt.Fprintf(stderr, "konstapel preview: incomplete: %d error(s); the report lists them\n", len(report.Errors))
-	case exitPreviewImpact:
+	case ExitPreviewImpact:
 		fmt.Fprintf(stderr, "konstapel preview: %d policy impact(s) with --fail-on-impact\n", report.ImpactCount)
 	}
 	return code

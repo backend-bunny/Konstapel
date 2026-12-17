@@ -205,6 +205,24 @@ The setup action caches Nix packages and Go downloads and build outputs. It does
 
 The same failure happens locally after Nix garbage-collects the previous toolchain. After such an update, run `devbox run -- go clean -cache`.
 
+## User command boundary
+
+The `preview`, `evidence` and `replay` commands are user commands. The `internal/usercmd` package contains their flags, output and exit statuses. An entry point such as `cmd/konstapel` does not parse the flags of these commands. The OpenSpec change `add-kubectl-plugin` plans a second entry point, `kubectl-konstapel`. That entry point will use the same package.
+
+To run a user command from an entry point, do these steps:
+
+1. Find the command with `usercmd.Lookup`. For a name that is not a user command, `usercmd.Lookup` returns `false`.
+2. Before the command starts, call `usercmd.ProcessSignals` with the command name.
+3. Call the stop function that `usercmd.ProcessSignals` returns after the command.
+4. Give the command a `usercmd.Env` value with the standard input, output and error streams and the build version.
+5. Use the return value of the command as the exit status of the process.
+
+The package does not read the process arguments, the standard streams or the build version. It does not stop the process. Only `preview` ignores `SIGPIPE`, so a closed standard output is an output error with exit status 1. An interrupt or `SIGTERM` stops a preview with an incomplete report and exit status 1. The other commands keep the default signal behavior.
+
+The user commands use the kubeconfig credentials of the caller. The `evidence upload` and `evidence download` commands also use the bearer token of the download service. The package does not start the controller manager, the download server, the C2P provider, delivery or a metrics server. These service and prototype commands stay in `cmd/konstapel`. The test `TestNoServiceStartup` makes sure that the package does not import the startup packages.
+
+Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
+
 ## Nix package
 
 The `flake.nix` file builds the `konstapel` command-line interface as a Nix package. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.

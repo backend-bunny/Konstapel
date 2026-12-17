@@ -1,4 +1,4 @@
-package main
+package usercmd
 
 // `konstapel evidence` (add-supporting-evidence-attachments 3.3): the
 // platform workflow for supporting-evidence documents. It talks only to the
@@ -64,6 +64,9 @@ Transfer flags (upload, download): --server, --ca-file, --token-file, --timeout.
 
 // evidenceCmd holds the parsed flags of one command.
 type evidenceCmd struct {
+	// ctx is the parent of every request deadline; nil is
+	// context.Background().
+	ctx            context.Context
 	stdout, stderr io.Writer
 
 	kubeconfig, context string
@@ -80,12 +83,21 @@ type evidenceCmd struct {
 	http      *http.Client
 }
 
-// runEvidence dispatches `konstapel evidence <command>`.
-func runEvidence(args []string, stdout, stderr io.Writer) error {
-	return (&evidenceCmd{stdout: stdout, stderr: stderr}).run(args)
+// Evidence runs `konstapel evidence <command>` and returns its exit status:
+// an error is written to stderr and exits 1. ctx is the parent of the
+// command's Kubernetes and transfer deadlines.
+func Evidence(ctx context.Context, env Env, args []string) int {
+	if err := (&evidenceCmd{ctx: ctx, stdout: env.Stdout, stderr: env.Stderr}).run(args); err != nil {
+		fmt.Fprintln(env.Stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func (e *evidenceCmd) run(args []string) error {
+	if e.ctx == nil {
+		e.ctx = context.Background()
+	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprintln(e.stderr, evidenceUsage)
 		if len(args) == 0 {
@@ -274,7 +286,7 @@ func (e *evidenceCmd) register(file, docPath string, dry bool) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*e.requestTimeout)
+	ctx, cancel := context.WithTimeout(e.ctx, 2*e.requestTimeout)
 	defer cancel()
 	for i := range a.Spec.Associations {
 		ref := &a.Spec.Associations[i].Binding
@@ -386,7 +398,7 @@ func (e *evidenceCmd) upload(name, uid, path string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
+	ctx, cancel := context.WithTimeout(e.ctx, e.timeout)
 	defer cancel()
 	a, err := e.record(ctx, c, name, uid, "get on evidenceattachments (konstapel-evidence-attachment-uploader)")
 	if err != nil {
@@ -476,7 +488,7 @@ func (e *evidenceCmd) download(name, uid, out string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
+	ctx, cancel := context.WithTimeout(e.ctx, e.timeout)
 	defer cancel()
 	a, err := e.record(ctx, c, name, uid, "get on evidenceattachments (konstapel-evidence-attachment-downloader)")
 	if err != nil {
@@ -531,7 +543,7 @@ func (e *evidenceCmd) status(name, uid, output string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), e.requestTimeout)
+	ctx, cancel := context.WithTimeout(e.ctx, e.requestTimeout)
 	defer cancel()
 	a, err := e.record(ctx, c, name, uid, "get on evidenceattachments (konstapel-evidence-attachment-reader)")
 	if err != nil {

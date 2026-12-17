@@ -1,0 +1,90 @@
+// Package usercmd holds the user commands that a Konstapel entry point
+// exposes to operators and automation: preview, evidence and replay.
+//
+// An entry point (today cmd/konstapel) parses nothing of these commands
+// itself. It selects a command with Lookup, prepares the process with
+// ProcessSignals and passes the arguments after the command name together
+// with an explicit Env. The package never reads os.Args, os.Stdin, os.Stdout
+// or os.Stderr, never sets the version and never calls os.Exit, so that each
+// entry point gets the same flags, output and exit statuses.
+//
+// Preview and evidence use only the caller's kubeconfig (and, for evidence
+// transfers, the download service's own bearer token); replay reads local
+// package files only. The commands never start the
+// controller manager, the download server, the C2P provider subprocess,
+// delivery or a metrics server; those service and prototype commands stay
+// in cmd/konstapel.
+package usercmd
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Env is what an entry point supplies to one command invocation.
+type Env struct {
+	// Stdin is read only by preview's "-f -".
+	Stdin io.Reader
+	// Stdout carries only the command's result (a report, a record or a
+	// document summary); diagnostics go to Stderr.
+	Stdout, Stderr io.Writer
+	// Version is the entry point's build release. It is preview's
+	// --controller-version default.
+	Version string
+	// Now is preview's observation clock; nil selects the system clock.
+	// Tests fix it for golden reports. No other command reads it.
+	Now func() time.Time
+}
+
+// Command runs one user command with the arguments after its name and
+// returns the process exit status.
+type Command func(ctx context.Context, env Env, args []string) int
+
+// commands is the user-command surface: every name here behaves the same
+// under each entry point.
+var commands = map[string]Command{
+	"evidence": Evidence,
+	"preview":  Preview,
+	"replay":   Replay,
+}
+
+// Lookup returns the user command called name, or false when name is not a
+// user command (for example a service or prototype command).
+func Lookup(name string) (Command, bool) {
+	c, ok := commands[name]
+	return c, ok
+}
+
+// ProcessSignals prepares the process for the named command and returns its
+// context. An entry point calls it once, before Lookup's command runs, and
+// calls the returned stop function when the command returns.
+//
+// For preview, a closed standard output must be a write error (exit 1) and
+// not a SIGPIPE death, and an interrupt or SIGTERM ends the preview with an
+// incomplete report: SIGPIPE is ignored and ctx is canceled on SIGINT or
+// SIGTERM. Every other command keeps the default signal dispositions and
+// gets parent unchanged.
+func ProcessSignals(parent context.Context, command string) (context.Context, context.CancelFunc) {
+	if command != "preview" {
+		return parent, func() {}
+	}
+	signal.Ignore(syscall.SIGPIPE)
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+}
+
+// VendoredBundle is the bundle name LocalContent serves the image's
+// vendored content under. Profiles pin it with the sha256 of
+// content/SHA256SUMS. The controller serves its vendored content under the
+// same name.
+const VendoredBundle = "konstapel-vendored"
+
+// stringList is a repeatable string flag.
+type stringList []string
+
+func (s *stringList) String() string     { return strings.Join(*s, ",") }
+func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }

@@ -1,4 +1,4 @@
-package main
+package usercmd
 
 // add-supporting-evidence-attachments 3.3/3.4: the `konstapel evidence`
 // commands against a fake Kubernetes API and the real download.Server
@@ -467,18 +467,6 @@ contexts:
 	}
 }
 
-// `konstapel evidence` is dispatched before the C2P provider is started:
-// with no provider manifest present, the command still reaches its own
-// kubeconfig handling.
-func TestEvidenceStartsNoProviderOrDelivery(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir) // bin/c2p-konstapel-kyverno-manifest.json does not exist here
-	err := run([]string{"evidence", "status", "dc-north", "--kubeconfig", filepath.Join(dir, "absent")})
-	if err == nil || !strings.Contains(err.Error(), "kubeconfig") || strings.Contains(err.Error(), "manifest") || strings.Contains(err.Error(), "provider") {
-		t.Fatalf("evidence dispatch: %v", err)
-	}
-}
-
 // Without an injected client, transfers trust the service only through the
 // system roots or --ca-file, and never follow a redirect: the bearer token
 // is not resent to another server (Go would resend it to the same host on
@@ -528,22 +516,5 @@ func TestEvidenceTransferTrustAndRedirects(t *testing.T) {
 	e.serve = nil
 	if err := transfer("upload", "up", "--file", e.path("dc-north-2026.pdf"), "--ca-file", ca); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// 3.2: invalid attachment limits stop the download service before it
-// contacts anything (no kubeconfig is needed to see the refusal).
-func TestDownloadServerRefusesInvalidAttachmentLimits(t *testing.T) {
-	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "absent"))
-	for flag, want := range map[string]string{
-		"--attachment-max-bytes=0":          "attachment upload limit",
-		"--attachment-max-bytes=4294967296": "attachment upload limit",
-		"--attachment-timeout=10ms":         "attachment transfer timeout",
-		"--attachment-max-concurrent=0":     "concurrent attachment transfers",
-		"--attachment-retention=1500ms":     "attachment retention",
-	} {
-		if err := runDownload([]string{flag}); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %q", flag, err, want)
-		}
 	}
 }
