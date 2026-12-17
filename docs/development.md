@@ -207,11 +207,11 @@ The same failure happens locally after Nix garbage-collects the previous toolcha
 
 ## Nix package
 
-The `flake.nix` file builds the `konstapel` command-line interface as a Nix package. The package is for users of Nix and NixOS. Development and CI use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
+The `flake.nix` file builds the `konstapel` command-line interface as a Nix package. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
 
 To build the package, run `nix build github:backend-bunny/Konstapel`. The flake also gives the overlay `overlays.default`, which adds `konstapel` to `pkgs`.
 
-The `vendorHash` value in `flake.nix` must agree with `go.sum`. When `go.sum` changes, the Nix build fails with a hash mismatch. The error message shows the new hash after `got:`. Put this hash in `flake.nix`. CI does not check the Nix build.
+The `vendorHash` value in `flake.nix` must agree with `go.sum`. The `nix` workflow builds the package and checks the hash. A stale hash gives a warning with the new hash, but it does not fail the workflow. After `main` receives a change to `go.mod` or `go.sum`, the `nix-vendor-hash` workflow opens the PR `chore/nix-vendor-hash` with the new hash. To write the new hash in your own PR, run `sh scripts/nix/vendor-hash.sh --write`.
 
 ## Documentation lint
 

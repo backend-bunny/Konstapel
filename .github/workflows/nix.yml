@@ -1,0 +1,59 @@
+name: nix
+# Builds the konstapel CLI with flake.nix. This workflow uses no secrets. A
+# vendorHash that no longer matches go.sum (for example on a Renovate Go
+# module PR) gives a warning with the new hash and does not fail the run:
+# after the change reaches main, nix-vendor-hash.yml opens a PR with the fix.
+# To fix it in the same PR, run scripts/nix/vendor-hash.sh --write.
+on:
+  pull_request:
+    paths: &paths
+      - go.mod
+      - go.sum
+      - flake.nix
+      - flake.lock
+      - api/**
+      - cmd/**
+      - internal/**
+      - pkg/**
+      - scripts/nix/**
+      - .github/workflows/nix.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nix-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Devbox installs Nix. The flake uses its own nixpkgs pin, not devbox.lock.
+      - uses: ./.github/actions/setup-tools
+      - name: Check the vendorHash
+        id: hash
+        run: |
+          set +e
+          out=$(sh scripts/nix/vendor-hash.sh)
+          rc=$?
+          set -e
+          printf '%s\n' "$out"
+          case "$rc" in
+            0) ;;
+            1)
+              new=$(printf '%s\n' "$out" | tail -n 1)
+              echo "stale=true" >> "$GITHUB_OUTPUT"
+              echo "::warning file=flake.nix::vendorHash does not match go.sum. The new hash is $new. Run scripts/nix/vendor-hash.sh --write, or merge the nix-vendor-hash PR that main opens."
+              ;;
+            *) exit "$rc" ;;
+          esac
+      - name: Build the package
+        if: steps.hash.outputs.stale != 'true'
+        run: |
+          nix --extra-experimental-features 'nix-command flakes' build -L .#konstapel
+          ./result/bin/konstapel 2>&1 | head -n 1

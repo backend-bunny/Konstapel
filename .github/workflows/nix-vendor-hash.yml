@@ -1,0 +1,61 @@
+name: nix-vendor-hash
+# After a go.mod or go.sum change reaches main, writes the new flake.nix
+# vendorHash and opens or updates the chore/nix-vendor-hash PR. Nothing
+# happens when the hash already matches.
+on:
+  push:
+    branches: [main]
+    paths:
+      - go.mod
+      - go.sum
+      - flake.nix
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nix-vendor-hash
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - name: Write the new vendorHash
+        run: sh scripts/nix/vendor-hash.sh --write
+      # Same identity as release-please: see .github/workflows/release-please.yml.
+      - name: Create automation App token
+        id: app
+        if: vars.KONSTAPEL_AUTOMATION_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.KONSTAPEL_AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.KONSTAPEL_AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        id: pr
+        with:
+          token: ${{ steps.app.outputs.token || github.token }}
+          branch: chore/nix-vendor-hash
+          add-paths: flake.nix
+          commit-message: 'build(nix): update flake vendorHash for go.sum'
+          title: 'build(nix): update flake vendorHash for go.sum'
+          body: 'The Go module dependencies changed on main. This PR sets the `vendorHash` in `flake.nix` to the hash that `scripts/nix/vendor-hash.sh --write` computed.'
+          delete-branch: true
+      # Fallback without the App only. Dispatched runs don't count toward the
+      # required checks; a maintainer must still approve the held PR runs.
+      - name: Run checks on the vendorHash PR
+        if: (steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated') && vars.KONSTAPEL_AUTOMATION_APP_CLIENT_ID == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run test.yml --repo "$GITHUB_REPOSITORY" --ref chore/nix-vendor-hash
+          gh workflow run nix.yml --repo "$GITHUB_REPOSITORY" --ref chore/nix-vendor-hash

@@ -19,6 +19,7 @@ TOKEN = "${{ steps.app.outputs.token || github.token }}"
 BOT_PR_WORKFLOWS = {
     "release-please.yml": "googleapis/release-please-action@",
     "lock-refresh.yml": "peter-evans/create-pull-request@",
+    "nix-vendor-hash.yml": "peter-evans/create-pull-request@",
 }
 
 
