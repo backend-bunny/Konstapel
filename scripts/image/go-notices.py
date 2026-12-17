@@ -186,6 +186,87 @@ def write_override(out, path, version, override, zip_path, gosum, root='.'):
                 file=override['file'], sha256=override['sha256'], fullText=full.name)
 
 
+# Component names of the known content repositories. Another repository gets
+# a name derived from its URL; the name never carries the revision.
+CONTENT_NAMES = {
+    'https://github.com/kyverno/policies': 'kyverno-policy-content',
+    'https://github.com/usnistgov/oscal-content': 'nist-oscal-content',
+}
+COMMIT = re.compile(r'[0-9a-f]{40}')
+
+
+def content_records(root='.'):
+    """The vendored upstream trees, from the content provenance records.
+
+    content/provenance.json pins the first loop's Kyverno policy and the NIST
+    OSCAL content; every content/*/sources.json pins the sources of one
+    bundle. Each record yields (repository, revision, SPDX id, license file,
+    vendored directories). Revisions are never written here.
+    """
+    root = Path(root)
+    provenance = json.loads((root / 'content/provenance.json').read_text())
+    records = [
+        (provenance['policyRepository'], provenance['policyRevision'], provenance['policyLicense'],
+         'content/upstream/kyverno/LICENSE',
+         ['content/upstream/kyverno/' + provenance['policyPath'].rstrip('/').rsplit('/', 1)[-1]],
+         'content/provenance.json'),
+        (provenance['nistRepository'], provenance['nistRevision'], 'CC0-1.0',
+         'content/upstream/nist/LICENSE.md', ['content/upstream/nist'], 'content/provenance.json'),
+    ]
+    for path in sorted((root / 'content').glob('*/sources.json')):
+        record = json.loads(path.read_text())
+        rel = path.relative_to(root).as_posix()
+        dirs = [item['vendoredPath'] for key in ('checks', 'sources')
+                for item in record.get(key, []) if item.get('vendoredPath')]
+        if not dirs:
+            raise SystemExit(f'{rel} names no vendoredPath')
+        records.append((record['sourceRepository'], record['sourceRevision'], record['license']['spdx'],
+                        record['license']['file'], dirs, rel))
+    return records
+
+
+def content_sources(root='.'):
+    """One bundled-sources entry per vendored upstream repository revision.
+
+    Every file under content/upstream ships in the image (melange copies the
+    content tree). Each must be a record's license file or lie in a directory
+    that a record attributes, so a newly vendored source or revision without
+    a provenance record fails the build instead of shipping unattributed.
+    """
+    root = Path(root)
+    by_revision, covered, licenses = {}, [], set()
+    for repo, revision, license_id, license_file, dirs, record in content_records(root):
+        if not COMMIT.fullmatch(revision or ''):
+            raise SystemExit(f'{record}: {repo} revision {revision!r} is not a commit')
+        if not license_id or not (root / license_file).is_file():
+            raise SystemExit(f'{record}: no license {license_id!r} at {license_file}')
+        for d in dirs:
+            if not d.startswith('content/upstream/') or not (root / d).is_dir() or not any((root / d).rglob('*')):
+                raise SystemExit(f'{record}: vendored directory {d} is missing or empty')
+        key = (repo, revision)
+        entry = by_revision.get(key)
+        if entry is None:
+            name = CONTENT_NAMES.get(repo) or repo.rstrip('/').removeprefix('https://').replace('/', '-') + '-content'
+            entry = by_revision[key] = dict(name=name, version=revision, source=repo, ref=revision,
+                                            license=license_id,
+                                            noticeFiles=['usr/share/konstapel/' + license_file],
+                                            contentPaths=[])
+        elif entry['license'] != license_id or entry['noticeFiles'] != ['usr/share/konstapel/' + license_file]:
+            raise SystemExit(f'{record}: {repo}@{revision} has conflicting license records')
+        entry['contentPaths'] = sorted(set(entry['contentPaths']) | set(dirs))
+        covered.extend(dirs)
+        licenses.add(license_file)
+    unattributed = []
+    for file in sorted((root / 'content/upstream').rglob('*')):
+        rel = file.relative_to(root).as_posix()
+        if file.is_file() and rel not in licenses and not any(rel.startswith(d + '/') for d in covered):
+            unattributed.append(rel)
+    if unattributed:
+        raise SystemExit('Vendored content without a provenance record (content/provenance.json or '
+                         'content/*/sources.json): ' + ', '.join(unattributed))
+    return list(by_revision.values())
+
+
 def main(output):
     out = Path(output)
     out.mkdir(parents=True, exist_ok=True)
@@ -239,15 +320,7 @@ def main(output):
             entry['licenseOverride'] = override
         entries.append(entry)
     # Keep the shipped content's own attribution, independent of the code license.
-    provenance = json.loads(Path('content/provenance.json').read_text())
-    for name, repo, revision, license_id, file in [
-        ('kyverno-policy-content', provenance['policyRepository'], provenance['policyRevision'],
-         provenance['policyLicense'], 'content/upstream/kyverno/LICENSE'),
-        ('nist-oscal-content', provenance['nistRepository'], provenance['nistRevision'],
-         'CC0-1.0', 'content/upstream/nist/LICENSE.md'),
-    ]:
-        entries.append(dict(name=name, version=revision, source=repo, ref=revision,
-                            license=license_id, noticeFiles=['usr/share/konstapel/' + file]))
+    entries.extend(content_sources())
     (out / 'bundled-sources.json').write_text(json.dumps(entries, indent=2) + '\n')
 
 

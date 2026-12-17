@@ -1,0 +1,57 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-host-path
+  annotations:
+    compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27 pod-security-vpol/baseline/disallow-host-path
+    compliance.erenius.io/source-sha256: ba6e6bc99588095ac1442930daf71122f1407dc7796db78943ba568684589562
+    policies.kyverno.io/title: Disallow hostPath in ValidatingPolicy
+    policies.kyverno.io/category: Pod Security Standards (Baseline) in ValidatingPolicy
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod,Volume
+    policies.kyverno.io/minversion: 1.19.1
+    kyverno.io/kubernetes-version: "1.30+"
+    policies.kyverno.io/description: >-
+      HostPath volumes let Pods use host directories and volumes in containers.
+      Using host resources can be used to access shared data or escalate privileges
+      and should not be allowed. This policy ensures no hostPath volumes are in use.
+      No hostPath path is allowed by default. Windows Pods are out of scope.
+spec:
+  validationActions:
+     - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["pods", "replicationcontrollers"]
+    - apiGroups: ["apps"]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["deployments", "daemonsets", "statefulsets", "replicasets"]
+    - apiGroups: ["batch"]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["jobs", "cronjobs"]
+    - apiGroups: [""]
+      apiVersions: ["v1"]
+      operations: ["UPDATE"]
+      resources: ["pods/ephemeralcontainers"]
+  variables:
+    - name: podSpec
+      expression: >-
+        object.spec.?jobTemplate.?spec.?template.?spec.orValue(
+        object.spec.?template.?spec.orValue(object.spec))
+    - name: isWindowsPod
+      expression: "variables.podSpec.?os.?name.orValue('') == 'windows'"
+  validations:
+    - expression: >-
+        variables.isWindowsPod ||
+        variables.podSpec.?volumes.orValue([]).all(volume,
+        !has(volume.hostPath) ||
+        string(volume.hostPath.path) in exceptions.allowedValues)
+      message: >-
+        HostPath volumes are forbidden. The field spec.volumes[*].hostPath must be unset

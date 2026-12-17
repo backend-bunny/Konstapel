@@ -145,6 +145,14 @@ If the new version ships the full license text, `go-licenses` identifies it. You
 entry instead. `task test` runs `scripts/ci/test_go_notices.py`. This
 test covers the table and the failure cases.
 
+The image also ships the vendored policy and OSCAL content in `content/`.
+`scripts/image/go-notices.py` writes one `bundled-sources.json` entry for each
+upstream repository revision of that content. It reads the revisions from
+`content/provenance.json` and from each `content/*/sources.json`. Each entry
+names its license file and the vendored directories in `contentPaths`. The
+script fails when a file in `content/upstream` has no provenance record. It
+also fails when a record has no commit, no license file or an empty directory.
+
 The OCI license label describes Konstapel's own Apache-2.0 code. It does not
 relicense the bundled dependencies or NIST content. See [LICENSE](../LICENSE),
 [NOTICE](../NOTICE), and the published per-package evidence.

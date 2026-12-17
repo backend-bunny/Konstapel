@@ -1,0 +1,208 @@
+{
+  "change": "expand-workload-policy-bundles",
+  "purpose": "Five single-validation host-isolation checks. One logical check is one ValidatingPolicy with exactly one validation, so the engine reports each outcome independently (design decision 2). The combined source host-namespaces validation is split into three checks; hostPath and host ports keep their single source validation.",
+  "sources": "content/host-isolation/sources.json",
+  "checksums": {
+    "file": "content/host-isolation/SHA256SUMS",
+    "detail": "Covers the vendored source directories, the shared license, the two inventories and the five variants. They are deliberately not listed in content/SHA256SUMS: its sha256 is the identity of the vendored bundle (konstapel-vendored), which does not ship these checks."
+  },
+  "convention": {
+    "windows": "A Pod or template with spec.os.name: windows is outside the Linux scope: every validation short-circuits through variables.isWindowsPod. The raw pass is not Linux coverage; assessment must record it as not applicable.",
+    "omittedOs": "A Pod or template without spec.os.name is evaluated with the Linux rules. This is a configuration convention; it does not attest the observed node OS.",
+    "templates": "variables.podSpec extracts CronJob jobTemplate, controller template and Pod specs; the host namespace variables read the same three locations, so every check applies to every matched workload form.",
+    "operations": "CREATE and UPDATE of Pods and the seven controller kinds, and UPDATE of pods/ephemeralcontainers. An ephemeral-container update is evaluated against the whole Pod, so a Pod with a prohibited host setting fails it.",
+    "namespaces": "No variant has a namespaceSelector, objectSelector, matchConditions, excludeResourceRules or a namespace test in an expression. Bindings select namespaces; no namespace, including kube-system, is excluded by the content.",
+    "exceptionHooks": "The upstream exceptions.allowedValues and exceptions.allowedImages references remain unchanged in the expressions. They take effect only through a Kyverno PolicyException; content grants no path, port, image or namespace by default, and Konstapel renders neither hook."
+  },
+  "strictDefaults": {
+    "disallow-host-network": "spec.hostNetwork unset or false passes; true fails.",
+    "disallow-host-pid": "spec.hostPID unset or false passes; true fails.",
+    "disallow-host-ipc": "spec.hostIPC unset or false passes; true fails.",
+    "disallow-host-path": "Any volume with a hostPath source fails, whatever its path or type; no volumes, an empty list or only other volume types pass.",
+    "disallow-host-ports": "Every hostPort of every regular, init and ephemeral container must be unset or 0; any nonzero value fails. Ports without hostPort, and containers without ports, pass."
+  },
+  "provenanceAnnotations": [
+    "compliance.erenius.io/variant-of",
+    "compliance.erenius.io/source-sha256"
+  ],
+  "variants": [
+    {
+      "check": "disallow-host-network",
+      "file": "content/host-isolation/variants/disallow-host-network.yaml",
+      "sha256": "c6c9792f5e5ac4a3fbcb5a4eeccd05721a3431c4ebc10339a7e453b2301c5684",
+      "source": "content/upstream/kyverno/disallow-host-namespaces/disallow-host-namespaces.yaml",
+      "sourceSha256": "5c4d132818f5159ffb55a5b0e98e9501c37151826dd8120bde57df29735100e6",
+      "setting": "spec.hostNetwork",
+      "sourceValidation": {
+        "index": 0,
+        "part": "(!variables.hostNetwork || 'control:hostNetwork' in exceptions.allowedValues)"
+      },
+      "changes": [
+        {
+          "id": "single-setting",
+          "paths": [
+            "metadata.name",
+            "spec.variables",
+            "spec.validations[0].expression"
+          ],
+          "detail": "Keeps only the hostNetwork conjunct of the combined source validation, unchanged, and only the hostNetwork variable, unchanged, with podSpec; drops the hostIPC and hostPID variables and conjuncts, which the sibling checks carry. The policy gets the logical check name."
+        },
+        {
+          "id": "windows-out-of-scope",
+          "detail": "Adds the isWindowsPod variable and puts it first in the validation, as the Linux hardening checks do: an explicit spec.os.name windows is outside scope; an omitted OS gets the Linux rules.",
+          "paths": [
+            "spec.variables",
+            "spec.validations[0].expression"
+          ]
+        },
+        {
+          "id": "documentation",
+          "paths": [
+            "metadata.annotations.policies.kyverno.io/title",
+            "metadata.annotations.policies.kyverno.io/description",
+            "spec.validations[0].message"
+          ],
+          "detail": "Title, description and message name the one setting and the Windows scope."
+        }
+      ]
+    },
+    {
+      "check": "disallow-host-pid",
+      "file": "content/host-isolation/variants/disallow-host-pid.yaml",
+      "sha256": "6ecca027ce39bd423766457c24b3f0cf0d1442d8078a6d07a0f7ae521715dcc9",
+      "source": "content/upstream/kyverno/disallow-host-namespaces/disallow-host-namespaces.yaml",
+      "sourceSha256": "5c4d132818f5159ffb55a5b0e98e9501c37151826dd8120bde57df29735100e6",
+      "setting": "spec.hostPID",
+      "sourceValidation": {
+        "index": 0,
+        "part": "(!variables.hostPID || 'control:hostPID' in exceptions.allowedValues)"
+      },
+      "changes": [
+        {
+          "id": "single-setting",
+          "paths": [
+            "metadata.name",
+            "spec.variables",
+            "spec.validations[0].expression"
+          ],
+          "detail": "Keeps only the hostPID conjunct of the combined source validation, unchanged, and only the hostPID variable, unchanged, with podSpec; drops the hostNetwork and hostIPC variables and conjuncts, which the sibling checks carry. The policy gets the logical check name."
+        },
+        {
+          "id": "windows-out-of-scope",
+          "detail": "Adds the isWindowsPod variable and puts it first in the validation, as the Linux hardening checks do: an explicit spec.os.name windows is outside scope; an omitted OS gets the Linux rules.",
+          "paths": [
+            "spec.variables",
+            "spec.validations[0].expression"
+          ]
+        },
+        {
+          "id": "documentation",
+          "paths": [
+            "metadata.annotations.policies.kyverno.io/title",
+            "metadata.annotations.policies.kyverno.io/description",
+            "spec.validations[0].message"
+          ],
+          "detail": "Title, description and message name the one setting and the Windows scope."
+        }
+      ]
+    },
+    {
+      "check": "disallow-host-ipc",
+      "file": "content/host-isolation/variants/disallow-host-ipc.yaml",
+      "sha256": "0520dd87cde7e0d27b80da715ef72ef2295e9b872549ac0d9114ac30087a8cc0",
+      "source": "content/upstream/kyverno/disallow-host-namespaces/disallow-host-namespaces.yaml",
+      "sourceSha256": "5c4d132818f5159ffb55a5b0e98e9501c37151826dd8120bde57df29735100e6",
+      "setting": "spec.hostIPC",
+      "sourceValidation": {
+        "index": 0,
+        "part": "(!variables.hostIPC || 'control:hostIPC' in exceptions.allowedValues)"
+      },
+      "changes": [
+        {
+          "id": "single-setting",
+          "paths": [
+            "metadata.name",
+            "spec.variables",
+            "spec.validations[0].expression"
+          ],
+          "detail": "Keeps only the hostIPC conjunct of the combined source validation, unchanged, and only the hostIPC variable, unchanged, with podSpec; drops the hostNetwork and hostPID variables and conjuncts, which the sibling checks carry. The policy gets the logical check name."
+        },
+        {
+          "id": "windows-out-of-scope",
+          "detail": "Adds the isWindowsPod variable and puts it first in the validation, as the Linux hardening checks do: an explicit spec.os.name windows is outside scope; an omitted OS gets the Linux rules.",
+          "paths": [
+            "spec.variables",
+            "spec.validations[0].expression"
+          ]
+        },
+        {
+          "id": "documentation",
+          "paths": [
+            "metadata.annotations.policies.kyverno.io/title",
+            "metadata.annotations.policies.kyverno.io/description",
+            "spec.validations[0].message"
+          ],
+          "detail": "Title, description and message name the one setting and the Windows scope."
+        }
+      ]
+    },
+    {
+      "check": "disallow-host-path",
+      "file": "content/host-isolation/variants/disallow-host-path.yaml",
+      "sha256": "34cb1ec9c74d9e8f3710653de39c1c3ba3cfd2c3bb5142116e07b7cef8f22fd5",
+      "source": "content/upstream/kyverno/disallow-host-path/disallow-host-path.yaml",
+      "sourceSha256": "ba6e6bc99588095ac1442930daf71122f1407dc7796db78943ba568684589562",
+      "setting": "spec.volumes[*].hostPath",
+      "sourceValidation": {
+        "index": 0,
+        "part": "whole"
+      },
+      "changes": [
+        {
+          "id": "windows-out-of-scope",
+          "detail": "Adds the isWindowsPod variable and puts it first in the validation, as the Linux hardening checks do: an explicit spec.os.name windows is outside scope; an omitted OS gets the Linux rules.",
+          "paths": [
+            "spec.variables",
+            "spec.validations[0].expression"
+          ]
+        },
+        {
+          "id": "documentation",
+          "paths": [
+            "metadata.annotations.policies.kyverno.io/description"
+          ],
+          "detail": "The description states that no hostPath path is allowed by default and the Windows scope."
+        }
+      ]
+    },
+    {
+      "check": "disallow-host-ports",
+      "file": "content/host-isolation/variants/disallow-host-ports.yaml",
+      "sha256": "eccd992e27682b0182b06b0ebd1a23909ea6e735342ef6261d458814242ca9d0",
+      "source": "content/upstream/kyverno/disallow-host-ports/disallow-host-ports.yaml",
+      "sourceSha256": "e0024acaabd53c45a777dcc5c0b13bdba309ce27ba7d9900abcc0f28bf79defc",
+      "setting": "spec.containers[*].ports[*].hostPort, initContainers and ephemeralContainers",
+      "sourceValidation": {
+        "index": 0,
+        "part": "whole"
+      },
+      "changes": [
+        {
+          "id": "windows-out-of-scope",
+          "detail": "Adds the isWindowsPod variable and puts it first in the validation, as the Linux hardening checks do: an explicit spec.os.name windows is outside scope; an omitted OS gets the Linux rules.",
+          "paths": [
+            "spec.variables",
+            "spec.validations[0].expression"
+          ]
+        },
+        {
+          "id": "documentation",
+          "paths": [
+            "metadata.annotations.policies.kyverno.io/description"
+          ],
+          "detail": "The description states that no nonzero host port is allowed by default and the Windows scope."
+        }
+      ]
+    }
+  ]
+}

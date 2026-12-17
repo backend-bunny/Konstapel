@@ -3,6 +3,7 @@ scripts/image/go-notices.py. No network, Go toolchain or image build needed."""
 
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -136,6 +137,107 @@ class WriteOverrideTests(unittest.TestCase):
         z = self.archive(APACHE_NOTICE)
         with self.assertRaises(SystemExit):
             notices.write_override(self.tmp / "out", self.path, self.version, self.override(), z, "", root=ROOT)
+
+
+class ContentSourcesTests(unittest.TestCase):
+    """bundled-sources.json attributes every vendored upstream revision that
+    the image ships (melange copies the whole content tree)."""
+
+    def test_repository_content_is_attributed_per_revision(self):
+        entries = notices.content_sources(ROOT)
+        provenance = json.loads((ROOT / "content/provenance.json").read_text())
+        records = [json.loads(p.read_text()) for p in sorted((ROOT / "content").glob("*/sources.json"))]
+        pins = {(provenance["policyRepository"], provenance["policyRevision"]),
+                (provenance["nistRepository"], provenance["nistRevision"])}
+        pins |= {(r["sourceRepository"], r["sourceRevision"]) for r in records}
+        self.assertEqual({(e["source"], e["ref"]) for e in entries}, pins)
+        self.assertEqual(len(entries), len(pins))
+        # More than one Kyverno revision ships; each is its own entry.
+        self.assertGreater(len({e["ref"] for e in entries if e["name"] == "kyverno-policy-content"}), 1)
+        for e in entries:
+            self.assertRegex(e["ref"], r"^[0-9a-f]{40}$")
+            self.assertEqual(e["version"], e["ref"])
+            for f in e["noticeFiles"]:
+                self.assertTrue((ROOT / f.removeprefix("usr/share/konstapel/")).is_file(), f)
+        covered = [d for e in entries for d in e["contentPaths"]]
+        self.assertEqual(len(covered), len(set(covered)), "a vendored directory is attributed twice")
+
+    def tree(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        root = Path(d.name)
+        files = {
+            "content/provenance.json": json.dumps({
+                "policyRepository": "https://github.com/kyverno/policies", "policyRevision": "a" * 40,
+                "policyPath": "pod-security-vpol/baseline/one", "policyLicense": "Apache-2.0",
+                "nistRepository": "https://github.com/usnistgov/oscal-content", "nistRevision": "b" * 40}),
+            "content/upstream/kyverno/LICENSE": "license",
+            "content/upstream/kyverno/one/one.yaml": "x",
+            "content/upstream/kyverno/two/two.yaml": "x",
+            "content/upstream/nist/LICENSE.md": "cc0",
+            "content/upstream/nist/catalog.json": "{}",
+            "content/bundle/sources.json": json.dumps({
+                "sourceRepository": "https://github.com/kyverno/policies", "sourceRevision": "c" * 40,
+                "license": {"spdx": "Apache-2.0", "file": "content/upstream/kyverno/LICENSE"},
+                "sources": [{"vendoredPath": "content/upstream/kyverno/two"}]}),
+        }
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text)
+        return root
+
+    def test_each_revision_gets_its_own_entry(self):
+        entries = notices.content_sources(self.tree())
+        self.assertEqual([(e["name"], e["ref"], e["contentPaths"]) for e in entries], [
+            ("kyverno-policy-content", "a" * 40, ["content/upstream/kyverno/one"]),
+            ("nist-oscal-content", "b" * 40, ["content/upstream/nist"]),
+            ("kyverno-policy-content", "c" * 40, ["content/upstream/kyverno/two"]),
+        ])
+
+    def test_vendored_source_without_a_record_fails(self):
+        root = self.tree()
+        (root / "content/upstream/kyverno/three").mkdir()
+        (root / "content/upstream/kyverno/three/three.yaml").write_text("x")
+        with self.assertRaises(SystemExit) as e:
+            notices.content_sources(root)
+        self.assertIn("content/upstream/kyverno/three/three.yaml", str(e.exception))
+
+    def test_new_upstream_tree_without_a_record_fails(self):
+        root = self.tree()
+        (root / "content/upstream/other").mkdir()
+        (root / "content/upstream/other/LICENSE").write_text("x")
+        with self.assertRaises(SystemExit) as e:
+            notices.content_sources(root)
+        self.assertIn("content/upstream/other/LICENSE", str(e.exception))
+
+    def test_record_must_pin_a_commit(self):
+        root = self.tree()
+        rec = json.loads((root / "content/bundle/sources.json").read_text())
+        rec["sourceRevision"] = "main"
+        (root / "content/bundle/sources.json").write_text(json.dumps(rec))
+        with self.assertRaises(SystemExit) as e:
+            notices.content_sources(root)
+        self.assertIn("not a commit", str(e.exception))
+
+    def test_record_of_a_missing_directory_fails(self):
+        root = self.tree()
+        for f in (root / "content/upstream/kyverno/two").iterdir():
+            f.unlink()
+        (root / "content/upstream/kyverno/two").rmdir()
+        with self.assertRaises(SystemExit) as e:
+            notices.content_sources(root)
+        self.assertIn("missing or empty", str(e.exception))
+
+    def test_conflicting_license_for_one_revision_fails(self):
+        root = self.tree()
+        (root / "content/other").mkdir()
+        (root / "content/other/sources.json").write_text(json.dumps({
+            "sourceRepository": "https://github.com/kyverno/policies", "sourceRevision": "c" * 40,
+            "license": {"spdx": "MIT", "file": "content/upstream/kyverno/LICENSE"},
+            "checks": [{"vendoredPath": "content/upstream/kyverno/two"}]}))
+        with self.assertRaises(SystemExit) as e:
+            notices.content_sources(root)
+        self.assertIn("conflicting", str(e.exception))
 
 
 if __name__ == "__main__":
