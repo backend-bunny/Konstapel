@@ -897,7 +897,7 @@ func TestPreviewProcessBoundary(t *testing.T) {
 // delivery, metrics or the provider.
 func TestPreviewStartsNothingElse(t *testing.T) {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "preview.go", nil, 0)
+	file, err := parser.ParseFile(fset, "../../internal/usercmd/preview.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -145,6 +145,8 @@ func TestDocumentedTestsExist(t *testing.T) {
 	capabilities, _ := filepath.Glob(filepath.Join(root, "internal/capability/*_test.go"))
 	// The collection limit flags and chart values.
 	flags, _ := filepath.Glob(filepath.Join(root, "cmd/konstapel/*_test.go"))
+	// The user commands (replay) that cmd/konstapel runs.
+	commands, _ := filepath.Glob(filepath.Join(root, "internal/usercmd/*_test.go"))
 	chart, _ := filepath.Glob(filepath.Join(root, "internal/charttest/*_test.go"))
 	// The capture boundary lives with the collector, package validation
 	// with the storage backend.
@@ -154,7 +156,7 @@ func TestDocumentedTestsExist(t *testing.T) {
 	// package descriptor's closed set of file roles.
 	stack, _ := filepath.Glob(filepath.Join(root, "internal/bundle/stack/*_test.go"))
 	descriptors, _ := filepath.Glob(filepath.Join(root, "internal/publication/*_test.go"))
-	for _, f := range slices.Concat(files, more, host, capabilities, flags, chart, captures, storage, stack, descriptors) {
+	for _, f := range slices.Concat(files, more, host, capabilities, flags, commands, chart, captures, storage, stack, descriptors) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

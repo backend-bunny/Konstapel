@@ -21,11 +21,13 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/observability"
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
+	"github.com/backend-bunny/Konstapel/internal/usercmd"
 )
 
 // VendoredBundle is the bundle name LocalContent serves the image's
 // vendored content under. Profiles pin it with the sha256 of content/SHA256SUMS.
-const VendoredBundle = "konstapel-vendored"
+// Preview reads the vendored content under the same name.
+const VendoredBundle = usercmd.VendoredBundle
 
 // version is the controller release, set at build time by scripts/build.sh
 // (-ldflags "-X main.version=<VERSION>"). A development build keeps "dev",
