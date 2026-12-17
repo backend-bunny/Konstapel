@@ -205,6 +205,14 @@ The setup action caches Nix packages and Go downloads and build outputs. It does
 
 The same failure happens locally after Nix garbage-collects the previous toolchain. After such an update, run `devbox run -- go clean -cache`.
 
+## Nix package
+
+The `flake.nix` file builds the `konstapel` command-line interface as a Nix package. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
+
+To build the package, run `nix build github:backend-bunny/Konstapel`. The flake also gives the overlay `overlays.default`, which adds `konstapel` to `pkgs`.
+
+The `vendorHash` value in `flake.nix` must agree with `go.sum`. The `nix` workflow builds the package and checks the hash. A stale hash gives a warning with the new hash, but it does not fail the workflow. After `main` receives a change to `go.mod` or `go.sum`, the `nix-vendor-hash` workflow opens the PR `chore/nix-vendor-hash` with the new hash. To write the new hash in your own PR, run `sh scripts/nix/vendor-hash.sh --write`.
+
 ## Documentation lint
 
 The published documentation follows a writing rule. The rule is in the section "Documentation style" of `AGENTS.md`. It is a summary of the rules of ASD-STE100 Simplified Technical English and some project conventions. It is not the text of the specification. The project has not checked the summary against the official text. The official specification and dictionary are the authority.
