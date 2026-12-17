@@ -355,8 +355,9 @@ func TestLastAssessmentFollowsTheNewestConcludedRun(t *testing.T) {
 
 // 3.3: applicability that cannot be established is Unknown: a run without
 // a recorded applicability basis (pre-upgrade), a selection that resolves
-// no provider, and a basis run this process did not start. Identity, not
-// readiness, decides applicability: an unready registration keeps Usable.
+// no provider (also after it resolves again: owner decision B), and a
+// basis run this process did not start. Identity, not readiness, decides
+// applicability: an unready registration keeps Usable.
 func TestLastAssessmentUnknownApplicability(t *testing.T) {
 	e, first := freshExtEnv(t)
 	base := e.run(first)
@@ -387,13 +388,29 @@ func TestLastAssessmentUnknownApplicability(t *testing.T) {
 	if !strings.Contains(cur.Basis.Reason, "does not resolve its provider") {
 		t.Fatalf("reason %q", cur.Basis.Reason)
 	}
+	if g := cur.Basis.ContinuityLost; g == nil || g.Restored != nil {
+		t.Fatalf("no open continuity gap: %+v", g)
+	}
+	// The registration returns with its UID: the present inputs are equal
+	// to the frozen ones again, but the window in which they could not be
+	// read lost observation continuity. The basis stays Unknown until a
+	// run that starts after the restoration concludes (owner decision B,
+	// 2026-12-17).
 	ap.ResourceVersion = ""
 	if err := e.c.Create(context.Background(), ap); err != nil {
 		t.Fatal(err)
 	}
-	e.assess("rep")
-	if cur, _ = e.currentOf("rep"); cur.Basis.State != v1alpha1.BasisUsable {
-		t.Fatalf("the registration returned with its UID: %s %s", cur.Basis.State, cur.Basis.Reason)
+	if rec := e.presentRecord("rep"); rec.SHA256 != base.Status.Applicability.SHA256 {
+		t.Fatal("fixture: the returned registration changed the inputs")
+	}
+	for range 2 {
+		e.assess("rep")
+		cur, _ = e.currentOf("rep")
+		wantBasis(t, cur, v1alpha1.BasisUnknown, first)
+		if g := cur.Basis.ContinuityLost; g == nil || g.Restored == nil || !strings.Contains(cur.Basis.Reason, "present inputs could not be read from") {
+			t.Fatalf("the registration returned with its UID: %s %s %+v", cur.Basis.State, cur.Basis.Reason, cur.Basis.ContinuityLost)
+		}
+		e.now = e.now.Add(time.Minute)
 	}
 
 	// A newer run that recorded no applicability basis.

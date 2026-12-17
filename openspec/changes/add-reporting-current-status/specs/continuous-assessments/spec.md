@@ -215,6 +215,19 @@ occurred during downtime. No recheck SHALL initiate collection or scans.
 - **THEN** current status stays unknown until new evidence or a proven continuity mechanism establishes applicability
 - **AND** returning input values alone do not prove that no intervening change occurred
 
+### Requirement: Unreadable present inputs end continuity until a later run
+
+A time window in which the controller cannot read a reporting-only binding's
+present inputs SHALL be recorded durably in the binding's status. Only a
+full-binding run that started after the inputs could be read again SHALL make
+current status usable again, under the usual rules.
+
+#### Scenario: Present inputs cannot be read for a time
+
+- **WHEN** the controller cannot read a binding's present inputs for a time and then reads them again with the frozen values
+- **THEN** current status stays unknown, also after a controller restart, until a full-binding run that started after the inputs could be read again concludes under the usual rules
+- **AND** a run that started before or during that time never makes current status usable
+
 ### Requirement: Reporting freshness requires proven source times
 
 Current attributable outcomes SHALL require source evaluation times whose
@@ -228,6 +241,12 @@ SHALL remain historical and yield unknown current status.
 - **WHEN** a Trivy report supplies processedAt but no proven scan evaluation time
 - **THEN** current status does not report its findings as fresh pass or fail outcomes
 - **AND** historical reported findings and provenance limitations remain unchanged
+
+#### Scenario: A usable basis has no attributable evidence
+
+- **WHEN** the basis run still applies but none of its expected observations is attributable
+- **THEN** status, metrics and the policy preview report the evidence as incomplete, with no pass, no fail and no expiry
+- **AND** none of them presents the zero pass and fail counts as a clean assessment
 
 ### Requirement: Current projection preserves scan validity and publication independence
 

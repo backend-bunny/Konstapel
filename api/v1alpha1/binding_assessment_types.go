@@ -170,8 +170,12 @@ const CurrentBasisLastAssessment CurrentBasisSource = "LastAssessment"
 type CurrentBasisState string
 
 const (
-	// BasisUsable: the basis run's inputs still apply and its evidence has
-	// not aged out. The counts are the run's own.
+	// BasisUsable: the basis run's inputs still apply, the controller
+	// observed them without a gap since the run started, and its evidence
+	// has not aged out. The counts are the run's own. Usable describes the
+	// basis, not the evidence: evidence.completeness says whether every
+	// expected observation is attributable, and a basis without
+	// attributable evidence has no pass, no fail and no expiry.
 	BasisUsable CurrentBasisState = "Usable"
 	// BasisExpired: the evidence-age limit passed for the oldest recorded
 	// source evaluation time.
@@ -183,7 +187,9 @@ const (
 	// capture, has no summary, or failed without a closure.
 	BasisUnusable CurrentBasisState = "Unusable"
 	// BasisUnknown: applicability cannot be established, for example
-	// because the run recorded no applicability basis.
+	// because the run recorded no applicability basis, or because the
+	// controller did not observe the inputs without a gap since the run
+	// started (a restart, or a time window recorded in continuityLost).
 	BasisUnknown CurrentBasisState = "Unknown"
 	// BasisNoAssessment: no full-binding run of this binding concluded and
 	// no watermark is recorded.
@@ -224,6 +230,30 @@ type CurrentBasis struct {
 	// watermark run. A longer evidence-age limit never moves it later.
 	// +optional
 	EarliestExpiry *metav1.Time `json:"earliestExpiry,omitempty"`
+	// continuityLost is the most recent time window in which the
+	// controller could not read the binding's present applicability
+	// inputs, so it could not observe whether they changed. It is kept
+	// across basis runs until a newer window replaces it. A basis run whose
+	// collection did not start after the window was restored is not
+	// Usable, also when the inputs return to the frozen values or the
+	// controller restarts.
+	// +optional
+	ContinuityLost *ContinuityGap `json:"continuityLost,omitempty"`
+}
+
+// ContinuityGap is a time window in which the controller could not read a
+// binding's present applicability inputs. Both times have the precision
+// of the API (seconds): a basis run qualifies only when its collection
+// started in a later second than restored.
+// +kubebuilder:validation:XValidation:rule="!has(self.restored) || timestamp(self.since) <= timestamp(self.restored)",message="restored is not before since"
+type ContinuityGap struct {
+	// since is when the controller first could not read the inputs.
+	// +required
+	Since metav1.Time `json:"since"`
+	// restored is when the controller first read the inputs again after
+	// since. Absent while it cannot read them.
+	// +optional
+	Restored *metav1.Time `json:"restored,omitempty"`
 }
 
 // BasisWatermark is the ordering key of a concluded full-binding run: its

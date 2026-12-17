@@ -1150,14 +1150,28 @@ continuous observation, as on the Kyverno path.
 | `reason` | Why the state is not `Usable`, at most 256 characters |
 | `watermark` | The ordering key of the newest concluded full-binding run that the controller observed |
 | `earliestExpiry` | The earliest evidence expiry for the watermark run |
+| `continuityLost` | The most recent time window in which the controller could not read the present inputs of the binding. It has `since` and, after the window, `restored` |
+
+The `closed` time is historical data about the basis run. It does not show
+that the evidence is fresh. Only `oldestEvaluation`, `nextExpiry` and
+`earliestExpiry` show the age of the evidence.
 
 | State | Meaning |
 | --- | --- |
-| `Usable` | The inputs of the basis run apply, and its evidence is not too old |
+| `Usable` | The inputs of the basis run apply, the controller observed them without a gap, and the evidence is not too old |
 | `Expired` | The evidence-age limit passed for the oldest recorded source evaluation time |
 | `Changed` | The controller observed inputs that are different from the frozen inputs of the basis run |
 | `Unusable` | The basis run closed as a diagnostic or a lost capture, has no summary, or failed without a closure |
 | `Unknown` | The controller cannot establish applicability |
+| `NoAssessment` | No full-binding run concluded, and no watermark exists |
+
+`Usable` is a state of the basis. It does not show that the evidence is
+complete. Read `current.evidence.completeness` for that.
+
+A `Usable` basis without attributable evidence has no pass, no fail and no
+expiry. Its zero counts are not a clean result, and `current.limitations`
+states this. Trivy evidence of payload version 1 is an example. Each
+observation is `unresolved`, and the package of the run gives the reasons.
 
 The controller derives the state again from these triggers:
 
@@ -1176,7 +1190,6 @@ does not call a provider and does not start a run.
 
 A missed event is therefore visible in the state after at most five minutes.
 An expiry earlier than the recheck sets the delay to the expiry time.
-| `NoAssessment` | No full-binding run concluded, and no watermark exists |
 
 A state other than `Usable` makes the counts of `current.evidence` and
 `current.outcomes` unavailable. The API requires these fields, so they contain
@@ -1214,6 +1227,23 @@ the same rules as a scheduled run. It does not move the schedule.
 If a run that the new process starts concludes with a usable result, the state
 is `Usable` again. An `AssessmentRequest` does not do this, because it is a
 namespace run.
+
+The controller also loses continuity when it cannot read the present inputs
+of a binding. For example, the registration of the provider does not resolve,
+or the content of the binding cannot be read. The controller then records
+`continuityLost.since`. When it can read the inputs again, it records
+`continuityLost.restored`. The record stays in the status, also for later basis
+runs. A newer time window replaces it.
+
+A basis run is `Usable` only if its collection started in a later second than
+`continuityLost.restored`. A run that started before or during the time window
+stays `Unknown`. This rule also applies when the inputs return to the frozen
+values, when the digests are equal again, and after a restart.
+
+The API records times to the second. Thus a run that started in the same
+second as the restoration also stays `Unknown`. The usual rules for
+completeness, expiry and applicability also apply to the new run. The
+historical results stay visible.
 
 A future mechanism for continuity must prove that the inputs did not change.
 It must not only keep the previous status.

@@ -158,6 +158,13 @@ binding. When its `state` is not `Usable`, the counts of the record are
 unavailable, not zero. The preview then uses the basis state before the other
 rules, and the reason shows that the counts are unavailable.
 
+The basis state `Usable` shows only that the last assessment still applies. It
+does not show that the evidence is complete. The preview then judges the
+counts with the other rules. The reason names the last assessment and states
+that it is not continuously observed. When no expected observation has
+attributable evidence, the state is `incomplete`. The reason then states that
+the zero pass and fail counts are not a clean assessment.
+
 `evidence.entries` has one entry per subject of those bindings, plus one per
 subject that only the proposal has (a new contribution or a newly targeted
 namespace):

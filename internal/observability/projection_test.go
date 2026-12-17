@@ -259,6 +259,33 @@ func TestUnavailableBasisProjectsUnknown(t *testing.T) {
 	}
 }
 
+// Owner decision C (2026-12-17): a Usable basis describes the basis, not
+// the evidence. A Usable basis without attributable evidence (Trivy
+// payload version 1: every observation unresolved, no source evaluation
+// time) projects as known but never complete, with its unresolved count
+// beside the zero pass and fail counts, and without an oldest evaluation
+// or an expiry: zero pass and zero fail never appear as a clean result.
+// The basis state series still say usable.
+func TestUsableBasisWithoutAttributableEvidenceIsNotClean(t *testing.T) {
+	status := &v1alpha1.CurrentEvidence{Evidence: v1alpha1.EvidenceSummary{Completeness: "Incomplete", Expected: 3, Unresolved: 3},
+		EvaluatedAt: metav1.NewTime(t0), Basis: &v1alpha1.CurrentBasis{Source: v1alpha1.CurrentBasisLastAssessment, State: v1alpha1.BasisUsable}}
+	c := CurrentFromStatus(status)
+	if c.unavailable() || c.LastAssessment == nil || c.LastAssessment.State != BasisUsable || c.ValidUntil != nil {
+		t.Fatalf("view %+v", c)
+	}
+	for _, at := range []time.Time{t0, t0.Add(1000 * time.Hour)} {
+		p := projectCurrent(c, at)
+		switch {
+		case p.status != AssessmentKnown || p.complete == nil || *p.complete:
+			t.Fatalf("at %v: status %s complete %v", at, p.status, p.complete)
+		case p.counts["pass"] != 0 || p.counts["fail"] != 0 || p.counts["unresolved"] != 3:
+			t.Fatalf("at %v: counts %v", at, p.counts)
+		case p.oldest != nil:
+			t.Fatalf("at %v: an oldest evaluation without attributable evidence", at)
+		}
+	}
+}
+
 // Equivalent summaries attributed to different OSCAL catalogs and mappings
 // expose the same metrics; framework attribution never reaches the
 // contract. This does not claim runtime support for another framework.

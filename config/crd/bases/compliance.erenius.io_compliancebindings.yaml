@@ -552,6 +552,34 @@ spec:
                               closed.
                             format: date-time
                             type: string
+                          continuityLost:
+                            description: |-
+                              continuityLost is the most recent time window in which the
+                              controller could not read the binding's present applicability
+                              inputs, so it could not observe whether they changed. It is kept
+                              across basis runs until a newer window replaces it. A basis run whose
+                              collection did not start after the window was restored is not
+                              Usable, also when the inputs return to the frozen values or the
+                              controller restarts.
+                            properties:
+                              restored:
+                                description: |-
+                                  restored is when the controller first read the inputs again after
+                                  since. Absent while it cannot read them.
+                                format: date-time
+                                type: string
+                              since:
+                                description: since is when the controller first could
+                                  not read the inputs.
+                                format: date-time
+                                type: string
+                            required:
+                            - since
+                            type: object
+                            x-kubernetes-validations:
+                            - message: restored is not before since
+                              rule: '!has(self.restored) || timestamp(self.since)
+                                <= timestamp(self.restored)'
                           earliestExpiry:
                             description: |-
                               earliestExpiry is the earliest evidence expiry derived for the

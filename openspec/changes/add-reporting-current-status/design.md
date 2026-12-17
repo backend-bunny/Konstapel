@@ -192,7 +192,10 @@ State, in order of precedence (most conservative first):
 3. `Unknown`: the basis run has no `applicability` (closed before the
    upgrade, or on the Kyverno run path), its version is not supported, the
    present inputs cannot be read, the contract resolves nothing, or the
-   recorded basis run was deleted (Decision 2).
+   recorded basis run was deleted (Decision 2). Lost observation continuity
+   (Decision 7: a restart, or a recorded window of unreadable inputs that
+   the basis run did not start after) is also `Unknown`, but ranks below
+   `Changed` and `Expired`, which durable records establish on their own.
 4. `Changed`: the present digest differs from the recorded one, or the
    binding status retains `changedAt` for the same basis run UID
    (sticky even while a higher-precedence Unknown/Unusable state is shown).
@@ -209,6 +212,9 @@ basis:
   closed: 2026-12-15T10:00:00Z    # basis run closure; absent if it never closed
   changedAt: ...                  # sticky per basis UID, retained through Unknown
   reason: <bounded text>          # why the state is not Usable
+  continuityLost:                 # most recent unreadable-inputs window, kept across basis runs
+    since: ...
+    restored: ...                 # absent while the inputs cannot be read
 ```
 
 `current` fields for a last-assessment basis:
@@ -295,6 +301,22 @@ prove no transient change occurred during downtime. Reconciliation never
 claims to detect unobserved change-and-revert events. An expiry that passed while no
 controller ran is `Expired` at the first reconciliation.
 
+A window in which the present inputs cannot be read (content, profile,
+registration or inventory reads fail, the contract resolves nothing, or the
+inputs cannot be digested) is a continuity gap too (owner decision B,
+2026-12-17). The derivation records it durably in the binding's own
+`current.basis.continuityLost`: `since` at the first unreadable observation,
+`restored` at the first readable observation after it, both at the API's
+second precision, never `restored` before `since`. The record is kept across
+basis runs until a newer window replaces it, and the process mirrors it in
+memory so that a failed status write does not lose it. A basis run is usable
+only when its durable collection start is in a later second than `restored`:
+restored reads, equal digests, a restart or a run that started before,
+during or in the restoration second never restore usability. A gap open at a
+restart is restored by the new process's first readable observation, so a
+run the new process started before then does not qualify either. Every other
+rule still applies to a qualifying run.
+
 Candidates are filtered by binding UID, both by label and by
 `status.binding.uid`. A binding deleted and created again under the same name
 has a new UID and an empty status, so it starts at `NoAssessment` and never
@@ -373,3 +395,86 @@ publication-independent valid summaries, terminal-failure supersession,
 unavailable counts, bounded periodic rechecks, deferred reporting exceptions,
 and Unknown for pre-upgrade runs are accepted. None enables Trivy registration
 or turns synthetic provenance into live producer support.
+
+### Owner review before archive (2026-12-17)
+
+The owner reviewed the verification report and decided:
+
+- **A. Restart cost: accepted.** A restart, rollout or leader change can make
+  reporting-only bindings `Unknown` until a qualifying run that the new process
+  starts concludes. Historical results stay visible, and unavailable current
+  counts are never shown as healthy zeroes. Recovery takes the wait for the
+  next eligible run plus its execution, longer if that run fails. The
+  supported earlier run is a platform-created `Binding`-scope `AssessmentRun`
+  with an absent or `Manual` trigger (an `AssessmentRequest` is a namespace run
+  and does not qualify). A continuity mechanism may be proposed separately; it
+  must prove continuity, not merely retain the previous status. Documented in
+  `docs/integration/assessment-contract.md` (PR #687).
+- **B. Unreadable inputs: Unknown until a run.** Loss of continuity is
+  persisted (`current.basis.continuityLost`, Decision 7), so restored reads,
+  unchanged digests or a restart cannot make the old basis `Usable` again.
+  Recovery requires a full-binding run whose collection started after the
+  inputs could be read again, with continuity maintained through its
+  assessment; a run that started before or during the gap cannot restore
+  usability. The earlier test that returned a registration deleted and
+  recreated with the same UID to `Usable` now expects `Unknown`. Regression
+  tests: `TestLastAssessmentUnreadableInputsNeedARunStartedAfterRestore`,
+  `TestLastAssessmentOpenGapSurvivesRestart`, `TestContinuityGapBookkeeping`
+  and the API validation of the new field.
+- **C. Trivy task 4.3 stays open.** The shared current-status integration is
+  implemented; the freshness-timer criterion is unverified until production
+  evidence has proven scan times, and release R+1 alone does not satisfy it.
+  Acceptance must show an attributable, fresh Trivy result becoming stale at
+  its recorded expiry without another run or input change. `Usable` describes
+  the basis (applicability, continuity, age), not the evidence: status adds a
+  limitation when a `Usable` basis has no attributable evidence (zero pass and
+  fail are not a clean assessment, nothing expires) or no targets; metrics
+  keep `complete` 0 with the unresolved or missing counts and no expiry; the
+  policy preview reports `incomplete`, names the last assessment and says that
+  `Usable` only means the assessment still applies. Payload version 1 keeps
+  every Trivy observation `Unresolved` with its provenance reasons
+  (`ScanProvenanceUnavailable`, `OperatorConfigurationUnknown`) in the
+  package.
+- **D. Interpretations confirmed, subject to these conditions**, verified
+  against the implementation:
+  1. *No new freshness metadata.* Existing persisted fields prove freshness:
+     every attributable observation of a registered or in-tree evaluation
+     carries its evaluated time (`external.Assess` rejects one without), the
+     summary's `oldestEvaluation` is the oldest of them, and the run records
+     `maxEvidenceAge` and its closure. `unprovenFreshness` keeps anything that
+     does not add up `Unknown`; a summary without attributable evidence stays
+     incomplete with no expiry.
+  2. *Profile edits.* Labels and annotations never invalidate: neither the
+     binding nor the profile CRD bumps `generation` for metadata (status
+     subresource), and the digest does not read them
+     (`TestLastAssessmentMetadataEditsKeepUsable`). The profile has no
+     descriptive spec field. Pending owner confirmation, the implementation
+     deliberately invalidates on some edits that do not change what is
+     assessed, because each check revision (`targeting.CheckRevision`, and
+     `EnforcementRevision` for registered contributions) hashes the profile
+     `generation`, the binding's enforcement epoch and the policy's
+     `ConfigurationDigest` (parameters and exception settings). Examples: a
+     reorder of `spec.policies`, writing `parameters: {}` where none were set,
+     and any edit later reverted. The revision is also the key the next run
+     expects evidence for, so hashing only assessment inputs would show
+     counts for a revision the system itself no longer expects; this was not
+     changed without the owner.
+  3. *Registration identity.* The registration UID and the contract identity
+     (provider, contract version, release digest, protocol and revision,
+     evaluator and payload versions) are applicability inputs; the name is
+     not. A same-name replacement with another UID is `Changed`
+     (`TestLastAssessmentRegisteredApplicabilityChanges`, "registration
+     replaced with another UID").
+  4. *Failed-run tie-break.* `AssessmentRun` records its ordering times
+     (`window.closed`, `window.started`, `metadata.creationTimestamp`) as
+     `metav1.Time`, which the API stores to the second; no finer persisted
+     time exists. `WatermarkOf` truncates only to that stored precision, so a
+     failure wins only when its creation and the closure fall in the same
+     second, and the order is total and restart-independent (then collection
+     start, then name). A failure created one second before a closure does not
+     supersede it (`TestSelectRunsSharesTheLatestClosedRun`).
+  5. *Confirmed:* immediate `Expired` beyond the age limit, unavailable preview
+     counts and metrics M1 to M3. The basis state gauge reports the state the
+     controller recorded, and the basis closure time is historical metadata,
+     not proof of freshness (`docs/integration/metrics.md`,
+     `docs/integration/assessment-contract.md`).
