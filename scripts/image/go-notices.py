@@ -70,9 +70,12 @@ def shipped_commands(build_script='scripts/build.sh'):
 
     Build-only tools under cmd/ (bundle packaging and release) are not in the
     image, so their dependencies must neither be scanned nor attributed here.
+    The kubectl plugin is built by the same script but is not in the image
+    (melange.yaml removes it); its dependencies are a subset of konstapel's.
     """
     commands = re.findall(r'^go build (?:-ldflags "[^"\n]*" )?-o bin/\S+ (\./cmd/\S+)$',
                           Path(build_script).read_text(), re.M)
+    commands = [c for c in commands if c != './cmd/kubectl-konstapel']
     if not commands:
         raise SystemExit('No shipped commands found in scripts/build.sh')
     return commands
