@@ -148,6 +148,7 @@ component definition and the pinned NIST catalog and Moderate profile.
 **Minimum controller version.** The bundle declares the minimum Konstapel
 version `0.7.0`. This is the first release that renders the typed parameter
 `allowedRegistries`. Release 0.6.0 does not contain this change (task 3.1).
+
 A controller of release 0.6.0 or older cannot render the parameter. It would
 deliver the placeholder `[]`, an empty allowlist. Thus the bundle must not
 declare an older version.
@@ -155,8 +156,9 @@ declare an older version.
 **The bundle is not registered.** The file is not named `definition.json`.
 Thus the packaging script and the release workflow do not see it. The official
 sources have no rule for it. The Kyverno permission matrix does not cover its
-policies yet. Registration needs a new run of the matrix on a cluster. A
-separate step does this.
+policies yet. Registration needs a new run of the matrix on a cluster.
+
+A separate step does this run.
 
 **The bundle has no release.** Nobody published, tagged or signed it. A release
 needs a separate dispatch of the release workflow after the owner authorizes it.
