@@ -7,8 +7,8 @@ tasks:
     cmd: task --list
 
   build:
-    desc: Build the runner and C2P provider
-    cmd: scripts/build.sh
+    desc: Build the runner, plugin and C2P provider (task build -- archives builds the four native archives)
+    cmd: scripts/build.sh {{.CLI_ARGS}}
 
   test:
     desc: Run Go tests, the external-provider example and quickstart, Prometheus query and alert-rule tests and CI/logging regression tests (PACKAGES narrows the Go tests; PARTS picks go,example,python,promtool)

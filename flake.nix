@@ -33,16 +33,31 @@
               ./cmd
               ./internal
               ./pkg
+              ./content
             ];
           };
 
           vendorHash = "sha256-Y4CKHjb03qhjtQtNfTSbjkBJmAOYSEsBlkhN/7Y+pMY=";
 
-          subPackages = [ "cmd/konstapel" ];
-          # The cmd/konstapel tests read repository fixtures (testdata/,
-          # content/) outside this source set. `task check` runs them in CI.
+          subPackages = [
+            "cmd/konstapel"
+            "cmd/kubectl-konstapel"
+          ];
+          # The command tests read repository fixtures (testdata/, examples/)
+          # outside this source set. `task check` runs them in CI.
           doCheck = false;
           env.CGO_ENABLED = "0";
+
+          # The packaged layout that `konstapel preview` discovers relative to
+          # the resolved executable: $out/bin and $out/share/konstapel/content.
+          # The content must match its SHA256SUMS before it is installed.
+          postInstall = ''
+            sha256sum --quiet -c content/SHA256SUMS
+            mkdir -p $out/share/konstapel
+            cp -r content $out/share/konstapel/content
+            chmod -R u+w $out/share/konstapel
+          '';
+
           # Mirrors scripts/build.sh.
           ldflags = [
             "-s"
@@ -51,7 +66,7 @@
           ];
 
           meta = {
-            description = "Konstapel command-line interface";
+            description = "Konstapel command-line interface and kubectl plugin";
             homepage = "https://github.com/backend-bunny/Konstapel";
             mainProgram = "konstapel";
           };
