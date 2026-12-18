@@ -1211,13 +1211,6 @@
   {
    "file": "docs/policy-preview.md",
    "rule": "semicolon",
-   "line_starts_with": "| `--content-root` | `/usr/share/konstapel/content` | The vendored con",
-   "count": 1,
-   "reason": "table-docs/policy-preview.md"
-  },
-  {
-   "file": "docs/policy-preview.md",
-   "rule": "semicolon",
    "line_starts_with": "| `--bundle-cache-dir` | a temporary directory | Verified OCI bundle c",
    "count": 1,
    "reason": "table-docs/policy-preview.md"
