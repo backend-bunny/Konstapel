@@ -167,16 +167,9 @@ func (e *evidenceCmd) transferFlags(fs *flag.FlagSet) {
 
 // parseInterspersed parses flags around exactly want positional arguments.
 func parseInterspersed(fs *flag.FlagSet, args []string, want int) ([]string, error) {
-	var pos []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			return nil, err
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		pos = append(pos, fs.Arg(0))
-		args = fs.Args()[1:]
+	pos, err := positionals(fs, args)
+	if err != nil {
+		return nil, err
 	}
 	if len(pos) != want {
 		if want == 0 {
@@ -187,19 +180,42 @@ func parseInterspersed(fs *flag.FlagSet, args []string, want int) ([]string, err
 	return pos, nil
 }
 
+// positionals parses flags around the positional arguments and returns
+// them in order.
+func positionals(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		if fs.NArg() == 0 {
+			return pos, nil
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+}
+
 // restConfig loads the kubeconfig like kubectl: --kubeconfig, else
 // KUBECONFIG, else ~/.kube/config, with --context overriding the current
 // context.
 func (e *evidenceCmd) restConfig() (*rest.Config, error) {
+	return callerConfig(e.kubeconfig, e.context, e.requestTimeout, "konstapel-evidence")
+}
+
+// callerConfig loads the caller's kubeconfig like kubectl (--kubeconfig,
+// else KUBECONFIG, else ~/.kube/config; --context overrides the current
+// context) with a per-request timeout. There is no in-cluster fallback.
+func callerConfig(kubeconfig, kubeContext string, timeout time.Duration, agent string) (*rest.Config, error) {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
-	if e.kubeconfig != "" {
-		rules.ExplicitPath = e.kubeconfig
+	if kubeconfig != "" {
+		rules.ExplicitPath = kubeconfig
 	}
-	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{CurrentContext: e.context}).ClientConfig()
+	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{CurrentContext: kubeContext}).ClientConfig()
 	if err != nil {
 		return nil, fmt.Errorf("kubeconfig: %w (select one with --kubeconfig or KUBECONFIG, and a context with --context)", err)
 	}
-	cfg.Timeout, cfg.UserAgent = e.requestTimeout, "konstapel-evidence"
+	cfg.Timeout, cfg.UserAgent = timeout, agent
 	return cfg, nil
 }
 

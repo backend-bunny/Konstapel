@@ -1,5 +1,5 @@
 // Package usercmd holds the user commands that a Konstapel entry point
-// exposes to operators and automation: preview, evidence and replay.
+// exposes to operators and automation: preview, evidence, replay and status.
 //
 // An entry point (today cmd/konstapel) parses nothing of these commands
 // itself. It selects a command with Lookup, prepares the process with
@@ -8,9 +8,9 @@
 // or os.Stderr, never sets the version and never calls os.Exit, so that each
 // entry point gets the same flags, output and exit statuses.
 //
-// Preview and evidence use only the caller's kubeconfig (and, for evidence
-// transfers, the download service's own bearer token); replay reads local
-// package files only. The commands never start the
+// Preview, evidence and status use only the caller's kubeconfig (and, for
+// evidence transfers, the download service's own bearer token); replay reads
+// local package files only. Status sends only get and list requests. The commands never start the
 // controller manager, the download server, the C2P provider subprocess,
 // delivery or a metrics server; those service and prototype commands stay
 // in cmd/konstapel.
@@ -40,8 +40,9 @@ type Env struct {
 	// command, for example "konstapel" or "kubectl konstapel". Empty selects
 	// "konstapel".
 	Name string
-	// Now is preview's observation clock; nil selects the system clock.
-	// Tests fix it for golden reports. No other command reads it.
+	// Now is the observation clock of preview and the read time of status;
+	// nil selects the system clock. Tests fix it for golden reports. No
+	// other command reads it.
 	Now func() time.Time
 }
 
@@ -76,6 +77,7 @@ Commands:
   preview   preview a change of a compliance configuration against a cluster
   evidence  register, upload, download and show supporting evidence
   replay    re-evaluate a retained package offline
+  status    show recorded binding and run status (read-only)
   version   print the version
 
 Run "konstapel <command> -h" for the flags of a command.
@@ -92,6 +94,7 @@ var commands = map[string]Command{
 	"evidence": Evidence,
 	"preview":  Preview,
 	"replay":   Replay,
+	"status":   Status,
 }
 
 // Lookup returns the user command called name, or false when name is not a

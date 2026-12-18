@@ -62,6 +62,9 @@ func TestUserCommandsDelegateToTheSharedPackage(t *testing.T) {
 		{name: "evidence help", args: []string{"evidence", "help"}, code: 0, stderr: "usage: konstapel evidence"},
 		{name: "evidence unknown", args: []string{"evidence", "bogus"}, code: 1, stderr: `unknown evidence command "bogus"`},
 		{name: "evidence kubeconfig", args: []string{"evidence", "status", "dc-north", "--kubeconfig", absent}, code: 1, stderr: "kubeconfig"},
+		{name: "status help", args: []string{"status", "help"}, code: 0, stderr: "usage: konstapel status"},
+		{name: "status without name", args: []string{"status", "binding"}, code: 1, stderr: "status binding needs a NAME"},
+		{name: "status kubeconfig", args: []string{"status", "run", "run-1", "--kubeconfig", absent}, code: 1, stderr: "kubeconfig"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			run := func(direct bool) (int, string, string) {
@@ -103,15 +106,15 @@ func TestUserCommandsDelegateToTheSharedPackage(t *testing.T) {
 	}
 }
 
-// TestUserCommandSurface: exactly preview, evidence and replay are shared;
-// service and prototype commands remain standalone-only.
+// TestUserCommandSurface: exactly preview, evidence, replay and status are
+// shared; service and prototype commands remain standalone-only.
 func TestUserCommandSurface(t *testing.T) {
-	for _, name := range []string{"preview", "evidence", "replay"} {
+	for _, name := range []string{"preview", "evidence", "replay", "status"} {
 		if _, ok := usercmd.Lookup(name); !ok {
 			t.Errorf("%s is not a shared user command", name)
 		}
 	}
-	for _, name := range []string{"controller", "download-server", "generate", "deliver", "convert", "acceptance", "validate", "status", "", "bogus"} {
+	for _, name := range []string{"controller", "download-server", "generate", "deliver", "convert", "acceptance", "validate", "", "bogus"} {
 		if _, ok := usercmd.Lookup(name); ok {
 			t.Errorf("%q is a shared user command", name)
 		}

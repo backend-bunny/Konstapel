@@ -233,6 +233,7 @@ const (
 	pathPolicies   = "/apis/policies.kyverno.io/v1/validatingpolicies"
 	pathConfigMaps = "/api/v1/namespaces/konstapel-system/configmaps"
 	pathAttachment = "/apis/compliance.erenius.io/v1alpha1/evidenceattachments"
+	pathRuns       = "/apis/compliance.erenius.io/v1alpha1/assessmentruns"
 )
 
 // apiRequest is one recorded API request, after authentication.
@@ -378,7 +379,13 @@ func (s *apiServer) serve(w http.ResponseWriter, r *http.Request) {
 	collection := strings.TrimSuffix(r.URL.Path, "/"+attrs.Name)
 	items, ok := s.lists[collection]
 	if attrs.Name == "" && ok {
-		_ = json.NewEncoder(w).Encode(map[string]any{"apiVersion": "v1", "kind": "List", "metadata": map[string]any{"resourceVersion": "100"}, "items": items})
+		// The list kind of a real API server where a typed client needs
+		// it; a generic List elsewhere.
+		apiVersion, kind := "v1", "List"
+		if k, typed := map[string]string{"compliancebindings": "ComplianceBindingList", "assessmentruns": "AssessmentRunList"}[attrs.Resource]; typed {
+			apiVersion, kind = attrs.Group+"/"+attrs.Version, k
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"apiVersion": apiVersion, "kind": kind, "metadata": map[string]any{"resourceVersion": "100"}, "items": items})
 		return
 	}
 	for _, it := range items {
@@ -513,13 +520,15 @@ func previewWorld(t *testing.T) map[string][]map[string]any {
 
 // Kubeconfig bearer tokens and their users.
 var kubeTokens = map[string]string{
-	"previewer-token": "previewer", // documented preview reader roles
-	"partial-token":   "partial",   // the preview ClusterRole only
-	"registrar-token": "registrar", // registrar and compliance viewer
-	"viewer-token":    "viewer",    // compliance viewer only
-	"reader-token":    "reader",    // EvidenceAttachment reader
-	"nobody-token":    "nobody",    // authenticated, no roles
-	"operator-token":  "operator",  // may impersonate alice only
+	"previewer-token": "previewer",     // documented preview reader roles
+	"partial-token":   "partial",       // the preview ClusterRole only
+	"registrar-token": "registrar",     // registrar and compliance viewer
+	"viewer-token":    "viewer",        // compliance viewer only
+	"reader-token":    "reader",        // EvidenceAttachment reader
+	"nobody-token":    "nobody",        // authenticated, no roles
+	"operator-token":  "operator",      // may impersonate alice only
+	"status-token":    "status-reader", // documented status reader (status tests)
+	"named-token":     "named-reader",  // one binding by name and run gets (status tests)
 }
 
 // Download service tokens and their users. The service never accepts a

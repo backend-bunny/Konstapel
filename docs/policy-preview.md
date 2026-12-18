@@ -337,7 +337,7 @@ policy, or ConfigMap or Secret of the controller namespace changes.
 
 ### Plugin for kubectl
 
-The build also makes the `kubectl-konstapel` program. It is a second entry point to the same code. It supports only the `preview`, `evidence` and `replay` commands. It has the same flags, output and exit statuses as `konstapel`. The service and prototype commands are not available in it.
+The build also makes the `kubectl-konstapel` program. It is a second entry point to the same code. It supports only the `preview`, `evidence`, `replay` and `status` commands. It has the same flags, output and exit statuses as `konstapel`. The service and prototype commands are not available in it.
 
 To make the plugin available to kubectl, put `bin/kubectl-konstapel` in a directory in `PATH`. Run `kubectl plugin list` to see the plugin. Write the flags of the command after the command name. Kubectl does not pass its own flags, such as `--context`, to the plugin. In an interactive session, run:
 

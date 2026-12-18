@@ -36,8 +36,8 @@ func main() {
 // reports, and nil is the system clock.
 var previewNow func() time.Time
 
-// dispatch selects the command. The user commands (preview, evidence and
-// replay) run first through the shared internal/usercmd package, with their
+// dispatch selects the command. The user commands (preview, evidence,
+// replay and status) run first through the shared internal/usercmd package, with their
 // own exit statuses (preview and replay: 0, 1 and 2) and none of the startup
 // below; every other command keeps its behavior: an error is printed and
 // exits 1.
@@ -68,7 +68,7 @@ var (
 
 func run(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: konstapel controller|download-server|evidence|preview|replay|version|generate|deliver|convert|acceptance|validate [flags]")
+		return fmt.Errorf("usage: konstapel controller|download-server|evidence|preview|replay|status|version|generate|deliver|convert|acceptance|validate [flags]")
 	}
 	command := args[0]
 	if command == "controller" {

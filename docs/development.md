@@ -207,7 +207,7 @@ The same failure happens locally after Nix garbage-collects the previous toolcha
 
 ## User command boundary
 
-The `preview`, `evidence` and `replay` commands are user commands. The `internal/usercmd` package contains their flags, output and exit statuses. An entry point such as `cmd/konstapel` does not parse the flags of these commands. The second entry point is `cmd/kubectl-konstapel`, the plugin for kubectl. It uses the same package.
+The `preview`, `evidence`, `replay` and `status` commands are user commands. The `internal/usercmd` package contains their flags, output and exit statuses. An entry point such as `cmd/konstapel` does not parse the flags of these commands. The second entry point is `cmd/kubectl-konstapel`, the plugin for kubectl. It uses the same package.
 
 To run a user command from an entry point, do these steps:
 
@@ -230,6 +230,8 @@ The test `TestKubectlDiscoversThePlugin` builds the plugin, puts it in `PATH` an
 The tests `TestPreviewCallerAccess`, `TestEvidenceCallerAccess` and `TestReplayIsOffline` in `cmd/kubectl-konstapel` build the two programs. They run each case through `konstapel`, `kubectl-konstapel` and the real kubectl. A test API server authenticates bearer tokens and uses the RBAC roles of `config/rbac` and of the preview reader example. The download service of the evidence test has its own service tokens. The tests compare the exit status, the output and the API requests of the three runs.
 
 The tests also make sure that preview sends only reads and that replay sends no request. A denied or missing credential does not cause a fallback to other credentials.
+
+The test `TestStatusCallerAccess` in `cmd/kubectl-konstapel` runs the `status` views in the same way. It uses the [status reader roles](examples/status/reader-rbac.yaml) and the role `konstapel-compliance-viewer`. It compares the requests of each view with the requests that the design permits. The tests of `internal/usercmd/status_test.go` examine the run references, the read errors and the time limit of each request.
 
 Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
 

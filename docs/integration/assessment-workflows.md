@@ -128,6 +128,71 @@ The readiness of the engine (`EngineReady` on the binding) is never a
 compliance result. Mapped checks provide bounded technical evidence. They do
 not show whole-control or baseline compliance.
 
+## Status from the command line
+
+Status of implementation: partial. The `status` command reads the recorded
+status and checks the identity of each run. The output shows the resources
+that the command read and each read error. The project plans a text and JSON
+report of the recorded evidence.
+
+The `konstapel status` and `kubectl konstapel status` commands are the same
+command. They read the recorded status with the kubeconfig credentials of the
+caller. They have three views:
+
+| Command | Requests |
+| --- | --- |
+| `status` | `list` of `compliancebindings`, in pages of 500 objects |
+| `status binding NAME` | `get` of the binding `NAME`, then `get` of each run that the binding status references |
+| `status run NAME` | `get` of the run `NAME` |
+
+The binding view reads only the runs in `status.assessment.latestRun` and
+`status.assessment.current.basis.run`. When the two references are equal, the
+command reads the run one time. The command does not read other runs. It does
+not use a newer or an older run in place of a referenced run.
+
+The command makes sure that each run is the referenced run. The UID of the
+run must be the UID of the reference. The run must name the binding. If the
+run records a binding UID, that UID must be the UID of the binding. If a check
+fails, the command does not show the run. It shows an error.
+
+Each request has the time limit of `--request-timeout`. The default is 30
+seconds. The command sends only `get` and `list` requests, and no discovery
+request. It does not write a resource, start an assessment or read a Secret.
+It does not send a request to a provider and does not download evidence.
+
+| View | Permission in the group `compliance.erenius.io` |
+| --- | --- |
+| `status` | `list` on `compliancebindings` |
+| `status binding NAME` | `get` on `compliancebindings` for `NAME`, and `get` on `assessmentruns` |
+| `status run NAME` | `get` on `assessmentruns` |
+
+The two resources are cluster-scoped. Bind the permissions with a
+ClusterRoleBinding. A RoleBinding in a namespace does not give access to
+them. The command has no namespace flag, and the namespace of the kubeconfig
+context has no effect.
+
+A named view does not need the `list` permission. A ClusterRole with
+`resourceNames` can give access to some bindings only. The
+[status reader roles](../examples/status/reader-rbac.yaml) are examples of
+these permissions. The `konstapel-compliance-viewer` role gives the binding
+permissions, but not the run permission. The `konstapel-assessment-operator`
+role gives the run permission. It also gives the `create` and `delete`
+permissions on runs.
+
+If a read fails, the output keeps the information that the command read. The
+output shows the error, and the command exits with status 1. The error is one
+of these: `Forbidden`, `NotFound`, `Unauthorized`, `Timeout`, `Replaced`,
+`OtherBinding`, `Unverifiable` or `Failed`. `Replaced` shows that the run name
+now has a different UID. `OtherBinding` shows that the run is a run of a
+different binding. `Unverifiable` shows that the reference has no name or no
+UID.
+
+A failed read is never an empty or a healthy result. The command does not try
+the read again with different credentials. Exit status 0 shows that the
+command read all the resources of the view. It is not a compliance result.
+Each read shows a resource at the time of that read. The output is not an
+atomic snapshot of the cluster.
+
 ## Namespace download handoff
 
 1. **The platform gives the team access, once for each namespace:**
