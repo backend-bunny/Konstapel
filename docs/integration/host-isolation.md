@@ -6,9 +6,9 @@ vendored upstream sources, five local checks and their Kyverno CLI tests.
 Task 2.2 packages the checks as the bundle `konstapel-host-isolation` and adds
 the partial OSCAL mappings.
 
-The live Audit and Deny tests and the release have the status planned (tasks
-2.3 and 2.4). Nobody published the bundle, so no profile can pin it yet. See
-the
+Task 2.3 adds the live Audit and Deny tests. The release has the status
+planned (task 2.4). Nobody published the bundle, so no profile can pin it yet.
+See the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
 
 ## Checks
@@ -252,8 +252,37 @@ results. To make the fixtures again after a change, run this command:
 go test ./internal/hostisolation -run TestCLIFixtures -update
 ```
 
-The live Audit and Deny tests and the background reports have the status
-planned (task 2.3).
+`TestLiveBundlesHostIsolationMatrix` in the `bundles` acceptance group runs
+the checks with Kyverno in a disposable cluster:
+
+- The test builds and signs the bundle and serves it from a disposable
+  registry. One profile selects the five checks. A Deny binding selects one
+  namespace. An Audit binding with assessments selects another namespace.
+- The cases are no host access, each check as the only failure, and a host
+  port on an init container. Other cases are two mixed failures, all five
+  failures, and a Windows workload with a `hostPath` volume and a host port.
+  No node matches the node selector of the Pods, so no host setting gets to a
+  node.
+- Deny: the API server rejects a Pod, a Deployment and a CronJob of a case
+  when a check fails. The rejection names exactly the failing checks. An
+  update of the ephemeral containers of an existing Pod gets the same result.
+- Audit: the API server accepts all cases and all ephemeral container
+  updates. A Pod, a Deployment and its ReplicaSet of each case exist before
+  the policies. The test makes sure that Audit does not remove or change
+  them.
+- The scheduled run attributes each check on each subject to its own report
+  result, policy, binding and revision. The result of a Windows subject is not
+  applicable. The run is complete, and the counts are exact.
+- The package replays to the same evaluation. Its OSCAL subjects and findings
+  agree with the results. Each mapped statement has one finding.
+- The test removes a sibling result, a report or fresh evidence from the
+  frozen capture of the run. The affected results then become missing or
+  rejected, and the run becomes incomplete. A missing result is never a pass.
+
+`go test ./internal/collector -run HostIsolation` exports the same matrix
+without a cluster. The packages record their evaluation inputs and replay to
+the same evaluation. Missing and stale results stay in the OSCAL subjects
+without an outcome. When all checks pass, no finding claims a statement.
 
 ## Limits
 
