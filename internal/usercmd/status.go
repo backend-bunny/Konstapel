@@ -16,16 +16,15 @@ package usercmd
 // discovery, no write, no Secret, no provider, scanner or download service
 // and no assessment request.
 //
-// readStatus returns a StatusObservation: the objects as read, the read time
-// and every read error. It does not interpret evidence; the report
-// (add-kubectl-plugin 2.2) does.
+// read returns a StatusObservation: the objects as read, the read time and
+// every read error. It does not interpret evidence. status_report.go builds
+// the text and JSON report from it.
 
 import (
 	"context"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"net"
 	"slices"
 	"strings"
@@ -47,14 +46,17 @@ Views:
                        status references (latest run, current basis run)
   status run NAME      read one AssessmentRun
 
-Flags: --kubeconfig, --context, --request-timeout.
+Flags: --kubeconfig, --context, --request-timeout, --format text|json.
 
 Status reads recorded status with the caller's credentials. It sends only get
 and list requests for cluster-scoped resources: list compliancebindings
 (overview), get compliancebindings and get assessmentruns (named views). It
 never writes, starts an assessment, contacts a provider or downloads
-evidence. Exit status 0 means that every required read succeeded; it is not a
-compliance verdict. Exit status 1 means invalid input or a failed read.`
+evidence. The text report is the default. --format json writes the versioned
+report (kind KonstapelStatusReport) and nothing else on standard output.
+Exit status 0 means that every required read succeeded; it is not a
+compliance verdict. Exit status 1 means invalid input, a failed read or a
+failed write of the report.`
 
 // statusListChunk is the page size of the overview list.
 const statusListChunk = 500
@@ -177,6 +179,7 @@ func (o *StatusObservation) Complete() bool { return len(o.Errors) == 0 }
 type statusCmd struct {
 	kubeconfig, context string
 	requestTimeout      time.Duration
+	format              string
 	now                 func() time.Time
 	// newReader gives a reader only: the command has no write path.
 	newReader func() (client.Reader, error)
@@ -197,6 +200,7 @@ func Status(ctx context.Context, env Env, args []string) int {
 	fs.StringVar(&s.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG or ~/.kube/config)")
 	fs.StringVar(&s.context, "context", "", "kubeconfig context (default: the current context)")
 	fs.DurationVar(&s.requestTimeout, "request-timeout", 30*time.Second, "timeout of each Kubernetes API request")
+	fs.StringVar(&s.format, "format", "text", "output format: text or json")
 	fs.Usage = func() { fmt.Fprintln(env.Stderr, named(statusUsage, name, "status")) }
 	pos, err := positionals(fs, args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -209,6 +213,9 @@ func Status(ctx context.Context, env Env, args []string) int {
 	view, target, err := statusQuery(pos)
 	if err == nil && s.requestTimeout <= 0 {
 		err = errors.New("--request-timeout must be positive")
+	}
+	if err == nil && s.format != "text" && s.format != "json" {
+		err = fmt.Errorf("--format must be text or json, not %q", s.format)
 	}
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "%v\n%s\n", err, named(statusUsage, name, "status"))
@@ -239,12 +246,19 @@ func (s *statusCmd) run(ctx context.Context, env Env, view StatusView, target st
 		fmt.Fprintln(env.Stderr, err)
 		return 1
 	}
-	return report(env, s.read(ctx, r, view, target))
+	return report(env, s.read(ctx, r, view, target), s.format)
 }
 
 // report writes the observation and returns the exit status.
-func report(env Env, o *StatusObservation) int {
-	if err := writeStatusText(env.Stdout, o); err != nil {
+func report(env Env, o *StatusObservation, format string) int {
+	rep := buildStatusReport(o)
+	var err error
+	if format == "json" {
+		err = writeStatusJSON(env.Stdout, rep)
+	} else {
+		err = writeStatusText(env.Stdout, rep)
+	}
+	if err != nil {
 		fmt.Fprintf(env.Stderr, "writing the status: %v\n", err)
 		return 1
 	}
@@ -448,36 +462,4 @@ func isTimeout(err error) bool {
 	var ne net.Error
 	return errors.Is(err, context.DeadlineExceeded) || apierrors.IsTimeout(err) || apierrors.IsServerTimeout(err) ||
 		(errors.As(err, &ne) && ne.Timeout())
-}
-
-// writeStatusText is the minimal text form of an observation: the read
-// identities and every read error. It states no evidence or compliance
-// result.
-func writeStatusText(w io.Writer, o *StatusObservation) error {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Read at: %s (recorded status, not an atomic snapshot)\n", o.ReadAt.Format(time.RFC3339))
-	if o.View == StatusOverview && len(o.Bindings) == 0 && o.Complete() {
-		b.WriteString("No ComplianceBindings.\n")
-	}
-	for _, x := range o.Bindings {
-		fmt.Fprintf(&b, "ComplianceBinding %s (uid %s, generation %d)\n", x.Name, x.UID, x.Generation)
-	}
-	for _, r := range o.Runs {
-		if r.Run == nil {
-			continue
-		}
-		roles := ""
-		if len(r.Roles) > 0 {
-			roles = ", " + joinRoles(r.Roles)
-		}
-		fmt.Fprintf(&b, "AssessmentRun %s (uid %s%s)\n", r.Run.Name, r.Run.UID, roles)
-	}
-	for _, e := range o.Errors {
-		fmt.Fprintf(&b, "Error: %v\n", e)
-	}
-	if !o.Complete() {
-		b.WriteString("Result: incomplete\n")
-	}
-	_, err := io.WriteString(w, b.String())
-	return err
 }
