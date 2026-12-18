@@ -1,0 +1,41 @@
+# Kyverno CLI checks of a typed-parameter render (see
+# TestRenderTypedParametersGolden in internal/targeting/parameters_test.go).
+# The source is the test fixture testdata/targeting/parameters/source.yaml,
+# not bundle content. The rendered allowedRegistries variable is the list
+# literal of the canonical RegistryAuthorities parameter
+# ["index.docker.io", "registry.example.com:5000", "trusted.example"]: the engine
+# evaluates it as data, and matches parsed registries exactly.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: targeting-typed-parameters
+policies:
+  - rendered.yaml
+resources:
+  - resources.yaml
+variables: values.yaml
+results:
+  - isValidatingPolicy: true
+    policy: konstapel-restrict-image-registries-797033e9e4ffa2ff
+    kind: Pod
+    resources:
+      - shop/allowed-host
+      - shop/allowed-host-digest
+      - shop/allowed-port
+      - shop/implicit-docker-hub
+      - shop/explicit-docker-hub
+      - shop/allowed-init-and-ephemeral
+    result: pass
+  - isValidatingPolicy: true
+    policy: konstapel-restrict-image-registries-797033e9e4ffa2ff
+    kind: Pod
+    resources:
+      - shop/lookalike-suffix
+      - shop/lookalike-subdomain
+      - shop/other-port
+      - shop/missing-port
+      - shop/uppercase-registry
+      - shop/registry-1-docker-hub
+      - shop/denied-init
+      - shop/denied-ephemeral
+    result: fail

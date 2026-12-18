@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func TestLocalContentServesVerifiedVendoredPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Bundle.Policies) != 1 || c.Bundle.Policies[0] != (BundlePolicy{Name: "disallow-privileged-containers", Scope: ScopeNamespaced}) {
+	if len(c.Bundle.Policies) != 1 || !reflect.DeepEqual(c.Bundle.Policies[0], BundlePolicy{Name: "disallow-privileged-containers", Scope: ScopeNamespaced}) {
 		t.Fatalf("bundle metadata %+v", c.Bundle)
 	}
 	src := c.Policies["disallow-privileged-containers"]

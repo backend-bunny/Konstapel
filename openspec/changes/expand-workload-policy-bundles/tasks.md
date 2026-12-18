@@ -24,7 +24,7 @@ Tracks 1, 2 and 3 can progress independently. Track 1 must not wait for new bund
 
 ## 3. Image-source bundle
 
-- [ ] 3.1 Define bounded registry-authority parameter schema and implement safe typed rendering through existing Kyverno/content/targeting seams; test required/empty/malformed/unknown inputs, expression injection, canonicalization, changed revision identity, unchanged no-parameter bundles and frozen replay, and document exact normalization and ports/aliases.
+- [x] 3.1 Define bounded registry-authority parameter schema and implement safe typed rendering through existing Kyverno/content/targeting seams; test required/empty/malformed/unknown inputs, expression injection, canonicalization, changed revision identity, unchanged no-parameter bundles and frozen replay, and document exact normalization and ports/aliases.
   <!-- agent: tier=deep risk=high reason="New parameter rendering crosses admission and revision boundaries" -->
 - [ ] 3.2 Implement separate single-validation registry and sha256 digest checks with immutable upstream/variant provenance; test deceptive hosts, unqualified Docker Hub references, explicit ports, tag-only and tag-plus-digest, malformed digests, independent selection and all applicable container/template forms, and document that neither verifies signatures or vulnerabilities.
   <!-- agent: tier=deep risk=high reason="Image-reference parsing and enforcement correctness" -->

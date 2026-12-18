@@ -249,10 +249,19 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 		}
 		src := targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + f.SHA256, ParametersValidated: true}
 		var scope targeting.PolicyScope
+		var typed []targeting.TypedParameter
 		if d.Compatibility.Provider == bundle.EngineContract {
 			if scope, err = targeting.PolicyScopeOf(m, o.cfg.Scope); err != nil {
 				// Reported per policy: profiles that do not use it still resolve.
 				scope = targeting.ScopeUnsupported
+			}
+			// Typed parameters the renderer implements. A malformed
+			// declaration, or one whose policy does not carry exactly the
+			// matching parameter schema, makes the content unreadable: the
+			// schema and the typed validation must never disagree.
+			if typed, err = targeting.PolicyParameterTypes(m); err != nil {
+				return nil, contentError(targeting.ContentErrorMalformed, nil,
+					fmt.Sprintf("%s@%s: policy %s at %s: %v", ref.Name, ref.Digest, p.Name, p.Path, err))
 			}
 		} else {
 			// A reporting-only check definition: its scope is the resources
@@ -275,10 +284,14 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 			}
 			src.ParameterSchema = schema
 		}
-		// Parameters stays false: the renderer does not render parameters
-		// yet, and parameters it would drop must be rejected (see
-		// ValidateParameters).
-		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope, Kind: kind})
+		if len(typed) > 0 && !targeting.ParameterSchemaMatches(typed, src.ParameterSchema) {
+			return nil, contentError(targeting.ContentErrorMalformed, nil,
+				fmt.Sprintf("%s@%s: policy %s declares typed parameters, so its parameter schema must be exactly their generated schema", ref.Name, ref.Digest, p.Name))
+		}
+		// Parameters is true only for typed parameters, which the renderer
+		// renders; parameters of any other policy are rejected, never
+		// dropped (see ValidateParameters).
+		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope, Kind: kind, Parameters: len(typed) > 0, ParameterTypes: typed})
 		c.Policies[p.Name] = src
 	}
 	return c, nil
@@ -374,11 +387,13 @@ func hexSum(b []byte) string {
 // such parameters stay governed by targeting's BundlePolicy.Parameters gate
 // alone, which rejects them, exactly as before.
 //
-// Passing this check does not make parameters effective. The renderer does
-// not render parameters, so BundlePolicy.Parameters stays false and the
-// targeting resolver still rejects any non-empty parameters with
-// InvalidConfiguration; this check gives that rejection a precise reason and
-// is the contract a parameter renderer will rely on.
+// Passing this check does not make parameters effective. The renderer
+// renders only typed parameters (targeting.PolicyParameterTypes), whose
+// content schema is exactly targeting.TypedParameterSchema; for them the
+// targeting resolver applies targeting.CanonicalTypedParameters, which is
+// authoritative. For every other policy BundlePolicy.Parameters stays false
+// and the resolver still rejects any non-empty parameters with
+// InvalidConfiguration; this check gives that rejection a precise reason.
 func ValidateParameters(src targeting.PolicySource, policy string, params []byte) error {
 	if !src.ParametersValidated {
 		return nil

@@ -54,6 +54,13 @@ type Contribution struct {
 	Mode                v1alpha1.EnforcementMode   `json:"mode"`
 	NamespaceSelector   v1alpha1.NamespaceSelector `json:"namespaceSelector"`
 	Exceptions          v1alpha1.ExceptionSettings `json:"exceptions"`
+	// Parameters are the canonical typed parameters
+	// (CanonicalTypedParameters) of a delivered contribution whose source
+	// policy declares typed parameters; Render renders exactly these, and
+	// the rendered policy records them (AnnotationParameters). Absent for
+	// every other contribution. ConfigurationDigest, and through it
+	// Revision, covers the profile parameters they were derived from.
+	Parameters json.RawMessage `json:"parameters,omitempty"`
 	// Revision identifies this contribution's configuration. It is the
 	// EnforcementRevision of a delivered contribution, to which engine
 	// policy names and exception acceptances are scoped, and the

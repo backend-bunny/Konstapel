@@ -63,10 +63,24 @@ func contentMessage(err error) string {
 type ParameterValidator func(src targeting.PolicySource, policy string, raw []byte) error
 
 // parameterProblem explains why a policy's parameters are rejected, for
-// content that declares a parameter contract; "" when the content declares
-// none, no validator is configured, or there are no parameters. Content
-// without a contract keeps the resolver's generic rejection.
+// content that declares a parameter contract or typed parameters; "" when
+// the content declares none, no validator is configured, or there are no
+// parameters. Content without a contract keeps the resolver's generic
+// rejection.
 func parameterProblem(validate ParameterValidator, c *targeting.Content, bp targeting.BundlePolicy, pol v1alpha1.ProfilePolicy) string {
+	if len(bp.ParameterTypes) > 0 {
+		// Typed parameters are required and rendered: the resolver's own
+		// validation is the contract, so the profile reports what bindings
+		// will report, including missing parameters.
+		var raw []byte
+		if pol.Parameters != nil {
+			raw = pol.Parameters.Raw
+		}
+		if _, err := targeting.CanonicalTypedParameters(pol.Name, bp.ParameterTypes, raw); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
 	if validate == nil || c == nil || !targeting.HasParameters(pol) {
 		return ""
 	}

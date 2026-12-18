@@ -22,7 +22,8 @@ import (
 // out); it is not proof that the policy matches its content. Callers verify
 // that by rendering the result again from the content the policy names
 // (collector.VerifyEnginePolicy). Engine policies do not record the binding
-// generation or the exception settings, so they are zero.
+// generation or the exception settings, so they are zero. Typed parameters
+// come from AnnotationParameters.
 func AppliedContribution(obj map[string]any) (Contribution, error) {
 	meta, _ := obj["metadata"].(map[string]any)
 	ann := stringMap(meta["annotations"])
@@ -38,6 +39,11 @@ func AppliedContribution(obj map[string]any) (Contribution, error) {
 		ConfigurationDigest: ann[AnnotationConfiguration],
 		Mode:                v1alpha1.EnforcementMode(ann[AnnotationMode]),
 		Revision:            ann[AnnotationRevision],
+	}
+	if p, ok := ann[AnnotationParameters]; ok {
+		// Render checks it again: a recorded value that is not canonical
+		// and valid for the source never verifies.
+		c.Parameters = json.RawMessage(p)
 	}
 	var missing []string
 	for k, v := range map[string]string{"cluster": c.Cluster, "binding": c.Binding.Name, "binding UID": string(c.Binding.UID), "policy": c.Policy,

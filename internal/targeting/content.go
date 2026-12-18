@@ -200,7 +200,11 @@ func (l LocalContent) Content(_ context.Context, ref v1alpha1.BundleReference) (
 		if err != nil {
 			return nil, fmt.Errorf("%w: policy %s: %v", ErrContentUnavailable, name, err)
 		}
-		c.Bundle.Policies = append(c.Bundle.Policies, BundlePolicy{Name: name, Scope: s})
+		typed, err := PolicyParameterTypes(m)
+		if err != nil {
+			return nil, fmt.Errorf("%w: policy %s: %v", ErrContentUnavailable, name, err)
+		}
+		c.Bundle.Policies = append(c.Bundle.Policies, BundlePolicy{Name: name, Scope: s, Parameters: len(typed) > 0, ParameterTypes: typed})
 		c.Policies[name] = PolicySource{Manifest: m, SourceDigest: "sha256:" + sum}
 	}
 	return c, nil

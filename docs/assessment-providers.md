@@ -224,8 +224,10 @@ Notes on the Kyverno entry:
   controller service account is shared and broader. Do not read a descriptor as
   per-provider security isolation.
 - Parameters keep today's behavior. A policy's bundle schema validates them,
-  and delivery does not render parameters yet, so any non-empty parameters
-  are rejected, never dropped.
+  and delivery rejects all non-empty parameters and never drops them. The one
+  exception is the typed parameters that a source policy declares. Delivery
+  renders them. Refer to
+  [Typed parameters](integration/targeting-api.md#typed-parameters).
 
 The production registry's contracts:
 

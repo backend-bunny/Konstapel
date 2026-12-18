@@ -39,7 +39,9 @@ func Descriptor() provider.Descriptor {
 			Delivery: true,
 			Modes:    []v1alpha1.EnforcementMode{v1alpha1.ModeAudit, v1alpha1.ModeDeny},
 			// Bundle content declares each policy's parameter schema;
-			// delivery does not render parameters yet, so any are rejected.
+			// delivery renders only the typed parameters a source policy
+			// declares (targeting.PolicyParameterTypes), so any others are
+			// rejected.
 			Parameters: provider.ParameterContract{Source: provider.ParametersFromContent},
 			// Policies accept SelfService exception eligibility, realized as
 			// workload-selector ComplianceExceptions.

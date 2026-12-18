@@ -293,8 +293,8 @@ cluster scope. The resolver reports `UnsupportedScope` for them.
 
 The resolver rejects profile `parameters` with `InvalidConfiguration` unless the
 content declares how to render them. It never drops them silently. The vendored
-policy accepts none. The bundle format in `add-policy-bundle-distribution`
-defines parameter rendering.
+policy accepts none. Konstapel renders only typed parameters. Refer to
+[Typed parameters](#typed-parameters).
 
 ### Rendering
 
@@ -309,8 +309,9 @@ Konstapel owns:
   (a hash, because policy names can exceed label limits).
 - Annotations under `compliance.erenius.io/`: revision, policy, binding name,
   profile name, UID and generation, bundle name and digest, configuration
-  digest, source file digest, cluster and mode. The own annotations of the source
-  stay. There is no binding generation. Reporting-only edits such as
+  digest, source file digest, cluster and mode. For a source with typed
+  parameters, `compliance.erenius.io/parameters` records the canonical value.
+  The own annotations of the source stay. There is no binding generation. Reporting-only edits such as
   `spec.assessment` advance it, and they must not write to engine policies.
 - A controller owner reference to the ComplianceBinding.
 - Delivery may add `compliance.erenius.io/readiness-recheck` later (see
@@ -323,11 +324,90 @@ Konstapel owns:
   binding.
 
 Render rejects a source that sets its own `namespaceSelector`. It does not
-overwrite it. It never changes rules, variables and validations. The golden
-output for the Audit-all and Deny-production example is in
+overwrite it. It never changes rules and validations. It changes only the
+variables that a source declares as typed parameters.
+
+The golden output for the Audit-all and Deny-production example is in
 `testdata/targeting/rendered/`. `task policies:test` runs the Kyverno CLI
 against it. Kyverno CLI 1.19 reports resources that a selector excludes as
 passing. Therefore a Go test also checks selector inclusion.
+
+### Typed parameters
+
+A source policy declares typed parameters in the annotation
+`compliance.erenius.io/parameter-types`. The value is a JSON object. Each key is
+a parameter name, and each value is a parameter type. Konstapel supports one
+type, `RegistryAuthorities`. An unknown type or a malformed declaration makes
+the content unavailable.
+
+The profile must set each declared parameter. The source must have exactly one entry in
+`spec.variables` with the same name. Render replaces the `expression` of that
+entry with a CEL list of string literals. The list contains the canonical value.
+Render validates each profile string first and then encodes it as a CEL string
+literal. A profile string never becomes CEL source.
+
+The resolver validates the profile parameters for each contribution. It reports
+`InvalidConfiguration` on the policy for these conditions:
+
+- The `parameters` object is missing, `null` or empty.
+- The object has an unknown name or a duplicate JSON key.
+- A value is not a list of strings.
+- A list is empty or has more than 64 entries.
+- An entry is not a registry authority. Refer to
+  [Registry authorities](#registry-authorities).
+
+The profile status reports the same problems.
+
+#### Registry authorities
+
+A `RegistryAuthorities` entry is a registry host name with an optional port. It
+is not a URL, a repository prefix, a wildcard or a CEL expression. The rules
+agree with the image reference parser of the pinned Kyverno release
+(`go-containerregistry` `pkg/name`). The canonical entry is the string that
+`parseImageReference(image).registry()` returns for an image from that registry.
+
+| Entry | Result |
+|---|---|
+| `registry.example.com` | Accepted without change. |
+| `registry.example.com:5000` | Accepted. The port is part of the authority. The entry does not match `registry.example.com` or another port. |
+| `localhost`, `localhost:5000`, `registry:5000` | Accepted. |
+| `registry` (one label without a port) | Rejected. The parser reads `registry/app` as a Docker Hub repository, so the entry can never match. |
+| `docker.io` | Changed to `index.docker.io`. This is the only alias that the parser applies. |
+| `index.docker.io` | Accepted. An unqualified reference such as `nginx` or `library/nginx` has this registry. |
+| `registry-1.docker.io` | Accepted as a different authority. It is not an alias. |
+| An entry with uppercase letters | Rejected. The parser does not change case, so the check compares exactly. An image with uppercase registry letters does not match. |
+| Port `0`, a port above `65535`, a leading zero or an empty port | Rejected. |
+| A scheme, a path, `*`, user information, an IPv6 literal, a trailing dot or a space | Rejected. |
+| A host name of more than 253 characters or a label of more than 63 characters | Rejected. |
+| An entry of more than 259 characters | Rejected. |
+
+Konstapel sorts the entries of the canonical value and removes duplicate entries.
+Therefore `docker.io` and `index.docker.io` give one entry.
+
+#### Revisions and replay
+
+`ConfigurationDigest` covers the profile parameters as the profile writes them.
+Therefore a changed allowlist gives a new configuration digest, a new revision
+and a new engine policy name. Exception acceptances of the earlier revision do
+not apply to the new revision. A profile edit also changes the profile
+generation. Therefore an edit that keeps the same canonical value also gives a
+new revision.
+
+The contribution records the canonical value in `parameters`. The engine policy
+records it in `compliance.erenius.io/parameters`. Assessment captures freeze the
+contributions, so replay renders each policy with the frozen value. Drift checks
+render the policy again from the recorded value and compare the result. A source
+must not set `compliance.erenius.io/parameters`.
+
+In OCI content, a policy with typed parameters must have a `parameterSchema`.
+That schema must be equal to `targeting.TypedParameterSchema` of the
+declaration. If it is not equal, the content is `Malformed`. The typed
+validation stays the authority.
+
+Controllers before this change do not render typed parameters. A bundle with
+typed parameters must state a minimum controller release that renders them.
+Capture readers before this change reject a capture with contribution
+`parameters`.
 
 ### Ownership, readiness and transitions
 
