@@ -6,9 +6,10 @@ vendored upstream sources, five local checks and their Kyverno CLI tests.
 Task 2.2 packages the checks as the bundle `konstapel-host-isolation` and adds
 the partial OSCAL mappings.
 
-Task 2.3 adds the live Audit and Deny tests. The release has the status
-planned (task 2.4). Nobody published the bundle, so no profile can pin it yet.
-See the
+Task 2.3 adds the live Audit and Deny tests. Task 2.4 adds the
+[Audit-to-Deny walkthrough](host-isolation-walkthrough.md) and the release
+rehearsal. The release has the status planned. Nobody published the bundle,
+so no profile can pin a released digest yet. See the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
 
 ## Checks
@@ -155,7 +156,36 @@ result of each check.
 
 **The bundle has no release.** Nobody published, tagged or signed it. A
 release needs a separate dispatch of the release workflow after the owner
-authorizes it (task 2.4).
+authorizes it.
+
+### Release preparation
+
+`TestReleaseRehearsalHostIsolation` (`cmd/bundlerelease`) runs the steps of
+the release workflow for version `0.1.0` with disposable items only. See
+[Release rehearsal](../policy-bundles.md#release-rehearsal-konstapel-host-isolation-010).
+The manifest digest depends on the release commit. Thus the release input
+is the content digest:
+`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:0879ce710f8eb9a8ce45e38fefd9811088aed1ee569b634114397fe51b84e67a`.
+The real release must report this content digest. Change it only together
+with a reviewed change to the files that the bundle ships.
+
+**Minimum controller.** The bundle declares the minimum controller version
+`0.2.0`. On 2026-12-18 the code of the released controller `v0.2.0`
+(commit `9515d61`) read a layer that the current release tool built. That
+code verified the layer and its content and accepted the compatibility. It
+found each of the five policies in the namespaced workload scope. It
+rendered each policy in `Audit` and `Deny` with a namespace selector.
+
+The same code refused the layer for a controller version `0.1.0`. A person
+ran this check one time. No CI workflow repeats it. The rehearsal checks the
+compatibility decision of the current code for `0.1.0`, `0.2.0-rc.1`,
+`0.2.0` and `0.6.0`.
+
+**Exceptions.** The release does not enable native exceptions. The
+upstream `PolicyException` files are only test input of the Kyverno CLI
+suites. The bundle delivers only the five policies, and the policies have no
+parameters. A profile keeps the default eligibility `Forbidden`. The
+[walkthrough](host-isolation-walkthrough.md) does not change it.
 
 The vendored bundle does not change. `content/SHA256SUMS` and the files that
 the released `konstapel-linux-hardening` versions pin keep their bytes.
@@ -278,6 +308,17 @@ the checks with Kyverno in a disposable cluster:
 - The test removes a sibling result, a report or fresh evidence from the
   frozen capture of the run. The affected results then become missing or
   rejected, and the run becomes incomplete. A missing result is never a pass.
+
+`TestLiveBundlesHostIsolationWalkthrough` in the `bundles` acceptance group
+runs each command block of the
+[Audit-to-Deny walkthrough](host-isolation-walkthrough.md) as written and
+compares the output. `TestHostIsolationWalkthroughDocumentIsRunnable` keeps
+the page and the live test in step without a cluster.
+
+`TestReleaseRehearsalHostIsolation` runs the release steps with a
+disposable registry and a key for one run only. It checks the provenance,
+the signatures, a second build, the content pin, the sources, the licenses,
+the controller compatibility and the absence of exception settings.
 
 `go test ./internal/collector -run HostIsolation` exports the same matrix
 without a cluster. The packages record their evaluation inputs and replay to

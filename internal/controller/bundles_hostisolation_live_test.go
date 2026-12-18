@@ -209,18 +209,23 @@ func hiProp(s assessment.Object, name string) (string, bool) {
 	return "", false
 }
 
-func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
-	l := newLive(t)
-	l.installCRDs()
-	s := newBAScenario(l)
+// hiPublished is the host-isolation bundle as a disposable registry serves
+// it: built from this checkout, signed with a per-run key, with the bundle
+// source configuration (CA, credential, key and sources rule) in namespace.
+type hiPublished struct {
+	digest, version, content, revision string
+	// konstapel is the minimum controller version the bundle declares.
+	konstapel string
+	checks    []string
+	namespace string
+}
+
+// hiPublish builds, signs and serves konstapel-host-isolation and writes the
+// source configuration in ns, which the scenario owns.
+func hiPublish(t *testing.T, l *live, s *baScenario, ns string) hiPublished {
+	t.Helper()
 	reg := startOBRegistry(t, l)
 	s.containers = append(s.containers, reg.name)
-	root, _ := filepath.Abs("../..")
-	pub := startS3(t, l)
-	ConfigureAssessments(AssessmentRuntime{Publisher: pub, StagingDir: t.TempDir(), ContentRoot: root, Poll: 3 * time.Second, PublishTimeout: time.Minute, Workers: 2,
-		Ready: func(ctx context.Context) error { _, err := pub.Ready(ctx); return err }})
-	t.Cleanup(func() { ConfigureAssessments(AssessmentRuntime{}) })
-
 	a, revision := bhBuildFrom(t, hiDefinition)
 	bundleDigest := a.ManifestDigest
 	var checks []string
@@ -247,7 +252,6 @@ func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
 	l.record("published", map[string]any{"bundle": hiBundle, "version": a.Descriptor.Version, "digest": bundleDigest,
 		"contentDigest": a.Descriptor.ContentDigest(), "sourceRevision": revision, "checks": checks})
 
-	const ns = "konstapel-bundles-hostiso"
 	s.namespace(ns)
 	for _, o := range []client.Object{
 		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: obCAConfig}, Data: map[string]string{"ca.crt": string(reg.caPEM)}},
@@ -258,6 +262,22 @@ func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
 	} {
 		l.obApply(o)
 	}
+	return hiPublished{digest: bundleDigest, version: a.Descriptor.Version, content: a.Descriptor.ContentDigest(), revision: revision,
+		konstapel: a.Descriptor.Compatibility.Konstapel, checks: checks, namespace: ns}
+}
+
+func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
+	l := newLive(t)
+	l.installCRDs()
+	s := newBAScenario(l)
+	root, _ := filepath.Abs("../..")
+	pub := startS3(t, l)
+	ConfigureAssessments(AssessmentRuntime{Publisher: pub, StagingDir: t.TempDir(), ContentRoot: root, Poll: 3 * time.Second, PublishTimeout: time.Minute, Workers: 2,
+		Ready: func(ctx context.Context) error { _, err := pub.Ready(ctx); return err }})
+	t.Cleanup(func() { ConfigureAssessments(AssessmentRuntime{}) })
+
+	hi := hiPublish(t, l, s, "konstapel-bundles-hostiso")
+	bundleDigest, checks := hi.digest, hi.checks
 
 	// Pre-existing subjects: created before any policy exists. In hi-audit
 	// only background scanning reports them; in hi-deny they receive the
@@ -299,7 +319,7 @@ func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
 	})
 	seededAt := time.Now()
 
-	stop := l.startBundleManagerAt(ns, t.TempDir(), a.Descriptor.Compatibility.Konstapel)
+	stop := l.startBundleManagerAt(hi.namespace, t.TempDir(), hi.konstapel)
 	t.Cleanup(func() { s.teardown(); stop() })
 	s.hmProfile("hi-host", hiBundle, bundleDigest, checks)
 	s.hmBind("hi-deny", "hi-deny", "hi-host", v1alpha1.ModeDeny)

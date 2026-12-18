@@ -582,6 +582,15 @@ and the Kyverno permission matrix covers its policies.
 a separate dispatch of the release workflow after the owner authorizes it. See [host isolation](integration/host-isolation.md) for
 the checks and the partial OSCAL mappings.
 
+The [release rehearsal](#release-rehearsal-konstapel-host-isolation-010)
+runs the release steps for 0.1.0 with disposable items only. This page pins
+the content:
+`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:0879ce710f8eb9a8ce45e38fefd9811088aed1ee569b634114397fe51b84e67a`.
+The minimum controller is `0.2.0`
+([Release preparation](integration/host-isolation.md#release-preparation)).
+The [Audit-to-Deny walkthrough](integration/host-isolation-walkthrough.md)
+uses the digest of a disposable build until a release exists.
+
 ### Image-sources bundle (registered, no release)
 
 `bundles/konstapel-image-sources/definition.json` is the source
@@ -5183,6 +5192,38 @@ The rehearsal does not cover keyless signing or release notes, which
 support only keyless releases. `ghcr.io` and the GitHub release are not
 touched. Publishing 0.2.0 still needs separate release authorization through
 the `bundle-release` workflow.
+
+### Release rehearsal: `konstapel-host-isolation` 0.1.0
+
+`TestReleaseRehearsalHostIsolation` (`cmd/bundlerelease`) runs the same
+steps and tools for `konstapel-host-isolation` 0.1.0. It runs in `task test`.
+Both rehearsals use one shared disposable environment,
+`cmd/bundlerelease/rehearsal_fixture_test.go`. The environment has a source
+repository, a registry, a key for one run and one public-key rule for each
+bundle. The source repository has one commit with this checkout.
+
+The test reads the bundle back from the registry without credentials. It
+verifies these items:
+
+- **Provenance and signatures.** The checks are the same as for the
+  hardening bundle. `verify-release` refuses another public key.
+- **Second build.** A second package of the same commit has the same bytes.
+- **Content pin.** The content digest is equal to the pin in
+  [Host-isolation bundle](#host-isolation-bundle-registered-no-release) and
+  in [host isolation](integration/host-isolation.md#release-preparation).
+- **Sources and licenses.** Each file that the definition copies has the
+  same bytes as the file at the release commit. The license files are
+  present. `sources.json` names `kyverno/policies` at the reviewed revision,
+  with Apache-2.0. Each upstream policy has the recorded checksum.
+- **Compatibility.** The descriptor names `konstapel-kyverno/v1` and the
+  minimum controller `0.2.0`. The current code refuses the bundle for
+  `0.1.0` and `0.2.0-rc.1`. It accepts the bundle for `0.2.0` and `0.6.0`.
+- **No exception.** Each of the five policies is a `ValidatingPolicy` with
+  one validation and no parameters. A `PolicyException` occurs only in test
+  files.
+
+The rehearsal publishes nothing. Publishing 0.1.0 needs separate release
+authorization through the `bundle-release` workflow.
 
 ### First official release: `konstapel-privileged-containers` 0.1.0
 
