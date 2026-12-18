@@ -93,7 +93,15 @@ type splitFixture struct {
 
 func splitBundle(t *testing.T) (string, *bundle.Frozen) {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(repo(t), splitDefinition))
+	return frozenDefinition(t, splitDefinition, "0.2.0")
+}
+
+// frozenDefinition builds the bundle definition at path from this checkout,
+// requires its version, and freezes it exactly as a run freezes an applied
+// OCI bundle.
+func frozenDefinition(t *testing.T, path, version string) (string, *bundle.Frozen) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(repo(t), path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +114,8 @@ func splitBundle(t *testing.T) (string, *bundle.Frozen) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Descriptor.Version != "0.2.0" {
-		t.Fatalf("%s builds %s@%s, want the split revision 0.2.0", splitDefinition, a.Descriptor.Name, a.Descriptor.Version)
+	if a.Descriptor.Version != version {
+		t.Fatalf("%s builds %s@%s, want %s", path, a.Descriptor.Name, a.Descriptor.Version, version)
 	}
 	dir := filepath.Join(t.TempDir(), "frozen")
 	f, err := bundle.WriteFrozen(dir, a.Manifest, a.Layer, bundletest.Identity(a, "rule-rev-1", "trust-rev-1", time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)))
@@ -138,6 +146,13 @@ func splitWorkload(kind, name, uid string, windows bool) (ListedObject, error) {
 func newSplitFixture(t *testing.T) splitFixture {
 	t.Helper()
 	dir, f := splitBundle(t)
+	return newCaseFixture(t, dir, f, splitCases())
+}
+
+// newCaseFixture is one Audit binding over every policy of the frozen bundle
+// f, and each case as a Pod and a Deployment in its selected namespace.
+func newCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []splitCase) splitFixture {
+	t.Helper()
 	x := splitFixture{dir: dir, frozen: f, contrib: map[string]targeting.Contribution{}, caseOf: map[string]splitCase{}}
 	namespaces := []targeting.Namespace{
 		{Name: "sm-audit", UID: splitNamespaceUID, Labels: map[string]string{"env": "sm-audit"}},
@@ -148,7 +163,7 @@ func newSplitFixture(t *testing.T) splitFixture {
 	var rendered []assessment.Object
 	for _, p := range f.Descriptor.Policies {
 		if len(p.Checks) != 1 || p.Checks[0].RuleID != p.Name {
-			t.Fatalf("0.2.0 policy %s declares checks %+v, want exactly itself", p.Name, p.Checks)
+			t.Fatalf("%s policy %s declares checks %+v, want exactly itself", f.Identity.Version, p.Name, p.Checks)
 		}
 		file, ok := f.Payload[p.Path]
 		if !ok {
@@ -190,7 +205,7 @@ func newSplitFixture(t *testing.T) splitFixture {
 
 	var listed []ListedObject
 	n := 0
-	for _, c := range splitCases() {
+	for _, c := range cases {
 		for _, kind := range []string{"Pod", "Deployment"} {
 			n++
 			uid := fmt.Sprintf("uid-%02d-%s-%s", n, strings.ToLower(kind), c.name)

@@ -212,6 +212,7 @@
       "TestLiveBundlesHardening",
       "TestLiveBundlesHardeningMigration",
       "TestLiveBundlesHardeningSplitMatrix",
+      "TestLiveBundlesHostIsolationMatrix",
       "TestLivePolicyPreviewPrivateBundle",
       "TestLivePolicyPreviewCLI"
     ]
