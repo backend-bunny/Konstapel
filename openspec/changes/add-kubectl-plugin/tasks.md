@@ -20,7 +20,7 @@
 
 ## 3. Portable installation
 
-- [ ] 3.1 Implement packaged content discovery with explicit override precedence and unchanged controller defaults. Test relocated prefixes, symlinks, missing/corrupt content and invalid overrides without unsafe fallback. Document the installation layout and content errors.
+- [x] 3.1 Implement packaged content discovery with explicit override precedence and unchanged controller defaults. Test relocated prefixes, symlinks, missing/corrupt content and invalid overrides without unsafe fallback. Document the installation layout and content errors.
   <!-- agent: tier=deep risk=high reason="Bundle content integrity and trusted source resolution" -->
 - [ ] 3.2 Extend existing build helpers to produce both binaries and four native archives with matching content. Align the existing Nix package. Verify archive contents, version identity and Nix installation layout, and document supported platforms and removal steps without adding redundant Task wrappers.
   <!-- agent: tier=standard risk=medium -->

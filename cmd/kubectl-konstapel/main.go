@@ -37,7 +37,7 @@ func main() {
 // version print to stdout and exit 0. A missing or unknown command prints
 // to stderr and exits 1.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	env := usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Name: pluginName}
+	env := usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Name: pluginName, Executable: os.Executable}
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usercmd.PluginHelp(pluginName))
 		return 1

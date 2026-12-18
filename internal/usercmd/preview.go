@@ -69,7 +69,7 @@ type previewInvocation struct {
 // parsePreview parses the preview flags; version is the default of
 // --controller-version. It returns flag.ErrHelp for -h and writes nothing
 // itself: usage and errors are in the returned text.
-func parsePreview(args []string, version string) (*previewInvocation, string, error) {
+func parsePreview(args []string, version string, executable func() (string, error)) (*previewInvocation, string, error) {
 	var msg bytes.Buffer
 	fs := flag.NewFlagSet("preview", flag.ContinueOnError)
 	fs.SetOutput(&msg)
@@ -82,7 +82,7 @@ func parsePreview(args []string, version string) (*previewInvocation, string, er
 	namespace := fs.String("controller-namespace", DefaultControllerNamespace, "namespace of the Konstapel controller (its POD_NAMESPACE)")
 	sources := fs.String("bundle-sources-configmap", "", "the controller's --bundle-sources-configmap; pass it explicitly, empty when the controller serves only the vendored bundle")
 	controllerVersion := fs.String("controller-version", version, "controller release (SemVer) that OCI bundle compatibility is checked against (defaults to this binary's release)")
-	contentRoot := fs.String("content-root", defaultContentRoot, "directory with the vendored content and its SHA256SUMS")
+	contentFlag := fs.String("content-root", defaultContentRoot, "directory with the vendored content and its SHA256SUMS (default: PREFIX/share/konstapel/content of this executable's installation prefix when present, else "+defaultContentRoot+")")
 	cacheDir := fs.String("bundle-cache-dir", "", "directory for the verified OCI bundle cache, used by one preview at a time (default: a temporary directory removed afterwards)")
 	format := fs.String("format", "text", "report format: text or json")
 	output := fs.String("output", "-", "write the report to this file instead of standard output")
@@ -116,7 +116,7 @@ func parsePreview(args []string, version string) (*previewInvocation, string, er
 		return fail("--bundle-sources-configmap %q is not a ConfigMap name", *sources)
 	case *sources == "" && set["bundle-cache-dir"]:
 		return fail("--bundle-cache-dir requires --bundle-sources-configmap")
-	case *contentRoot == "":
+	case set["content-root"] && *contentFlag == "":
 		return fail("--content-root must not be empty")
 	case *output == "":
 		return fail("--output must not be empty; use - for standard output")
@@ -125,6 +125,10 @@ func parsePreview(args []string, version string) (*previewInvocation, string, er
 		if err := (content.Compatibility{Controller: *controllerVersion}).Validate(); err != nil {
 			return fail("--controller-version: %v; with --bundle-sources-configmap pass the controller's release, for example --controller-version 0.1.0", err)
 		}
+	}
+	contentRoot, err := resolveContentRoot(*contentFlag, set["content-root"], executable)
+	if err != nil {
+		return fail("%v", err)
 	}
 	dir := *cacheDir
 	if dir != "" {
@@ -141,7 +145,7 @@ func parsePreview(args []string, version string) (*previewInvocation, string, er
 			ControllerNamespace: *namespace, SourcesConfigMap: *sources, SourcesExplicit: set["bundle-sources-configmap"],
 			ObserveLimits: preview.ObserveLimits{Timeout: *timeout},
 			Content: preview.ContentOptions{
-				Vendored:          targeting.LocalContent{Root: *contentRoot, Name: VendoredBundle, Policies: assessment.ShippedPolicies},
+				Vendored:          targeting.LocalContent{Root: contentRoot, Name: VendoredBundle, Policies: assessment.ShippedPolicies},
 				CacheDir:          dir,
 				ControllerVersion: *controllerVersion,
 			},
@@ -193,7 +197,7 @@ func writeReport(data []byte, output string, stdout io.Writer) error {
 // interrupt, see ProcessSignals) ends the preview with an incomplete report.
 func Preview(ctx context.Context, env Env, args []string) int {
 	stdout, stderr := env.Stdout, env.Stderr
-	inv, usage, err := parsePreview(args, env.Version)
+	inv, usage, err := parsePreview(args, env.Version, env.Executable)
 	name := env.invocation()
 	usage = named(usage, name, "preview")
 	if errors.Is(err, flag.ErrHelp) {

@@ -44,6 +44,11 @@ type Env struct {
 	// nil selects the system clock. Tests fix it for golden reports. No
 	// other command reads it.
 	Now func() time.Time
+	// Executable returns the path of the running executable, as os.Executable
+	// does. Preview uses it to find the packaged content in the installation
+	// prefix when --content-root is not set. Nil disables that discovery and
+	// selects the image location.
+	Executable func() (string, error)
 }
 
 // invocation returns the invocation name for help and error text.

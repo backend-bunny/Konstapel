@@ -43,7 +43,7 @@ the flags.
 | `--controller-namespace` | `konstapel-system` | The controller's namespace (its `POD_NAMESPACE`), as the charts install it |
 | `--bundle-sources-configmap` | not given | The controller's `--bundle-sources-configmap`; give it explicitly, empty (`--bundle-sources-configmap=`) for a controller without bundle sources (see [Bundle-source selection](#bundle-source-selection)) |
 | `--controller-version` | this binary's release | Controller release (SemVer) for OCI bundle compatibility checks |
-| `--content-root` | `/usr/share/konstapel/content` | The vendored content tree, as in the image; use `content` in a checkout |
+| `--content-root` | the packaged content, else `/usr/share/konstapel/content` | The vendored content tree. An explicit value always takes precedence. See [Installation layout](#installation-layout-and-vendored-content). Use `content` in a checkout |
 | `--bundle-cache-dir` | a temporary directory | Verified OCI bundle cache kept between previews (one preview at a time); needs `--bundle-sources-configmap` |
 | `--format` | `text` | `text` or `json` |
 | `-o`, `--output` | `-` (standard output) | Write the report to a file instead |
@@ -212,7 +212,7 @@ The examples below run against a cluster with the namespaces `prod`
 profile `baseline` with two vendored policies. Two bindings use it: `audit-all`
 (Audit, every namespace) and `deny-prod` (Deny, `env: production`). The
 examples use a binary built from a checkout (`devbox run -- task build`), hence
-`--content-root content`. The image's binary needs no `--content-root`.
+`--content-root content`. The binary in the image, and a binary in an installation tree, need no `--content-root`.
 The reader permissions are in
 [`reader-rbac.yaml`](examples/policy-preview/reader-rbac.yaml).
 
@@ -1103,6 +1103,42 @@ The vendored digest the preview serves is that of its own installation. A
 profile pinned to the vendored digest of another release is unavailable to
 the preview. The comparison is incomplete. It does not assume that the image
 of the controller serves that digest.
+
+### Installation layout and vendored content
+
+The preview needs the vendored content tree. A native installation has the programs and the content in one prefix:
+
+```text
+PREFIX/bin/konstapel
+PREFIX/bin/kubectl-konstapel
+PREFIX/share/konstapel/content/SHA256SUMS
+PREFIX/share/konstapel/content/...
+```
+
+Install the programs and the `content` tree together, from the same release. The prefix can be in any location. If a link in `PATH` points to a program, the preview resolves the link and finds the prefix of the real program. A program that is not in a directory named `bin` has no prefix.
+
+The preview selects the content root in this order:
+
+1. The value of `--content-root`. This value is always used, also when it is not valid. There is no other source if it fails.
+2. `PREFIX/share/konstapel/content`, when this directory entry exists.
+3. `/usr/share/konstapel/content`, the location in the container image. The preview uses it only when the packaged location does not exist.
+
+The preview does not search the current working directory. It does not use `content` in a checkout unless you set `--content-root`. The default of the `--content-root` flag of the `controller` command does not change.
+
+The preview never changes to another source after it selects one. A packaged directory that is empty, damaged or a broken link fails in the same way as an explicit value. The preview verifies the content as in [Bundle content](#bundle-content). This selection does not affect the verification of OCI bundles.
+
+If the preview cannot find or resolve its own program, it exits with status 1 and tells you to set `--content-root`. To remove the installation, delete the two programs and `PREFIX/share/konstapel`. The cluster does not change.
+
+A content error makes the preview exit with status 1 and adds `content-unavailable` to the report:
+
+| Condition | Message includes |
+| --- | --- |
+| `SHA256SUMS` is missing or not readable | The path of `SHA256SUMS` and the system error |
+| A listed file is missing or changed | The file path and `does not match SHA256SUMS` |
+| A line of `SHA256SUMS` is not valid | `malformed SHA256SUMS line` |
+| A policy is not listed in `SHA256SUMS` | The policy name and `is not covered by SHA256SUMS` |
+
+To correct these errors, install the content again from the release, or set `--content-root` to a verified tree.
 
 ### Cache and trust
 
