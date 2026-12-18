@@ -194,6 +194,8 @@ func writeReport(data []byte, output string, stdout io.Writer) error {
 func Preview(ctx context.Context, env Env, args []string) int {
 	stdout, stderr := env.Stdout, env.Stderr
 	inv, usage, err := parsePreview(args, env.Version)
+	name := env.invocation()
+	usage = named(usage, name, "preview")
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = io.WriteString(stdout, usage)
 		return ExitPreviewOK
@@ -202,7 +204,7 @@ func Preview(ctx context.Context, env Env, args []string) int {
 		if usage != "" {
 			_, _ = io.WriteString(stderr, usage)
 		} else {
-			fmt.Fprintf(stderr, "konstapel preview: %v\n", err)
+			fmt.Fprintf(stderr, "%s preview: %v\n", name, err)
 		}
 		return ExitPreviewFailed
 	}
@@ -212,19 +214,19 @@ func Preview(ctx context.Context, env Env, args []string) int {
 	report := preview.Run(ctx, inv.opts)
 	data, err := encodeReport(report, inv.format)
 	if err != nil {
-		fmt.Fprintf(stderr, "konstapel preview: encoding the report: %v\n", err)
+		fmt.Fprintf(stderr, "%s preview: encoding the report: %v\n", name, err)
 		return ExitPreviewFailed
 	}
 	if err := writeReport(data, inv.output, stdout); err != nil {
-		fmt.Fprintf(stderr, "konstapel preview: writing the report: %v\n", err)
+		fmt.Fprintf(stderr, "%s preview: writing the report: %v\n", name, err)
 		return ExitPreviewFailed
 	}
 	code := previewExit(report, inv.failOnImpact)
 	switch code {
 	case ExitPreviewFailed:
-		fmt.Fprintf(stderr, "konstapel preview: incomplete: %d error(s); the report lists them\n", len(report.Errors))
+		fmt.Fprintf(stderr, "%s preview: incomplete: %d error(s); the report lists them\n", name, len(report.Errors))
 	case ExitPreviewImpact:
-		fmt.Fprintf(stderr, "konstapel preview: %d policy impact(s) with --fail-on-impact\n", report.ImpactCount)
+		fmt.Fprintf(stderr, "%s preview: %d policy impact(s) with --fail-on-impact\n", name, report.ImpactCount)
 	}
 	return code
 }

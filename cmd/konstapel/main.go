@@ -43,6 +43,11 @@ var previewNow func() time.Time
 // exits 1.
 func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
+		switch args[0] {
+		case "version", "--version":
+			fmt.Fprint(stdout, usercmd.VersionText(usercmd.Env{Version: version}))
+			return 0
+		}
 		if cmd, ok := usercmd.Lookup(args[0]); ok {
 			return cmd(ctx, usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Now: previewNow}, args[1:])
 		}
@@ -63,7 +68,7 @@ var (
 
 func run(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: konstapel controller|download-server|evidence|preview|replay|generate|deliver|convert|acceptance|validate [flags]")
+		return fmt.Errorf("usage: konstapel controller|download-server|evidence|preview|replay|version|generate|deliver|convert|acceptance|validate [flags]")
 	}
 	command := args[0]
 	if command == "controller" {

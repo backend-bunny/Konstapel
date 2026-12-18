@@ -207,7 +207,7 @@ The same failure happens locally after Nix garbage-collects the previous toolcha
 
 ## User command boundary
 
-The `preview`, `evidence` and `replay` commands are user commands. The `internal/usercmd` package contains their flags, output and exit statuses. An entry point such as `cmd/konstapel` does not parse the flags of these commands. The OpenSpec change `add-kubectl-plugin` plans a second entry point, `kubectl-konstapel`. That entry point will use the same package.
+The `preview`, `evidence` and `replay` commands are user commands. The `internal/usercmd` package contains their flags, output and exit statuses. An entry point such as `cmd/konstapel` does not parse the flags of these commands. The second entry point is `cmd/kubectl-konstapel`, the plugin for kubectl. It uses the same package.
 
 To run a user command from an entry point, do these steps:
 
@@ -220,6 +220,12 @@ To run a user command from an entry point, do these steps:
 The package does not read the process arguments, the standard streams or the build version. It does not stop the process. Only `preview` ignores `SIGPIPE`, so a closed standard output is an output error with exit status 1. An interrupt or `SIGTERM` stops a preview with an incomplete report and exit status 1. The other commands keep the default signal behavior.
 
 The user commands use the kubeconfig credentials of the caller. The `evidence upload` and `evidence download` commands also use the bearer token of the download service. The package does not start the controller manager, the download server, the C2P provider, delivery or a metrics server. These service and prototype commands stay in `cmd/konstapel`. The test `TestNoServiceStartup` makes sure that the package does not import the startup packages.
+
+The `usercmd.Env` value has a `Name` field. It is the invocation name that help and error text show, for example `kubectl konstapel`. An empty name selects `konstapel`.
+
+The `cmd/kubectl-konstapel` entry point supports only the user commands, `help` and `version`. It rejects every other command with exit status 1. It does not import the controller packages, and its test `TestNoServiceStartup` checks this.
+
+The test `TestKubectlDiscoversThePlugin` builds the plugin, puts it in `PATH` and runs the real kubectl. The Devbox environment provides kubectl. The test fails in CI when kubectl is absent. `task build` builds the plugin with `bin/konstapel`. There is no separate Task for it.
 
 Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
 

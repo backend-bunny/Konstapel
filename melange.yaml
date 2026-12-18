@@ -37,6 +37,9 @@ pipeline:
       dest="${{targets.destdir}}/usr/share/konstapel"
       mkdir -p "$dest/bin" "${{targets.destdir}}/usr/bin"
       cp -a bin/. "$dest/bin/"
+      # The image keeps its content: the kubectl plugin is a native-archive
+      # binary (add-kubectl-plugin) and does not ship in the image.
+      rm -f "$dest/bin/kubectl-konstapel"
       cp -a content "$dest/content"
       cp LICENSE NOTICE "$dest/"
       ln -s /usr/share/konstapel/bin/konstapel "${{targets.destdir}}/usr/bin/konstapel"

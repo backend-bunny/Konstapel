@@ -277,7 +277,9 @@ func TestTrivyPluginManifestServesConversionOnly(t *testing.T) {
 			t.Errorf("the konstapel-trivy manifest has the policy-rendering option %s", unwanted)
 		}
 	}
-	if strings.Count(b, "go build") > 2 || strings.Contains(b, "-o bin/konstapel-trivy") {
+	// konstapel, konstapel-provider and the kubectl plugin (add-kubectl-plugin
+	// 1.2); no executable of its own for Trivy.
+	if strings.Count(b, "go build") > 3 || !strings.Contains(b, "-o bin/kubectl-konstapel ./cmd/kubectl-konstapel") || strings.Contains(b, "-o bin/konstapel-trivy") {
 		t.Errorf("scripts/build.sh builds an unexpected executable")
 	}
 }

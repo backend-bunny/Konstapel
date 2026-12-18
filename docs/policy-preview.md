@@ -335,6 +335,26 @@ missing or unattributable evidence stay complete and informational. Every
 request is a documented read. No profile, binding, exception, engine
 policy, or ConfigMap or Secret of the controller namespace changes.
 
+### Plugin for kubectl
+
+The build also makes the `kubectl-konstapel` program. It is a second entry point to the same code. It supports only the `preview`, `evidence` and `replay` commands. It has the same flags, output and exit statuses as `konstapel`. The service and prototype commands are not available in it.
+
+To make the plugin available to kubectl, put `bin/kubectl-konstapel` in a directory in `PATH`. Run `kubectl plugin list` to see the plugin. Write the flags of the command after the command name. Kubectl does not pass its own flags, such as `--context`, to the plugin. In an interactive session, run:
+
+```bash
+kubectl konstapel preview -f proposed.yaml --context staging --content-root content
+```
+
+In CI, run the same command with the standalone program. A CI job does not need kubectl. The flags have the same meaning, and `-o` is the output file:
+
+```bash
+bin/konstapel preview --before previous.yaml -f proposed.yaml \
+  --context production --content-root content \
+  --format json --output preview.json --fail-on-impact
+```
+
+Run `kubectl konstapel version` or `konstapel version` to show the version. Both programs show the same text for the same build. The plugin does not change the credentials, the permissions or the evidence behavior. The plugin uses the kubeconfig of the caller, as the standalone program does.
+
 ## Rendered-input model
 
 The caller renders the compliance configuration (Helm, Kustomize, or by hand)

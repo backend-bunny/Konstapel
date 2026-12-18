@@ -530,6 +530,8 @@ kubectl create token platform-auditor -n platform-ops --audience konstapel-downl
 konstapel evidence download dc-north-physical-access-2026 --uid "$ATTACHMENT_UID" --output dc-north-2026-copy.pdf --server https://konstapel-download.konstapel-system.svc --ca-file ca.crt --token-file download.token
 ```
 
+The `kubectl konstapel evidence` command takes the same commands and flags as `konstapel evidence`. See the [plugin for kubectl](policy-preview.md#plugin-for-kubectl). The attachment scope, the RBAC and the transfer credentials do not change.
+
 `kubectl create token` issues tokens for service accounts. Other identities
 need a token for the `konstapel-download` audience from their identity
 provider.

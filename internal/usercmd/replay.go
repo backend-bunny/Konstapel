@@ -48,16 +48,21 @@ Flags:
 // its exit status. Replay reads local files only and finishes without
 // waiting on anything external, so it does not observe ctx.
 func Replay(_ context.Context, env Env, args []string) int {
-	return replayWith(args, env.Stdout, env.Stderr, installed.Registry())
+	return replayNamed(env.invocation(), args, env.Stdout, env.Stderr, installed.Registry())
 }
 
 // replayWith is Replay with the given installed providers; tests pass a
 // registry that installs the test-only reporting provider.
 func replayWith(args []string, stdout, stderr io.Writer, readers *provider.Registry) int {
+	return replayNamed("konstapel", args, stdout, stderr, readers)
+}
+
+// replayNamed is replayWith with the invocation name that the usage shows.
+func replayNamed(name string, args []string, stdout, stderr io.Writer, readers *provider.Registry) int {
 	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, replayUsage)
+		fmt.Fprint(stderr, named(replayUsage, name, "replay"))
 		fs.PrintDefaults()
 	}
 	dir := fs.String("package", "", "package directory (descriptor.json, capture.json, evaluation.json, ...)")

@@ -192,3 +192,16 @@ func TestDownloadServerRefusesInvalidAttachmentLimits(t *testing.T) {
 		}
 	}
 }
+
+// TestVersionCommand: "version" and "--version" print the shared version
+// text without any startup, the same text as kubectl-konstapel.
+func TestVersionCommand(t *testing.T) {
+	noOtherStartup(t)
+	want := usercmd.VersionText(usercmd.Env{Version: version})
+	for _, arg := range []string{"version", "--version"} {
+		var out, errOut bytes.Buffer
+		if code := dispatch(context.Background(), []string{arg}, nil, &out, &errOut); code != 0 || out.String() != want || errOut.Len() != 0 {
+			t.Errorf("%s: exit %d stdout %q stderr %q", arg, code, out.String(), errOut.String())
+		}
+	}
+}

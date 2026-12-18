@@ -5,6 +5,7 @@ sh scripts/check-version.sh
 version=$(cat VERSION)
 mkdir -p bin
 go build -ldflags "-X main.version=$version" -o bin/konstapel ./cmd/konstapel
+go build -ldflags "-X main.version=$version" -o bin/kubectl-konstapel ./cmd/kubectl-konstapel
 go build -o bin/konstapel-provider ./cmd/konstapel-provider
 hash=$(sha256sum bin/konstapel-provider | cut -d ' ' -f1)
 jq -n --arg version "$version" --arg hash "$hash" '{metadata:{id:"konstapel-kyverno",description:"Bounded modern Kyverno evidence provider",version:$version,types:["pvp"]},executablePath:"konstapel-provider",sha256:$hash,configuration:((["root","output","namespace","owner"] | map({name:.,required:true})) + (["action","capture"]|map({name:.,required:false})))}' > bin/c2p-konstapel-kyverno-manifest.json
