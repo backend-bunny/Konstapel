@@ -1,8 +1,8 @@
 package main
 
-// Credential selection without a usable caller kubeconfig. Evidence and
-// status load the kubeconfig with client-go deferred loading, which can
-// fall back to the in-cluster ServiceAccount. Preview never falls back. An
+// Credential selection without a usable caller kubeconfig. Evidence loads
+// the kubeconfig with client-go deferred loading, which can fall back to the
+// in-cluster ServiceAccount. Preview and status never fall back. An
 // explicit but invalid selection fails in every command before any request.
 // client-go reads the ServiceAccount files from a fixed path under
 // /var/run/secrets, so a test cannot supply them: the fallback that succeeds
@@ -60,10 +60,12 @@ func TestCredentialSelection(t *testing.T) {
 			wants: map[string]string{"preview": "absent", "status": "kubeconfig:", "evidence": "kubeconfig:"}},
 		{name: "invalid KUBECONFIG", env: append([]string{"KUBECONFIG=" + garbage}, inCluster...),
 			wants: map[string]string{"preview": "kubeconfig", "status": "kubeconfig:", "evidence": "kubeconfig:"}},
-		// Without the ServiceAccount files the deferred loader finds no
-		// configuration. Preview has no loader fallback at all.
+		// Without the ServiceAccount files the deferred loader of evidence
+		// finds no configuration. Preview and status have no loader fallback
+		// at all: they report that no context is selected even with the
+		// in-cluster environment variables set.
 		{name: "no kubeconfig", env: inCluster,
-			wants: map[string]string{"preview": "no context selected and no current context", "status": "no configuration has been provided", "evidence": "no configuration has been provided"}},
+			wants: map[string]string{"preview": "no context selected and no current context", "status": "no context selected and no current context", "evidence": "no configuration has been provided"}},
 	}
 	for _, tc := range cases {
 		for _, cmd := range commands {

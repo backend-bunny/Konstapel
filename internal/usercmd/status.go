@@ -25,6 +25,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/backend-bunny/Konstapel/internal/preview"
 	"net"
 	"slices"
 	"strings"
@@ -270,12 +271,16 @@ func report(env Env, o *StatusObservation, format string) int {
 }
 
 // kubeReader is the caller's client for the two status resources. Its
-// fixed REST mapping sends no discovery request.
+// fixed REST mapping sends no discovery request. Like preview, status reads
+// only a kubeconfig the caller selects and never falls back to in-cluster
+// ServiceAccount credentials (design decision 2); evidence keeps its
+// existing client-go loading (decision 6).
 func (s *statusCmd) kubeReader() (client.Reader, error) {
-	cfg, err := callerConfig(s.kubeconfig, s.context, s.requestTimeout, "konstapel-status")
+	cfg, _, err := preview.RESTConfig(s.kubeconfig, s.context)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w (select one with --kubeconfig or KUBECONFIG, and a context with --context)", err)
 	}
+	cfg.Timeout, cfg.UserAgent = s.requestTimeout, "konstapel-status"
 	sch := runtime.NewScheme()
 	if err := v1alpha1.AddToScheme(sch); err != nil {
 		return nil, err
