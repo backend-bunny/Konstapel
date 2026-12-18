@@ -22,7 +22,7 @@ Konstapel SHALL provide `kubectl-konstapel` for invocation as `kubectl konstapel
 
 ### Requirement: Compatible command behavior
 
-Both entry points SHALL preserve existing command flags, defaults other than portable content discovery, output schemas, exit codes and cancellation semantics. Equivalent inputs and observations SHALL produce equivalent results. Usage text SHALL name the invoked entry point. Machine-readable stdout MUST NOT include banners or operational logs.
+Both entry points SHALL preserve existing command flags, defaults other than portable content discovery and compact status text, machine-readable output schemas, exit codes and cancellation semantics. Equivalent inputs and observations SHALL produce equivalent results. Usage text SHALL name the invoked entry point. Machine-readable stdout MUST NOT include banners or operational logs.
 
 #### Scenario: Preview finds impacts
 
@@ -137,7 +137,7 @@ Status SHALL distinguish configuration readiness, current evidence, historical a
 
 ### Requirement: Status references preserve resource identity
 
-Binding detail SHALL follow only recorded latest-run and current-basis references, checking UID and binding identity. Missing, replaced or inaccessible referenced resources SHALL be explicit errors. Status SHALL show observation time and stale observed-generation conditions without claiming an atomic cluster snapshot.
+Binding detail SHALL follow only recorded latest-run and current-basis references, checking UID and binding identity. Missing, replaced or inaccessible referenced resources SHALL be explicit errors. Status SHALL retain observation time in JSON and verbose text, and show stale observed-generation conditions in all output modes without claiming an atomic cluster snapshot.
 
 #### Scenario: A referenced run is replaced
 
@@ -157,3 +157,60 @@ Status SHALL default to text and support versioned JSON through `--format json`,
 
 - **WHEN** the binding can be read but a referenced run is forbidden
 - **THEN** status exits 1 with an incomplete report, retaining authorized information and an access error without treating the denied run as absent or healthy
+
+
+### Requirement: Compact default status text
+
+Default status text SHALL use a binding overview table or a concise named-resource summary. It SHALL distinguish readiness, current evidence and historical results, show relevant limitations once, and omit routine query-success footers and repeated explanatory disclaimers. Unknown, stale, incomplete and inaccessible evidence MUST remain visible. Unavailable counts MUST NOT render as healthy zeroes.
+
+#### Scenario: Incomplete binding with no attributable evidence
+
+- **WHEN** binding status has zero attributable observations and a historical incomplete run
+- **THEN** default text shows readiness, current evidence counts, one explanation that outcomes are unavailable, and a compact historical run summary
+- **AND** it does not recursively print full run diagnostics or repeat the same limitation as multiple warnings
+
+#### Scenario: Output is redirected
+
+- **WHEN** status text is redirected to a file or rendered without color
+- **THEN** headings, states and errors remain understandable without terminal styling
+
+### Requirement: Verbose diagnostics preserve full information
+
+Status SHALL accept `--verbose` to expose diagnostic text including recorded identities, timestamps, revisions, conditions and publication details. Compact and verbose output SHALL use the same reads and exit semantics. `--format json` SHALL retain its existing schema and full information regardless of `--verbose`.
+
+#### Scenario: JSON compatibility
+
+- **WHEN** the same captured report is rendered as JSON with or without `--verbose`
+- **THEN** the JSON result is identical and contains no presentation-only banners
+
+### Requirement: Standalone and kubectl shell completion
+
+Native CLI installations SHALL support Bash and Zsh completion for standalone and actual kubectl plugin invocations. Completion SHALL cover commands, flags, finite flag values, kubeconfig contexts and status binding/run names. Native archives and Nix packages SHALL include the required scripts and plugin completion adapter, with documented activation steps.
+
+#### Scenario: Plugin completion after installation
+
+- **WHEN** a user installs the package, activates documented shell and kubectl completion, and completes `kubectl konstapel status ` in Bash or Zsh
+- **THEN** supported status operands are offered through kubectl's plugin completion integration
+
+#### Scenario: Standalone completion without a cluster
+
+- **WHEN** a user completes commands, flags or local context names with no reachable cluster
+- **THEN** completion works from local information without API requests
+
+### Requirement: Resource completion respects caller authority
+
+Binding/run name completion SHALL use bounded read-only requests with the selected caller credentials and no in-cluster fallback. Failed or forbidden lists SHALL return no resource candidates without exposing protected data or escalating privileges. Manual named commands SHALL remain usable without list permission. Completion MUST NOT initiate assessments, mutate resources or disclose credential values.
+
+#### Scenario: Named get without list authority
+
+- **WHEN** a caller lacks list permission but can get a specific binding
+- **THEN** completion supplies no binding candidates while manually entering that binding still permits the authorized status query
+
+### Requirement: Controller builds exclude the interactive framework
+
+Production controller builds and runtime images SHALL exclude Cobra, including transitive linkage and bundled Cobra-linked CLI executables. Completion code and adapters SHALL remain in user CLI distributions. The separation MUST preserve deployed controller and download-server invocation, flags and runtime behavior. Build and image validation SHALL enforce the dependency boundary.
+
+#### Scenario: Interactive CLI dependency is introduced
+
+- **WHEN** the native CLI adopts Cobra for help or completion
+- **THEN** production service dependency inspection and built-image validation still demonstrate no shipped Cobra code, while controller and download-server startup checks pass
