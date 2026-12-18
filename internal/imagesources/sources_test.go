@@ -139,13 +139,14 @@ func vendoredFiles(t *testing.T, dir string) []string {
 	return files
 }
 
-// Every vendored file, the shared license, both inventories and the two
-// variants are pinned in content/image-sources/SHA256SUMS, and nothing else
-// is: the list is the closed set of image-source content.
+// Every vendored file, the shared license, both inventories, the two
+// variants, the registry parameter schema, the component definition and the
+// bundle provenance are pinned in content/image-sources/SHA256SUMS, and
+// nothing else is: the list is the closed set of image-source content.
 func TestChecksumsCoverExactlyTheImageSourceContent(t *testing.T) {
 	s := loadSources(t)
 	sums := sumsFile(t, checksumsFile)
-	want := []string{s.License.File, sourcesFile, variantsFile}
+	want := []string{s.License.File, sourcesFile, variantsFile, "content/image-sources/component-definition.json", "content/image-sources/provenance.json", "content/image-sources/schemas/restrict-image-registries.json"}
 	for _, src := range s.Sources {
 		want = append(want, vendoredFiles(t, src.VendoredPath)...)
 	}

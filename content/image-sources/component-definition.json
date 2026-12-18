@@ -1,0 +1,149 @@
+{
+  "component-definition": {
+    "uuid": "8729d12a-d88a-5d7f-aa0a-b29932aa3d51",
+    "metadata": {
+      "title": "Konstapel image sources bundle",
+      "last-modified": "2026-12-18T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.3",
+      "remarks": "Two single-validation image-source checks (expand-workload-policy-bundles, task 3.3). The mappings are partial, configuration-level evidence at the statements CM-6 cm-6_smt.b and CM-7 cm-7_smt.b. They follow the reviewed text of the pinned NIST SP 800-53 Rev 5 catalog, and both controls are in the Moderate baseline. Registry allowlisting is approved-source configuration and digest pinning is immutable reference intent. Neither proves image authenticity, vulnerability safety or a full software inventory. The checks are independent and map separately, so the number of checks is not control credit."
+    },
+    "components": [
+      {
+        "uuid": "4a1bdfd3-1863-5b6e-bf07-310db57f82af",
+        "type": "software",
+        "title": "Kubernetes workloads",
+        "description": "Linux workload image-source checks: partial, configuration-level technical evidence for CM-6 and CM-7. No check, alone or combined, establishes full control or Moderate-baseline satisfaction.",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "restrict-image-registries",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial CM-6 and CM-7 technical evidence: requires the parsed registry of every regular, init and ephemeral container image to equal an entry of the administrator-supplied allowlist, so images come only from approved registries. Checks the registry of image references in workload configuration only; it does not observe running containers, verify signatures, provenance or vulnerabilities, or establish the identity of the software. An explicit Windows workload is not applicable. It does not establish full CM-6/CM-7 or Moderate-baseline satisfaction.",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "require-image-digest",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial CM-6 technical evidence: requires every regular, init and ephemeral container image reference to carry a sha256 digest, so the reference is immutable. Checks image references in workload configuration only; it does not verify that the digest exists, is signed or identifies safe software, and it does not observe running containers. An explicit Windows workload is not applicable. It does not establish full CM-6 or Moderate-baseline satisfaction.",
+            "remarks": "rule_set_1"
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "f82325ed-977b-5d98-88af-8cb23f1b77b1",
+            "source": "../upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+            "props": [
+              {
+                "name": "Framework_Short_Name",
+                "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                "value": "nist_800_53"
+              }
+            ],
+            "description": "NIST r5",
+            "implemented-requirements": [
+              {
+                "uuid": "0d9504f3-1a7d-5a5f-8dae-643aa46b91f7",
+                "control-id": "cm-6",
+                "description": "Partial technical evidence only; each mapped check is a separate, bounded observation.",
+                "statements": [
+                  {
+                    "statement-id": "cm-6_smt.b",
+                    "uuid": "320670fa-a055-5165-bd30-fcff959cd564",
+                    "description": "Implemented security configuration settings for the registry origin and immutable reference of workload container images; partial coverage only.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "restrict-image-registries"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "require-image-digest"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "12d9dadd-344a-5f0e-82d6-7ec54be59ed3",
+                "control-id": "cm-7",
+                "description": "Partial technical evidence only; each mapped check is a separate, bounded observation.",
+                "statements": [
+                  {
+                    "statement-id": "cm-7_smt.b",
+                    "uuid": "7fb6b9f9-20df-54df-b26f-1e05b762ea19",
+                    "description": "Restricted use of software by approved image registry origin for workload container images; partial coverage only.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "restrict-image-registries"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "a5c3b2a1-99ae-57e0-b72d-d9b2c91bf7dd",
+        "type": "validation",
+        "title": "konstapel-kyverno",
+        "description": "Kyverno policies.kyverno.io/v1 validation provider",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "restrict-image-registries",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "restrict-image-registries",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "restrict-image-registries",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "require-image-digest",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "require-image-digest",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "require-image-digest",
+            "remarks": "rule_set_1"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,275 @@
+{
+  "name": "konstapel-image-sources",
+  "version": "0.1.0",
+  "source": {
+    "repository": "https://github.com/backend-bunny/Konstapel"
+  },
+  "policies": [
+    {
+      "name": "restrict-image-registries",
+      "path": "content/image-sources/variants/restrict-image-registries.yaml",
+      "parameterSchema": "content/image-sources/schemas/restrict-image-registries.json",
+      "checks": [
+        {
+          "ruleID": "restrict-image-registries",
+          "checkID": "restrict-image-registries"
+        }
+      ]
+    },
+    {
+      "name": "require-image-digest",
+      "path": "content/image-sources/variants/require-image-digest.yaml",
+      "checks": [
+        {
+          "ruleID": "require-image-digest",
+          "checkID": "require-image-digest"
+        }
+      ]
+    }
+  ],
+  "scope": {
+    "workloads": [
+      "Pod",
+      "ReplicationController",
+      "Deployment",
+      "StatefulSet",
+      "DaemonSet",
+      "ReplicaSet",
+      "Job",
+      "CronJob"
+    ],
+    "os": [
+      "linux"
+    ]
+  },
+  "compatibility": {
+    "provider": "konstapel-kyverno/v1",
+    "konstapel": "0.7.0"
+  },
+  "oscal": [
+    {
+      "path": "content/image-sources/component-definition.json",
+      "version": "1.1.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "version": "1.2.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "version": "1.2.3"
+    }
+  ],
+  "include": [
+    {
+      "from": "LICENSE",
+      "to": "LICENSE",
+      "role": "license"
+    },
+    {
+      "from": "NOTICE",
+      "to": "NOTICE",
+      "role": "license"
+    },
+    {
+      "generate": "sha256sums",
+      "to": "content/SHA256SUMS",
+      "role": "checksums"
+    },
+    {
+      "from": "content/image-sources/component-definition.json",
+      "to": "content/image-sources/component-definition.json",
+      "role": "component-definition"
+    },
+    {
+      "from": "content/image-sources/provenance.json",
+      "to": "content/image-sources/provenance.json",
+      "role": "provenance"
+    },
+    {
+      "from": "content/image-sources/schemas/restrict-image-registries.json",
+      "to": "content/image-sources/schemas/restrict-image-registries.json",
+      "role": "schema"
+    },
+    {
+      "from": "content/image-sources/sources.json",
+      "to": "content/image-sources/sources.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/image-sources/variants.json",
+      "to": "content/image-sources/variants.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/image-sources/variants/require-image-digest.yaml",
+      "to": "content/image-sources/variants/require-image-digest.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "content/image-sources/variants/restrict-image-registries.yaml",
+      "to": "content/image-sources/variants/restrict-image-registries.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "content/schemas/oscal-1.1.3.json",
+      "to": "content/schemas/oscal-1.1.3.json",
+      "role": "schema"
+    },
+    {
+      "from": "content/schemas/oscal-1.2.3.json",
+      "to": "content/schemas/oscal-1.2.3.json",
+      "role": "schema"
+    },
+    {
+      "from": "content/upstream/kyverno/LICENSE",
+      "to": "content/upstream/kyverno/LICENSE",
+      "role": "license"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-pod-false.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-pod-false.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-pod-noregistry.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-pod-noregistry.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-pod-notall.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-pod-notall.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-podcontrollers.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/bad-podcontrollers.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/chainsaw-test.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/chainsaw-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/good-podcontrollers.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/good-podcontrollers.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/good-pods.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/good-pods.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/policy-ready.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/policy-ready.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/rbac-ephemeralcontainers-reports.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/rbac-ephemeralcontainers-reports.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/rbac-ephemeralcontainers.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.chainsaw-test/rbac-ephemeralcontainers.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.kyverno-test-scope/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.kyverno-test-scope/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.kyverno-test-scope/resource.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.kyverno-test-scope/resource.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.kyverno-test/exceptions.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.kyverno-test/exceptions.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.kyverno-test/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.kyverno-test/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/.kyverno-test/resource.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/.kyverno-test/resource.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/artifacthub-pkg.yml",
+      "to": "content/upstream/kyverno/restrict-image-registries/artifacthub-pkg.yml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/restrict-image-registries/restrict-image-registries.yaml",
+      "to": "content/upstream/kyverno/restrict-image-registries/restrict-image-registries.yaml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/nist/LICENSE.md",
+      "to": "content/upstream/nist/LICENSE.md",
+      "role": "license"
+    },
+    {
+      "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/LICENSE",
+      "to": "licenses/kyverno-LICENSE",
+      "role": "license"
+    },
+    {
+      "from": "content/upstream/nist/LICENSE.md",
+      "to": "licenses/nist-LICENSE.md",
+      "role": "license"
+    },
+    {
+      "from": "testdata/image-sources/forms/kyverno-test.yaml",
+      "to": "tests/image-sources/forms/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/image-sources/forms/resources.yaml",
+      "to": "tests/image-sources/forms/resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/image-sources/forms/values.yaml",
+      "to": "tests/image-sources/forms/values.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/image-sources/policies.yaml",
+      "to": "tests/image-sources/policies.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/image-sources/references/kyverno-test.yaml",
+      "to": "tests/image-sources/references/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/image-sources/references/resources.yaml",
+      "to": "tests/image-sources/references/resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/image-sources/references/values.yaml",
+      "to": "tests/image-sources/references/values.yaml",
+      "role": "test"
+    }
+  ]
+}
