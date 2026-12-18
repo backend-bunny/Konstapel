@@ -359,7 +359,7 @@ The two programs select the credentials in the same way. Write `--kubeconfig` an
 
 If the kubeconfig user has an impersonation user (`as`), the commands send their requests as that user. The commands do not have the kubectl flags `--namespace`, `--as`, `--token` or `--server`. These flags cause a flag error before the command sends a request. The namespace of the kubeconfig context has no effect.
 
-The plugin preview sends only discovery, `get` and `list` requests, as the standalone preview does. If the selected identity does not have a permission, the preview is incomplete and exits with status 1. The preview does not use other credentials or an in-cluster ServiceAccount. The `replay` command reads only local files and sends no request. It does not have a kubeconfig flag.
+The plugin preview sends only discovery, `get` and `list` requests, as the standalone preview does. If the selected identity does not have a permission, the preview is incomplete and exits with status 1. The preview does not use other credentials or an in-cluster ServiceAccount. The `evidence` and `status` commands can use the in-cluster ServiceAccount when they find no kubeconfig. See [Kubernetes credentials](supporting-evidence.md#kubernetes-credentials). The `replay` command reads only local files and sends no request. It does not have a kubeconfig flag.
 
 The plugin uses the same RBAC roles as the standalone program. It does not add a role or a permission.
 

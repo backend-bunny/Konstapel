@@ -205,7 +205,11 @@ func (e *evidenceCmd) restConfig() (*rest.Config, error) {
 
 // callerConfig loads the caller's kubeconfig like kubectl (--kubeconfig,
 // else KUBECONFIG, else ~/.kube/config; --context overrides the current
-// context) with a per-request timeout. There is no in-cluster fallback.
+// context) with a per-request timeout. It uses client-go deferred loading,
+// as kubectl does: when no kubeconfig is found and the in-cluster
+// ServiceAccount files exist, it uses the ServiceAccount. An explicit invalid
+// kubeconfig or context fails and never falls back. Preview has its own
+// loader (internal/preview.RESTConfig) without this fallback.
 func callerConfig(kubeconfig, kubeContext string, timeout time.Duration, agent string) (*rest.Config, error) {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	if kubeconfig != "" {

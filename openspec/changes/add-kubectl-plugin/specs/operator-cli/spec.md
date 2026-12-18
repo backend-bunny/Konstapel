@@ -58,6 +58,11 @@ The plugin SHALL use the same caller kubeconfig selection and command-specific a
 - **WHEN** the caller passes `--context` and `--kubeconfig` to a supported cluster command after its command name
 - **THEN** the command uses the selected caller credentials, and preview remains read-only with no in-cluster fallback
 
+#### Scenario: Invalid explicit selection never switches credentials
+
+- **WHEN** the caller passes an invalid `--kubeconfig`, an invalid `KUBECONFIG` or an unknown `--context` to `preview`, `status` or `evidence`
+- **THEN** the command fails before any request and does not use the in-cluster ServiceAccount, and the result is the same through the standalone, plugin and kubectl invocations
+
 #### Scenario: Metadata access does not permit document access
 
 - **WHEN** a caller can read attachment metadata but lacks document-transfer authorization
