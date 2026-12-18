@@ -73,7 +73,8 @@ policies=(content/upstream/kyverno/disallow-privileged-containers/disallow-privi
   content/linux-hardening/variants/restrict-pod-seccomp-profile.yaml content/linux-hardening/variants/require-container-seccomp-profile.yaml
   content/host-isolation/variants/disallow-host-network.yaml content/host-isolation/variants/disallow-host-pid.yaml
   content/host-isolation/variants/disallow-host-ipc.yaml content/host-isolation/variants/disallow-host-path.yaml
-  content/host-isolation/variants/disallow-host-ports.yaml)
+  content/host-isolation/variants/disallow-host-ports.yaml
+  content/image-sources/variants/restrict-image-registries.yaml content/image-sources/variants/require-image-digest.yaml)
 names=()
 for mode in Audit Deny; do
   ns=kpm-${mode,,}
@@ -83,7 +84,13 @@ for mode in Audit Deny; do
       .metadata.name = "kpm-\($mode | ascii_downcase)-\(.metadata.name)"
       | .spec.validationActions = [$mode]
       | .spec.evaluation.background.enabled = true
-      | .spec.matchConstraints.namespaceSelector = {matchLabels: {"kubernetes.io/metadata.name": $ns}}' > "$out/policy.json"
+      | .spec.matchConstraints.namespaceSelector = {matchLabels: {"kubernetes.io/metadata.name": $ns}}
+      # A typed allowedRegistries parameter is rendered as Konstapel renders it:
+      # a CEL list of string literals. The probe allows the registry of its own
+      # workload image, so the registry check is not a factor in the outcomes.
+      | if (.metadata.annotations["compliance.erenius.io/parameter-types"] // "" | contains("allowedRegistries"))
+        then .spec.variables |= map(if .name == "allowedRegistries" then .expression = "[\"index.docker.io\"]" else . end)
+        else . end' > "$out/policy.json"
     names+=("$(jq -r .metadata.name "$out/policy.json")")
     "${k[@]}" apply -f "$out/policy.json" > /dev/null
   done

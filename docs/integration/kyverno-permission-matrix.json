@@ -12,6 +12,8 @@
     "content/host-isolation/variants/disallow-host-path.yaml",
     "content/host-isolation/variants/disallow-host-pid.yaml",
     "content/host-isolation/variants/disallow-host-ports.yaml",
+    "content/image-sources/variants/require-image-digest.yaml",
+    "content/image-sources/variants/restrict-image-registries.yaml",
     "content/linux-hardening/variants/disallow-capabilities-strict.yaml",
     "content/linux-hardening/variants/disallow-privilege-escalation.yaml",
     "content/linux-hardening/variants/require-container-seccomp-profile.yaml",
@@ -387,6 +389,7 @@
     "Policies were applied directly, not through a ComplianceBinding: the probe measures Kyverno, and the binding diagnostic for these conditions is covered by task 1.1/1.2 tests and acceptance task 3.1.",
     "Only the delivered ValidatingPolicies were tested; other Kyverno policy types or matched subresources need their own run.",
     "Sanitized raw evidence (scenario results, Kyverno logs) is retained outside the repository; the kubeconfig and Helm manifest are not kept.",
-    "The probe Pods set no host namespace, hostPath volume or host port. The five host-isolation checks therefore pass on them, and the fail counts stay at 7. This run shows the RBAC and readiness behaviour of the host-isolation policies only. It does not prove their per-check outcomes; the live acceptance of expand-workload-policy-bundles task 2.3 covers those, including the #362 missing-sibling-report regression."
+    "The probe Pods set no host namespace, hostPath volume or host port. The five host-isolation checks therefore pass on them, and the fail counts stay at 7. This run shows the RBAC and readiness behaviour of the host-isolation policies only. It does not prove their per-check outcomes; the live acceptance of expand-workload-policy-bundles task 2.3 covers those, including the #362 missing-sibling-report regression.",
+    "The image-source policies were applied with the typed allowedRegistries parameter rendered as Konstapel renders it, set to the registry of the probe workload image (index.docker.io); the probe image is pinned by digest. The image-source checks therefore pass on the probe Pods, and this run shows their RBAC and readiness behaviour only. Their per-check outcomes are the subject of expand-workload-policy-bundles task 3.4."
   ]
 }
