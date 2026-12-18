@@ -3,11 +3,12 @@
 This page tracks the image-source part (track 3) of the OpenSpec change
 `expand-workload-policy-bundles`. The status is partial. Task 3.1 adds the
 typed registry parameter. Task 3.2 adds the vendored upstream source, two
-local checks and their tests.
+local checks and their tests. Task 3.3 packages the checks as the bundle
+`konstapel-image-sources` and adds the partial OSCAL mappings.
 
-Packaging, OSCAL mappings, live Audit and Deny tests and the release have the
-status planned (tasks 3.3 to 3.5). No bundle, profile or binding can select
-these checks yet. See the
+The live Audit and Deny tests and the release have the status planned (tasks
+3.4 and 3.5). The bundle is not registered, and nobody published it. Thus no
+profile or binding can select these checks yet. See the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
 
 ## Checks
@@ -109,8 +110,12 @@ Pod templates cannot have ephemeral containers.
 
 **Linux and Windows.** A Pod or template with `spec.os.name: windows` is
 outside the Linux scope. Each check then gives a raw `pass`. An assessment must
-record this result as not applicable, not as Linux coverage. The registration
-of the checks (task 3.3) must apply this rule.
+record this result as not applicable, not as Linux coverage.
+
+The collector reads this rule from the captured policy. A validation that uses
+`variables.isWindowsPod` is Linux only, and both checks do so. A test in
+`internal/collector` keeps this true. The bundle registers no other rule for
+Windows.
 
 A Pod or template without `spec.os.name` gets the Linux rules. This is a configuration convention. It
 does not attest the operating system of the node.
@@ -130,6 +135,101 @@ native exception grants yet, as for the [Linux hardening checks](linux-hardening
 **Network.** The checks read only the text of the workload spec. They do not
 query a registry, and they use no credentials.
 
+## Bundle
+
+`bundles/konstapel-image-sources/definition.unreleased.json` is the source
+definition of the bundle `konstapel-image-sources`, version `0.1.0`. It uses
+the provider contract `konstapel-kyverno/v1`. It has two policies with one
+check each. The rule ID and the check ID of a policy are the name of the policy.
+Only the registry check has a parameter schema. The bundle carries the
+unchanged upstream source, the licenses, the local CLI suites, the OSCAL
+component definition and the pinned NIST catalog and Moderate profile.
+
+**Minimum controller version.** The bundle declares the minimum Konstapel
+version `0.7.0`. This is the first release that renders the typed parameter
+`allowedRegistries`. Release 0.6.0 does not contain this change (task 3.1).
+
+A controller of release 0.6.0 or older cannot render the parameter. It would
+deliver the placeholder `[]`, an empty allowlist. Thus the bundle must not
+declare an older version.
+
+**The bundle is not registered.** The file is not named `definition.json`.
+Thus the packaging script and the release workflow do not see it. The official
+sources have no rule for it. The Kyverno permission matrix does not cover its
+policies yet. Registration needs a new run of the matrix on a cluster.
+
+A separate step does this run.
+
+**The bundle has no release.** Nobody published, tagged or signed it. A release
+needs a separate dispatch of the release workflow after the owner authorizes it.
+
+## OSCAL mappings
+
+The component definition maps each check to statements of the pinned NIST
+SP 800-53 Rev 5 catalog. Each control is in the Moderate baseline. A check
+never maps to a whole control. Each mapping is partial, configuration level
+evidence.
+
+| Check | `cm-6_smt.b` | `cm-7_smt.b` |
+| --- | --- | --- |
+| `restrict-image-registries` | yes | yes |
+| `require-image-digest` | yes |  |
+
+The reasons for the mappings are:
+
+- `cm-6_smt.b` (implement the configuration settings): the registry check
+  reads the approved origin of an image. The digest check reads the immutable
+  reference of an image. Each is one configuration setting of the workload.
+- `cm-7_smt.b` (restrict the use of software): the registry check restricts
+  the use of images to approved registries. A digest does not restrict which
+  software is allowed. Thus the digest check has no mapping to this statement.
+
+The component definition does not map a check to `ac-6_smt`. The design names
+least privilege, configuration and functionality restrictions as candidates.
+Neither check restricts privilege. A later change can add other mappings after
+a review of the control text.
+
+Each rationale in the component definition states these limits:
+
+- The check reads image references in the configuration of the workload. It
+  does not observe running containers.
+- The checks do not prove authenticity, vulnerability safety or a full
+  software inventory.
+- An explicit Windows workload is not applicable.
+- The check does not establish a full control or the Moderate baseline.
+
+The number of checks is not control credit. Each check keeps its own result.
+
+## Binding and parameter use
+
+A profile selects each check by name. A profile that selects the registry check
+must set the parameter `allowedRegistries`. A profile that selects only the
+digest check sets no parameter. The bundle has no default registry and no
+example registry. Replace `<registry>` in the example with registries that you
+approve.
+
+```yaml
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata:
+  name: image-sources
+spec:
+  bundle:
+    name: konstapel-image-sources
+    digest: <digest of a released bundle>
+  policies:
+    - name: restrict-image-registries
+      parameters:
+        allowedRegistries:
+          - <registry>
+    - name: require-image-digest
+```
+
+A `ComplianceBinding` selects the namespaces and sets the mode. Start with the
+mode `Audit`. Change the mode to `Deny` after you review the evidence. A
+missing, empty or malformed allowlist makes the registry check invalid. The
+binding reports the error. It does not allow all registries.
+
 ## Source layout
 
 | Path | Content |
@@ -139,6 +239,9 @@ query a registry, and they use no credentials.
 | `content/image-sources/sources.json` | The source repository, revision, URLs, license, policy checksum and the checks that come from the source. |
 | `content/image-sources/variants.json` | The local changes to the source, with the changed paths, the scope conventions and the rules of each check. |
 | `content/image-sources/variants/` | The two checks. The annotations `compliance.erenius.io/variant-of` and `compliance.erenius.io/source-sha256` identify the source of each check. |
+| `content/image-sources/schemas/restrict-image-registries.json` | The parameter schema of the registry check. It is the schema that the controller generates for the typed parameter. |
+| `content/image-sources/component-definition.json` | The OSCAL component definition with the partial mappings. |
+| `content/image-sources/provenance.json` | The provenance record of the bundle. |
 | `content/image-sources/SHA256SUMS` | The checksums of all the preceding files. |
 
 The source comes from
@@ -181,6 +284,9 @@ its upstream revision. `scripts/image/go-notices.py` reads the revision from
   echo content/image-sources/sources.json
   echo content/image-sources/variants.json
   find content/image-sources/variants -type f | LC_ALL=C sort
+  echo content/image-sources/component-definition.json
+  echo content/image-sources/provenance.json
+  echo content/image-sources/schemas/restrict-image-registries.json
 } | xargs sha256sum > content/image-sources/SHA256SUMS
 sha256sum -c content/image-sources/SHA256SUMS
 ```
@@ -198,6 +304,17 @@ sha256sum -c content/image-sources/SHA256SUMS
   check declares no parameter.
 - The match rules are the same as in the source. No check has a namespace,
   object or condition filter.
+- The bundle builds again to the same digests. It passes the shared content
+  validation, which resolves each control and statement in the packaged
+  catalog and Moderate profile.
+- The packaged parameter schema equals the generated typed schema. A missing,
+  empty or malformed allowlist gives an error. The digest check accepts no
+  parameter.
+- The mappings equal the reviewed table. The shared validation rejects six
+  broken documents.
+- The bundle carries the files that `content/image-sources/SHA256SUMS` pins
+  with the same bytes. The digest of the vendored bundle does not change.
+- The bundle has no `definition.json` and no rule in the official sources.
 - A table of image references agrees with `go-containerregistry`, except for
   the recorded differences.
 - The resolver accepts a profile with the digest check only. It reports
@@ -239,5 +356,5 @@ planned (task 3.4).
   image.
 - A `pass` of the registry check shows the reference in the spec. A registry
   mirror on the node can pull the image from a different host.
-- The checks do not give full control coverage. The OSCAL mappings (task 3.3)
-  are partial.
+- The checks do not give full control coverage. The OSCAL mappings are
+  partial.
