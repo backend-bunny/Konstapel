@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	definitionFile = "bundles/konstapel-host-isolation/definition.unreleased.json"
+	definitionFile = "bundles/konstapel-host-isolation/definition.json"
 	componentDef   = "content/host-isolation/component-definition.json"
 	// vendoredDigest is the sha256 of content/SHA256SUMS: the identity of the
 	// vendored bundle, which the host checks must not change.
@@ -390,25 +390,32 @@ func TestBundleShipsSourcesLicensesAndSuites(t *testing.T) {
 	}
 }
 
-// The source definition is named definition.unreleased.json on purpose, as
-// for the Trivy bundle. The shared guards treat every bundles/*/definition.json
-// as a distributable bundle: it needs a rule in bundles/official-sources.yaml
-// (internal/bundle/release) and a delivered-policy entry in the Kyverno
-// permission matrix, which a live run of scripts/kyverno-permission-matrix.sh
-// produces (internal/targeting). The name also keeps package.sh and the
-// bundle-release workflow, which read bundles/<name>/definition.json, from
-// packaging or releasing it. Publication is not authorized. Releasing renames
-// the file together with the official-sources rule and the matrix rerun, and
-// this test must then be replaced.
-func TestBundleIsNotReleasableYet(t *testing.T) {
-	if _, err := os.Stat(filepath.Join(root, "bundles/konstapel-host-isolation/definition.json")); !os.IsNotExist(err) {
-		t.Fatalf("bundles/konstapel-host-isolation/definition.json exists (%v): the bundle would be releasable before its release is authorized", err)
+// The bundle is registered: bundles/<name>/definition.json makes package.sh
+// and the manually dispatched bundle-release workflow see it, and
+// bundles/official-sources.yaml holds its keyless publisher rule. Registration
+// does not publish it; a release needs a separate maintainer dispatch. The
+// Kyverno permission matrix covers its five policies (internal/targeting).
+func TestBundleIsRegistered(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(root, "bundles/konstapel-host-isolation/definition.json")); err != nil {
+		t.Fatalf("bundles/konstapel-host-isolation/definition.json: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "bundles/konstapel-host-isolation/definition.unreleased.json")); !os.IsNotExist(err) {
+		t.Fatalf("bundles/konstapel-host-isolation/definition.unreleased.json still exists (%v)", err)
 	}
 	sources, err := os.ReadFile(filepath.Join(root, "bundles/official-sources.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(sources), "konstapel-host-isolation") {
-		t.Error("bundles/official-sources.yaml names konstapel-host-isolation before its release is authorized")
+	if !strings.Contains(string(sources), "repository: ghcr.io/backend-bunny/bundles/konstapel-host-isolation\n") {
+		t.Error("bundles/official-sources.yaml has no konstapel-host-isolation rule")
+	}
+	matrix, err := os.ReadFile(filepath.Join(root, "docs/integration/kyverno-permission-matrix.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"ipc", "network", "path", "pid", "ports"} {
+		if !strings.Contains(string(matrix), "content/host-isolation/variants/disallow-host-"+n+".yaml") {
+			t.Errorf("permission matrix does not cover disallow-host-%s", n)
+		}
 	}
 }

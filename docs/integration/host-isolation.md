@@ -134,7 +134,7 @@ sha256sum -c content/host-isolation/SHA256SUMS
 
 ## Bundle
 
-`bundles/konstapel-host-isolation/definition.unreleased.json` is the source
+`bundles/konstapel-host-isolation/definition.json` is the source
 definition of the bundle `konstapel-host-isolation`, version `0.1.0`. It uses
 the provider contract `konstapel-kyverno/v1` and the same minimum controller
 version as `konstapel-linux-hardening`, `0.2.0`. The bundle has five
@@ -144,18 +144,18 @@ carries the unchanged upstream sources, the licenses, the local CLI suites,
 the OSCAL component definition and the pinned NIST catalog and Moderate
 profile.
 
-**The bundle has no release.** Nobody published, tagged or signed it. No rule
-in `bundles/official-sources.yaml` names it. The file name has `.unreleased`
-for the same reason as the Trivy bundle.
+A keyless rule in `bundles/official-sources.yaml` names the bundle. The
+[permission matrix](kyverno-permission-matrix.json) covers its five policies.
+A live run of `scripts/kyverno-permission-matrix.sh` on 2026-12-18 made that
+matrix. A test pins this state.
 
-The shared guards treat each `bundles/*/definition.json` as a distributable
-bundle. Such a bundle needs a rule in `official-sources.yaml`. It also needs an
-entry in the [permission matrix](kyverno-permission-matrix.json). A live run
-of `scripts/kyverno-permission-matrix.sh` makes that matrix. A test pins this
-state.
+The probe Pods in that run set no host setting. Thus the matrix shows the
+permission and readiness behavior of the policies. It does not show the
+result of each check.
 
-To release the bundle, rename the file and add both items. Then run the
-release workflow after separate authorization (task 2.4).
+**The bundle has no release.** Nobody published, tagged or signed it. A
+release needs a separate dispatch of the release workflow after the owner
+authorizes it (task 2.4).
 
 The vendored bundle does not change. `content/SHA256SUMS` and the files that
 the released `konstapel-linux-hardening` versions pin keep their bytes.
@@ -228,7 +228,7 @@ control.
 - The packaged checksum list matches the payload. The bundle carries the
   files that `content/host-isolation/SHA256SUMS` pins with the same bytes.
 - The digest of the vendored bundle does not change.
-- The unreleased state of the bundle holds.
+- The official sources name the bundle, and the permission matrix covers its policies.
 - The generated CLI fixtures are current. Each subject has one expected
   result for each check.
 
