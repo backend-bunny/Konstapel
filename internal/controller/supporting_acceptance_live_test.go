@@ -35,6 +35,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -418,6 +419,9 @@ func TestLiveSupportingEvidenceAcceptance(t *testing.T) {
 	if out, err := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(bin, "konstapel"), "../../cmd/konstapel").CombinedOutput(); err != nil {
 		t.Fatalf("build konstapel: %v\n%s", err, out)
 	}
+	if out, err := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(bin, "kubectl-konstapel"), "../../cmd/kubectl-konstapel").CombinedOutput(); err != nil {
+		t.Fatalf("build kubectl-konstapel: %v\n%s", err, out)
+	}
 	view, err := exec.CommandContext(ctx, "kubectl", "--kubeconfig", os.Getenv("KONSTAPEL_LIVE_KUBECONFIG"), "--context", os.Getenv("KONSTAPEL_LIVE_CONTEXT"),
 		"config", "view", "--minify", "--flatten").Output()
 	if err != nil {
@@ -514,6 +518,20 @@ spec:
 	if len(sa.Associations) != 2 || sa.Associations[0].Binding.UID != uidA || sa.Associations[1].Binding.UID != uidB ||
 		sa.RegisteredBy == nil || sa.RegisteredBy.Username != registrar || sa.Document.Size != int64(len(shared.body)) || sa.Document.SHA256 != "sha256:"+shared.sha() {
 		t.Fatalf("registered shared document: %s", toJSON(sa))
+	}
+
+	// Task 3.3: the plugin entry point reads the same record through the
+	// existing evidence status command (the current context is the admin).
+	statusCmd := exec.CommandContext(ctx, filepath.Join(bin, "kubectl-konstapel"), "evidence", "status", shared.name,
+		"--kubeconfig", kc, "--uid", string(shared.record.UID), "-o", "json")
+	statusCmd.Env = append(os.Environ(), "HOME="+work)
+	statusOut, err := statusCmd.Output()
+	var pluginStatus struct {
+		Name string `json:"name"`
+		UID  string `json:"uid"`
+	}
+	if err != nil || json.Unmarshal(statusOut, &pluginStatus) != nil || pluginStatus.Name != shared.name || pluginStatus.UID != string(shared.record.UID) {
+		t.Fatalf("plugin evidence status: %v\n%s", err, statusOut)
 	}
 
 	// 3. Upload as the uploader, through the transfer service; the expired
