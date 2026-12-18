@@ -570,6 +570,18 @@ closure and the validation component (titled with the contract's provider
 name) follow the same rules as for Kyverno bundles. A definition under
 `konstapel-kyverno/v1` is rejected. Only ValidatingPolicy is supported there.
 
+### Host-isolation bundle (registered, no release)
+
+`bundles/konstapel-host-isolation/definition.json` is the source definition of
+the bundle `konstapel-host-isolation`, version `0.1.0`. It has five
+single-validation checks for host namespaces, `hostPath` volumes and host
+ports. A keyless rule in `bundles/official-sources.yaml` names the bundle,
+and the Kyverno permission matrix covers its policies.
+
+**It has no release.** Nobody published, tagged or signed it. A release needs
+a separate dispatch of the release workflow after the owner authorizes it. See [host isolation](integration/host-isolation.md) for
+the checks and the partial OSCAL mappings.
+
 ### Trivy check bundle (unreleased)
 
 `bundles/konstapel-trivy-image-checks/definition.unreleased.json` is the source

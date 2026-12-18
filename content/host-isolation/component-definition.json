@@ -1,0 +1,283 @@
+{
+  "component-definition": {
+    "uuid": "31bdd7b9-2c63-534b-b426-391a47c30064",
+    "metadata": {
+      "title": "Konstapel host isolation bundle",
+      "last-modified": "2026-12-18T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.3",
+      "remarks": "Five single-validation host-isolation checks (expand-workload-policy-bundles, task 2.2). The mappings are partial, configuration-level evidence at the statements AC-6 ac-6_smt, CM-6 cm-6_smt.b and CM-7 cm-7_smt.b. They follow the reviewed text of the pinned NIST SP 800-53 Rev 5 catalog, and every control is in the Moderate baseline. The checks are independent and map separately, so the number of checks is not control credit."
+    },
+    "components": [
+      {
+        "uuid": "7cdc66aa-c3b5-577b-bd3d-26a2158c9e3d",
+        "type": "software",
+        "title": "Kubernetes workloads",
+        "description": "Linux workload host-access checks: partial, configuration-level technical evidence for AC-6, CM-6 and CM-7. No check, alone or combined, establishes full control or Moderate-baseline satisfaction.",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "disallow-host-network",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial CM-6 technical evidence: requires spec.hostNetwork of the Pod or template to be unset or false, so the workload keeps its own network namespace. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full CM-6 or Moderate-baseline satisfaction.",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "disallow-host-pid",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial AC-6 and CM-6 technical evidence: requires spec.hostPID of the Pod or template to be unset or false, so the workload does not share the host process namespace. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "disallow-host-ipc",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial AC-6 and CM-6 technical evidence: requires spec.hostIPC of the Pod or template to be unset or false, so the workload does not share the host IPC namespace. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "disallow-host-path",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial AC-6 and CM-6 technical evidence: rejects every hostPath volume of the Pod or template, whatever its path or type. Other volume types are out of this check. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "disallow-host-ports",
+            "remarks": "rule_set_4"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial CM-7 and CM-6 technical evidence: requires every hostPort of every container to be unset or 0. It does not assess the container ports, a Service or any network control. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full CM-7/CM-6 or Moderate-baseline satisfaction.",
+            "remarks": "rule_set_4"
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "afc3e3ad-e55b-5faf-9e5d-36b35bb24820",
+            "source": "../upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+            "props": [
+              {
+                "name": "Framework_Short_Name",
+                "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                "value": "nist_800_53"
+              }
+            ],
+            "description": "NIST r5",
+            "implemented-requirements": [
+              {
+                "uuid": "86fa8f3d-756b-5192-a31a-2652e85f3cde",
+                "control-id": "ac-6",
+                "description": "Partial technical evidence only; each mapped check is a separate, bounded observation.",
+                "statements": [
+                  {
+                    "statement-id": "ac-6_smt",
+                    "uuid": "59a29163-ab13-5f1e-9480-4995590f79f1",
+                    "description": "Least-privilege configuration evidence for host namespace and host filesystem access of workloads; partial coverage only.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-pid"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-ipc"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-path"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "18230ff3-7c32-51a2-bd29-4a9e882a2098",
+                "control-id": "cm-6",
+                "description": "Partial technical evidence only; each mapped check is a separate, bounded observation.",
+                "statements": [
+                  {
+                    "statement-id": "cm-6_smt.b",
+                    "uuid": "0158316b-ccd5-51d0-beae-0d3b07fc03b7",
+                    "description": "Implemented security configuration settings for host namespace, host filesystem and host port access of workloads; partial coverage only.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-network"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-pid"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-ipc"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-path"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-ports"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "4c1303aa-c0fc-539f-887a-f4be92b609f0",
+                "control-id": "cm-7",
+                "description": "Partial technical evidence only; each mapped check is a separate, bounded observation.",
+                "statements": [
+                  {
+                    "statement-id": "cm-7_smt.b",
+                    "uuid": "b72ee15b-da39-5968-9a30-245dd0f7f4fd",
+                    "description": "Restricted host port use by workloads; partial coverage only.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-ports"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "dd5a2b1e-a9a5-5480-9e41-908b9a6958ab",
+        "type": "validation",
+        "title": "konstapel-kyverno",
+        "description": "Kyverno policies.kyverno.io/v1 validation provider",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-network",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-network",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-network",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-pid",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-pid",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-pid",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-ipc",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-ipc",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-ipc",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-path",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-path",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-path",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-ports",
+            "remarks": "rule_set_4"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-ports",
+            "remarks": "rule_set_4"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",
+            "value": "disallow-host-ports",
+            "remarks": "rule_set_4"
+          }
+        ]
+      }
+    ]
+  }
+}

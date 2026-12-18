@@ -3,9 +3,12 @@
 This page tracks the host-isolation part (track 2) of the OpenSpec change
 `expand-workload-policy-bundles`. The status is partial. Task 2.1 adds the
 vendored upstream sources, five local checks and their Kyverno CLI tests.
-Packaging, OSCAL mappings, live Audit and Deny tests and the release have
-the status planned (tasks 2.2 to 2.4). No bundle, profile or binding can select these
-checks yet. See the
+Task 2.2 packages the checks as the bundle `konstapel-host-isolation` and adds
+the partial OSCAL mappings.
+
+The live Audit and Deny tests and the release have the status planned (tasks
+2.3 and 2.4). Nobody published the bundle, so no profile can pin it yet. See
+the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
 
 ## Checks
@@ -50,9 +53,13 @@ container, but the check also reads them. The other four checks read only
 fields of the Pod. Pod templates cannot have ephemeral containers.
 
 **Linux and Windows.** A Pod or template with `spec.os.name: windows` is
-outside the Linux scope. Each check then gives a raw `pass`. An assessment must
-record this result as not applicable, not as Linux coverage. The registration
-of the checks (task 2.2) must apply this rule.
+outside the Linux scope. Each check then gives a raw `pass`. Assessment
+records this result as not applicable, not as Linux coverage.
+
+The collector reads the rule from the captured policy. A validation that uses
+`variables.isWindowsPod` is Linux only, and all five checks do so. A test in
+`internal/collector` keeps this true. The bundle registers no other rule for
+Windows.
 
 A Pod or template without
 `spec.os.name` gets the Linux rules. This is a configuration convention. It
@@ -84,6 +91,8 @@ the [Linux hardening checks](linux-hardening.md).
 | `content/host-isolation/sources.json` | The source repository, revision, URLs, license, policy checksums and the checks that come from each source. |
 | `content/host-isolation/variants.json` | The local changes to each source, with the changed paths, the scope conventions and the strict defaults. |
 | `content/host-isolation/variants/` | The five checks. The annotations `compliance.erenius.io/variant-of` and `compliance.erenius.io/source-sha256` identify the source of each check. |
+| `content/host-isolation/component-definition.json` | The OSCAL component definition with the partial mappings. |
+| `content/host-isolation/provenance.json` | The provenance record of the bundle. |
 | `content/host-isolation/SHA256SUMS` | The checksums of all the preceding files. |
 
 The sources come from
@@ -116,10 +125,82 @@ descriptions and messages also change.
     content/upstream/kyverno/disallow-host-ports -type f | LC_ALL=C sort
   echo content/host-isolation/sources.json
   echo content/host-isolation/variants.json
+  echo content/host-isolation/component-definition.json
+  echo content/host-isolation/provenance.json
   find content/host-isolation/variants -type f | LC_ALL=C sort
 } | xargs sha256sum > content/host-isolation/SHA256SUMS
 sha256sum -c content/host-isolation/SHA256SUMS
 ```
+
+## Bundle
+
+`bundles/konstapel-host-isolation/definition.json` is the source
+definition of the bundle `konstapel-host-isolation`, version `0.1.0`. It uses
+the provider contract `konstapel-kyverno/v1` and the same minimum controller
+version as `konstapel-linux-hardening`, `0.2.0`. The bundle has five
+policies with one check each. The rule ID and the check ID of a policy are
+the name of the policy. The bundle has no parameter schema. The bundle
+carries the unchanged upstream sources, the licenses, the local CLI suites,
+the OSCAL component definition and the pinned NIST catalog and Moderate
+profile.
+
+A keyless rule in `bundles/official-sources.yaml` names the bundle. The
+[permission matrix](kyverno-permission-matrix.json) covers its five policies.
+A live run of `scripts/kyverno-permission-matrix.sh` on 2026-12-18 made that
+matrix. A test pins this state.
+
+The probe Pods in that run set no host setting. Thus the matrix shows the
+permission and readiness behavior of the policies. It does not show the
+result of each check.
+
+**The bundle has no release.** Nobody published, tagged or signed it. A
+release needs a separate dispatch of the release workflow after the owner
+authorizes it (task 2.4).
+
+The vendored bundle does not change. `content/SHA256SUMS` and the files that
+the released `konstapel-linux-hardening` versions pin keep their bytes.
+
+## OSCAL mappings
+
+The component definition maps each check to statements of the pinned NIST
+SP 800-53 Rev 5 catalog. Each control is in the Moderate baseline. A
+check never maps to a whole control. Each mapping is partial, configuration
+level evidence.
+
+| Check | `ac-6_smt` | `cm-6_smt.b` | `cm-7_smt.b` |
+| --- | --- | --- | --- |
+| `disallow-host-network` |  | yes |  |
+| `disallow-host-pid` | yes | yes |  |
+| `disallow-host-ipc` | yes | yes |  |
+| `disallow-host-path` | yes | yes |  |
+| `disallow-host-ports` |  | yes | yes |
+
+The reasons for the mappings are:
+
+- `ac-6_smt` (least privilege): a shared host process namespace, a shared
+  host IPC namespace or a `hostPath` volume gives a process more access than
+  the Pod needs.
+- `cm-6_smt.b` (implement the configuration settings): each check observes
+  one configuration setting of the workload.
+- `cm-7_smt.b` (restrict the use of ports): `disallow-host-ports` restricts
+  the use of ports of the node.
+
+The component definition does not map `disallow-host-network` to `ac-6_smt`
+or `cm-7_smt.b`. It does not map any check to `sc-7` or `sc-39`. The design
+names only least privilege, configuration and functionality restrictions as
+candidates. A later change can add other mappings after a review of the
+control text.
+
+Each rationale in the component definition states these limits:
+
+- The check reads the configuration of the workload. It does not observe the
+  state of the node or the runtime.
+- An explicit Windows workload is not applicable.
+- The check does not establish a full control or the Moderate baseline.
+
+The number of checks is not control credit. Each check keeps its own result.
+A mapping that several checks share does not multiply the credit of a
+control.
 
 ## Tests
 
@@ -136,6 +217,18 @@ sha256sum -c content/host-isolation/SHA256SUMS
 - Each check reads only its own host setting.
 - The match rules are the same as in the source. No check has a namespace,
   object or condition filter.
+- The bundle builds again to the same digests. It passes the shared content
+  validation, which resolves each control and statement in the packaged
+  catalog and Moderate profile.
+- The mappings equal the reviewed table. The shared validation rejects six
+  broken documents. Each one has a statement that is not in the catalog, a
+  statement of another control, or a control that is not in the catalog. The
+  others have a control outside the Moderate baseline, a check without a
+  `Check_Id`, or an undeclared rule.
+- The packaged checksum list matches the payload. The bundle carries the
+  files that `content/host-isolation/SHA256SUMS` pins with the same bytes.
+- The digest of the vendored bundle does not change.
+- The official sources name the bundle, and the permission matrix covers its policies.
 - The generated CLI fixtures are current. Each subject has one expected
   result for each check.
 
@@ -168,5 +261,8 @@ planned (task 2.3).
   access. It does not show the isolation of the running container.
 - Sysctls, `procMount`, volume types other than `hostPath` and Windows
   `hostProcess` containers are not in scope. Follow-up changes cover them.
-- The checks do not give full control coverage. The OSCAL mappings (task 2.2)
-  are partial.
+- The checks do not give full control coverage. The OSCAL mappings are
+  partial.
+- A `pass` result is configuration evidence. It is not evidence of the node
+  or the runtime. A missing, stale or ambiguous result stays incomplete. It is
+  never an inferred pass.

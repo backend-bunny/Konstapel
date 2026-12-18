@@ -70,7 +70,10 @@ policies=(content/upstream/kyverno/disallow-privileged-containers/disallow-privi
   content/linux-hardening/variants/disallow-privilege-escalation.yaml content/linux-hardening/variants/disallow-capabilities-strict.yaml
   content/linux-hardening/variants/require-run-as-nonroot.yaml content/linux-hardening/variants/restrict-seccomp-strict.yaml
   content/linux-hardening/variants/require-drop-all-capabilities.yaml content/linux-hardening/variants/restrict-added-capabilities.yaml
-  content/linux-hardening/variants/restrict-pod-seccomp-profile.yaml content/linux-hardening/variants/require-container-seccomp-profile.yaml)
+  content/linux-hardening/variants/restrict-pod-seccomp-profile.yaml content/linux-hardening/variants/require-container-seccomp-profile.yaml
+  content/host-isolation/variants/disallow-host-network.yaml content/host-isolation/variants/disallow-host-pid.yaml
+  content/host-isolation/variants/disallow-host-ipc.yaml content/host-isolation/variants/disallow-host-path.yaml
+  content/host-isolation/variants/disallow-host-ports.yaml)
 names=()
 for mode in Audit Deny; do
   ns=kpm-${mode,,}

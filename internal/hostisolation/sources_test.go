@@ -134,13 +134,14 @@ func vendoredFiles(t *testing.T, dir string) []string {
 	return files
 }
 
-// Every vendored file, the shared license, both inventories and the five
-// variants are pinned in content/host-isolation/SHA256SUMS, and nothing else
-// is: the list is the closed set of host-isolation content.
+// Every vendored file, the shared license, both inventories, the five
+// variants, the component definition and the bundle provenance are pinned in
+// content/host-isolation/SHA256SUMS, and nothing else is: the list is the
+// closed set of host-isolation content.
 func TestChecksumsCoverExactlyTheHostIsolationContent(t *testing.T) {
 	s := loadSources(t)
 	sums := sumsFile(t, checksumsFile)
-	want := []string{s.License.File, sourcesFile, variantsFile}
+	want := []string{s.License.File, sourcesFile, variantsFile, "content/host-isolation/component-definition.json", "content/host-isolation/provenance.json"}
 	for _, src := range s.Sources {
 		want = append(want, vendoredFiles(t, src.VendoredPath)...)
 	}
