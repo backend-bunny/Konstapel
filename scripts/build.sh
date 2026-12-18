@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# `scripts/build.sh archives [DIR]` builds the four native archives instead
+# (scripts/package-archives.sh).
+if [ "${1:-}" = archives ]; then
+  exec bash scripts/package-archives.sh "${2:-bin/archives}"
+fi
 sh scripts/check-version.sh
 version=$(cat VERSION)
 mkdir -p bin

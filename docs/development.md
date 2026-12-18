@@ -31,7 +31,7 @@ devbox run -- task check
 
 | Task | Behavior |
 | --- | --- |
-| `task build` | Build the runner and C2P provider, including the provider manifests. |
+| `task build [-- archives [DIR]]` | Build the runner, the plugin and the C2P provider, including the provider manifests. With `-- archives`, build and check the four [native archives](#native-archives) in `DIR` (default `bin/archives`). |
 | `task test [PACKAGES="./a ./b"] [PARTS=go,python]` | Run the Go tests (all packages, or only `PACKAGES`). They include the real provider handshake and the saved-evidence checks. Run the independent external-provider example module through `scripts/examples/external-provider.sh`. This covers tidiness, `gofmt`, `go vet`, its tests and the commands of the documented [quickstart](integration/external-provider-quickstart.md). Run the CI decision tests and the shell logging regression tests. Evaluate the documented Prometheus queries and the starter alerts that Helm renders (`promtool check rules`, `promtool test rules`). Use the promtool image that is pinned by digest (`scripts/promtool.sh`). |
 | `task lint` | Check Go formatting, `go vet`, generated API files, Helm chart metadata, versions and values-schema fixtures (`scripts/charts/check.sh`), and shell syntax. |
 | `task docs:preview [PORT=3000]` | Check the LikeC4 architecture model. Build the Docusaurus documentation site with the pinned Devbox Node runtime and the frozen `site/package-lock.json`. Serve the site at `http://127.0.0.1:PORT/Konstapel/`. The output stays in ignored directories. |
@@ -239,9 +239,17 @@ The tests of `internal/usercmd/status_report_test.go` examine the text and JSON 
 
 Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
 
+## Native archives
+
+`task build -- archives` runs `scripts/package-archives.sh`. It builds the archives for linux and darwin, each for amd64 and arm64. The build uses `CGO_ENABLED=0` and the pinned Go of Devbox. It does not need a C toolchain or a runner of the target platform. A build is not evidence that a target runs. Task 3.3 of the plugin change adds the native smoke checks.
+
+The archive `konstapel_<version>_<os>_<arch>.tar.gz` has one directory with the same name. The directory has `bin/konstapel`, `bin/kubectl-konstapel`, `share/konstapel/content`, `LICENSE` and `NOTICE`. The content is the vendored content with its `SHA256SUMS`. See [Installation layout](policy-preview.md#installation-layout-and-vendored-content). The `<version>` is the content of the `VERSION` file. The same commit gives the same archives.
+
+The script checks each archive after it writes the archive. It checks the file names, the program permissions, the content against the repository and against `SHA256SUMS`, and the version in both programs. For the platform of the host, it runs both programs. They must print the same version. The script does not make checksums or attestations of the archives.
+
 ## Nix package
 
-The `flake.nix` file builds the `konstapel` command-line interface as a Nix package. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
+The `flake.nix` file builds the `konstapel` and `kubectl-konstapel` programs as one Nix package. The package has the same layout as a native archive: `bin/konstapel`, `bin/kubectl-konstapel` and `share/konstapel/content`. The build verifies the content against `SHA256SUMS` before it installs the content. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
 
 To build the package, run `nix build github:backend-bunny/Konstapel`. The flake also gives the overlay `overlays.default`, which adds `konstapel` to `pkgs`.
 
