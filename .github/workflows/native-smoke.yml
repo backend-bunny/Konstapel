@@ -46,6 +46,7 @@ jobs:
           path: ${{ runner.temp }}/smoke
           retention-days: 3
           if-no-files-found: error
+          include-hidden-files: true
   smoke:
     needs: build
     name: smoke (${{ matrix.target }})
