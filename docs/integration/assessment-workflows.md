@@ -176,8 +176,8 @@ A named view does not need the `list` permission. A ClusterRole with
 [status reader roles](../examples/status/reader-rbac.yaml) are examples of
 these permissions. The `konstapel-compliance-viewer` role gives the binding
 permissions, but not the run permission. The `konstapel-assessment-operator`
-role gives the run permission. It also gives permission to create and delete
-runs.
+role gives the run permission. It also gives the `create` and `delete`
+permissions on runs.
 
 If a read fails, the output keeps the information that the command read. The
 output shows the error, and the command exits with status 1. The error is one
