@@ -73,6 +73,7 @@ tasks:
       - kyverno test content/upstream/kyverno --require-tests --remove-color
       - kyverno test testdata/linux-hardening --require-tests --remove-color
       - kyverno test testdata/host-isolation --require-tests --remove-color
+      - kyverno test testdata/image-sources --require-tests --remove-color
       - kyverno test testdata/targeting/rendered --require-tests --remove-color
 
   deps:check:
