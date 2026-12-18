@@ -283,9 +283,18 @@ func grafanaObjects(chartNS, image, sidecarImage, browserImage, adminPassword st
 		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "obs-grafana-sidecar", Namespace: chartNS},
 			RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: "obs-grafana-sidecar"},
 			Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: grafanaNS, Name: "grafana"}}},
+		// The file provider must poll. With updateIntervalSeconds of 10 or
+		// less, Grafana (13.4.0, pkg/services/provisioning/dashboards
+		// FileReader.pollChanges) replaces polling with an fsnotify watch and
+		// never rescans on a timer. The sidecar creates the folder directory
+		// and writes the files into it at once, and a file written before the
+		// watch covers that directory (or between the startup walk and the
+		// watch) sends no event that Grafana sees. The dashboard then stays 404
+		// for the life of the pod. Above 10, Grafana walks the directory on
+		// every tick, so a missed write is loaded at the next tick.
 		&corev1.ConfigMap{ObjectMeta: meta("grafana-provisioning"), Data: map[string]string{
 			"datasources.yaml": "apiVersion: 1\ndatasources:\n- name: Konstapel Prometheus\n  uid: " + grafanaDSUID + "\n  type: prometheus\n  access: proxy\n  url: http://prometheus-operated.obs-monitoring.svc:9090\n  isDefault: false\n",
-			"providers.yaml":   "apiVersion: 1\nproviders:\n- name: sidecar\n  type: file\n  disableDeletion: false\n  updateIntervalSeconds: 5\n  allowUiUpdates: false\n  options:\n    path: /var/lib/grafana-dashboards\n    foldersFromFilesStructure: true\n",
+			"providers.yaml":   "apiVersion: 1\nproviders:\n- name: sidecar\n  type: file\n  disableDeletion: false\n  updateIntervalSeconds: 15\n  allowUiUpdates: false\n  options:\n    path: /var/lib/grafana-dashboards\n    foldersFromFilesStructure: true\n",
 		}},
 		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "grafana", Namespace: grafanaNS, Labels: map[string]string{"app": "grafana"}},
 			Spec: corev1.PodSpec{ServiceAccountName: "grafana", SecurityContext: podSec,
