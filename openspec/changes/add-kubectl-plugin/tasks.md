@@ -24,7 +24,7 @@
   <!-- agent: tier=deep risk=high reason="Bundle content integrity and trusted source resolution" -->
 - [x] 3.2 Extend existing build helpers to produce both binaries and four native archives with matching content. Align the existing Nix package. Verify archive contents, version identity and Nix installation layout, and document supported platforms and removal steps without adding redundant Task wrappers.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 3.3 Add native installation/help/version and offline replay smoke checks for all four targets, plus representative preview and evidence plugin flows through existing Linux acceptance workflows. Verify standalone execution with kubectl absent and record the commands and runner coverage in development guidance.
+- [x] 3.3 Add native installation/help/version and offline replay smoke checks for all four targets, plus representative preview and evidence plugin flows through existing Linux acceptance workflows. Verify standalone execution with kubectl absent and record the commands and runner coverage in development guidance. Validated at b138c51 in PR #712: `native-smoke` run 50383333923 (four native jobs) and `test` run 50383333705 (bundles and assessments live groups) green.
   <!-- agent: tier=standard risk=medium -->
 
 ## 4. Release integration

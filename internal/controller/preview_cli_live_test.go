@@ -668,6 +668,12 @@ func TestLivePolicyPreviewCLI(t *testing.T) {
 		"-o", bin, "../../cmd/konstapel").CombinedOutput(); err != nil {
 		t.Fatalf("build konstapel: %v\n%s", err, out)
 	}
+	// The kubectl plugin entry point, built the same way.
+	pluginBin := filepath.Join(work, "kubectl-konstapel")
+	if out, err := exec.CommandContext(l.ctx, "go", "build", "-mod=readonly", "-ldflags", "-X main.version="+strings.TrimSpace(string(ver)),
+		"-o", pluginBin, "../../cmd/kubectl-konstapel").CombinedOutput(); err != nil {
+		t.Fatalf("build kubectl-konstapel: %v\n%s", err, out)
+	}
 	contentRoot, err := filepath.Abs("../../content")
 	if err != nil {
 		t.Fatal(err)
@@ -715,6 +721,19 @@ spec:
 	}
 	if res := s.run("no-op-fail-on-impact", kc[full], "-f", restateDeny, "--format", "json", "--fail-on-impact"); res.code != 0 {
 		t.Fatalf("no-op with --fail-on-impact: exit %d", res.code)
+	}
+
+	// Task 3.3: the plugin entry point gives the same preview results, with
+	// the same documented reads only, for a no-op and for an impact.
+	plugin := *s
+	plugin.bin = pluginBin
+	if res := plugin.run("plugin-no-op", kc[full], "-f", restateDeny, "--format", "json"); res.code != noop.code ||
+		res.report.Complete != noop.report.Complete || res.report.ImpactCount != noop.report.ImpactCount ||
+		res.report.Observation.Captures != noop.report.Observation.Captures {
+		t.Fatalf("plugin no-op differs from the standalone preview: %s", res.stdout)
+	}
+	if res := plugin.run("plugin-selector-fail-on-impact", kc[full], "-f", moveDeny, "--format", "json", "--fail-on-impact"); res.code != 2 || !res.report.Complete || res.report.ImpactCount == 0 {
+		t.Fatalf("plugin selector change with --fail-on-impact: exit %d: %s", res.code, res.stdout)
 	}
 
 	// Namespace expansion and removal: Deny moves from prod to staging.

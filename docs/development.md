@@ -241,11 +241,48 @@ Keep the same flags, defaults, output and exit statuses for each entry point. Th
 
 ## Native archives
 
-`task build -- archives` runs `scripts/package-archives.sh`. It builds the archives for linux and darwin, each for amd64 and arm64. The build uses `CGO_ENABLED=0` and the pinned Go of Devbox. It does not need a C toolchain or a runner of the target platform. A build is not evidence that a target runs. Task 3.3 of the plugin change adds the native smoke checks.
+`task build -- archives` runs `scripts/package-archives.sh`. It builds the archives for linux and darwin, each for amd64 and arm64. The build uses `CGO_ENABLED=0` and the pinned Go of Devbox. It does not need a C toolchain or a runner of the target platform. A build is not evidence that a target runs. The [native smoke checks](#native-smoke-checks) run each archive on its own platform.
 
 The archive `konstapel_<version>_<os>_<arch>.tar.gz` has one directory with the same name. The directory has `bin/konstapel`, `bin/kubectl-konstapel`, `share/konstapel/content`, `LICENSE` and `NOTICE`. The content is the vendored content with its `SHA256SUMS`. See [Installation layout](policy-preview.md#installation-layout-and-vendored-content). The `<version>` is the content of the `VERSION` file. The same commit gives the same archives.
 
 The script checks each archive after it writes the archive. It checks the file names, the program permissions, the content against the repository and against `SHA256SUMS`, and the version in both programs. For the platform of the host, it runs both programs. They must print the same version. The script does not make checksums or attestations of the archives.
+
+## Native smoke checks
+
+`scripts/native-smoke.sh` checks that an installed archive runs on the platform of the host. The script does not need Go, Devbox or kubectl for the `check` mode. It needs a POSIX shell, `tar` and a SHA-256 tool.
+
+To check the archive of your host, run these commands:
+
+```sh
+devbox run -- task build -- archives
+devbox run -- scripts/native-smoke.sh check
+```
+
+The first command writes the archives to `bin/archives`. The second command writes a frozen replay package, extracts the archive for your host, and runs the checks. To use an existing package, run `scripts/native-smoke.sh check ARCHIVE_DIR PACKAGE_DIR`. To write only the package, run `devbox run -- scripts/native-smoke.sh package /new/absolute/dir`. The package comes from the test `TestWriteReplaySmokePackage`, which exports the saved capture of `testdata/assessments/kyverno-1.19.2-background` with frozen evaluation inputs.
+
+The check extracts the archive to a relocated prefix with a space in its name. It runs both programs with an empty `PATH`, a new `HOME`, no kubeconfig and a working directory outside the source tree. For this reason kubectl is absent. The check fails if any of these conditions is false:
+
+- `konstapel version` and `kubectl-konstapel version` print the same text, and the text contains the content of `VERSION`.
+- `kubectl-konstapel --help` lists `preview`, `evidence`, `replay`, `status` and `version`.
+- `preview`, `evidence`, `replay` and `status` print a usage text for `-h` in both programs. The check does not use the exit status of `-h`.
+- `kubectl-konstapel` rejects an unknown command.
+- The packaged content in `share/konstapel/content` matches its `SHA256SUMS`.
+- `replay --package` exits with status 0 in both programs. The reports show `Recomputed` and `equivalent: true`, and the two reports are the same.
+
+The replay reads only the package. It does not read the packaged content. The content check shows that the archive has complete content at the relocated prefix. The preview commands that read the packaged content need a cluster. The Linux acceptance workflows run them (see below).
+
+The `native-smoke` workflow runs the check on four runners. One Linux job builds the archives and the package with the pinned tools, and it uploads them as one workflow artifact. Each target job downloads the artifact, checks that the runner has the platform of the target, and runs `scripts/native-smoke.sh check`.
+
+| Target | Runner label | Coverage |
+| --- | --- | --- |
+| `linux/amd64` | `ubuntu-26.04` | Native run |
+| `linux/arm64` | `ubuntu-24.04-arm` | Native run |
+| `darwin/amd64` | `macos-15-intel` | Native run |
+| `darwin/arm64` | `macos-15` | Native run |
+
+The runner labels are the labels of the GitHub-hosted runners at the time of writing. Change a label in `.github/workflows/native-smoke.yml` if GitHub retires it. A job fails if the runner platform differs from the target, so a wrong label cannot report a false pass.
+
+The plugin flows that need a cluster run in the existing Linux acceptance groups, without a new cluster. `TestLivePolicyPreviewCLI` in the `bundles` group runs a no-op preview and an impact preview through `kubectl-konstapel`. It compares them with the standalone preview, and it checks the same documented reads. `TestLiveSupportingEvidenceAcceptance` in the `assessments` group reads a registered evidence record through `kubectl-konstapel evidence status`. These tests build the plugin with `go build` and call it by path. They do not use a real kubectl. The status flows through a real kubectl are in task 2.3.
 
 ## Nix package
 
