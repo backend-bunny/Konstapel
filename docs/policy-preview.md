@@ -355,6 +355,14 @@ bin/konstapel preview --before previous.yaml -f proposed.yaml \
 
 Run `kubectl konstapel version` or `konstapel version` to show the version. Both programs show the same text for the same build. The plugin does not change the credentials, the permissions or the evidence behavior. The plugin uses the kubeconfig of the caller, as the standalone program does.
 
+The two programs select the credentials in the same way. Write `--kubeconfig` and `--context` after the command name. If you do not write `--kubeconfig`, the command uses the `KUBECONFIG` variable, and then `~/.kube/config`. Kubectl gives its environment to the plugin, so `KUBECONFIG` has the same effect. Kubectl does not accept a flag before the plugin name. For example, `kubectl --context lab konstapel preview` fails, and the plugin does not start.
+
+If the kubeconfig user has an impersonation user (`as`), the commands send their requests as that user. The commands do not have the kubectl flags `--namespace`, `--as`, `--token` or `--server`. These flags cause a flag error before the command sends a request. The namespace of the kubeconfig context has no effect.
+
+The plugin preview sends only discovery, `get` and `list` requests, as the standalone preview does. If the selected identity does not have a permission, the preview is incomplete and exits with status 1. The preview does not use other credentials or an in-cluster ServiceAccount. The `replay` command reads only local files and sends no request. It does not have a kubeconfig flag.
+
+The plugin uses the same RBAC roles as the standalone program. It does not add a role or a permission.
+
 ## Rendered-input model
 
 The caller renders the compliance configuration (Helm, Kustomize, or by hand)

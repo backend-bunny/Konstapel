@@ -6,7 +6,7 @@
   <!-- agent: tier=deep risk=high reason="Preserve caller authorization and evidence handling during command extraction" -->
 - [x] 1.2 Add the thin kubectl entry point, root help and matching version output. Verify supported-command parity and rejection of service/prototype/unknown commands without startup side effects, and real kubectl discovery from PATH. Add interactive and standalone CI examples with existing flag meanings.
   <!-- agent: tier=standard risk=medium -->
-- [ ] 1.3 Verify caller context and credentials, preview read-only requests, offline replay and separate evidence-service authorization through both entry points. Add negative access tests and document that attachment scope and RBAC are unchanged.
+- [x] 1.3 Verify caller context and credentials, preview read-only requests, offline replay and separate evidence-service authorization through both entry points. Add negative access tests and document that attachment scope and RBAC are unchanged.
   <!-- agent: tier=deep risk=high reason="Authentication and document disclosure boundaries" -->
 
 ## 2. Read-only status views
