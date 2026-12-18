@@ -1046,11 +1046,19 @@ func (m *obsRun) bindingValues(metric string) map[string]float64 {
 // the creation time is already exposed.
 var handoverMetrics = []string{"konstapel_binding_created_timestamp_seconds", "konstapel_binding_target_namespaces", "konstapel_binding_assessment_interval_seconds"}
 
-// leaderKilled (6.3) force-deletes the leader pod while a run is in
-// flight: a surviving replica takes the Lease, reconstructs and becomes the
-// only owner; every binding is exposed once with the same values; the
-// killed pod's series are gone, the other replica exposes no summaries and
-// zero counters; and the run completes.
+// leaderKilled (6.3) force-deletes the leader pod and requests a run
+// during the handover: a surviving replica takes the Lease, reconstructs
+// and becomes the only owner; every binding is exposed once with the same
+// values; the killed pod's series are gone, the other replica exposes no
+// summaries and zero counters; and the successor completes the run.
+//
+// The run is created only after the killed leader's container stopped. A
+// run that the leader starts before it dies stages its capture in that
+// pod's emptyDir and truthfully ends CaptureLost under the successor
+// (add-controller-high-availability 4.2, asserted by
+// TestLiveHelmFailoverTraffic); creating it before the kill made the
+// outcome depend on whether the leader admitted and started the run in the
+// moments before the deletion.
 func (m *obsRun) leaderKilled() {
 	l, t := m.l, m.l.t
 	t.Helper()
@@ -1058,9 +1066,15 @@ func (m *obsRun) leaderKilled() {
 	for _, metric := range handoverMetrics {
 		before[metric] = m.bindingValues(metric)
 	}
-	run := l.createRun(obsAudit, "obs-audit-handover")
 	killed, follower := l.killLeader(m.ns)
 	start := time.Now()
+	// No leader process now runs that could start it; the successor
+	// executes it whether or not it already holds the Lease.
+	leaseHolder := ""
+	if lease := l.lease(m.ns); lease != nil && lease.Spec.HolderIdentity != nil {
+		leaseHolder = *lease.Spec.HolderIdentity
+	}
+	run := l.createRun(obsAudit, "obs-audit-handover")
 	// On this single-node cluster the Deployment's replacement pod can win
 	// the expired Lease before the surviving follower; either is a valid
 	// successor, and neither has led before.
@@ -1114,7 +1128,7 @@ func (m *obsRun) leaderKilled() {
 	lease := l.lease(m.ns)
 	l.record("leader-killed", map[string]any{"killed": killed, "successor": successor, "survivingFollower": follower, "otherReplica": replacement, "leaseTakenAfterSeconds": leased.Seconds(),
 		"soleOwnerAfterSeconds": (leased + owned).Seconds(), "leaseTransitions": transitions(lease),
-		"runCompleted": done.Name, "valuesUnchanged": before})
+		"runCompleted": done.Name, "leaseHolderAtRunCreation": leaseHolder, "valuesUnchanged": before})
 }
 
 // noLeader (6.2 availability, 6.3 restart) removes the controller's Lease
