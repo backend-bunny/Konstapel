@@ -314,7 +314,9 @@ A report without findings is not proof of ASD-STE100 compliance. A reviewer must
 
 Renovate uses its Go, Devbox, GitHub Actions and npm managers. It also uses custom extraction for the runtime chart and checksum, the images that are pinned by digest, and the Devbox installer and schema version.
 
-Renovate groups Go modules, the Go toolchain, development tools and Actions separately. Its npm manager covers only `site/`. It updates `package.json` and the lockfile together in three groups, and it opens major updates as separate PRs. The three groups are the Docusaurus packages (which must share a version), LikeC4 with React and React DOM, and other minor and patch updates. A peer dependency couples LikeC4, React and React DOM.
+Renovate groups Go modules, the Kubernetes Go modules, the Go toolchain, development tools and Actions separately. The Kubernetes group contains the `k8s.io` modules, `sigs.k8s.io/controller-runtime` and the `sigs.k8s.io` libraries that the `k8s.io` modules pin. These modules must move together. When a Kubernetes update fails, the other Go updates can continue.
+
+The npm manager of Renovate covers only `site/`. It updates `package.json` and the lockfile together in three groups, and it opens major updates as separate PRs. The three groups are the Docusaurus packages (which must share a version), LikeC4 with React and React DOM, and other minor and patch updates. A peer dependency couples LikeC4, React and React DOM.
 
 Every update PR, like any PR, builds the site and checks its links in the `checks` job. `task deps:check` fails when a manifest pin and the lockfile disagree or when a pin is a range. Some updates need a release from the Dependency Dashboard before Renovate opens their update PRs. These are the updates of C2P integration, the Kyverno runtime, the Trivy Operator runtime and the Kubernetes test environment. All updates need review. Automerge is disabled. Lockfile maintenance runs weekly before 06:00 Monday, Europe/Stockholm.
 
@@ -360,6 +362,27 @@ The holds of x/crypto, sigstore/sigstore, x/net and prometheus/common no longer 
 2. Bump the held set together. Use x/crypto 0.59.0 or newer, sigstore/sigstore 1.11.x, prometheus/common 0.74.0, x/net 0.62.0 and its x/sys, x/term and x/text. Then run `go mod tidy`.
 3. Bump sigstore-go 1.4.0 with rekor 1.5.5, rekor-tiles 2.4.0 and timestamp-authority 2.2.0. Move both Trillian images (tag and digest in `scripts/runtime.env`) to Trillian 1.8.0. Run the opt-in Sigstore stack suite and the live acceptance groups.
 4. Run `task check`, `task image:build` and `task image:test`. Then remove the holds from `renovate.json` and from this section.
+
+### Kubernetes Go module hold
+
+A rule in `renovate.json` holds the `k8s.io` staging modules below v0.38.0. These modules have the Kubernetes minor version, for example `k8s.io/api`, `k8s.io/apimachinery`, `k8s.io/apiserver`, `k8s.io/client-go` and `k8s.io/apiextensions-apiserver`. A second rule holds `sigs.k8s.io/controller-runtime` below v0.26.0. The `k8s.io/klog`, `k8s.io/utils` and `k8s.io/kube-openapi` modules have their own version series, and the rule does not hold them.
+
+These are the reasons for the hold:
+
+- Each minor version of controller-runtime supports one minor version of the `k8s.io` modules. The [compatibility table of controller-runtime](https://github.com/kubernetes-sigs/controller-runtime#compatibility) gives v0.25 for `k8s.io` v0.37 and v0.26 for `k8s.io` v0.38.
+- On 2026-12-18, the latest controller-runtime release is v0.25.3. Its `go.mod` file uses `k8s.io` v0.37.0. No v0.26 release is available.
+- The runtime pin is the Kyverno chart 3.9.2 with Kyverno v1.19.2. Kyverno v1.19.2 uses `k8s.io` v0.36.3 and controller-runtime v0.24.1. Kyverno v1.20.0 uses `k8s.io` v0.37.1 and controller-runtime v0.25.2. No Kyverno release uses `k8s.io` v0.38.
+- With `k8s.io` v0.38.0, `go vet` fails in `api/v1alpha1/binding_scan_test.go` (Renovate pull request 680). A change to the test helper for the `NamedExpressionAccessor` interface alone does not show that the modules are compatible.
+
+Examine the hold again when controller-runtime releases a v0.26 version that uses `k8s.io` v0.38. Then do these steps:
+
+1. Examine the `go.mod` file of that controller-runtime release and of the Kyverno release that the runtime pin uses.
+2. Remove the two hold rules from `renovate.json`. Renovate then opens one pull request for the Kubernetes group.
+3. Make sure that the pull request moves all `k8s.io` staging modules and controller-runtime together.
+4. Change the test helpers to the new interfaces. Do not remove or weaken a test.
+5. Run `task check`.
+6. Run all `acceptance-live (<group>)` jobs and the `acceptance` job in CI before merge.
+7. Remove this section.
 
 Renovate excludes vendored content, historical evidence and OpenSpec artifacts. Refresh policies, mappings and NIST content through their reviewed content-update workflow, with new provenance and checksums and the relevant assessments. Do not rewrite old validation results to describe a new dependency version.
 
