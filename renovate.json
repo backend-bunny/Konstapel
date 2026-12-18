@@ -110,6 +110,46 @@
     },
     {
       "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "k8s.io/**",
+        "sigs.k8s.io/controller-runtime",
+        "sigs.k8s.io/structured-merge-diff/**",
+        "sigs.k8s.io/json",
+        "sigs.k8s.io/randfill",
+        "sigs.k8s.io/apiserver-network-proxy/**"
+      ],
+      "groupName": "Kubernetes Go modules",
+      "description": "The k8s.io staging modules (api, apimachinery, apiserver, client-go, apiextensions-apiserver and their indirect component-base and streaming), controller-runtime and the sigs.k8s.io libraries that they pin must move together; each controller-runtime minor supports exactly one k8s.io minor. Keep them out of the general Go modules group so that one Kubernetes minor bump does not block other Go updates",
+      "semanticCommitType": "fix",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "k8s.io/*",
+        "!k8s.io/klog/**",
+        "!k8s.io/utils",
+        "!k8s.io/kube-openapi"
+      ],
+      "description": "Temporary (Kubernetes hold): keep the versioned k8s.io staging modules on v0.37 (klog, utils and kube-openapi are versioned independently and stay unheld). The latest controller-runtime release, v0.25.3, is built and tested on k8s.io v0.37 and its compatibility table supports one k8s.io minor per controller-runtime minor (v0.38 needs v0.26, unreleased on 2026-12-18). Kyverno v1.19.2 (chart 3.9.2) and v1.20.0 also build on k8s.io v0.36/v0.37. Revisit when controller-runtime publishes a v0.26.x release on k8s.io v0.38; lift together with the controller-runtime hold (docs/development.md 'Kubernetes Go module hold')",
+      "allowedVersions": "<0.38.0"
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepNames": [
+        "sigs.k8s.io/controller-runtime"
+      ],
+      "description": "Temporary (Kubernetes hold): controller-runtime v0.26 requires k8s.io v0.38 (see the k8s.io hold); lift both holds together",
+      "allowedVersions": "<0.26.0"
+    },
+    {
+      "matchManagers": [
         "devbox"
       ],
       "groupName": "development tools",
