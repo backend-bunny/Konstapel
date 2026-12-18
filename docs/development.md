@@ -227,6 +227,10 @@ The `cmd/kubectl-konstapel` entry point supports only the user commands, `help` 
 
 The test `TestKubectlDiscoversThePlugin` builds the plugin, puts it in `PATH` and runs the real kubectl. The Devbox environment provides kubectl. The test fails in CI when kubectl is absent. `task build` builds the plugin with `bin/konstapel`. There is no separate Task for it.
 
+The tests `TestPreviewCallerAccess`, `TestEvidenceCallerAccess` and `TestReplayIsOffline` in `cmd/kubectl-konstapel` build the two programs. They run each case through `konstapel`, `kubectl-konstapel` and the real kubectl. A test API server authenticates bearer tokens and uses the RBAC roles of `config/rbac` and of the preview reader example. The download service of the evidence test has its own service tokens. The tests compare the exit status, the output and the API requests of the three runs.
+
+The tests also make sure that preview sends only reads and that replay sends no request. A denied or missing credential does not cause a fallback to other credentials.
+
 Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
 
 ## Nix package
