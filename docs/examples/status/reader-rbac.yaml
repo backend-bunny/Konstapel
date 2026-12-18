@@ -1,0 +1,40 @@
+# Read-only access for `konstapel status` and `kubectl konstapel status`
+# (docs/integration/assessment-workflows.md, "Status from the command line").
+# Bind it with a ClusterRoleBinding to the platform people or CI identities
+# that read status; the command uses their own kubeconfig credentials.
+#
+# Only get and list of the two cluster-scoped resources that status reads.
+# No watch, no write verbs, no Secrets, no download attributes
+# (assessmentruns/download) and no AssessmentRequests. Status sends no
+# discovery request.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: konstapel-status-reader
+  labels:
+    app.kubernetes.io/part-of: konstapel
+rules:
+  # list: the overview (`status`). get: the binding view (`status binding NAME`).
+  - apiGroups: [compliance.erenius.io]
+    resources: [compliancebindings]
+    verbs: [get, list]
+  # get: the runs that a binding status references, and the run view
+  # (`status run NAME`).
+  - apiGroups: [compliance.erenius.io]
+    resources: [assessmentruns]
+    verbs: [get]
+---
+# Optional, narrower: the binding view of named bindings only, without the
+# overview. Replace the names with your bindings. AssessmentRun names are
+# generated, so a run get usually needs the run rule above without names.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: konstapel-status-binding-reader
+  labels:
+    app.kubernetes.io/part-of: konstapel
+rules:
+  - apiGroups: [compliance.erenius.io]
+    resources: [compliancebindings]
+    resourceNames: [deny-prod]
+    verbs: [get]

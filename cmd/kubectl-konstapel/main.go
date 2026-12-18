@@ -1,6 +1,6 @@
 // Command kubectl-konstapel is the kubectl plugin entry point. kubectl runs
 // it for "kubectl konstapel ..." when it is on PATH. It dispatches only the
-// user commands (preview, evidence and replay) of internal/usercmd and
+// user commands (preview, evidence, replay and status) of internal/usercmd and
 // imports no controller, provider or prototype code, so no command of it
 // starts a service or reads a cluster before a user command runs.
 package main

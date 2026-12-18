@@ -11,7 +11,7 @@
 
 ## 2. Read-only status views
 
-- [ ] 2.1 Implement bounded caller-authorized overview and named binding/run reads in the shared command package. Verify least-privilege named gets, Forbidden/NotFound/timeout errors, UID replacement and absence of writes, provider calls or document downloads. Document required get/list permissions and cluster scope.
+- [x] 2.1 Implement bounded caller-authorized overview and named binding/run reads in the shared command package. Verify least-privilege named gets, Forbidden/NotFound/timeout errors, UID replacement and absence of writes, provider calls or document downloads. Document required get/list permissions and cluster scope.
   <!-- agent: tier=deep risk=high reason="Caller authorization and cross-resource identity boundaries" -->
 - [ ] 2.2 Implement text and versioned JSON status reports with explicit query completeness and 0/1 exit semantics. Test missing/current/historical evidence, stale generations, elapsed expiry, unavailable counts, independent scan/publication states and output failures. Document both entry points and that query success is not a compliance verdict.
   <!-- agent: tier=standard risk=medium -->

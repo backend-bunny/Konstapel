@@ -38,7 +38,7 @@ func TestRootHelp(t *testing.T) {
 		if code != 0 || errOut != "" || !strings.Contains(out, "Usage: kubectl konstapel <command>") {
 			t.Errorf("%s: exit %d stdout %q stderr %q", arg, code, out, errOut)
 		}
-		for _, c := range []string{"preview", "evidence", "replay"} {
+		for _, c := range []string{"preview", "evidence", "replay", "status"} {
 			if !strings.Contains(out, c) {
 				t.Errorf("%s: help lacks %s", arg, c)
 			}
@@ -67,6 +67,10 @@ func TestUserCommandParity(t *testing.T) {
 		{"evidence"},
 		{"evidence", "help"},
 		{"evidence", "bogus"},
+		{"status", "help"},
+		{"status", "-h"},
+		{"status", "bogus"},
+		{"status", "run"},
 	} {
 		code, out, errOut := invoke(args...)
 		var dOut, dErr bytes.Buffer
