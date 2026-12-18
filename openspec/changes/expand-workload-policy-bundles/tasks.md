@@ -15,7 +15,7 @@ Tracks 1, 2 and 3 can progress independently. Track 1 must not wait for new bund
 
 - [x] 2.1 Vendor immutable modern upstream candidates and create five separate single-validation host checks with provenance/licenses and strict scope; add CLI/static tests for omitted/false/zero values, violations, supported templates and applicable container forms, and document Linux/Windows conventions and no hidden namespace exclusions.
   <!-- agent: tier=deep risk=high reason="Admission boundaries and policy source integrity" -->
-- [ ] 2.2 Register and package host checks through existing provider/content seams, author precise partial OSCAL mappings and validate catalog statements/Moderate membership; verify generated schemas, checksums, digest identity and that existing bundle/vendored output is unchanged, and document configuration-evidence limits.
+- [x] 2.2 Register and package host checks through existing provider/content seams, author precise partial OSCAL mappings and validate catalog statements/Moderate membership; verify generated schemas, checksums, digest identity and that existing bundle/vendored output is unchanged, and document configuration-evidence limits.
   <!-- agent: tier=standard risk=medium -->
 - [ ] 2.3 Add required live Audit/background and Deny matrices: all-pass, each sole failure, all-fail and mixed failures; assert exact independently attributable outcomes for every selected check on stable subjects and applicable ephemeral updates, export/replay frozen OSCAL, and retain missing/stale negative cases. Any #362-style sibling gap blocks completion.
   <!-- agent: tier=deep risk=high reason="Independent producer evidence and admission behavior" -->

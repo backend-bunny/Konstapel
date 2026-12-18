@@ -1,0 +1,454 @@
+{
+  "name": "konstapel-host-isolation",
+  "version": "0.1.0",
+  "source": {
+    "repository": "https://github.com/backend-bunny/Konstapel"
+  },
+  "policies": [
+    {
+      "name": "disallow-host-network",
+      "path": "content/host-isolation/variants/disallow-host-network.yaml",
+      "checks": [
+        {
+          "ruleID": "disallow-host-network",
+          "checkID": "disallow-host-network"
+        }
+      ]
+    },
+    {
+      "name": "disallow-host-pid",
+      "path": "content/host-isolation/variants/disallow-host-pid.yaml",
+      "checks": [
+        {
+          "ruleID": "disallow-host-pid",
+          "checkID": "disallow-host-pid"
+        }
+      ]
+    },
+    {
+      "name": "disallow-host-ipc",
+      "path": "content/host-isolation/variants/disallow-host-ipc.yaml",
+      "checks": [
+        {
+          "ruleID": "disallow-host-ipc",
+          "checkID": "disallow-host-ipc"
+        }
+      ]
+    },
+    {
+      "name": "disallow-host-path",
+      "path": "content/host-isolation/variants/disallow-host-path.yaml",
+      "checks": [
+        {
+          "ruleID": "disallow-host-path",
+          "checkID": "disallow-host-path"
+        }
+      ]
+    },
+    {
+      "name": "disallow-host-ports",
+      "path": "content/host-isolation/variants/disallow-host-ports.yaml",
+      "checks": [
+        {
+          "ruleID": "disallow-host-ports",
+          "checkID": "disallow-host-ports"
+        }
+      ]
+    }
+  ],
+  "scope": {
+    "workloads": [
+      "Pod",
+      "ReplicationController",
+      "Deployment",
+      "StatefulSet",
+      "DaemonSet",
+      "ReplicaSet",
+      "Job",
+      "CronJob"
+    ],
+    "os": [
+      "linux"
+    ]
+  },
+  "compatibility": {
+    "provider": "konstapel-kyverno/v1",
+    "konstapel": "0.2.0"
+  },
+  "oscal": [
+    {
+      "path": "content/host-isolation/component-definition.json",
+      "version": "1.1.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "version": "1.2.3"
+    },
+    {
+      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "version": "1.2.3"
+    }
+  ],
+  "include": [
+    {
+      "from": "LICENSE",
+      "to": "LICENSE",
+      "role": "license"
+    },
+    {
+      "from": "NOTICE",
+      "to": "NOTICE",
+      "role": "license"
+    },
+    {
+      "generate": "sha256sums",
+      "to": "content/SHA256SUMS",
+      "role": "checksums"
+    },
+    {
+      "from": "content/host-isolation/component-definition.json",
+      "to": "content/host-isolation/component-definition.json",
+      "role": "component-definition"
+    },
+    {
+      "from": "content/host-isolation/provenance.json",
+      "to": "content/host-isolation/provenance.json",
+      "role": "provenance"
+    },
+    {
+      "from": "content/host-isolation/sources.json",
+      "to": "content/host-isolation/sources.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/host-isolation/variants.json",
+      "to": "content/host-isolation/variants.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/host-isolation/variants/disallow-host-ipc.yaml",
+      "to": "content/host-isolation/variants/disallow-host-ipc.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "content/host-isolation/variants/disallow-host-network.yaml",
+      "to": "content/host-isolation/variants/disallow-host-network.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "content/host-isolation/variants/disallow-host-path.yaml",
+      "to": "content/host-isolation/variants/disallow-host-path.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "content/host-isolation/variants/disallow-host-pid.yaml",
+      "to": "content/host-isolation/variants/disallow-host-pid.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "content/host-isolation/variants/disallow-host-ports.yaml",
+      "to": "content/host-isolation/variants/disallow-host-ports.yaml",
+      "role": "policy"
+    },
+    {
+      "from": "content/schemas/oscal-1.1.3.json",
+      "to": "content/schemas/oscal-1.1.3.json",
+      "role": "schema"
+    },
+    {
+      "from": "content/schemas/oscal-1.2.3.json",
+      "to": "content/schemas/oscal-1.2.3.json",
+      "role": "schema"
+    },
+    {
+      "from": "content/upstream/kyverno/LICENSE",
+      "to": "content/upstream/kyverno/LICENSE",
+      "role": "license"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/chainsaw-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/chainsaw-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/ephemeral-rbac.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/ephemeral-rbac.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/pod-bad.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/pod-bad.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/pod-good.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/pod-good.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/podcontroller-bad.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/podcontroller-bad.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/podcontroller-good.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/podcontroller-good.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/policy-ready.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.chainsaw-test/policy-ready.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-controllers/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-controllers/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-controllers/resources.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-controllers/resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-exceptions/exception-resources.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-exceptions/exception-resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-exceptions/exceptions.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-exceptions/exceptions.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-exceptions/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test-exceptions/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test/resource.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/.kyverno-test/resource.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/artifacthub-pkg.yml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/artifacthub-pkg.yml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-namespaces/disallow-host-namespaces.yaml",
+      "to": "content/upstream/kyverno/disallow-host-namespaces/disallow-host-namespaces.yaml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/chainsaw-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/chainsaw-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/ephemeral-rbac.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/ephemeral-rbac.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/pod-bad.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/pod-bad.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/pod-good.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/pod-good.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/podcontroller-bad.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/podcontroller-bad.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/podcontroller-good.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/podcontroller-good.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/policy-ready.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.chainsaw-test/policy-ready.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.kyverno-test-controllers/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.kyverno-test-controllers/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.kyverno-test-controllers/resources.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.kyverno-test-controllers/resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.kyverno-test-exceptions/exception-resources.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.kyverno-test-exceptions/exception-resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.kyverno-test-exceptions/exceptions.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.kyverno-test-exceptions/exceptions.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.kyverno-test-exceptions/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.kyverno-test-exceptions/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.kyverno-test/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.kyverno-test/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/.kyverno-test/resource.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/.kyverno-test/resource.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/artifacthub-pkg.yml",
+      "to": "content/upstream/kyverno/disallow-host-path/artifacthub-pkg.yml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-path/disallow-host-path.yaml",
+      "to": "content/upstream/kyverno/disallow-host-path/disallow-host-path.yaml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/chainsaw-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/chainsaw-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/ephemeral-rbac.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/ephemeral-rbac.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/pod-bad.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/pod-bad.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/pod-good.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/pod-good.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/podcontroller-bad.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/podcontroller-bad.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/podcontroller-good.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/podcontroller-good.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/policy-ready.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.chainsaw-test/policy-ready.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-controllers/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-controllers/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-controllers/resources.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-controllers/resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-exceptions/exception-resources.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-exceptions/exception-resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-exceptions/exceptions.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-exceptions/exceptions.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-exceptions/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.kyverno-test-exceptions/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.kyverno-test/kyverno-test.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.kyverno-test/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/.kyverno-test/resource.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/.kyverno-test/resource.yaml",
+      "role": "test"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/artifacthub-pkg.yml",
+      "to": "content/upstream/kyverno/disallow-host-ports/artifacthub-pkg.yml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/disallow-host-ports/disallow-host-ports.yaml",
+      "to": "content/upstream/kyverno/disallow-host-ports/disallow-host-ports.yaml",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/nist/LICENSE.md",
+      "to": "content/upstream/nist/LICENSE.md",
+      "role": "license"
+    },
+    {
+      "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "role": "upstream"
+    },
+    {
+      "from": "content/upstream/kyverno/LICENSE",
+      "to": "licenses/kyverno-LICENSE",
+      "role": "license"
+    },
+    {
+      "from": "content/upstream/nist/LICENSE.md",
+      "to": "licenses/nist-LICENSE.md",
+      "role": "license"
+    },
+    {
+      "from": "testdata/host-isolation/forms/kyverno-test.yaml",
+      "to": "tests/host-isolation/forms/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/host-isolation/forms/resources.yaml",
+      "to": "tests/host-isolation/forms/resources.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/host-isolation/values/kyverno-test.yaml",
+      "to": "tests/host-isolation/values/kyverno-test.yaml",
+      "role": "test"
+    },
+    {
+      "from": "testdata/host-isolation/values/resources.yaml",
+      "to": "tests/host-isolation/values/resources.yaml",
+      "role": "test"
+    }
+  ]
+}
