@@ -498,6 +498,18 @@ the client. A retried upload converges on the same commitment.
 `evidenceattachments` (get, list) to resolve UIDs and pins, and read the pinned
 destination and its credential Secret. It never writes records or status.
 
+### Kubernetes credentials
+
+The `evidence` command loads the kubeconfig as kubectl does. The order is `--kubeconfig`, then `KUBECONFIG`, then `~/.kube/config`. The `--context` flag selects the context.
+
+If `evidence` finds no kubeconfig, it can use the ServiceAccount of the Pod. It uses it only when the Pod has the ServiceAccount token files. This behavior is the same in `konstapel` and in `kubectl konstapel`.
+
+The command does not use this fallback for an explicit selection that is not valid. A missing or invalid `--kubeconfig` file fails. An invalid `KUBECONFIG` file fails. A `--context` that the kubeconfig does not contain fails. In each case, the command sends no request.
+
+The `preview` and `status` commands never use the ServiceAccount of the Pod. They fail if they find no kubeconfig. See [Plugin for kubectl](policy-preview.md#plugin-for-kubectl).
+
+The service token for upload and download is separate. It comes from `--token-file`. The commands never send the Kubernetes credentials to the evidence service.
+
 ### Workflow
 
 `konstapel evidence` drives the whole platform workflow. It talks only to the

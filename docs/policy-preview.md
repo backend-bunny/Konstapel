@@ -361,6 +361,8 @@ If the kubeconfig user has an impersonation user (`as`), the commands send their
 
 The plugin preview sends only discovery, `get` and `list` requests, as the standalone preview does. If the selected identity does not have a permission, the preview is incomplete and exits with status 1. The preview does not use other credentials or an in-cluster ServiceAccount. The `replay` command reads only local files and sends no request. It does not have a kubeconfig flag.
 
+The `status` command also has no in-cluster fallback. The `evidence` command can use the in-cluster ServiceAccount when it finds no kubeconfig. See [Kubernetes credentials](supporting-evidence.md#kubernetes-credentials).
+
 The plugin uses the same RBAC roles as the standalone program. It does not add a role or a permission.
 
 ## Rendered-input model

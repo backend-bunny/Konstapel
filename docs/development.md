@@ -231,6 +231,8 @@ The tests `TestPreviewCallerAccess`, `TestEvidenceCallerAccess` and `TestReplayI
 
 The tests also make sure that preview sends only reads and that replay sends no request. A denied or missing credential does not cause a fallback to other credentials.
 
+The test `TestCredentialSelection` runs `preview`, `status` and `evidence` through the three invocations. It checks that an invalid `--kubeconfig`, an invalid `KUBECONFIG` or an unknown `--context` fails with no request. It also checks the result when no kubeconfig exists. The test cannot check a successful in-cluster fallback, because client-go reads the ServiceAccount files from a fixed path.
+
 The test `TestStatusCallerAccess` in `cmd/kubectl-konstapel` runs the `status` views in the same way. It uses the [status reader roles](examples/status/reader-rbac.yaml) and the role `konstapel-compliance-viewer`. It compares the requests of each view with the requests that the design permits. The tests of `internal/usercmd/status_test.go` examine the run references, the read errors and the time limit of each request.
 
 The tests of `internal/usercmd/status_report_test.go` examine the text and JSON reports. They check unavailable counts, elapsed expiry, stale generations, the scan and publication states, the exit statuses and the output errors. They compare the examples of `docs/examples/status` with the output.
