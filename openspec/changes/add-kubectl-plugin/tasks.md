@@ -34,6 +34,21 @@
 - [ ] 4.2 Run final `task check`, applicable CLI/live acceptance and four-target native validation through pinned tooling. Verify documentation examples from installed artifacts, existing image content behavior and unchanged package readers. Record results and any remaining blockers before marking the change complete.
   <!-- agent: tier=deep risk=high reason="End-to-end authorization and distribution compatibility acceptance" -->
 
+## 5. Operator UX amendment (required before final acceptance)
+
+Earlier completed tasks record the initial implementation. Tasks 2.3, 3.3, 4.1 and 4.2 must validate the amended CLI and packaging; final task 4.2 depends on every task below.
+
+- [ ] 5.1 Separate production service builds from the user CLI command tree before adding Cobra. Preserve deployed controller/download-server commands and any retained image user-command behavior. Add dependency-closure and executable metadata assertions plus image inventory/SBOM checks proving no shipped Cobra, and run existing image build/smoke validation. Document the build boundary.
+  <!-- agent: tier=deep risk=high reason="Production artifact dependency boundary and runtime compatibility" -->
+- [ ] 5.2 Add a shared user command tree with Cobra if useful, preserving credentials, flags, exits, cancellation and machine-readable stdout. Verify standalone/plugin parity and regression tests, and document supported help and completion commands.
+  <!-- agent: tier=deep risk=high reason="CLI migration must preserve caller credentials and evidence contracts" -->
+- [ ] 5.3 Implement compact status tables/summaries and --verbose diagnostics over the same report. Verify golden outputs for the reported 3899-observation incomplete binding, missing/expired/changed basis, stale generations, denied reads, historical runs and non-TTY output. Assert unchanged JSON schema/content and exit codes; update operator examples.
+  <!-- agent: tier=standard risk=medium -->
+- [ ] 5.4 Implement Bash/Zsh standalone completion and the real kubectl plugin completion adapter. Test static completion without network and bounded caller-authorized dynamic candidates, including invalid context, denied list, timeout and manual named-get success. Document activation and permission behavior.
+  <!-- agent: tier=deep risk=high reason="Completion introduces caller-authorized discovery and credential selection" -->
+- [ ] 5.5 Include completion scripts and adapter in native archives and standard Nix shell completion locations. Verify installed Bash/Zsh completion through standalone and real kubectl invocations, symlink paths and NixOS activation instructions; extend platform smoke checks without shipping these assets in controller images.
+  <!-- agent: tier=standard risk=medium -->
+
 ## Workflow follow-up
 
 - Archive after implementation, review and required validation are complete. This planning PR does not mark implementation tasks complete.
