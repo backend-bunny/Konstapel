@@ -130,10 +130,10 @@ not show whole-control or baseline compliance.
 
 ## Status from the command line
 
-Status of implementation: partial. The `status` command reads the recorded
-status and checks the identity of each run. The output shows the resources
-that the command read and each read error. The project plans a text and JSON
-report of the recorded evidence.
+Status of implementation: implemented. The `status` command reads the recorded
+status, checks the identity of each run and writes a text report or a JSON
+report. The project plans the acceptance test with the real kubectl and a
+recorded assessment.
 
 The `konstapel status` and `kubectl konstapel status` commands are the same
 command. They read the recorded status with the kubeconfig credentials of the
@@ -144,6 +144,11 @@ caller. They have three views:
 | `status` | `list` of `compliancebindings`, in pages of 500 objects |
 | `status binding NAME` | `get` of the binding `NAME`, then `get` of each run that the binding status references |
 | `status run NAME` | `get` of the run `NAME` |
+
+Use `konstapel status` for the standalone program. Use `kubectl konstapel
+status` for the plugin. The two commands have the same flags, output and exit
+status. The flags are `--kubeconfig`, `--context`, `--request-timeout` and
+`--format`. The `--format` flag has the value `text` (default) or `json`.
 
 The binding view reads only the runs in `status.assessment.latestRun` and
 `status.assessment.current.basis.run`. When the two references are equal, the
@@ -188,10 +193,184 @@ different binding. `Unverifiable` shows that the reference has no name or no
 UID.
 
 A failed read is never an empty or a healthy result. The command does not try
-the read again with different credentials. Exit status 0 shows that the
-command read all the resources of the view. It is not a compliance result.
-Each read shows a resource at the time of that read. The output is not an
-atomic snapshot of the cluster.
+the read again with different credentials. Each read shows a resource at the
+time of that read. The output is not an atomic snapshot of the cluster.
+
+### Exit status and query completeness
+
+Exit status 0 shows that the command completed the query. Every required read
+succeeded and the command verified each run. Exit status 0 is not a compliance
+result. The report can show failed checks, expired evidence or no evidence, and
+the exit status is still 0. The command has no mode that uses the exit status
+as a compliance gate.
+
+Exit status 1 shows invalid input, a failed or unverified read, a timeout or a
+failed write of the report. The report of an incomplete query has the line
+`Query: INCOMPLETE` in text and `"complete": false` in JSON. It lists each
+error. It keeps the information that the command read.
+
+### What the report shows
+
+The report shows these parts apart from each other:
+
+- **Recorded configuration.** The conditions `Resolved` and `EngineReady` of
+  the binding. They show if the setup is ready. They never show evidence or
+  compliance. A condition of an older observed generation has the mark `STALE`.
+- **Current evidence.** The field `status.assessment.current` of the binding.
+  It is the current view of the controller.
+- **Historical record.** The summary of an `AssessmentRun`. It shows the run
+  at its own time. The report labels each run as historical.
+- **Scan and publication.** Each run shows the scan state and the publication
+  state as two separate states. A successful publication does not show that the
+  evidence is complete.
+
+The current evidence follows these rules:
+
+- If `current.basis.state` is `Expired`, `Changed`, `Unusable`, `Unknown` or
+  `NoAssessment`, the counts are `UNAVAILABLE`. The report never shows them as
+  zero. It does not use an older successful run in their place.
+- If the binding has no `status.assessment.current`, the report shows
+  `UNAVAILABLE`. An older controller does not write the field.
+- If the basis is `Usable` and no evidence is attributable, the report shows
+  `INCOMPLETE, NOT A CLEAN ASSESSMENT` and no outcome counts.
+- A recorded expiry that is before the time of the query gives a `WARNING` line.
+  The command shows the recorded value and the warning apart from each other.
+  It does not change the state and does not evaluate the findings again.
+- The report shows a recorded observation gap (`continuityLost`).
+
+A run without `status.binding` shows `binding UID not recorded`. A run view
+does not show if the run is the current basis of its binding. Use the binding
+view for this. The report does not show the names of credential references.
+It shows the ID of the publication destination only.
+
+### Text examples
+
+The overview shows one block for each binding. The binding `dev` has no current
+evidence. The binding `prod` has usable evidence with two failed checks. The
+binding `staging` has an expired basis:
+
+```text
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+ComplianceBinding dev (uid b-dev, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: not recorded
+    EngineReady: not recorded
+  Current evidence (assessment.current, the current view of the controller):
+    UNAVAILABLE: the binding status records no current evidence (no assessment.current): an older controller, or no evaluation yet
+ComplianceBinding prod (uid b-prod, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: True, AllReady
+  Current evidence (assessment.current, the current view of the controller):
+    Basis: Usable (source LastAssessment, run run-7)
+    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
+    Next expiry (recorded): 2026-12-18T11:30:00Z
+  Latest run: run-7 (historical)
+ComplianceBinding staging (uid b-staging, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]
+  Current evidence (assessment.current, the current view of the controller):
+    Basis: Expired (source LastAssessment, run run-5): the evidence is older than maxEvidenceAge
+    Evidence: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
+    Outcomes: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
+  Latest run: run-5 (historical)
+Query: complete. Every required read succeeded. This is not a compliance verdict.
+```
+
+The binding view shows the binding and the runs that its status references:
+
+```text
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+ComplianceBinding prod (uid b-prod, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: True, AllReady
+  Current evidence (assessment.current, the current view of the controller):
+    Evaluated at: 2026-12-18T09:59:00Z
+    Basis: Usable (source LastAssessment, run run-7)
+    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
+    Oldest source evaluation: 2026-12-18T09:30:00Z
+    Next expiry (recorded): 2026-12-18T11:30:00Z
+  Latest run: run-7 (historical)
+AssessmentRun run-7 (uid r-7, latestRun, currentBasis)
+  Historical record (this run at its own time, not the current evidence):
+    Phase: Completed
+    Binding: prod (uid b-prod)
+    Scope: Binding, trigger Scheduled
+    Frozen scope: 4 namespaces, revision rev-12
+    Capture window: started 2026-12-18T07:00:00Z, closed 2026-12-18T08:00:00Z
+    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
+    Export: Assessment
+    Oldest source evaluation: 2026-12-18T07:30:00Z
+    Conditions: none recorded
+    Scan: authorization NotAuthorized (ScanDisabled), trigger Scheduled, binding generation 3, 0 checks
+    Publication: phase Committed, availability Available, cleanup NotDue, destination central, published 2026-12-18T08:00:00Z, expires 2027-03-11T18:00:00Z
+    Publication is the storage state of the package. It does not show complete evidence.
+Query: complete. Every required read succeeded. This is not a compliance verdict.
+```
+
+The run view shows one run:
+
+```text
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+AssessmentRun run-7 (uid r-7)
+  Historical record (this run at its own time, not the current evidence):
+    Phase: Completed
+    Binding: prod (uid b-prod)
+    Scope: Binding, trigger Scheduled
+    Frozen scope: 4 namespaces, revision rev-12
+    Capture window: started 2026-12-18T07:00:00Z, closed 2026-12-18T08:00:00Z
+    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
+    Export: Assessment
+    Oldest source evaluation: 2026-12-18T07:30:00Z
+    Conditions: none recorded
+    Scan: authorization NotAuthorized (ScanDisabled), trigger Scheduled, binding generation 3, 0 checks
+    Publication: phase Committed, availability Available, cleanup NotDue, destination central, published 2026-12-18T08:00:00Z, expires 2027-03-11T18:00:00Z
+    Publication is the storage state of the package. It does not show complete evidence.
+This view does not show whether a run is the current basis of its binding. Use the binding view for that.
+Query: complete. Every required read succeeded. This is not a compliance verdict.
+```
+
+The test `TestStatusExamples` in `internal/usercmd` compares these examples
+with the output of the command. The files are in
+[`docs/examples/status`](../examples/status).
+
+### JSON report
+
+The option `--format json` writes one JSON document and nothing else to the
+standard output. The command writes diagnostics to the standard error. The
+document has these fields at the top level:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | Always `KonstapelStatusReport`. |
+| `schemaVersion` | The version of the schema. The value is `1`. |
+| `view` | `overview`, `binding` or `run`. |
+| `name` | The requested binding or run. The field is absent in the overview. |
+| `readAt` | The time of the query, in UTC (RFC 3339). |
+| `complete` | `true` if every required read succeeded. It is not a compliance result. |
+| `bindings` | The bindings, in name order. |
+| `runs` | The referenced runs, in field order. Each entry has `roles`, `ref`, `resolved` and `run`. The value of `run` is `null` if the read failed. |
+| `errors` | The read errors with `reason`, `kind`, `name`, `verb`, `roles` and `message`. |
+
+Each list is an array, also when it is empty. Identical observations give
+identical output. The sample [`binding.json`](../examples/status/binding.json)
+is a complete document.
+
+Evidence and outcome blocks have the field
+`availability` with the value `available` or `unavailable`. The field `counts`
+is present only when the value is `available`. The field `reason` gives the
+cause when the value is `unavailable`. The field `historical` of a run is
+always `true`.
+
+A change that removes or renames a field, or changes its meaning, increases
+`schemaVersion`. A new field does not. Read only the fields that you need and
+ignore the others.
 
 ## Namespace download handoff
 

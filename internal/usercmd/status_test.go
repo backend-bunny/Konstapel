@@ -169,7 +169,7 @@ func runStatus(t *testing.T, f *fakeAPI, args ...string) (int, string, string, *
 		t.Fatal(err)
 	}
 	o := s.read(context.Background(), f.c, view, target)
-	code := report(env, o)
+	code := report(env, o, "text")
 	return code, out.String(), errOut.String(), o
 }
 
@@ -209,14 +209,14 @@ func TestStatusReads(t *testing.T) {
 	}{
 		{name: "overview", objs: []client.Object{statusBinding("zeta", "b-z", nil), statusBinding("alpha", "b-a", nil), run("run-1", "r-1")},
 			calls: []string{"list ComplianceBinding"}, bindings: []string{"alpha", "zeta"},
-			stdout: []string{"ComplianceBinding alpha (uid b-a, generation 3)\nComplianceBinding zeta"}},
+			stdout: []string{"ComplianceBinding alpha (uid b-a, generation 3)\n", "ComplianceBinding zeta (uid b-z, generation 3)\n"}},
 		{name: "overview empty", calls: []string{"list ComplianceBinding"}, stdout: []string{"No ComplianceBindings."}},
 		{name: "overview pages", pages: [][]v1alpha1.ComplianceBinding{{*statusBinding("b", "1", nil)}, {*statusBinding("a", "2", nil)}},
 			calls: []string{"list ComplianceBinding", "list ComplianceBinding"}, bindings: []string{"a", "b"}},
 		{name: "overview second page fails", pages: [][]v1alpha1.ComplianceBinding{{*statusBinding("b", "1", nil)}, {*statusBinding("a", "2", nil)}},
 			fail:  map[string]error{"list page 1": apierrors.NewResourceExpired("the continue token expired")},
 			calls: []string{"list ComplianceBinding", "list ComplianceBinding"}, bindings: []string{"b"}, errs: []ReadErrorReason{ReadFailed},
-			stdout: []string{"ComplianceBinding b", "Result: incomplete"}},
+			stdout: []string{"ComplianceBinding b", "Query: INCOMPLETE"}},
 		{name: "overview forbidden", objs: []client.Object{statusBinding("alpha", "b-a", nil)},
 			fail:  map[string]error{"list ComplianceBinding": forbidden("ComplianceBinding", "")},
 			calls: []string{"list ComplianceBinding"}, errs: []ReadErrorReason{ReadForbidden},
@@ -251,7 +251,7 @@ func TestStatusReads(t *testing.T) {
 			calls:    []string{"get ComplianceBinding prod", "get AssessmentRun run-2", "get AssessmentRun run-1"},
 			bindings: []string{"prod"}, runs: []wantRun{{"run-2", []RunRole{RoleLatestRun}, false}, {"run-1", []RunRole{RoleCurrentBasis}, true}},
 			errs:   []ReadErrorReason{ReadForbidden},
-			stdout: []string{"ComplianceBinding prod", "AssessmentRun run-1", "Error: Forbidden: get AssessmentRun run-2 (latestRun): this needs get on assessmentruns", "Result: incomplete"}},
+			stdout: []string{"ComplianceBinding prod", "AssessmentRun run-1", "Error: Forbidden: get AssessmentRun run-2 (latestRun): this needs get on assessmentruns", "Query: INCOMPLETE"}},
 		{name: "referenced run deleted", objs: []client.Object{b(assessmentOf(ref("run-1", "r-1"), nil, ""))}, args: []string{"binding", "prod"},
 			calls: []string{"get ComplianceBinding prod", "get AssessmentRun run-1"}, bindings: []string{"prod"},
 			runs: []wantRun{{"run-1", []RunRole{RoleLatestRun}, false}}, errs: []ReadErrorReason{ReadNotFound}},

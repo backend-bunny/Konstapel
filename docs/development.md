@@ -233,6 +233,8 @@ The tests also make sure that preview sends only reads and that replay sends no 
 
 The test `TestStatusCallerAccess` in `cmd/kubectl-konstapel` runs the `status` views in the same way. It uses the [status reader roles](examples/status/reader-rbac.yaml) and the role `konstapel-compliance-viewer`. It compares the requests of each view with the requests that the design permits. The tests of `internal/usercmd/status_test.go` examine the run references, the read errors and the time limit of each request.
 
+The tests of `internal/usercmd/status_report_test.go` examine the text and JSON reports. They check unavailable counts, elapsed expiry, stale generations, the scan and publication states, the exit statuses and the output errors. They compare the examples of `docs/examples/status` with the output.
+
 Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
 
 ## Nix package
