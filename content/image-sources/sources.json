@@ -1,0 +1,45 @@
+{
+  "bundle": "image-sources",
+  "change": "expand-workload-policy-bundles",
+  "sourceRepository": "https://github.com/kyverno/policies",
+  "sourceRevision": "39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27",
+  "sourceCommitDate": "2026-11-27T19:25:39Z",
+  "fetch": "git fetch --depth 1 https://github.com/kyverno/policies 39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27; the directory best-practices-vpol/restrict-image-registries is copied unchanged.",
+  "license": {
+    "spdx": "Apache-2.0",
+    "file": "content/upstream/kyverno/LICENSE",
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "url": "https://github.com/kyverno/policies/blob/39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27/LICENSE",
+    "detail": "The LICENSE at this revision is byte-identical to the vendored file from fac1ccda72ab53594921ca1c040ac90b80afadcd, so all revisions use the one vendored copy."
+  },
+  "notices": "No NOTICE file exists in kyverno/policies at this revision.",
+  "checksums": "content/image-sources/SHA256SUMS",
+  "sources": [
+    {
+      "source": "restrict-image-registries",
+      "title": "Restrict Image Registries in VPOL",
+      "sourceUrl": "https://github.com/kyverno/policies/tree/39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27/best-practices-vpol/restrict-image-registries",
+      "sourcePath": "best-practices-vpol/restrict-image-registries",
+      "vendoredPath": "content/upstream/kyverno/restrict-image-registries",
+      "policyFile": "content/upstream/kyverno/restrict-image-registries/restrict-image-registries.yaml",
+      "policySha256": "70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347",
+      "apiVersion": "policies.kyverno.io/v1",
+      "kind": "ValidatingPolicy",
+      "subValidations": [
+        {
+          "index": 0,
+          "id": "restrict-image-registries.image-registries",
+          "summary": "Every regular, init and ephemeral container image starts with the hardcoded example prefix eu.foo.io/ or bar.io/, or is an exception image. It compares strings, not parsed registries, and its registries are examples, so it is not shipped as is."
+        }
+      ],
+      "checks": [
+        "restrict-image-registries",
+        "require-image-digest"
+      ],
+      "modifications": "None: vendored byte-for-byte, including the hidden CLI and Chainsaw fixtures. Local variants live in content/image-sources/variants and record their own digests."
+    }
+  ],
+  "unsourcedSemantics": {
+    "require-image-digest": "kyverno/policies has no ValidatingPolicy that requires an image digest at this revision (its only digest policy, other-mpol/resolve-image-to-digest, mutates). The digest check reuses the scope, variables and exception reference of restrict-image-registries; its validation test is local and follows design decision 3."
+  }
+}

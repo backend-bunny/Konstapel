@@ -1,0 +1,71 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-image-registries
+  annotations:
+    compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27 best-practices-vpol/restrict-image-registries
+    compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
+    compliance.erenius.io/parameter-types: '{"allowedRegistries":"RegistryAuthorities"}'
+    policies.kyverno.io/title: Restrict Image Registries in VPOL
+    policies.kyverno.io/category: Best Practices, EKS Best Practices in VPOL
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/minversion: 1.19.1
+    kyverno.io/kubernetes-version: "1.30"
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Images from unknown, public registries can be of dubious quality and may not be
+      scanned and secured, representing a high degree of risk. Requiring use of known, approved
+      registries helps reduce threat exposure by ensuring image pulls only come from them. This
+      policy validates that the parsed registry of every regular, init and ephemeral container
+      image is exactly one of the allowed registries. Konstapel renders the allowedRegistries
+      variable from the required profile parameter of the same name; unrendered, the empty list
+      allows no registry. An unparsable image reference fails. The check does not verify
+      signatures, provenance or vulnerabilities. Windows Pods are out of scope.
+spec:
+  validationActions: [Audit]
+  evaluation: 
+     background: 
+           enabled: true
+  matchConstraints:
+        resourceRules:
+          - apiGroups: [""]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["pods"]
+          - apiGroups: ["apps"]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+          - apiGroups: ["batch"]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["jobs", "cronjobs"]
+          - apiGroups: [""]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["replicationcontrollers"]
+          - apiGroups: [""]
+            apiVersions: ["v1"]
+            operations: ["UPDATE"]
+            resources: ["pods/ephemeralcontainers"]
+  variables:
+          - name: podSpec
+            expression: >-
+              object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+              (has(object.spec.template) ? object.spec.template.spec : object.spec)
+          - name: allContainers
+            expression: "variables.podSpec.containers + variables.podSpec.?initContainers.orValue([]) + variables.podSpec.?ephemeralContainers.orValue([])"
+          - name: isWindowsPod
+            expression: "variables.podSpec.?os.?name.orValue('') == 'windows'"
+          - name: allowedRegistries
+            expression: "[]"
+  validations:
+          - expression: >-
+              variables.isWindowsPod ||
+              variables.allContainers.all(container,
+              (has(exceptions.allowedImages) && container.image in exceptions.allowedImages) ||
+              (isImage(container.image) &&
+              parseImageReference(container.image).registry() in variables.allowedRegistries))
+            message: >-
+              An image registry is not in the allowed registries, or an image reference
+              cannot be parsed. The registry of an image without a registry is index.docker.io.

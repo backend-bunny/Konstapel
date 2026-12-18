@@ -1,0 +1,67 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-image-digest
+  annotations:
+    compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27 best-practices-vpol/restrict-image-registries
+    compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
+    policies.kyverno.io/title: Require Image Digest in VPOL
+    policies.kyverno.io/category: Best Practices, EKS Best Practices in VPOL
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/minversion: 1.19.1
+    kyverno.io/kubernetes-version: "1.30"
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      A tag can move to different image content; a digest identifies one manifest. This
+      policy validates that the parsed reference of every regular, init and ephemeral
+      container image contains a sha256 digest of 64 lowercase hexadecimal characters. A tag
+      alone fails; a tag with a digest passes. Other digest algorithms and unparsable
+      references fail. The check does not verify that the digest exists, nor signatures,
+      provenance or vulnerabilities. It has no registry parameter. Windows Pods are out of
+      scope.
+spec:
+  validationActions: [Audit]
+  evaluation: 
+     background: 
+           enabled: true
+  matchConstraints:
+        resourceRules:
+          - apiGroups: [""]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["pods"]
+          - apiGroups: ["apps"]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+          - apiGroups: ["batch"]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["jobs", "cronjobs"]
+          - apiGroups: [""]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["replicationcontrollers"]
+          - apiGroups: [""]
+            apiVersions: ["v1"]
+            operations: ["UPDATE"]
+            resources: ["pods/ephemeralcontainers"]
+  variables:
+          - name: podSpec
+            expression: >-
+              object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+              (has(object.spec.template) ? object.spec.template.spec : object.spec)
+          - name: allContainers
+            expression: "variables.podSpec.containers + variables.podSpec.?initContainers.orValue([]) + variables.podSpec.?ephemeralContainers.orValue([])"
+          - name: isWindowsPod
+            expression: "variables.podSpec.?os.?name.orValue('') == 'windows'"
+  validations:
+          - expression: >-
+              variables.isWindowsPod ||
+              variables.allContainers.all(container,
+              (has(exceptions.allowedImages) && container.image in exceptions.allowedImages) ||
+              (isImage(container.image) &&
+              parseImageReference(container.image).digest().matches('^sha256:[0-9a-f]{64}$')))
+            message: >-
+              An image reference has no sha256 digest, or it cannot be parsed. Use
+              registry/repository@sha256:<64 hex> or registry/repository:tag@sha256:<64 hex>.
