@@ -49,7 +49,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 			return 0
 		}
 		if cmd, ok := usercmd.Lookup(args[0]); ok {
-			return cmd(ctx, usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Now: previewNow}, args[1:])
+			return cmd(ctx, usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Now: previewNow, Executable: os.Executable}, args[1:])
 		}
 	}
 	if err := run(args); err != nil {
