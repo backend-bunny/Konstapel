@@ -1129,7 +1129,7 @@ The preview does not search the current working directory. It does not use `cont
 
 The preview never changes to another source after it selects one. A packaged directory that is empty, damaged or a broken link fails in the same way as an explicit value. The preview verifies the content as in [Bundle content](#bundle-content). This selection does not affect the verification of OCI bundles.
 
-If the preview cannot find or resolve its own program, it exits with status 1 and tells you to set `--content-root`. The release archives support linux and darwin, each on amd64 and arm64, and Nix on the same platforms. To remove the installation, delete the two programs and `PREFIX/share/konstapel`. For Nix, remove the package from the profile. The cluster does not change.
+If the preview cannot find or resolve its own program, it exits with status 1 and tells you to set `--content-root`. Before you install a release archive, verify it as [Verify the command-line archives](releases.md#verify-the-command-line-archives) shows. The release archives support linux and darwin, each on amd64 and arm64, and Nix on the same platforms. To remove the installation, delete the two programs and `PREFIX/share/konstapel`. For Nix, remove the package from the profile. The cluster does not change.
 
 A content error makes the preview exit with status 1 and adds `content-unavailable` to the report:
 

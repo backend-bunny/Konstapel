@@ -245,7 +245,9 @@ Keep the same flags, defaults, output and exit statuses for each entry point. Th
 
 The archive `konstapel_<version>_<os>_<arch>.tar.gz` has one directory with the same name. The directory has `bin/konstapel`, `bin/kubectl-konstapel`, `share/konstapel/content`, `LICENSE` and `NOTICE`. The content is the vendored content with its `SHA256SUMS`. See [Installation layout](policy-preview.md#installation-layout-and-vendored-content). The `<version>` is the content of the `VERSION` file. The same commit gives the same archives.
 
-The script checks each archive after it writes the archive. It checks the file names, the program permissions, the content against the repository and against `SHA256SUMS`, and the version in both programs. For the platform of the host, it runs both programs. They must print the same version. The script does not make checksums or attestations of the archives.
+The script checks each archive after it writes the archive. It checks the file names, the program permissions, the content against the repository and against `SHA256SUMS`, and the version in both programs. For the platform of the host, it runs both programs. They must print the same version.
+
+The script also writes `konstapel_<version>_checksums.txt`, with the SHA-256 of the four archives. The script does not make attestations. Only the release workflow makes them. See [Command-line archives](releases.md#command-line-archives).
 
 ## Native smoke checks
 

@@ -231,6 +231,129 @@ references the image only by digest. The templates of the CRD chart are generate
 from `config/crd/bases`. `publication.json` records their content identity
 (`crdContent`). The acceptance record and the chart-inputs attestation repeat it.
 
+## Command-line archives
+
+The release-please workflow also publishes the native archives of `konstapel`
+and `kubectl-konstapel`. It publishes them only after release-please creates
+the release. Pull requests and ordinary pushes to `main` do not publish
+archives. The [native smoke checks](development.md#native-smoke-checks) on pull
+requests and on `main` publish nothing.
+
+Three jobs of the release-please workflow publish the archives:
+
+1. **cli-archives** checks that the tagged commit is on `main` and that the
+   GitHub Release is published. It waits for the full main-branch acceptance of
+   the commit, as image publication does. It builds the four archives and
+   `konstapel_X.Y.Z_checksums.txt` with `task build -- archives`. Then
+   `scripts/cli-release.sh check-source` binds the archives to the release.
+2. **cli-smoke** runs `scripts/native-smoke.sh check` on these archives. It
+   uses one runner for each of the four platforms. If a target fails or does
+   not run, the workflow publishes no archive.
+3. **publish-cli** checks the binding again. It makes one GitHub artifact
+   attestation (SLSA build provenance) for the four archives and the checksums
+   file. It verifies the archives with the procedure in
+   [Verify the command-line archives](#verify-the-command-line-archives). Then
+   it attaches the assets to the GitHub Release.
+
+The binding check stops the release if one of these conditions is false:
+
+- The tag is `vX.Y.Z`, and `VERSION` contains `X.Y.Z`.
+- The tag, the checkout and the workflow run have the same commit. The
+  provenance records the commit of the workflow run.
+- The checkout has no changes to tracked files.
+- The directory contains only the four archives and the checksums file. The
+  checksums match the archives.
+- Go recorded the tagged commit and an unmodified tree in each program
+  (`go version -m`). Each program contains the version. On the build runner,
+  the `linux/amd64` programs print `konstapel version X.Y.Z`.
+
+| Release asset | Content |
+| --- | --- |
+| `konstapel_X.Y.Z_<os>_<arch>.tar.gz` | The archive for one platform: linux or darwin, amd64 or arm64. See [Native archives](development.md#native-archives). |
+| `konstapel_X.Y.Z_checksums.txt` | The SHA-256 of the four archives, in the format of `sha256sum -c` |
+| `konstapel_X.Y.Z_provenance.sigstore.json` | The Sigstore bundle of the attestation for the four archives and the checksums file |
+
+The attachment is write-once. An asset that is already attached must have the
+same bytes, and a retry does not replace it. An attached provenance bundle must
+verify the archives. A retry uploads only the assets that are missing. The
+release-notes job then adds a block with the archive names and a link to the
+verification procedure.
+
+To retry, rerun the failed jobs of the original release-please run. Do not
+start a new run for the release. A new run on `main` can have a different
+commit, and its provenance records that commit. The binding check stops a run
+whose commit is not the commit of the tag.
+
+The publish job uses the same `id-token: write` and `attestations: write`
+permissions as image publication. It needs no other repository setting and no
+secret. Only the merge of the release PR by a maintainer starts the
+publication. No other workflow, event or script attaches the archives or makes
+their attestations.
+
+The test `scripts/ci/test_cli_release.py` checks these conditions without a
+release. It uses a clean clone with a temporary tag. In `task check`, it makes
+the four archives from one build for the host, because eight builds take
+minutes. The build job of the `native-smoke` workflow runs the test on the
+real archives.
+
+A disposable certificate authority and timestamp authority in
+`internal/clirelease` sign test attestations. The test runs `gh attestation
+verify` offline with `--custom-trusted-root`. Changed archives, a changed
+checksums file and incorrect identities must fail. The test publishes nothing
+and does not connect to GitHub or Sigstore.
+
+### Verify the command-line archives
+
+A checksum alone does not show who published an archive. Verify the checksums
+and the attestation before you install an archive. You need `sha256sum`
+(`shasum -a 256` on macOS), `git` and the GitHub CLI (`gh`).
+
+1. Download your archive, `konstapel_X.Y.Z_checksums.txt` and
+   `konstapel_X.Y.Z_provenance.sigstore.json` from the GitHub Release. Put
+   them in an empty directory.
+2. Set the version and the name of your archive. Get the commit of the tag:
+
+   ```sh
+   VERSION=X.Y.Z
+   ARCHIVE=konstapel_${VERSION}_linux_amd64.tar.gz
+   commit=$(git ls-remote https://github.com/backend-bunny/Konstapel "refs/tags/v$VERSION" | cut -f1)
+   ```
+
+3. Verify the checksum of the archive. On macOS, use `shasum -a 256 -c`.
+
+   ```sh
+   grep "  $ARCHIVE\$" konstapel_${VERSION}_checksums.txt | sha256sum --strict -c
+   ```
+
+4. Verify the attestation of the archive:
+
+   ```sh
+   gh attestation verify "$ARCHIVE" \
+     --bundle konstapel_${VERSION}_provenance.sigstore.json \
+     --repo backend-bunny/Konstapel \
+     --signer-workflow github.com/backend-bunny/Konstapel/.github/workflows/release-please.yml@refs/heads/main \
+     --source-ref refs/heads/main \
+     --source-digest "$commit" \
+     --deny-self-hosted-runners
+   ```
+
+The command exits with status 0 only if all of these conditions are true:
+
+- The attestation contains the SHA-256 of the archive.
+- A Sigstore certificate for the GitHub Actions identity signed the attestation.
+- The `release-please` workflow on `main` of `backend-bunny/Konstapel` made the
+  attestation on a GitHub-hosted runner.
+- The source commit is the commit of the tag.
+
+With `--bundle`, `gh` does not need a GitHub login. It gets the Sigstore trust
+root from the public Sigstore TUF repository. Without `--bundle`, `gh` gets the
+attestation from GitHub, and you must run `gh auth login` first. You can also
+verify the checksums file with the same `gh attestation verify` command.
+
+If a step fails, do not install the archive. If all steps pass, install the
+archive as [Installation layout](policy-preview.md#installation-layout-and-vendored-content)
+shows.
+
 ## Tooling provenance
 
 The release configuration and workflow follow the Apache-2.0 implementation in
