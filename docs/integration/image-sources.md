@@ -6,9 +6,10 @@ typed registry parameter. Task 3.2 adds the vendored upstream source, two
 local checks and their tests. Task 3.3 packages the checks as the bundle
 `konstapel-image-sources` and adds the partial OSCAL mappings.
 
-Task 3.4 adds the live Audit and Deny tests. The release has the status
-planned (task 3.5). Nobody published the bundle, so no profile can pin a
-released digest yet. See the
+Task 3.4 adds the live Audit and Deny tests. Task 3.5 adds the
+[walkthrough with allowlist changes](image-sources-walkthrough.md) and the
+release rehearsal. The release has the status planned. Nobody published the
+bundle, so no profile can pin a released digest yet. See the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
 
 ## Checks
@@ -61,9 +62,16 @@ the canonical form of the allowlist entries. The source policy has an empty
 allowlist. Thus the check allows no registry until Konstapel renders the
 profile value. The content has no default registry and no example registry.
 
-A change of the allowlist gives a new revision of the registry check. The
-revision of the digest check does not change. Refer to
-[Revisions and replay](targeting-api.md#revisions-and-replay).
+A change of the allowlist gives a new configuration digest and a new
+revision of the registry check. The configuration digest of the digest check
+does not change.
+
+But a change of the allowlist is a change of the profile. Each revision includes the profile generation. Thus the digest check of the
+same profile also gets a new revision. A rollback to an earlier allowlist
+gives the earlier configuration digest again, but a new revision. Exception
+acceptances of an earlier revision do not apply to a new revision. Refer to
+[Revisions and replay](targeting-api.md#revisions-and-replay) and to the
+[walkthrough](image-sources-walkthrough.md).
 
 ## Digest rule
 
@@ -158,9 +166,24 @@ component definition and the pinned NIST catalog and Moderate profile.
 version `0.7.0`. This is the first release that renders the typed parameter
 `allowedRegistries`. Release 0.6.0 does not contain this change (task 3.1).
 
-A controller of release 0.6.0 or older cannot render the parameter. It would
-deliver the placeholder `[]`, an empty allowlist. Thus the bundle must not
-declare an older version.
+A controller of release 0.6.0 or older cannot render the parameter. It
+rejects a profile that sets `allowedRegistries` with `InvalidConfiguration`.
+Without the parameter, it would deliver the placeholder `[]`, an empty
+allowlist. Thus the bundle must not declare an older version.
+
+On 2026-12-19 the code of the released controller `v0.6.0` (commit
+`8f26032`) read a layer that the current code built. That code verified the
+layer and its content.
+
+It refused the compatibility for the controller
+version `0.6.0` ("requires Konstapel 0.7.0 or later"). The same code rejected
+the allowlist parameter, and it rendered the registry check with the empty
+allowlist `[]` when the profile set no parameter. A person ran this check one
+time. No CI workflow repeats it.
+
+No release `0.7.0` exists yet. Thus no
+released controller renders the parameter. The live tests run the controller
+of this checkout with the version `0.7.0`.
 
 A keyless rule in `bundles/official-sources.yaml` names the bundle. The
 [permission matrix](kyverno-permission-matrix.json) covers its two policies.
@@ -174,6 +197,40 @@ It does not show the result of each check.
 
 **The bundle has no release.** Nobody published, tagged or signed it. A release
 needs a separate dispatch of the release workflow after the owner authorizes it.
+
+### Release preparation
+
+`TestReleaseRehearsalImageSources` (`cmd/bundlerelease`) runs the steps of
+the release workflow for version `0.1.0` with disposable items only. It uses
+the shared fixture of the host-isolation rehearsal. See
+[Release rehearsal](../policy-bundles.md#release-rehearsal-konstapel-image-sources-010).
+
+The manifest digest depends on the release commit. Thus the release input
+is the content digest:
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`.
+The real release must report this content digest. Change it only together
+with a reviewed change to the files that the bundle ships.
+
+**Exceptions.** The release does not enable native exceptions. The
+upstream `PolicyException` files are only test input of the Kyverno CLI
+suites. The bundle delivers only the two policies.
+
+A profile keeps the default eligibility `Forbidden`. The
+[walkthrough](image-sources-walkthrough.md) does not change it.
+Konstapel does not create native exception grants for these checks.
+
+A `ComplianceException` records an acceptance for one revision of one check.
+`go test ./internal/exception -run ImageSources` shows that an acceptance
+does not apply after a change or a rollback of the allowlist. Each new
+revision needs an explicit renewal. An acceptance of one check never applies
+to the other check. With an invalid allowlist, no acceptance of the registry
+check is possible.
+
+These tests examine the acceptance records only. They do not examine the enforcement of a native grant, because Konstapel creates no
+native grant.
+
+The vendored bundle does not change. `content/SHA256SUMS` and the files that
+the released `konstapel-linux-hardening` versions pin keep their bytes.
 
 ## OSCAL mappings
 
@@ -405,6 +462,29 @@ the checks with Kyverno in a disposable cluster:
   frozen capture of the run. The affected results then become missing or
   rejected, and the run becomes incomplete. The other check keeps its result.
   A missing result is never a pass.
+
+`TestLiveBundlesImageSourcesWalkthrough` in the `bundles` acceptance group
+runs each command block of the
+[walkthrough](image-sources-walkthrough.md) as written and compares the
+output. Between the blocks, it examines these items:
+
+- Each change of the profile gives both checks new revisions and new engine
+  policy names. The rollback gives the first configuration digest again.
+- During the rollback in `Deny` mode, the API server denies each request
+  with an image that fails both checks. Each old engine policy stays until
+  the new policy of its check is ready.
+- The packages of the first run, the run after the change and the run after
+  the rollback each keep their own allowlist and revisions. The later
+  changes do not change the package of the first run.
+
+`TestImageSourcesWalkthroughDocumentIsRunnable` keeps the page and the live
+test in step without a cluster.
+
+`TestReleaseRehearsalImageSources` runs the release steps with a
+disposable registry and a key for one run only. It checks the provenance,
+the signatures, a second build, the content pin, the sources and the
+licenses. It also checks the controller compatibility, the typed parameter
+and the absence of exception settings.
 
 `go test ./internal/collector -run ImageSources` exports the same outcomes
 without a cluster. The packages record their evaluation inputs and the frozen

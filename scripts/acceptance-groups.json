@@ -215,6 +215,7 @@
       "TestLiveBundlesHostIsolationMatrix",
       "TestLiveBundlesHostIsolationWalkthrough",
       "TestLiveBundlesImageSourcesMatrix",
+      "TestLiveBundlesImageSourcesWalkthrough",
       "TestLivePolicyPreviewPrivateBundle",
       "TestLivePolicyPreviewCLI"
     ]

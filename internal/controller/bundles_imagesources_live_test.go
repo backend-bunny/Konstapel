@@ -360,18 +360,14 @@ func imgParametersOf(check string, p assessment.Object) string {
 	return ""
 }
 
-func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
-	l := newLive(t)
-	l.installCRDs()
-	s := newBAScenario(l)
+// imgPublish builds konstapel-image-sources from this checkout, signs it
+// with a per-run in-memory key, pushes it to a disposable TLS registry and
+// configures the bundle sources namespace ns for the production verifier,
+// as hiPublish does for the host-isolation bundle.
+func imgPublish(t *testing.T, l *live, s *baScenario, ns string) hiPublished {
+	t.Helper()
 	reg := startOBRegistry(t, l)
 	s.containers = append(s.containers, reg.name)
-	root, _ := filepath.Abs("../..")
-	pub := startS3(t, l)
-	ConfigureAssessments(AssessmentRuntime{Publisher: pub, StagingDir: t.TempDir(), ContentRoot: root, Poll: 3 * time.Second, PublishTimeout: time.Minute, Workers: 2,
-		Ready: func(ctx context.Context) error { _, err := pub.Ready(ctx); return err }})
-	t.Cleanup(func() { ConfigureAssessments(AssessmentRuntime{}) })
-
 	a, revision := bhBuildFrom(t, imgDefinition)
 	bundleDigest := a.ManifestDigest
 	var checks []string
@@ -399,7 +395,6 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	l.record("published", map[string]any{"bundle": imgBundle, "version": a.Descriptor.Version, "digest": bundleDigest,
 		"contentDigest": a.Descriptor.ContentDigest(), "sourceRevision": revision, "checks": checks})
 
-	const ns = "konstapel-bundles-images"
 	s.namespace(ns)
 	for _, o := range []client.Object{
 		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: obCAConfig}, Data: map[string]string{"ca.crt": string(reg.caPEM)}},
@@ -410,6 +405,23 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	} {
 		l.obApply(o)
 	}
+	return hiPublished{digest: bundleDigest, version: a.Descriptor.Version, content: a.Descriptor.ContentDigest(), revision: revision,
+		konstapel: a.Descriptor.Compatibility.Konstapel, checks: checks, namespace: ns}
+}
+
+func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
+	l := newLive(t)
+	l.installCRDs()
+	s := newBAScenario(l)
+	root, _ := filepath.Abs("../..")
+	pub := startS3(t, l)
+	ConfigureAssessments(AssessmentRuntime{Publisher: pub, StagingDir: t.TempDir(), ContentRoot: root, Poll: 3 * time.Second, PublishTimeout: time.Minute, Workers: 2,
+		Ready: func(ctx context.Context) error { _, err := pub.Ready(ctx); return err }})
+	t.Cleanup(func() { ConfigureAssessments(AssessmentRuntime{}) })
+
+	img := imgPublish(t, l, s, "konstapel-bundles-images")
+	bundleDigest, checks, ns := img.digest, img.checks, img.namespace
+	var err error
 
 	// Pre-existing subjects: created before any policy exists. In img-audit
 	// only background scanning reports them; in img-deny their Pods receive
@@ -449,7 +461,7 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	})
 	seededAt := time.Now()
 
-	stop := l.startBundleManagerAt(ns, t.TempDir(), a.Descriptor.Compatibility.Konstapel)
+	stop := l.startBundleManagerAt(ns, t.TempDir(), img.konstapel)
 	t.Cleanup(func() { s.teardown(); stop() })
 	profile := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "img-sources"},
 		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: imgBundle, Digest: bundleDigest}, Policies: []v1alpha1.ProfilePolicy{
