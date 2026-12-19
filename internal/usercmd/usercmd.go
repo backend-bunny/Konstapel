@@ -1,7 +1,8 @@
 // Package usercmd holds the user commands that a Konstapel entry point
 // exposes to operators and automation: preview, evidence, replay and status.
 //
-// An entry point (today cmd/konstapel) parses nothing of these commands
+// An entry point (cmd/konstapel, cmd/konstapel-service and
+// cmd/kubectl-konstapel) parses nothing of these commands
 // itself. It selects a command with Lookup, prepares the process with
 // ProcessSignals and passes the arguments after the command name together
 // with an explicit Env. The package never reads os.Args, os.Stdin, os.Stdout
@@ -12,8 +13,13 @@
 // evidence transfers, the download service's own bearer token); replay reads
 // local package files only. Status sends only get and list requests. The commands never start the
 // controller manager, the download server, the C2P provider subprocess,
-// delivery or a metrics server; those service and prototype commands stay
-// in cmd/konstapel.
+// delivery or a metrics server; those service and prototype commands are in
+// internal/servicecmd.
+//
+// The runtime image (cmd/konstapel-service) runs these commands too, so this
+// package must stay free of a command framework such as Cobra and of shell
+// completion code (add-kubectl-plugin design decision 7). A command tree or
+// completion for the native CLI goes in internal/cli.
 package usercmd
 
 import (

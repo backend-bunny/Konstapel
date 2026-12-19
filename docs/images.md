@@ -8,6 +8,16 @@ packages only ([Trivy package reader](assessment-providers.md#trivy-package-read
 Cluster operations use Kubernetes Go clients. The image has no kubectl,
 shell, or package manager.
 
+The image `konstapel` program is the service build `cmd/konstapel-service`.
+It is not the native CLI. It keeps the `controller`, `download-server`,
+prototype and user commands.
+
+The controller excludes interactive CLI functionality. The image has no
+command tree, completion files, completion adapter, native CLI or kubectl
+plugin. Kubernetes libraries link Cobra into the controller through one
+reviewed path. The image test accepts Cobra only through that path. See the
+[service build boundary](development.md#service-build-boundary).
+
 ## Build and test
 
 Enter the [development environment](development.md), then run:
@@ -47,6 +57,9 @@ root filesystem, no network, dropped capabilities, and embedded C2P dependencies
 in the SBOM. The tests remove the test containers and the temporary Docker image
 afterwards. Build artifacts and evidence remain under `out/image`. `task clean`
 preserves them.
+
+The tests also check the entrypoint, the version, the help of each command
+and the build information of each Go executable.
 
 The default working directory is `/usr/share/konstapel`. Supply an explicit
 writable output path. For example, with a published digest:

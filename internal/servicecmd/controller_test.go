@@ -1,4 +1,4 @@
-package main
+package servicecmd
 
 import (
 	"context"
@@ -28,10 +28,10 @@ func TestBundleFlags(t *testing.T) {
 		{name: "enabled with defaults", args: []string{"--bundle-sources-configmap=konstapel-bundle-sources", "--bundle-cache-dir=/var/cache/konstapel/bundles"},
 			namespace: "konstapel-system",
 			want: stack.Options{SourcesConfigMap: "konstapel-bundle-sources", Namespace: "konstapel-system", CacheDir: "/var/cache/konstapel/bundles",
-				RefreshInterval: 30 * time.Second, ControllerVersion: version}},
+				RefreshInterval: 30 * time.Second, ControllerVersion: "1.2.3"}},
 		{name: "enabled with everything", args: []string{"--bundle-sources-configmap=src", "--bundle-cache-dir=/c", "--bundle-cache-capacity=2Gi", "--bundle-refresh-interval=5m"},
 			namespace: "ns",
-			want:      stack.Options{SourcesConfigMap: "src", Namespace: "ns", CacheDir: "/c", CacheCapacity: 2 << 30, RefreshInterval: 5 * time.Minute, ControllerVersion: version}},
+			want:      stack.Options{SourcesConfigMap: "src", Namespace: "ns", CacheDir: "/c", CacheCapacity: 2 << 30, RefreshInterval: 5 * time.Minute, ControllerVersion: "1.2.3"}},
 		{name: "enabled without a namespace", args: []string{"--bundle-sources-configmap=src", "--bundle-cache-dir=/c"}, wantErr: "POD_NAMESPACE"},
 		{name: "enabled without a cache dir", args: []string{"--bundle-sources-configmap=src"}, namespace: "ns", wantErr: "cache directory"},
 		{name: "relative cache dir", args: []string{"--bundle-sources-configmap=src", "--bundle-cache-dir=cache"}, namespace: "ns", wantErr: "absolute"},
@@ -48,7 +48,7 @@ func TestBundleFlags(t *testing.T) {
 			if err := fs.Parse(tc.args); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.options(fs, tc.namespace)
+			got, err := b.options(fs, tc.namespace, "1.2.3")
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("error %v, want %q", err, tc.wantErr)
@@ -198,10 +198,10 @@ func TestRemovedScanDispatchFlag(t *testing.T) {
 	// The controller's own flag set: the flag parses and startup goes on
 	// past it (here to the next, deliberately invalid flag, before any
 	// cluster access); =false stops startup at the flag.
-	if err := runController([]string{"--experimental-scan-dispatch", "--collection-max-objects=0"}); err == nil || !strings.HasPrefix(err.Error(), "collection limits: ") {
+	if err := runController([]string{"--experimental-scan-dispatch", "--collection-max-objects=0"}, "dev"); err == nil || !strings.HasPrefix(err.Error(), "collection limits: ") {
 		t.Fatalf("startup with the deprecated flag: %v", err)
 	}
-	if err := runController([]string{"--experimental-scan-dispatch=false"}); err == nil || !strings.Contains(err.Error(), "--experimental-scan-dispatch=false is no longer supported") {
+	if err := runController([]string{"--experimental-scan-dispatch=false"}, "dev"); err == nil || !strings.Contains(err.Error(), "--experimental-scan-dispatch=false is no longer supported") {
 		t.Fatalf("startup with --experimental-scan-dispatch=false: %v", err)
 	}
 }

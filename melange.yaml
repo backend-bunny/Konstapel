@@ -33,13 +33,14 @@ pipeline:
   - name: Build runner and provider
     runs: |
       set -eu
-      sh scripts/build.sh
+      # The image mode builds the service entry point (cmd/konstapel-service)
+      # as bin/konstapel and no user CLI program: the native CLI and the
+      # kubectl plugin are native-archive programs (add-kubectl-plugin) and
+      # do not ship in the image.
+      sh scripts/build.sh image
       dest="${{targets.destdir}}/usr/share/konstapel"
       mkdir -p "$dest/bin" "${{targets.destdir}}/usr/bin"
       cp -a bin/. "$dest/bin/"
-      # The image keeps its content: the kubectl plugin is a native-archive
-      # binary (add-kubectl-plugin) and does not ship in the image.
-      rm -f "$dest/bin/kubectl-konstapel"
       cp -a content "$dest/content"
       cp LICENSE NOTICE "$dest/"
       ln -s /usr/share/konstapel/bin/konstapel "${{targets.destdir}}/usr/bin/konstapel"

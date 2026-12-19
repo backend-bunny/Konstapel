@@ -1,4 +1,4 @@
-package main
+package servicecmd
 
 import (
 	"context"
@@ -16,10 +16,10 @@ import (
 // capture is refused before any conversion or output, never reconciled
 // and packaged as a prototype capture.
 func TestConvertRefusesAContinuousCapture(t *testing.T) {
-	saved := startProvider
-	t.Cleanup(func() { startProvider = saved })
+	saved := StartProvider
+	t.Cleanup(func() { StartProvider = saved })
 	converted := false
-	startProvider = func(string, map[string]string) (policy.Provider, error) {
+	StartProvider = func(string, map[string]string) (policy.Provider, error) {
 		return &convertProbe{converted: &converted}, nil
 	}
 	root, err := filepath.Abs("../..")
@@ -27,8 +27,8 @@ func TestConvertRefusesAContinuousCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "package")
-	err = run([]string{"convert", "--root", root, "--output", out,
-		"--capture", filepath.Join(root, "testdata/assessments/kyverno-1.19.2-background/capture.json")})
+	err = Run([]string{"convert", "--root", root, "--output", out,
+		"--capture", filepath.Join(root, "testdata/assessments/kyverno-1.19.2-background/capture.json")}, "dev")
 	if err == nil || !strings.Contains(err.Error(), "prototype (version 1) captures only") {
 		t.Fatalf("a continuous capture was converted: %v", err)
 	}

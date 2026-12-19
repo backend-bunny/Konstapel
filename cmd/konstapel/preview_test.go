@@ -32,6 +32,7 @@ import (
 	"github.com/oscal-compass/compliance-to-policy-go/v2/policy"
 
 	"github.com/backend-bunny/Konstapel/internal/preview"
+	"github.com/backend-bunny/Konstapel/internal/servicecmd"
 )
 
 // Command tests of `konstapel preview` (add-policy-change-preview 6.1 to
@@ -266,13 +267,13 @@ var fixedNow = time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
 // noOtherStartup makes every other command's startup fail the test.
 func noOtherStartup(t *testing.T) {
 	t.Helper()
-	savedC, savedP, savedNow := startController, startProvider, previewNow
-	t.Cleanup(func() { startController, startProvider, previewNow = savedC, savedP, savedNow })
-	startController = func([]string) error {
+	savedC, savedP, savedNow := servicecmd.StartController, servicecmd.StartProvider, previewNow
+	t.Cleanup(func() { servicecmd.StartController, servicecmd.StartProvider, previewNow = savedC, savedP, savedNow })
+	servicecmd.StartController = func([]string, string) error {
 		t.Error("the preview started the controller manager")
 		return errors.New("controller started")
 	}
-	startProvider = func(string, map[string]string) (policy.Provider, error) {
+	servicecmd.StartProvider = func(string, map[string]string) (policy.Provider, error) {
 		t.Error("the preview started the C2P provider")
 		return nil, errors.New("provider started")
 	}
@@ -903,7 +904,7 @@ func TestPreviewStartsNothingElse(t *testing.T) {
 	}
 	for _, imp := range file.Imports {
 		p, _ := strconv.Unquote(imp.Path.Value)
-		for _, banned := range []string{"internal/controller", "controller-runtime", "compliance-to-policy-go", "internal/observability", "internal/download"} {
+		for _, banned := range []string{"internal/controller", "controller-runtime", "compliance-to-policy-go", "internal/observability", "internal/download", "internal/servicecmd"} {
 			if strings.Contains(p, banned) {
 				t.Errorf("preview.go imports %s", p)
 			}
@@ -916,7 +917,7 @@ func TestPreviewStartsNothingElse(t *testing.T) {
 				t.Errorf("preview.go uses assessment.%s; only the shipped policy map is data it may read", x.Sel.Name)
 			}
 		case *ast.Ident:
-			if slices.Contains([]string{"startProvider", "startController", "runController", "runDownload", "runEvidence"}, x.Name) {
+			if slices.Contains([]string{"startProvider", "startController", "StartProvider", "StartController", "runController", "runDownload", "runEvidence"}, x.Name) {
 				t.Errorf("preview.go refers to %s", x.Name)
 			}
 		}
@@ -938,14 +939,14 @@ func TestPreviewStartsNothingElse(t *testing.T) {
 // still fail with exit 1 and their own messages; `controller` still goes to
 // the manager startup and the prototype commands to the provider.
 func TestExistingCommandsKeepTheirBehavior(t *testing.T) {
-	savedC, savedP := startController, startProvider
-	t.Cleanup(func() { startController, startProvider = savedC, savedP })
+	savedC, savedP := servicecmd.StartController, servicecmd.StartProvider
+	t.Cleanup(func() { servicecmd.StartController, servicecmd.StartProvider = savedC, savedP })
 	var started []string
-	startController = func([]string) error {
+	servicecmd.StartController = func([]string, string) error {
 		started = append(started, "controller")
 		return errors.New("manager not started in tests")
 	}
-	startProvider = func(string, map[string]string) (policy.Provider, error) {
+	servicecmd.StartProvider = func(string, map[string]string) (policy.Provider, error) {
 		started = append(started, "provider")
 		return nil, errors.New("provider not started in tests")
 	}

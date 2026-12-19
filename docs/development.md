@@ -31,7 +31,7 @@ devbox run -- task check
 
 | Task | Behavior |
 | --- | --- |
-| `task build [-- archives [DIR]]` | Build the runner, the plugin and the C2P provider, including the provider manifests. With `-- archives`, build and check the four [native archives](#native-archives) in `DIR` (default `bin/archives`). |
+| `task build [-- archives [DIR]]` | Build the native CLI, the plugin and the C2P provider, including the provider manifests. With `-- archives`, build and check the four [native archives](#native-archives) in `DIR` (default `bin/archives`). |
 | `task test [PACKAGES="./a ./b"] [PARTS=go,python]` | Run the Go tests (all packages, or only `PACKAGES`). They include the real provider handshake and the saved-evidence checks. Run the independent external-provider example module through `scripts/examples/external-provider.sh`. This covers tidiness, `gofmt`, `go vet`, its tests and the commands of the documented [quickstart](integration/external-provider-quickstart.md). Run the CI decision tests and the shell logging regression tests. Evaluate the documented Prometheus queries and the starter alerts that Helm renders (`promtool check rules`, `promtool test rules`). Use the promtool image that is pinned by digest (`scripts/promtool.sh`). |
 | `task lint` | Check Go formatting, `go vet`, generated API files, Helm chart metadata, versions and values-schema fixtures (`scripts/charts/check.sh`), and shell syntax. |
 | `task docs:preview [PORT=3000]` | Check the LikeC4 architecture model. Build the Docusaurus documentation site with the pinned Devbox Node runtime and the frozen `site/package-lock.json`. Serve the site at `http://127.0.0.1:PORT/Konstapel/`. The output stays in ignored directories. |
@@ -219,7 +219,7 @@ To run a user command from an entry point, do these steps:
 
 The package does not read the process arguments, the standard streams or the build version. It does not stop the process. Only `preview` ignores `SIGPIPE`, so a closed standard output is an output error with exit status 1. An interrupt or `SIGTERM` stops a preview with an incomplete report and exit status 1. The other commands keep the default signal behavior.
 
-The user commands use the kubeconfig credentials of the caller. The `evidence upload` and `evidence download` commands also use the bearer token of the download service. The package does not start the controller manager, the download server, the C2P provider, delivery or a metrics server. These service and prototype commands stay in `cmd/konstapel`. The test `TestNoServiceStartup` makes sure that the package does not import the startup packages.
+The user commands use the kubeconfig credentials of the caller. The `evidence upload` and `evidence download` commands also use the bearer token of the download service. The package does not start the controller manager, the download server, the C2P provider, delivery or a metrics server. The `internal/servicecmd` package contains these service and prototype commands. The test `TestNoServiceStartup` makes sure that `internal/usercmd` does not import the startup packages.
 
 The `usercmd.Env` value has a `Name` field. It is the invocation name that help and error text show, for example `kubectl konstapel`. An empty name selects `konstapel`.
 
@@ -238,6 +238,34 @@ The test `TestStatusCallerAccess` in `cmd/kubectl-konstapel` runs the `status` v
 The tests of `internal/usercmd/status_report_test.go` examine the text and JSON reports. They check unavailable counts, elapsed expiry, stale generations, the scan and publication states, the exit statuses and the output errors. They compare the examples of `docs/examples/status` with the output.
 
 Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
+
+## Service build boundary
+
+The runtime image and the native CLI are two different builds. Each build has its own dependency closure.
+
+| Program | Package | Where it ships |
+| --- | --- | --- |
+| `konstapel` in the image | `cmd/konstapel-service` | The runtime image, as `/usr/share/konstapel/bin/konstapel` |
+| `konstapel` | `cmd/konstapel` | The native archives and the Nix package |
+| `kubectl-konstapel` | `cmd/kubectl-konstapel` | The native archives and the Nix package |
+
+`scripts/build.sh image` builds the image payload. It builds `cmd/konstapel-service` as `bin/konstapel` and does not build the user CLI programs. `melange.yaml` uses this mode. Without an argument, `scripts/build.sh` builds the native CLI, the plugin and the provider.
+
+The image keeps the `controller` and `download-server` commands with the same arguments, so the Helm chart does not change. It also keeps the prototype commands and the user commands `preview`, `evidence`, `replay` and `status`. The `internal/servicecmd` package dispatches these commands without a command framework. The user commands use the flag parsers of `internal/usercmd`.
+
+The controller excludes interactive CLI functionality. The image does not contain a Konstapel command tree, completion code, a completion adapter, the native CLI or the kubectl plugin. Put the command tree and the completion code of the native CLI in `internal/cli`. The service build must not import that package.
+
+The controller binary is not free of Cobra. The metrics filter of controller-runtime links Cobra through Kubernetes libraries. The file `cmd/konstapel-service/testdata/cobra-paths.txt` records each import edge of that path. The owner approved this path, and a new path needs a review.
+
+These checks enforce the boundary:
+
+- `TestServiceBuildCobraPaths` lists the closure of the image build with `go list -deps` for linux/amd64. It fails on each edge to Cobra that the file does not record. It also fails on each recorded edge that the build does not have.
+- `TestServiceBuildHasNoUserCLI` fails when the image build links a user CLI package or a completion package.
+- `TestServiceExecutableMetadata` builds the image entry point as the image does. It reads the build information with `go version -m`. The main package must be `cmd/konstapel-service`, and Cobra must have the `go.mod` version.
+- `TestChartInvocationsKeepTheirFlags` makes sure that the image build defines each flag that the chart gives to `controller` and `download-server`.
+- `task image:test` runs the two closure tests. It reads the build information of each Go executable in the image. It also checks the entrypoint, the `/usr/bin/konstapel` link, the version, the help of each command and the absence of completion files.
+
+Do not search the bytes of the image for "cobra". That search also finds the approved path. To review a new path, find the importer in the test output. Record the edge only after the owner approves it.
 
 ## Native archives
 

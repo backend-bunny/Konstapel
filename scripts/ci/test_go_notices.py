@@ -87,7 +87,7 @@ class OverrideTableTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), digest)
 
     def test_shipped_commands_follow_the_build_script(self):
-        self.assertEqual(notices.shipped_commands(ROOT / "scripts/build.sh"), ["./cmd/konstapel", "./cmd/konstapel-provider"])
+        self.assertEqual(notices.shipped_commands(ROOT / "scripts/build.sh"), ["./cmd/konstapel-service", "./cmd/konstapel-provider"])
 
 
 class WriteOverrideTests(unittest.TestCase):

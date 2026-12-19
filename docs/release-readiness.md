@@ -248,7 +248,7 @@ No release had it, and no chart passed it.
 | Claim | Evidence |
 | --- | --- |
 | **The binding alone authorizes.** An `Enabled` block authorizes a scan. A binding without a block, or with `mode: Disabled`, stages no input, takes no reservation and sends no `Start`, for every trigger | `TestScanNeedsTheBindingsAuthorization`, `TestBindingScanReady`; `TestLiveReferenceProviderScans` (`providers`) |
-| **The removed flag.** In this release, `--experimental-scan-dispatch` (or `=true`) is accepted, ignored and logged as deprecated. `--experimental-scan-dispatch=false` fails startup and says how to keep scans off. A later release refuses the flag as unknown | `TestRemovedScanDispatchFlag` (`cmd/konstapel`); `TestLiveHelmExternalProviders` (`external-providers`: the flag patched onto the installed Deployment, two Ready replicas, the warning, a leader) |
+| **The removed flag.** In this release, `--experimental-scan-dispatch` (or `=true`) is accepted, ignored and logged as deprecated. `--experimental-scan-dispatch=false` fails startup and says how to keep scans off. A later release refuses the flag as unknown | `TestRemovedScanDispatchFlag` (`internal/servicecmd`); `TestLiveHelmExternalProviders` (`external-providers`: the flag patched onto the installed Deployment, two Ready replicas, the warning, a leader) |
 | **Records of earlier builds stay readable.** A scan recorded `NotPerformed` (`DispatchUnavailable`) by a gated build is never dispatched later. The reason stays valid in run status and packages | `TestScanRecordsOfEarlierGateOffBuilds`, `TestRunScanStatusIsWrittenOnce` |
 
 ### New in 0.6.0: combined package readers
