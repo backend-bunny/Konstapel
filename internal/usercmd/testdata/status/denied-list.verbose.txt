@@ -1,0 +1,3 @@
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+Error: Forbidden: list ComplianceBinding: RBAC: denied
+Query: INCOMPLETE. 1 required reads failed or were not verified. This is not a compliance verdict.

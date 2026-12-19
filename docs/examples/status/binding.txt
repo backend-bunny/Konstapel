@@ -1,29 +1,10 @@
-Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
-ComplianceBinding prod (uid b-prod, generation 3)
-  Recorded configuration (readiness of the setup, not evidence):
-    Resolved: True, Resolved
-    EngineReady: True, AllReady
-  Current evidence (assessment.current, the current view of the controller):
-    Evaluated at: 2026-12-18T09:59:00Z
-    Basis: Usable (source LastAssessment, run run-7)
-    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
-    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
-    Oldest source evaluation: 2026-12-18T09:30:00Z
-    Next expiry (recorded): 2026-12-18T11:30:00Z
-  Latest run: run-7 (historical)
-AssessmentRun run-7 (uid r-7, latestRun, currentBasis)
-  Historical record (this run at its own time, not the current evidence):
-    Phase: Completed
-    Binding: prod (uid b-prod)
-    Scope: Binding, trigger Scheduled
-    Frozen scope: 4 namespaces, revision rev-12
-    Capture window: started 2026-12-18T07:00:00Z, closed 2026-12-18T08:00:00Z
-    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
-    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
-    Export: Assessment
-    Oldest source evaluation: 2026-12-18T07:30:00Z
-    Conditions: none recorded
-    Scan: authorization NotAuthorized (ScanDisabled), trigger Scheduled, binding generation 3, 0 checks
-    Publication: phase Committed, availability Available, cleanup NotDue, destination central, published 2026-12-18T08:00:00Z, expires 2027-03-11T18:00:00Z
-    Publication is the storage state of the package. It does not show complete evidence.
-Query: complete. Every required read succeeded. This is not a compliance verdict.
+ComplianceBinding prod
+  Configuration:      ready (Resolved and EngineReady, not evidence)
+  Current evidence (assessment.current, the controller view):
+    Basis:     Usable (source LastAssessment, run run-7)
+    Evidence:  Complete, 6 of 6 attributable
+    Outcomes:  pass 4, fail 2
+    Expires:   2026-12-18T11:30:00Z (recorded)
+  Historical runs (each run at its own time, not the current evidence):
+    RUN    ROLE                    PHASE      EVIDENCE                       OUTCOMES        SCAN           PUBLICATION
+    run-7  latestRun,currentBasis  Completed  Complete, 6 of 6 attributable  pass 4, fail 2  NotAuthorized  Committed, Available

@@ -169,7 +169,8 @@ func runStatus(t *testing.T, f *fakeAPI, args ...string) (int, string, string, *
 		t.Fatal(err)
 	}
 	o := s.read(context.Background(), f.c, view, target)
-	code := report(env, o, "text")
+	// The read tests check the verbose text. The layout of the compact text has its own tests.
+	code := report(env, o, "text", true)
 	return code, out.String(), errOut.String(), o
 }
 

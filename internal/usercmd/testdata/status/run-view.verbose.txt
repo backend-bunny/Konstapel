@@ -1,0 +1,19 @@
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+AssessmentRun run-8 (uid r-8)
+  Historical record (this run at its own time, not the current evidence):
+    Phase: Failed
+    Binding: prod (uid b-prod)
+    Scope: Binding, trigger Scheduled
+    Frozen scope: 12 namespaces, revision rev-9
+    Capture window: started 2026-12-18T07:00:00Z, closed 2026-12-18T08:00:00Z
+    Evidence: Incomplete. Expected 6, attributable 3, missing 3, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: pass 3, fail 0, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
+    Evidence state: incomplete. The outcomes cover the attributable evidence only.
+    Export: Assessment
+    Oldest source evaluation: 2026-12-18T07:30:00Z
+    Conditions: none recorded
+    Scan: authorization NotAuthorized (ScanDisabled), trigger Scheduled, binding generation 3, 0 checks
+    Publication: phase Committed, availability Available, cleanup NotDue, destination central, published 2026-12-18T08:00:00Z
+    Publication is the storage state of the package. It does not show complete evidence.
+This view does not show whether a run is the current basis of its binding. Use the binding view for that.
+Query: complete. Every required read succeeded. This is not a compliance verdict.

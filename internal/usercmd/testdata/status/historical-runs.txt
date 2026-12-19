@@ -1,0 +1,10 @@
+ComplianceBinding prod
+  Configuration:      ready (Resolved and EngineReady, not evidence)
+  Current evidence (assessment.current, the controller view):
+    Basis:     Usable (source LastAssessment, run run-7)
+    Evidence:  Complete, 6 of 6 attributable
+    Outcomes:  pass 4, fail 2
+  Historical runs (each run at its own time, not the current evidence):
+    RUN    ROLE          PHASE      EVIDENCE                                     OUTCOMES        SCAN           PUBLICATION
+    run-8  latestRun     Failed     Incomplete, 3 of 6 attributable (missing 3)  pass 3, fail 0  NotAuthorized  Committed, Available
+    run-7  currentBasis  Completed  Complete, 6 of 6 attributable                pass 4, fail 2  NotAuthorized  Committed, Available

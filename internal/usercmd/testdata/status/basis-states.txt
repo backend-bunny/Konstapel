@@ -1,0 +1,15 @@
+NAME     CONFIG        BASIS          EVIDENCE                       OUTCOMES        HISTORICAL RUN
+changed  ready         Changed        unavailable                    unavailable     run-1
+elapsed  ready         Usable         Complete, 6 of 6 attributable  pass 6, fail 0  run-1
+expired  ready         Expired        unavailable                    unavailable     run-1
+missing  ready         NoAssessment   unavailable                    unavailable     -
+none     not recorded  none recorded  unavailable                    unavailable     -
+
+Notes:
+  changed: Basis Changed: the counts are not known and are not zero: the policy inputs changed after the run
+  elapsed: WARNING: a recorded expiry is before the read time. The controller has not recorded the change yet. Do not read this evidence as valid now
+  expired: Basis Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge
+  missing: Basis NoAssessment: the counts are not known and are not zero
+  none: Resolved: not recorded
+  none: EngineReady: not recorded
+  none: the binding status records no current evidence (no assessment.current): an older controller, or no evaluation yet

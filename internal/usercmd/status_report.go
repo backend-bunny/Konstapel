@@ -461,9 +461,9 @@ func writeStatusJSON(w io.Writer, rep *StatusReport) error {
 	return err
 }
 
-// writeStatusText writes the text form. It is one write, so a failed output
-// is one error.
-func writeStatusText(w io.Writer, rep *StatusReport) error {
+// writeStatusVerbose writes the verbose text form. It is one write, so a
+// failed output is one error.
+func writeStatusVerbose(w io.Writer, rep *StatusReport) error {
 	t := &textReport{}
 	t.render(rep)
 	_, err := io.WriteString(w, t.String())

@@ -1,0 +1,12 @@
+ComplianceBinding prod
+  Configuration:      ready (Resolved and EngineReady, not evidence)
+  Current evidence (assessment.current, the controller view):
+    Basis:     Usable (source LastAssessment, run run-9)
+    Evidence:  Incomplete, 0 of 3899 attributable (missing 3899)
+    Outcomes:  unavailable
+  Notes:
+    - INCOMPLETE, NOT A CLEAN ASSESSMENT: no attributable evidence, so the outcomes are unavailable
+    - Limitation: the provider reported no attributable evidence
+AssessmentRun run-9 (latestRun, currentBasis): not shown, see the error below
+Error: Forbidden: get AssessmentRun run-9 (latestRun, currentBasis): RBAC: denied
+Query: INCOMPLETE. 1 required reads failed or were not verified.

@@ -1,0 +1,17 @@
+{
+  "kind": "KonstapelStatusReport",
+  "schemaVersion": 1,
+  "view": "overview",
+  "readAt": "2026-12-18T10:00:00Z",
+  "complete": false,
+  "bindings": [],
+  "runs": [],
+  "errors": [
+    {
+      "reason": "Forbidden",
+      "kind": "ComplianceBinding",
+      "verb": "list",
+      "message": "RBAC: denied"
+    }
+  ]
+}

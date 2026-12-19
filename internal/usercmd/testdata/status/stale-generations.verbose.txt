@@ -1,0 +1,13 @@
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+ComplianceBinding prod (uid b-prod, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    STALE status: observed generation 2, current generation 3
+    Resolved: True, Resolved
+    EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]
+  Current evidence (assessment.current, the current view of the controller):
+    Evaluated at: 2026-12-18T09:59:00Z
+    Basis: Usable (source LastAssessment, run run-1)
+    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
+  Latest run: run-1 (historical)
+Query: complete. Every required read succeeded. This is not a compliance verdict.

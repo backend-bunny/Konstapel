@@ -1,0 +1,45 @@
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+ComplianceBinding changed (uid b-changed, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: True, AllReady
+  Current evidence (assessment.current, the current view of the controller):
+    Basis: Changed (source LastAssessment, run run-1): the policy inputs changed after the run
+    Evidence: UNAVAILABLE (the current basis is Changed: the counts are not known and are not zero: the policy inputs changed after the run)
+    Outcomes: UNAVAILABLE (the current basis is Changed: the counts are not known and are not zero: the policy inputs changed after the run)
+  Latest run: run-1 (historical)
+ComplianceBinding elapsed (uid b-elapsed, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: True, AllReady
+  Current evidence (assessment.current, the current view of the controller):
+    Basis: Usable (source LastAssessment, run run-1)
+    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: pass 6, fail 0, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
+    Next expiry (recorded): 2026-12-18T09:59:00Z
+    WARNING: a recorded expiry is before the read time. The controller has not recorded the change yet. Do not read this evidence as valid now.
+  Latest run: run-1 (historical)
+ComplianceBinding expired (uid b-expired, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: True, AllReady
+  Current evidence (assessment.current, the current view of the controller):
+    Basis: Expired (source LastAssessment, run run-1): the evidence is older than maxEvidenceAge
+    Evidence: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
+    Outcomes: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
+  Latest run: run-1 (historical)
+ComplianceBinding missing (uid b-missing, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: True, AllReady
+  Current evidence (assessment.current, the current view of the controller):
+    Basis: NoAssessment (source LastAssessment)
+    Evidence: UNAVAILABLE (the current basis is NoAssessment: the counts are not known and are not zero)
+    Outcomes: UNAVAILABLE (the current basis is NoAssessment: the counts are not known and are not zero)
+ComplianceBinding none (uid b-none, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: not recorded
+    EngineReady: not recorded
+  Current evidence (assessment.current, the current view of the controller):
+    UNAVAILABLE: the binding status records no current evidence (no assessment.current): an older controller, or no evaluation yet
+Query: complete. Every required read succeeded. This is not a compliance verdict.

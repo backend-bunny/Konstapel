@@ -1,0 +1,80 @@
+{
+  "kind": "KonstapelStatusReport",
+  "schemaVersion": 1,
+  "view": "binding",
+  "name": "prod",
+  "readAt": "2026-12-18T10:00:00Z",
+  "complete": true,
+  "bindings": [
+    {
+      "name": "prod",
+      "uid": "b-prod",
+      "generation": 3,
+      "observedGeneration": 2,
+      "statusStale": true,
+      "conditions": [
+        {
+          "type": "EngineReady",
+          "status": "False",
+          "reason": "PolicyNotReady",
+          "message": "1 policy is not ready",
+          "observedGeneration": 2,
+          "stale": true
+        },
+        {
+          "type": "Resolved",
+          "status": "True",
+          "reason": "Resolved",
+          "observedGeneration": 3,
+          "stale": false
+        }
+      ],
+      "current": {
+        "recorded": true,
+        "evaluatedAt": "2026-12-18T09:59:00Z",
+        "basis": {
+          "source": "LastAssessment",
+          "state": "Usable",
+          "run": {
+            "name": "run-1",
+            "uid": "r-1"
+          }
+        },
+        "evidence": {
+          "availability": "available",
+          "completeness": "Complete",
+          "counts": {
+            "expected": 6,
+            "attributable": 6,
+            "missing": 0,
+            "rejected": 0,
+            "unresolved": 0,
+            "staleScopes": 0
+          },
+          "incomplete": false,
+          "noAttributableEvidence": false
+        },
+        "outcomes": {
+          "availability": "available",
+          "counts": {
+            "pass": 4,
+            "fail": 2,
+            "error": 0,
+            "skip": 0,
+            "acceptedRisk": 0,
+            "notApplicable": 0,
+            "unknown": 0
+          }
+        },
+        "expiryElapsed": false,
+        "limitations": []
+      },
+      "latestRun": {
+        "name": "run-1",
+        "uid": "r-1"
+      }
+    }
+  ],
+  "runs": [],
+  "errors": []
+}
