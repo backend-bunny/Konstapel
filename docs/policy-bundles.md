@@ -609,6 +609,15 @@ a separate dispatch of the release workflow after the owner authorizes it. See
 [image-source checks](integration/image-sources.md) for the checks, the
 partial OSCAL mappings and the parameter use.
 
+The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
+runs the release steps for 0.1.0 with disposable items only. This page pins
+the content:
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`.
+The minimum controller is `0.7.0`
+([Release preparation](integration/image-sources.md#release-preparation)).
+The [walkthrough](integration/image-sources-walkthrough.md) uses the digest
+of a disposable build until a release exists.
+
 ### Trivy check bundle (unreleased)
 
 `bundles/konstapel-trivy-image-checks/definition.unreleased.json` is the source
@@ -5221,6 +5230,35 @@ verifies these items:
 - **No exception.** Each of the five policies is a `ValidatingPolicy` with
   one validation and no parameters. A `PolicyException` occurs only in test
   files.
+
+The rehearsal publishes nothing. Publishing 0.1.0 needs separate release
+authorization through the `bundle-release` workflow.
+
+### Release rehearsal: `konstapel-image-sources` 0.1.0
+
+`TestReleaseRehearsalImageSources` (`cmd/bundlerelease`) runs the same
+steps and tools for `konstapel-image-sources` 0.1.0 in the shared disposable
+environment. It runs in `task test`. It verifies these items:
+
+- **Provenance, signatures and second build.** The checks are the same as
+  for the host-isolation bundle.
+- **Content pin.** The content digest is equal to the pin in
+  [Image-sources bundle](#image-sources-bundle-registered-no-release) and in
+  [image-source checks](integration/image-sources.md#release-preparation).
+- **Sources and licenses.** Each file that the definition copies has the
+  same bytes as the file at the release commit. The license files are
+  present. `sources.json` names `kyverno/policies` at the reviewed revision,
+  with Apache-2.0. The upstream policy has the recorded checksum. The record
+  states that the digest test has no upstream source.
+- **Compatibility.** The descriptor names `konstapel-kyverno/v1` and the
+  minimum controller `0.7.0`. The current code refuses the bundle for
+  `0.2.0`, `0.6.0` and `0.7.0-rc.1`. It accepts the bundle for `0.7.0` and
+  `0.8.0`.
+- **Typed parameter.** The registry check declares only
+  `allowedRegistries`, and its parameter schema is the generated schema.
+  The shipped allowlist is empty. The digest check has no parameter.
+- **No exception.** Each of the two policies is a `ValidatingPolicy` with
+  one validation. A `PolicyException` occurs only in test files.
 
 The rehearsal publishes nothing. Publishing 0.1.0 needs separate release
 authorization through the `bundle-release` workflow.
