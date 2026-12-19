@@ -11,7 +11,7 @@ marked unavailable.
 
 | Process | Command | Leadership | Status |
 | --- | --- | --- | --- |
-| Controller | `konstapel controller` (`cmd/konstapel/controller.go`, `controller.NewManager`) | Elected: reconcilers, the capability trigger and deferred engine watches run only on the Lease holder | available |
+| Controller | `konstapel controller` (`internal/servicecmd/controller.go`, `controller.NewManager`) | Elected: reconcilers, the capability trigger and deferred engine watches run only on the Lease holder | available |
 | Exception admission webhooks | the controller's webhook server (`--webhook-cert-dir`, port 9443) | none: served on every replica | acceptance admission is implemented and served by every replica when `--webhook-cert-dir` is set; the chart does not deploy it, because native exception enablement (add-self-service-policy-exceptions) waits on an upstream Kyverno release |
 | Evidence downloads | `konstapel download-server` (`--listen :8443`) | none: a separate stateless process reading run status and the pinned destination | available; the chart renders it as its own two-replica Deployment |
 | Probes | `GET /healthz`, `/readyz` on `--health-probe-bind-address` (`:8081`) | independent of leadership and engine health | available; see [Serving readiness versus leadership](#serving-readiness-versus-leadership). The download server answers `/healthz` and `/readyz` over HTTPS on `:8443`. |

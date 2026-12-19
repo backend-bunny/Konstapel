@@ -65,17 +65,23 @@ def objects(text):
         text = text.lstrip()[end:]
 
 
+# The native CLI and the kubectl plugin: scripts/build.sh builds them only
+# outside its image mode, and they do not ship in the image.
+NATIVE_ONLY = ('./cmd/konstapel', './cmd/kubectl-konstapel')
+
+
 def shipped_commands(build_script='scripts/build.sh'):
-    """The commands the image ships: exactly those scripts/build.sh builds.
+    """The commands the image ships: those `scripts/build.sh image` builds.
 
     Build-only tools under cmd/ (bundle packaging and release) are not in the
     image, so their dependencies must neither be scanned nor attributed here.
-    The kubectl plugin is built by the same script but is not in the image
-    (melange.yaml removes it); its dependencies are a subset of konstapel's.
+    The image mode builds the service entry point cmd/konstapel-service as
+    bin/konstapel; the native CLI and the kubectl plugin are built only in
+    the native mode and are not in the image.
     """
-    commands = re.findall(r'^go build (?:-ldflags "[^"\n]*" )?-o bin/\S+ (\./cmd/\S+)$',
+    commands = re.findall(r'^\s*go build (?:-ldflags "[^"\n]*" )?-o bin/\S+ (\./cmd/\S+)$',
                           Path(build_script).read_text(), re.M)
-    commands = [c for c in commands if c != './cmd/kubectl-konstapel']
+    commands = [c for c in commands if c not in NATIVE_ONLY]
     if not commands:
         raise SystemExit('No shipped commands found in scripts/build.sh')
     return commands

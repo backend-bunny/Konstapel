@@ -1,4 +1,4 @@
-package main
+package servicecmd
 
 import (
 	"context"
@@ -29,12 +29,6 @@ import (
 // Preview reads the vendored content under the same name.
 const VendoredBundle = usercmd.VendoredBundle
 
-// version is the controller release, set at build time by scripts/build.sh
-// (-ldflags "-X main.version=<VERSION>"). A development build keeps "dev",
-// which is not SemVer: with bundle sources enabled every OCI bundle is then
-// unavailable as a configuration error, and startup still succeeds.
-var version = "dev"
-
 // bundleFlags are the OCI bundle source flags.
 type bundleFlags struct {
 	sources, cacheDir, capacity *string
@@ -51,8 +45,9 @@ func addBundleFlags(fs *flag.FlagSet) bundleFlags {
 }
 
 // options validates the bundle flags. Without --bundle-sources-configmap
-// none of the other bundle flags may be given explicitly.
-func (b bundleFlags) options(fs *flag.FlagSet, namespace string) (stack.Options, error) {
+// none of the other bundle flags may be given explicitly. version is the
+// controller release of the entry point (see Run).
+func (b bundleFlags) options(fs *flag.FlagSet, namespace, version string) (stack.Options, error) {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	if *b.sources == "" {
@@ -167,7 +162,7 @@ func readerCheck(value, namespace, pod string, reader client.Reader) (func(conte
 
 // runController runs the targeting manager: `konstapel controller [flags]`.
 // It uses in-cluster configuration, or KUBECONFIG/--kubeconfig outside a cluster.
-func runController(args []string) error {
+func runController(args []string, version string) error {
 	fs := flag.NewFlagSet("controller", flag.ContinueOnError)
 	root := fs.String("content-root", "/usr/share/konstapel/content", "directory with the vendored content and its SHA256SUMS")
 	metrics := fs.String("metrics-bind-address", "0", "HTTPS metrics address, authenticated with TokenReview and authorized with SubjectAccessReview; \"0\" disables the metrics server")
@@ -202,7 +197,7 @@ func runController(args []string) error {
 	case warning != "":
 		ctrl.Log.Info(warning, "flag", "--"+removedScanDispatchFlag, "deprecated", true)
 	}
-	bundles, err := bundleOpts.options(fs, os.Getenv("POD_NAMESPACE"))
+	bundles, err := bundleOpts.options(fs, os.Getenv("POD_NAMESPACE"), version)
 	if err != nil {
 		return err
 	}

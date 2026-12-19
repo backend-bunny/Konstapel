@@ -10,6 +10,28 @@ test "$(docker image inspect "$id" --format '{{.Config.User}}')" = 65532
 options=(--rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev)
 docker run "${options[@]}" "$id" generate --output /tmp/generated
 docker run "${options[@]}" -v "$PWD/testdata:/evidence:ro" "$id" convert --capture /evidence/capture.json --output /tmp/converted
+# The image starts the service entry point (add-kubectl-plugin 5.1): the
+# entrypoint is unchanged, version reports the release, the deployed service
+# commands keep their flags, and the retained user commands answer help.
+test "$(docker image inspect "$id" --format '{{json .Config.Entrypoint}}')" = '["/usr/bin/konstapel"]'
+test "$(docker run "${options[@]}" "$id" version)" = "konstapel version $(cat VERSION)"
+help() { docker run "${options[@]}" "$id" "$@" 2>&1 || true; }
+out=$(help controller -h)
+for flag in -leader-elect -health-probe-bind-address -metrics-bind-address -protected-package-readers; do
+  grep -q -- "^  $flag" <<<"$out" || { echo "controller does not define $flag" >&2; exit 1; }
+done
+out=$(help download-server -h)
+for flag in -listen -tls-cert-file -audience -attachment-max-bytes; do
+  grep -q -- "^  $flag" <<<"$out" || { echo "download-server does not define $flag" >&2; exit 1; }
+done
+for command in preview evidence status replay; do
+  out=$(help "$command" -h)
+  grep -qi "^usage: konstapel $command" <<<"$out" || { echo "$command help missing" >&2; exit 1; }
+done
+# The image build boundary: Cobra enters the service build only through the
+# reviewed Kubernetes library path, and no user CLI package is linked. The
+# executable metadata checks below rely on these closure checks.
+go test -count=1 -run '^TestServiceBuild(CobraPaths|HasNoUserCLI)$' ./cmd/konstapel-service
 python3 - <<'PY'
 import json
 from pathlib import Path
@@ -52,5 +74,49 @@ assert [p for p in dict(image_files('out/image/image.tar', lambda p: 'trivy' in 
 assert not any('trivy' in p['name'].lower() for p in sbom['packages']), 'Trivy package in SBOM'
 leaks = sorted({(p, m.decode()) for p, data in payload.items() for m in markers if m in data})
 assert not leaks, f'test-only provider shipped in the image: {leaks}'
+# The build boundary (add-kubectl-plugin 5.1, design decision 7): no user
+# CLI program, interactive command tree, shell completion file or
+# completion adapter ships. Go executables are identified by their build
+# information (go version -m), not by a byte scan: the service executable
+# links Cobra through the reviewed Kubernetes library path
+# (cmd/konstapel-service/testdata/cobra-paths.txt), which a byte scan would
+# also find.
+import subprocess
+import tarfile
+import tempfile
+completion = ('bash-completion', 'zsh/', 'site-functions', 'fish/', 'completion')
+names = [p for p, _ in image_files('out/image/image.tar', lambda p: True)]
+assert not [p for p in names if any(c in p.lower() for c in completion) or Path(p).name.startswith(('_konstapel', 'kubectl'))], \
+    'completion files or a completion adapter in the image'
+links = {}
+with tarfile.open('out/image/image.tar') as image:
+    for layer_name in json.load(image.extractfile('manifest.json'))[0]['Layers']:
+        with tarfile.open(fileobj=image.extractfile(layer_name), mode='r:*') as layer:
+            links.update({m.name.removeprefix('./').lstrip('/'): m.linkname for m in layer if m.issym()})
+assert links.get('usr/bin/konstapel') == '/usr/share/konstapel/bin/konstapel', f"usr/bin/konstapel links to {links.get('usr/bin/konstapel')}"
+module = 'github.com/backend-bunny/Konstapel'
+cobra_version = subprocess.check_output(['go', 'list', '-m', '-f', '{{.Version}}', 'github.com/spf13/cobra'], text=True).strip()
+mains = {}
+with tempfile.TemporaryDirectory() as tmp:
+    for path, data in image_files('out/image/image.tar', lambda p: True):
+        if not data.startswith(b'\x7fELF'):
+            continue
+        exe = Path(tmp) / 'exe'
+        exe.write_bytes(data)
+        info = subprocess.run(['go', 'version', '-m', str(exe)], capture_output=True, text=True)
+        if info.returncode != 0:
+            continue  # not a Go executable
+        fields = [line.strip().split('\t') for line in info.stdout.splitlines()]
+        main = next(f[1] for f in fields if f[0] == 'path')
+        deps = {f[1]: f[2] for f in fields if f[0] == 'dep'}
+        mains[path] = main
+        if 'github.com/spf13/cobra' in deps:
+            assert main == module + '/cmd/konstapel-service', f'{path} ({main}) links Cobra outside the reviewed service build path'
+            assert deps['github.com/spf13/cobra'] == cobra_version, f'{path} links Cobra {deps["github.com/spf13/cobra"]}, go.mod has {cobra_version}'
+assert mains == {'usr/share/konstapel/bin/konstapel': module + '/cmd/konstapel-service',
+                 'usr/share/konstapel/bin/konstapel-provider': module + '/cmd/konstapel-provider'}, \
+    f'unexpected Go executables (the native CLI and the kubectl plugin must not ship): {mains}'
+assert all(not p['name'].startswith('github.com/spf13/cobra') or p.get('versionInfo') == cobra_version for p in sbom['packages']), \
+    'the SBOM records Cobra at another version than go.mod'
 PY
 cp out/image/build.sha256 out/image/tested.sha256

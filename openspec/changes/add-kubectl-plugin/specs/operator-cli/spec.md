@@ -206,11 +206,25 @@ Binding/run name completion SHALL use bounded read-only requests with the select
 - **WHEN** a caller lacks list permission but can get a specific binding
 - **THEN** completion supplies no binding candidates while manually entering that binding still permits the authorized status query
 
-### Requirement: Controller builds exclude the interactive framework
+### Requirement: Controller builds exclude interactive CLI functionality
 
-Production controller builds and runtime images SHALL exclude Cobra, including transitive linkage and bundled Cobra-linked CLI executables. Completion code and adapters SHALL remain in user CLI distributions. The separation MUST preserve deployed controller and download-server invocation, flags and runtime behavior. Build and image validation SHALL enforce the dependency boundary.
+Production controller builds and runtime images SHALL exclude Konstapel interactive command trees, completion code, completion adapters and Cobra-linked user CLI executables. Completion code and adapters SHALL remain in user CLI distributions. The separation MUST preserve deployed controller and download-server invocation, flags and runtime behavior. Build and image validation SHALL enforce the boundary.
 
 #### Scenario: Interactive CLI dependency is introduced
 
 - **WHEN** the native CLI adopts Cobra for help or completion
-- **THEN** production service dependency inspection and built-image validation still demonstrate no shipped Cobra code, while controller and download-server startup checks pass
+- **THEN** production service dependency inspection and built-image validation show no Konstapel command tree, completion code, completion adapter or user CLI executable in the service build or image, while controller and download-server startup checks pass
+
+### Requirement: Service build Cobra linkage is reviewed
+
+The production service build MAY link Cobra only through the reviewed Kubernetes library path that controller-runtime's metrics authentication and authorization filter requires. Build validation SHALL record every import edge of that path. It SHALL fail when Cobra enters the service build through an unrecorded edge, until that edge is reviewed.
+
+#### Scenario: A new path to Cobra enters the service build
+
+- **WHEN** a code change or dependency update adds an import edge by which Cobra enters the production service build
+- **THEN** build validation fails until the edge is reviewed and recorded
+
+#### Scenario: Shipped Cobra metadata
+
+- **WHEN** the image's service executable records the Cobra module in its build information
+- **THEN** image validation accepts it only at the go.mod version, in the service executable, and only while the recorded path passes the dependency check

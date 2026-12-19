@@ -1,0 +1,43 @@
+# The reviewed import edges by which github.com/spf13/cobra enters the
+# runtime image build (cmd/konstapel-service, linux/amd64, CGO_ENABLED=0).
+#
+# Owner decision 2026-12-19 (add-kubectl-plugin design decision 7): the
+# controller keeps controller-runtime's metrics authentication and
+# authorization filter. That filter links Cobra through Kubernetes
+# libraries; no Konstapel command tree, completion code or adapter uses it.
+# The verified path:
+#
+#   internal/controller/metrics_serving.go (filters.WithAuthenticationAndAuthorization)
+#   -> sigs.k8s.io/controller-runtime/pkg/metrics/filters
+#   -> k8s.io/apiserver/pkg/authorization/authorizerfactory
+#   -> k8s.io/apiserver/pkg/authorization/cel
+#   -> k8s.io/apiserver/pkg/cel/environment
+#   -> k8s.io/component-base/compatibility
+#   -> k8s.io/component-base/cli/flag
+#   -> github.com/spf13/cobra
+#
+# Below is every import edge of the build that lies on a path to Cobra
+# (verified with k8s.io v0.37.4 and controller-runtime v0.25.3).
+# TestServiceBuildCobraPaths fails on an edge that is not listed here and on
+# a listed edge that is gone. Add or remove an edge only after review: a new
+# importer of Cobra in the service build needs the owner's approval.
+github.com/backend-bunny/Konstapel/cmd/konstapel-service -> github.com/backend-bunny/Konstapel/internal/servicecmd
+github.com/backend-bunny/Konstapel/internal/servicecmd -> github.com/backend-bunny/Konstapel/internal/controller
+github.com/backend-bunny/Konstapel/internal/controller -> sigs.k8s.io/controller-runtime/pkg/metrics/filters
+sigs.k8s.io/controller-runtime/pkg/metrics/filters -> k8s.io/apiserver/pkg/authorization/authorizerfactory
+k8s.io/apiserver/pkg/authorization/authorizerfactory -> k8s.io/apiserver/pkg/authorization/cel
+k8s.io/apiserver/pkg/authorization/authorizerfactory -> k8s.io/apiserver/plugin/pkg/authorizer/webhook
+k8s.io/apiserver/pkg/authorization/authorizerfactory -> k8s.io/apiserver/plugin/pkg/authorizer/webhook/metrics
+k8s.io/apiserver/plugin/pkg/authorizer/webhook -> k8s.io/apiserver/pkg/apis/apiserver/validation
+k8s.io/apiserver/plugin/pkg/authorizer/webhook -> k8s.io/apiserver/pkg/authorization/cel
+k8s.io/apiserver/plugin/pkg/authorizer/webhook -> k8s.io/apiserver/plugin/pkg/authorizer/webhook/metrics
+k8s.io/apiserver/plugin/pkg/authorizer/webhook/metrics -> k8s.io/apiserver/pkg/authorization/cel
+k8s.io/apiserver/pkg/apis/apiserver/validation -> k8s.io/apiserver/pkg/authentication/cel
+k8s.io/apiserver/pkg/apis/apiserver/validation -> k8s.io/apiserver/pkg/authorization/cel
+k8s.io/apiserver/pkg/authentication/cel -> k8s.io/apiserver/pkg/cel/environment
+k8s.io/apiserver/pkg/authorization/cel -> k8s.io/apiserver/pkg/cel/environment
+k8s.io/apiserver/pkg/cel/environment -> k8s.io/apiserver/pkg/util/compatibility
+k8s.io/apiserver/pkg/cel/environment -> k8s.io/component-base/compatibility
+k8s.io/apiserver/pkg/util/compatibility -> k8s.io/component-base/compatibility
+k8s.io/component-base/compatibility -> k8s.io/component-base/cli/flag
+k8s.io/component-base/cli/flag -> github.com/spf13/cobra

@@ -74,8 +74,9 @@ func buildShipped(t *testing.T, pkg string) []byte {
 	return raw
 }
 
-// Neither shipped binary, built as it ships, carries the
-// test-only provider or the harness. The scan is real: a binary that links
+// No shipped binary (the native CLI, the image's service entry point and
+// the provider), built as it ships, carries the test-only provider or the
+// harness. The scan is real: a binary that links
 // the test-only provider shows its markers.
 func TestShippedBinariesCarryNoTestOnlyProvider(t *testing.T) {
 	if testing.Short() {
@@ -87,7 +88,7 @@ func TestShippedBinariesCarryNoTestOnlyProvider(t *testing.T) {
 			t.Fatalf("a binary linking the test-only provider shows %v, not %s; the scan is not working", linked, want)
 		}
 	}
-	for _, pkg := range []string{"./cmd/konstapel", "./cmd/konstapel-provider"} {
+	for _, pkg := range []string{"./cmd/konstapel", "./cmd/konstapel-service", "./cmd/konstapel-provider"} {
 		if found := markersIn(buildShipped(t, pkg)); len(found) > 0 {
 			t.Errorf("%s carries test-only markers %v", pkg, found)
 		}
@@ -277,9 +278,11 @@ func TestTrivyPluginManifestServesConversionOnly(t *testing.T) {
 			t.Errorf("the konstapel-trivy manifest has the policy-rendering option %s", unwanted)
 		}
 	}
-	// konstapel, konstapel-provider and the kubectl plugin (add-kubectl-plugin
-	// 1.2); no executable of its own for Trivy.
-	if strings.Count(b, "go build") > 3 || !strings.Contains(b, "-o bin/kubectl-konstapel ./cmd/kubectl-konstapel") || strings.Contains(b, "-o bin/konstapel-trivy") {
+	// konstapel (the native CLI, or the image's service entry point in the
+	// image mode, add-kubectl-plugin 5.1), konstapel-provider and the kubectl
+	// plugin (add-kubectl-plugin 1.2); no executable of its own for Trivy.
+	if strings.Count(b, "go build") > 4 || !strings.Contains(b, "-o bin/kubectl-konstapel ./cmd/kubectl-konstapel") ||
+		!strings.Contains(b, "-o bin/konstapel ./cmd/konstapel-service") || strings.Contains(b, "-o bin/konstapel-trivy") {
 		t.Errorf("scripts/build.sh builds an unexpected executable")
 	}
 }
