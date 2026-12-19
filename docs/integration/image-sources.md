@@ -212,6 +212,10 @@ is the content digest:
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
 
+The [release candidate](../policy-bundles.md#image-sources-release-candidate-010) gives the release
+manifest, the freeze results, the checklist and the verification commands.
+Publication is pending until the owner authorizes it.
+
 **Exceptions.** The release does not enable native exceptions. The
 upstream `PolicyException` files are only test input of the Kyverno CLI
 suites. The bundle delivers only the two policies.

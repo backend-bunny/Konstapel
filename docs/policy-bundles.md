@@ -694,6 +694,159 @@ The minimum controller is `0.2.0`
 The [Audit-to-Deny walkthrough](integration/host-isolation-walkthrough.md)
 uses the digest of a disposable build until a release exists.
 
+#### Host-isolation release candidate 0.1.0
+
+**Publication is pending.** The owner did not authorize a release of this
+bundle. This section prepares the release for a review. It does not give the
+release authorization.
+
+**Release manifest.** The table gives the release inputs from the definition.
+
+| Item | Value |
+| --- | --- |
+| Name and version | `konstapel-host-isolation` `0.1.0` |
+| Tag | `bundle/konstapel-host-isolation/v0.1.0` (does not exist) |
+| Repository | `ghcr.io/backend-bunny/bundles/konstapel-host-isolation` |
+| Publisher rule | Keyless, `bundle-release.yml` on `main` (`bundles/official-sources.yaml`) |
+| Content digest | The pin above |
+| Checks | `disallow-host-network`, `disallow-host-pid`, `disallow-host-ipc`, `disallow-host-path` and `disallow-host-ports`. Each check has one policy with one validation |
+| Parameters | None |
+| Provider | `konstapel-kyverno/v1` |
+| Minimum controller | `0.2.0` |
+| Scope | Pod, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and CronJob. Operating system `linux` |
+| OSCAL | `content/host-isolation/component-definition.json`, the NIST SP 800-53 Rev. 5 catalog and the Moderate profile |
+| Fixtures | 11 Kyverno test files (`kyverno test --require-tests`) |
+| Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
+
+**Candidate freeze (2026-12-19).** Task 4.2 of the
+`expand-workload-policy-bundles` change froze the candidate in a disposable
+local directory. The results are these:
+
+- A clean checkout of `main` at `6efce05` gave the pinned content digest.
+  `bundlerelease freeze` reported the same content digest. The 11 test files
+  passed on the frozen layer.
+- `bundlerelease verify` named the tag
+  `bundle/konstapel-host-isolation/v0.1.0`. `verify -package` accepted the
+  package.
+- At that commit, the manifest digest is
+  `sha256:bd654b8ab6bbda10696d99b9c78f00c630f585d378a30a58ff3015c7f18b72a2`
+  and the layer digest is
+  `sha256:44452908dd47793200951b0baabb627e234fe18bb17997307010d2d14bf62e4b`.
+  A second build is byte-identical. These digests are not release pins,
+  because they depend on the source commit and its time.
+- The SHA-256 of the definition is
+  `22a6cce84d2039f07b1ffd37d9be97e21e3aa2f695d9ff2578900675d95b4b04`. The
+  publication record contains this value.
+- `content/SHA256SUMS` and `content/host-isolation/SHA256SUMS` verify.
+- This page, [host isolation](integration/host-isolation.md#release-preparation)
+  and `TestReleaseRehearsalHostIsolation` use the same content digest.
+- The task changed no content file. It published nothing.
+
+**Why the minimum controller is `0.2.0`.** No 0.1.x controller can consume
+an OCI bundle (see [Minimum controller release](#minimum-controller-release)).
+The bundle has no parameter. On 2026-12-18 the code of the released
+controller `v0.2.0` read, verified and rendered a layer of this bundle. It
+refused the layer for the controller version `0.1.0`. Refer to
+[Release preparation](integration/host-isolation.md#release-preparation).
+
+**Release candidate checklist.** Do the steps in sequence. Do not start a
+step before the previous step passes. The steps with the label **Owner** need
+the release authorization of the owner. This document does not give that
+authorization.
+
+1. Select the release commit. Use the full 40-character SHA of a reviewed
+   commit on `origin/main`.
+2. Make sure that the `checks` job passed on that commit. This job runs
+   `TestReleaseRehearsalHostIsolation`.
+3. Make sure that the `acceptance-live (bundles)` job passed on that commit.
+   This job runs `TestLiveBundlesHostIsolationMatrix`,
+   `TestLiveBundlesHostIsolationWalkthrough` and `TestLiveBundlesMixedBindings`.
+   A push to `main` runs all acceptance groups. To run them on a branch, run
+   `gh workflow run test.yml --ref <branch>`.
+4. Run `devbox run -- go run ./cmd/bundlerelease verify -name konstapel-host-isolation -commit <sha>`.
+   Make sure that the output names the tag
+   `bundle/konstapel-host-isolation/v0.1.0`.
+5. In a clean checkout at `<sha>`, run
+   `devbox run -- task bundles:package NAME=konstapel-host-isolation OUT=<new directory>`.
+6. Run `devbox run -- go run ./cmd/bundlerelease freeze -name konstapel-host-isolation -commit <sha> -package <new directory>`.
+   Make sure that `content=` shows the pinned content digest. If the digest is
+   different, stop. Change the pin only with a reviewed change to the shipped
+   files.
+7. **Owner.** Review the release manifest, the
+   [OSCAL mappings](integration/host-isolation.md#oscal-mappings), the minimum
+   controller and the [items that the release does not cover](#host-isolation-items-not-covered).
+8. **Owner.** Give the release authorization for this bundle, the commit and
+   the content digest.
+9. **Owner.** Dispatch the workflow with
+   `gh workflow run bundle-release.yml --ref main -f bundle=konstapel-host-isolation -f commit=<sha>`.
+   Only the owner, or a person with the explicit authorization of the owner
+   for this bundle, does this step.
+10. Make sure that the workflow reports `status=complete`. Record the published
+    manifest digest. Then do the steps in
+    [Verify the host-isolation release](#verify-the-host-isolation-release).
+11. In a reviewed pull request, record the published digest in this section.
+    Update the status notices of this page, of
+    [host isolation](integration/host-isolation.md) and of the
+    [walkthrough](integration/host-isolation-walkthrough.md).
+12. Do the [walkthrough](integration/host-isolation-walkthrough.md) with the
+    published digest. Record the result.
+
+##### Verify the host-isolation release
+
+Users and the owner run these commands after the release. Set `ref` to the
+published manifest digest. The commands need no registry credentials. Run
+them in `devbox shell`, which has the pinned Cosign and `jq`.
+
+```sh
+ref=ghcr.io/backend-bunny/bundles/konstapel-host-isolation@sha256:<hex>
+id=https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
+iss=https://token.actions.githubusercontent.com
+cosign verify "$ref" --certificate-identity "$id" --certificate-oidc-issuer "$iss" > signature.json
+jq -e --arg digest "${ref#*@}" 'type == "array" and any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1" and .critical.image."docker-manifest-digest" == $digest)' signature.json > /dev/null
+cosign verify-attestation "$ref" --type slsaprovenance1 --certificate-identity "$id" --certificate-oidc-issuer "$iss"
+devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-host-isolation -digest "${ref#*@}"
+```
+
+Make sure that each command passes. Make sure that `verify-release` reports
+`status=complete` and the pinned content digest.
+
+The owner also compares the release with the publication record of the
+release run. The workflow keeps the frozen package for 14 days. Download it
+and give its record to `verify-release`:
+
+```sh
+gh run download <run-id> -n bundle-konstapel-host-isolation-0.1.0 -D release-package
+devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-host-isolation -digest "${ref#*@}" -record release-package/publication-record.json -out verification.json
+```
+
+##### Host-isolation items not covered
+
+The release does not cover these items. A follow-up change or a decision of
+the owner must cover them.
+
+- **Native exception grants.** Konstapel creates no native exception grant
+  for these checks. Each check keeps the eligibility `Forbidden`. The grants
+  wait for upstream Kyverno (engine expiry, kyverno#18150, and namespace UID
+  matching). The change `add-self-service-policy-exceptions` owns them.
+- **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
+  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`
+  and `kube-node-lease`. Thus `Deny` does not reject a ReplicaSet that you
+  create directly. A change of these defaults is an open question for the
+  owner. Refer to [Scope](integration/host-isolation.md#scope).
+- **Windows.** A workload with `spec.os.name: windows` is not applicable. It
+  is not a pass. Windows `hostProcess` containers are not in scope.
+- **Other host settings.** Sysctls, `procMount` and volume types other than
+  `hostPath` are not in scope.
+- **Node evidence.** A `pass` shows only the workload spec. It does not show
+  the isolation of the running container.
+- **Control coverage.** The OSCAL mappings are partial.
+- **Released controllers.** A person ran the check of the released `v0.2.0`
+  code one time. No CI workflow repeats it. The live tests use the controller
+  of the checkout.
+- **Keyless signing and release notes.** The release rehearsal signs with a
+  key for one run. Only the real release workflow signs keyless and writes
+  the release notes.
+
 ### Image-sources bundle (registered, no release)
 
 `bundles/konstapel-image-sources/definition.json` is the source
@@ -720,6 +873,181 @@ The minimum controller is `0.7.0`
 ([Release preparation](integration/image-sources.md#release-preparation)).
 The [walkthrough](integration/image-sources-walkthrough.md) uses the digest
 of a disposable build until a release exists.
+
+#### Image-sources release candidate 0.1.0
+
+**Publication is pending.** The owner did not authorize a release of this
+bundle. This section prepares the release for a review. It does not give the
+release authorization.
+
+**Release manifest.** The table gives the release inputs from the definition.
+
+| Item | Value |
+| --- | --- |
+| Name and version | `konstapel-image-sources` `0.1.0` |
+| Tag | `bundle/konstapel-image-sources/v0.1.0` (does not exist) |
+| Repository | `ghcr.io/backend-bunny/bundles/konstapel-image-sources` |
+| Publisher rule | Keyless, `bundle-release.yml` on `main` (`bundles/official-sources.yaml`) |
+| Content digest | The pin above |
+| Checks | `restrict-image-registries` and `require-image-digest`. Each check has one policy with one validation |
+| Parameters | `allowedRegistries` on `restrict-image-registries` only. The shipped allowlist is empty |
+| Provider | `konstapel-kyverno/v1` |
+| Minimum controller | `0.7.0` |
+| Scope | Pod, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and CronJob. Operating system `linux` |
+| OSCAL | `content/image-sources/component-definition.json`, the NIST SP 800-53 Rev. 5 catalog and the Moderate profile |
+| Fixtures | 4 Kyverno test files (`kyverno test --require-tests`) |
+| Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
+
+**Candidate freeze (2026-12-19).** Task 4.2 of the
+`expand-workload-policy-bundles` change froze the candidate in a disposable
+local directory. The results are these:
+
+- A clean checkout of `main` at `6efce05` gave the pinned content digest.
+  `bundlerelease freeze` reported the same content digest. The 4 test files
+  passed on the frozen layer.
+- `bundlerelease verify` named the tag
+  `bundle/konstapel-image-sources/v0.1.0`. `verify -package` accepted the
+  package.
+- At that commit, the manifest digest is
+  `sha256:97c3a95d59d62cb45f623892ce45672142edf0832c82c2a1647ae1620a961252`
+  and the layer digest is
+  `sha256:c0e4fe8ead562fd12a86a750641294259d6b9863957020e953b496ff2340a53e`.
+  A second build is byte-identical. These digests are not release pins,
+  because they depend on the source commit and its time.
+- The SHA-256 of the definition is
+  `856225024b378673df286411c97f7cd0fae092d3f65d51a7a018567e9cc07cd0`. The
+  publication record contains this value.
+- `content/SHA256SUMS` and `content/image-sources/SHA256SUMS` verify.
+- This page, [image-source checks](integration/image-sources.md#release-preparation)
+  and `TestReleaseRehearsalImageSources` use the same content digest.
+- The task changed no content file. It published nothing.
+
+**Why the minimum controller is `0.7.0`.** The registry check needs the
+typed parameter `allowedRegistries`. The first controller release that renders
+it is `0.7.0`. A controller of release `0.6.0` or older rejects a profile that
+sets the parameter. Without the parameter, it delivers the empty allowlist
+`[]`, and every image fails the registry check.
+
+On 2026-12-19 the code of the
+released controller `v0.6.0` refused the bundle for the version `0.6.0`.
+Refer to [Bundle](integration/image-sources.md#bundle).
+
+**No controller release `0.7.0` exists.** `VERSION` on `main` is `0.6.0`.
+Until the release `0.7.0` exists, each released controller reports this bundle
+`Incompatible` and delivers nothing. The live tests use the controller of the
+checkout with the version `0.7.0`.
+
+**Release candidate checklist.** Do the steps in sequence. Do not start a
+step before the previous step passes. The steps with the label **Owner** need
+the release authorization of the owner. This document does not give that
+authorization.
+
+1. **Owner.** Decide if this release waits for the controller release
+   `0.7.0`. A release before it has no consumer that can use it.
+2. Select the release commit. Use the full 40-character SHA of a reviewed
+   commit on `origin/main`.
+3. Make sure that the `checks` job passed on that commit. This job runs
+   `TestReleaseRehearsalImageSources`.
+4. Make sure that the `acceptance-live (bundles)` job passed on that commit.
+   This job runs `TestLiveBundlesImageSourcesMatrix`,
+   `TestLiveBundlesImageSourcesWalkthrough` and `TestLiveBundlesMixedBindings`.
+   A push to `main` runs all acceptance groups. To run them on a branch, run
+   `gh workflow run test.yml --ref <branch>`.
+5. Run `devbox run -- go run ./cmd/bundlerelease verify -name konstapel-image-sources -commit <sha>`.
+   Make sure that the output names the tag
+   `bundle/konstapel-image-sources/v0.1.0`.
+6. In a clean checkout at `<sha>`, run
+   `devbox run -- task bundles:package NAME=konstapel-image-sources OUT=<new directory>`.
+7. Run `devbox run -- go run ./cmd/bundlerelease freeze -name konstapel-image-sources -commit <sha> -package <new directory>`.
+   Make sure that `content=` shows the pinned content digest. If the digest is
+   different, stop. Change the pin only with a reviewed change to the shipped
+   files.
+8. **Owner.** Review the release manifest, the
+   [OSCAL mappings](integration/image-sources.md#oscal-mappings), the minimum
+   controller and the [items that the release does not cover](#image-sources-items-not-covered).
+9. **Owner.** Give the release authorization for this bundle, the commit and
+   the content digest.
+10. **Owner.** Dispatch the workflow with
+    `gh workflow run bundle-release.yml --ref main -f bundle=konstapel-image-sources -f commit=<sha>`.
+    Only the owner, or a person with the explicit authorization of the owner
+    for this bundle, does this step.
+11. Make sure that the workflow reports `status=complete`. Record the published
+    manifest digest. Then do the steps in
+    [Verify the image-sources release](#verify-the-image-sources-release).
+12. In a reviewed pull request, record the published digest in this section.
+    Update the status notices of this page, of
+    [image-source checks](integration/image-sources.md) and of the
+    [walkthrough](integration/image-sources-walkthrough.md).
+13. Do the [walkthrough](integration/image-sources-walkthrough.md) with the
+    published digest and a controller `0.7.0` or later. Record the result.
+
+##### Verify the image-sources release
+
+Users and the owner run these commands after the release. Set `ref` to the
+published manifest digest. The commands need no registry credentials. Run
+them in `devbox shell`, which has the pinned Cosign and `jq`.
+
+```sh
+ref=ghcr.io/backend-bunny/bundles/konstapel-image-sources@sha256:<hex>
+id=https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
+iss=https://token.actions.githubusercontent.com
+cosign verify "$ref" --certificate-identity "$id" --certificate-oidc-issuer "$iss" > signature.json
+jq -e --arg digest "${ref#*@}" 'type == "array" and any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1" and .critical.image."docker-manifest-digest" == $digest)' signature.json > /dev/null
+cosign verify-attestation "$ref" --type slsaprovenance1 --certificate-identity "$id" --certificate-oidc-issuer "$iss"
+devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-image-sources -digest "${ref#*@}"
+```
+
+Make sure that each command passes. Make sure that `verify-release` reports
+`status=complete` and the pinned content digest.
+
+The owner also compares the release with the publication record of the
+release run. The workflow keeps the frozen package for 14 days. Download it
+and give its record to `verify-release`:
+
+```sh
+gh run download <run-id> -n bundle-konstapel-image-sources-0.1.0 -D release-package
+devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-image-sources -digest "${ref#*@}" -record release-package/publication-record.json -out verification.json
+```
+
+##### Image-sources items not covered
+
+The release does not cover these items. A follow-up change or a decision of
+the owner must cover them.
+
+- **Image authenticity.** The checks do not verify image signatures,
+  provenance or attestations.
+- **Vulnerabilities.** The checks do not scan images and do not read an SBOM.
+- **Digest existence.** The digest check does not show that the digest
+  exists in a registry. It does not show that a tag and a digest in one
+  reference identify the same image.
+- **Registry mirrors.** A registry mirror on the node can pull the image from
+  a different host.
+- **Digest algorithms and parser differences.** Only `sha256` digests pass.
+  The engine and the controller parse some references differently. Refer to
+  [Parser versions](integration/image-sources.md#parser-versions).
+- **Native exception grants.** Konstapel creates no native exception grant
+  for these checks. Each check keeps the eligibility `Forbidden`. The grants
+  wait for upstream Kyverno (engine expiry, kyverno#18150, and namespace UID
+  matching). The change `add-self-service-policy-exceptions` owns them.
+- **Upstream exception reference.** The expressions keep the upstream
+  `exceptions.allowedImages` reference. Only a Kyverno `PolicyException` that
+  an administrator makes can use it. Konstapel does not govern such a
+  resource.
+- **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
+  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`
+  and `kube-node-lease`. Thus `Deny` does not reject a ReplicaSet that you
+  create directly. A change of these defaults is an open question for the
+  owner. Refer to [Scope](integration/image-sources.md#scope).
+- **Windows.** A workload with `spec.os.name: windows` is not applicable. It
+  is not a pass.
+- **Released controllers.** No released controller renders the parameter.
+  Capture readers before the parameter change reject a capture with
+  contribution `parameters`. Refer to
+  [Revisions and replay](integration/targeting-api.md#revisions-and-replay).
+- **Control coverage.** The OSCAL mappings are partial.
+- **Keyless signing and release notes.** The release rehearsal signs with a
+  key for one run. Only the real release workflow signs keyless and writes
+  the release notes.
 
 ### Trivy check bundle (unreleased)
 

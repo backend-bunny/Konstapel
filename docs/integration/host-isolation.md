@@ -179,6 +179,10 @@ is the content digest:
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
 
+The [release candidate](../policy-bundles.md#host-isolation-release-candidate-010) gives the release
+manifest, the freeze results, the checklist and the verification commands.
+Publication is pending until the owner authorizes it.
+
 **Minimum controller.** The bundle declares the minimum controller version
 `0.2.0`. On 2026-12-18 the code of the released controller `v0.2.0`
 (commit `9515d61`) read a layer that the current release tool built. That
