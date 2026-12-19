@@ -10,8 +10,10 @@
 #   bin/konstapel  bin/kubectl-konstapel  share/konstapel/content/  LICENSE  NOTICE
 #
 # The content tree is the vendored content with its SHA256SUMS. The build uses
-# CGO_ENABLED=0, so it needs no C toolchain for any target. Checksums and
-# attestations of the archives are not made here (release task 4.1).
+# CGO_ENABLED=0, so it needs no C toolchain for any target. The script also
+# writes konstapel_<version>_checksums.txt, the SHA-256 of the four archives
+# in `sha256sum -c` format. Attestations are made only by the release
+# workflow (scripts/cli-release.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 sh scripts/check-version.sh
@@ -29,6 +31,8 @@ mtime="@$SOURCE_DATE_EPOCH"
   || { echo "content does not match SHA256SUMS" >&2; exit 1; }
 
 mkdir -p "$out"
+checksums="$out/konstapel_${version}_checksums.txt"
+rm -f -- "$checksums"
 work=$(mktemp -d "${TMPDIR:-/tmp}/konstapel-archives.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 host="$(go env GOOS)/$(go env GOARCH)"
@@ -80,3 +84,9 @@ for target in $targets; do
   fi
   echo "$archive ok"
 done
+
+# One line for each archive, in target order, as `sha256sum` writes it.
+(cd "$out" && for target in $targets; do
+  sha256sum "konstapel_${version}_${target%/*}_${target#*/}.tar.gz"
+done) > "$checksums"
+echo "$checksums ok"
