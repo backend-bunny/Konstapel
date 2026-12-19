@@ -337,9 +337,65 @@ Existing `Forbidden` settings on old check IDs do not protect the new IDs.
 Therefore the migration stages the 0.2.0 restrictions before any permissive
 0.2.0 binding. It retires the old restrictions last.
 
-**Not yet verified for 0.2.0, and therefore not releasable:**
+**Candidate reconciliation (2026-12-19).** Task 1.1 of the
+`expand-workload-policy-bundles` change compared this definition with the
+evidence of the archived `split-hardening-policy-validations` change. It also
+compared the definition with the current release tools. No file that 0.2.0
+ships changed. The results are these:
 
-- The change's final validation (4.1).
+- The definition did not change after #404. The files that 0.2.0 ships did
+  not change after the archive commit (#437).
+- A local build of `main` at `113d85e` gives the same content digest as the
+  pin above. `bundlerelease freeze` reports the same content digest and
+  24 test files.
+- At that commit, the manifest digest is
+  `sha256:9f10f9bc6fa71fdbac3b9c179613932b561751ce1e2d19068f12d1deaca0f49b`.
+  A second build is byte-identical. This digest is not a release pin, because
+  it depends on the source commit and its time.
+- `content/SHA256SUMS`, `content/linux-hardening/split/SHA256SUMS` and the
+  packaged `content/SHA256SUMS` verify. The vendored digest does not change.
+- `released/0.1.0.json` is byte-identical to the definition at the
+  `bundle/konstapel-linux-hardening/v0.1.0` tag.
+- The package holds the seven policies with one check each, both component
+  definitions, `content/provenance.json`, `LICENSE`, `NOTICE` and the Kyverno
+  and NIST licenses. The identity mapping gives one new check for each old
+  validation.
+- `bundles/official-sources.yaml` has a keyless rule for
+  `konstapel-linux-hardening`. The tag `bundle/konstapel-linux-hardening/v0.2.0`
+  does not exist.
+
+**Release candidate checklist.** Do the steps in sequence. Do not start a step
+before the previous step passes. Steps 7 to 11 need the release authorization
+of the owner. This document does not give that authorization.
+
+1. Select the release commit. Use the full 40-character SHA of a reviewed
+   commit on `origin/main`.
+2. Make sure that the `checks` job passed on that commit. This job runs
+   `TestReleaseRehearsalLinuxHardening`.
+3. Run `devbox run -- go run ./cmd/bundlerelease verify -name konstapel-linux-hardening -commit <sha>`.
+4. Make sure that the output names the tag
+   `bundle/konstapel-linux-hardening/v0.2.0`.
+5. In a clean checkout at `<sha>`, run
+   `devbox run -- task bundles:package NAME=konstapel-linux-hardening OUT=<new directory>`.
+6. Run `devbox run -- go run ./cmd/bundlerelease freeze -name konstapel-linux-hardening -commit <sha> -package <new directory>`.
+   Make sure that `content=` shows the pinned content digest. If the digest is
+   different, stop. Change the pin only with a reviewed change to the shipped
+   files.
+7. Run the live split-pair matrix, the migration and the C2P export again on
+   the candidate (task 1.2). Record the versions and digests.
+8. Get the release authorization of the owner for the commit and the content
+   digest.
+9. Dispatch the workflow with
+   `gh workflow run bundle-release.yml --ref main -f bundle=konstapel-linux-hardening -f commit=<sha>`.
+10. Make sure that the workflow reports `status=complete`. Record the published
+    manifest digest. Then do the steps in [Verifying a release](#verifying-a-release).
+11. Replace the placeholder digest in
+    `docs/examples/bundles/linux-hardening-0.2.0.yaml` with the published
+    digest. Update this section and the release readiness page in a reviewed
+    pull request.
+12. Do the [migration](integration/linux-hardening.md#migrating-to-020) with
+    the published digest. Then write the closure report for #362. Only the
+    owner closes #362.
 
 Build it locally with the `bundles:package` command above. Publishing needs
 separate release authorization through the `bundle-release` workflow, which
@@ -367,10 +423,10 @@ bundle ([Compatibility](#compatibility)).
 
 The controller's version comes from `VERSION` through `-ldflags -X main.version`
 (`scripts/build.sh`). A controller with version `dev`, which a plain `go build`
-keeps, rejects every OCI bundle as a configuration error. Until release-please
-releases 0.2.0, `VERSION` on `main` is `0.1.0`. Therefore a build of `main`
-judges this bundle `Incompatible`. The same build still resolves the privileged
-bundle. `TestRepositoryBundleMinimums` (`internal/bundle/content`) pins both
+keeps, rejects every OCI bundle as a configuration error. After the 0.2.0
+release, `VERSION` on `main` is 0.2.0 or later. Therefore a build of `main`
+satisfies the minimum of this bundle. Each controller release from 0.2.0 also
+satisfies it. `TestRepositoryBundleMinimums` (`internal/bundle/content`) pins both
 outcomes for 0.1.0, 0.2.0-rc.1, 0.2.0 and a later patch.
 
 #### Release readiness
@@ -4508,14 +4564,14 @@ committed. Each check, applied by hand, made the group fail at the step named:
   the delivered rendering. With that check also removed, it fails on admission
   of the privileged Pod.
 
-The hardening case sets the controller version itself. The reason is that
-`VERSION` on `main` stays `0.1.0` until release-please releases 0.2.0, the first
-release with bundle support (see
+The hardening case sets the controller version itself, to the minimum that the
+bundle declares (see
 [Minimum controller release](#minimum-controller-release)). The case proves the
-bundle content and the controller code on `main` at the version that the bundle
-requires. It does not prove a released controller. Consumers need a 0.2.0
-controller. The packaged-image path is to be re-verified with that controller
-after that release.
+bundle content and the controller code on `main` at that version. It does not
+prove a released controller. A manual run on 2026-11-13 verified the released
+0.2.0 controller with the 0.1.0 bundle
+([Verified against the released 0.2.0 controller](#verified-against-the-released-020-controller)).
+No CI workflow repeats that run.
 
 The "not kept" step proves that no *usable* rejected content stays (bytes
 with retained evidence that a later rule could recheck offline). A
