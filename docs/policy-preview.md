@@ -365,7 +365,61 @@ The `status` command also has no in-cluster fallback. The `evidence` command can
 
 The plugin uses the same RBAC roles as the standalone program. It does not add a role or a permission.
 
-Run `kubectl konstapel help` or `konstapel help` to show the commands. Run `kubectl konstapel preview -h` to show the flags of a command. Write the flags after the command name. Shell completion for Bash and Zsh is planned. See [User command tree](development.md#user-command-tree).
+Run `kubectl konstapel help` or `konstapel help` to show the commands. Run `kubectl konstapel preview -h` to show the flags of a command. Write the flags after the command name. For shell completion in Bash and Zsh, see [Shell completion](#shell-completion).
+
+### Shell completion
+
+Status of implementation: partial. The project implements the completion of the standalone program and of the plugin. The native archives and the Nix package do not contain the completion script and the adapter yet. Task 5.5 of `add-kubectl-plugin` adds them.
+
+The `konstapel completion bash` and `konstapel completion zsh` commands write the completion script of the standalone program to standard output. The plugin has no `completion` command. Kubectl completes the plugin through the completion of kubectl and an adapter.
+
+The Bash script needs the `bash-completion` package. To use completion in the current Bash shell, run:
+
+```bash
+source <(konstapel completion bash)
+```
+
+To use completion in each new Bash shell, add this line to `~/.bashrc`.
+
+In Zsh, the script needs the completion system. Load it with `compinit` before the script. To use completion in the current Zsh shell, run:
+
+```zsh
+source <(konstapel completion zsh)
+```
+
+To use completion in each new Zsh shell, add this line to `~/.zshrc` after `compinit`.
+
+Kubectl completes the words after `kubectl konstapel` with a separate program, the adapter `kubectl_complete-konstapel`. Kubectl finds the adapter in `PATH`. The adapter gives the words to the plugin, and the plugin returns the candidates. To use completion of the plugin:
+
+1. Put `kubectl-konstapel` in a directory in `PATH`.
+2. Copy `cmd/kubectl-konstapel/kubectl_complete-konstapel` to the same directory.
+3. Make sure that the adapter is executable.
+4. Load the completion of kubectl with `source <(kubectl completion bash)` or `source <(kubectl completion zsh)`.
+
+The adapter runs the `kubectl-konstapel` program in its own directory when that program is there. If it is not there, the adapter runs `kubectl-konstapel` from `PATH`. The adapter does not use a program in the working directory.
+
+Completion reads the flags of the command as the command reads them. Write a flag and its value as `-name value`, `-name=value`, `--name value` or `--name=value`. Completion gives these candidates:
+
+| Word | Candidates | Requests to the API server |
+| --- | --- | --- |
+| The command | The commands of the program | None |
+| The command of `evidence` | `register`, `upload`, `download` and `status` | None |
+| A word that starts with `-` | The flags of the command, with their descriptions | None |
+| The value of `--format`, or of `-o` of `evidence status` | `text` and `json` | None |
+| The value of a file flag, such as `-f`, `--kubeconfig` or `--output` | File names from the shell | None |
+| The value of `--content-root`, `--bundle-cache-dir` or `--package` | Directory names from the shell | None |
+| The value of `--context` | The context names of the selected kubeconfig | None |
+| The word after `status` | `binding` and `run` | None |
+| `NAME` of `status binding NAME` | The names of the ComplianceBindings | One `list` of `compliancebindings` |
+| `NAME` of `status run NAME` | The names of the AssessmentRuns | One `list` of `assessmentruns` |
+
+Completion of a command, a flag, a flag value or a context uses only local files. It sends no request. Completion does not give the names of EvidenceAttachments.
+
+The completion of `status` names uses the credentials of the `status` command. It reads `--kubeconfig`, `--context` and `--request-timeout` from the command line, and the `KUBECONFIG` variable. It does not use in-cluster credentials. It sends one `list` request with a limit of 500 objects. It does not read the next page. The time limit is 5 seconds, or the value of `--request-timeout` when that value is shorter.
+
+If the kubeconfig or the context is not valid, completion gives no names. It also gives no names when the API server refuses the request or when the time limit stops the request. Completion does not show the error, and it does not try other credentials. Completion does not write a resource, start an assessment or show credentials. A context candidate is only the name of the context.
+
+The completion of run names needs `list` on `assessmentruns`. The [status reader roles](examples/status/reader-rbac.yaml) give only `get` on runs, so completion gives no run names to these users. The `konstapel-assessment-operator` role gives `list` on runs. Without the `list` permission, type the name. The `status binding NAME` and `status run NAME` commands need only `get`. See [Status from the command line](integration/assessment-workflows.md#status-from-the-command-line).
 
 ## Rendered-input model
 

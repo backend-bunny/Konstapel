@@ -256,15 +256,20 @@ The first argument selects the command:
 | `version` or `--version` | The version on standard output, exit status 0 |
 | `preview`, `evidence`, `replay` or `status` | The user command. Its help flag `-h` keeps its output stream and exit status. For example, `replay -h` exits with status 1. |
 | A service or prototype command | Only `konstapel`. The command of `internal/servicecmd`. |
+| `completion bash` or `completion zsh` | Only `konstapel`. The completion script on standard output, exit status 0. See [Shell completion](policy-preview.md#shell-completion). |
 | Other argument | The text `unknown command` and the root help on standard error, exit status 1 |
 
 A flag before the command name is an unknown command. For example, `konstapel --context lab preview` fails. Write the flags after the command name. An unknown command does not start a service or the C2P provider. The root help of `konstapel` also lists the service and prototype commands.
 
-Shell completion is planned (task 5.4 of `add-kubectl-plugin`). The design requires the commands `konstapel completion bash` and `konstapel completion zsh`. It also requires the adapter `kubectl_complete-konstapel` for the completion of kubectl plugins. Completion of commands, flags, flag values and kubeconfig contexts will use only local data. Completion of binding and run names for `status` will send list requests with the credentials of the caller. Until task 5.4, `completion` is an unknown command.
+The `internal/cli` package also contains the shell completion. The file `complete.go` gives the completion functions of the user commands. Because the leaves do not parse flags, Cobra gives these functions the words after the command name. The functions read the words with the flag sets of `usercmd.Flags`. The commands define their flags with the same functions, so the completion does not have a second parser. The map `flagValues` gives the type of the value of each flag. `TestFlagValuesMatchTheCommands` fails when a flag of a command has no entry in this map.
 
-Cobra adds the hidden command `__complete`. It is the internal interface between the shell completion and the program. At this time, it completes only command names, and it sends no request. Do not use it in scripts.
+Cobra adds the hidden command `__complete`. It is the internal interface between the shell completion and the program. Do not use it in scripts.
+
+The plugin has no `completion` command. Kubectl runs the adapter `cmd/kubectl-konstapel/kubectl_complete-konstapel`, and the adapter runs `kubectl-konstapel __complete`. Completion of commands, flags, flag values and contexts sends no request. Completion of `status` names sends one `list` request with the client of the `status` command (`usercmd.NewStatusReader`).
 
 The tests of `internal/cli` compare each user command through the tree with a direct call of the command. They also examine the root help, the version, unknown commands and flags before the command name. The test `TestRootHelpAndUnknownCommandsStartNothing` in `cmd/konstapel` makes sure that help and unknown commands do not start a service or the provider.
+
+The completion tests are in `internal/cli/complete_test.go` and `cmd/kubectl-konstapel/completion_test.go`. The second file runs the standalone program, the plugin, the adapter and the real kubectl against the RBAC test API server. It examines denied lists, unknown contexts, time limits and the named `get` without the `list` permission. `TestBashCompletion` runs the Bash scripts of the standalone program and of kubectl. It needs the `bash-completion` package. The Devbox environment does not contain that package, so the test stops without a result when it does not find the package. To run it, set `KONSTAPEL_TEST_BASH_COMPLETION` to the path of the `bash_completion` file.
 
 ## Service build boundary
 

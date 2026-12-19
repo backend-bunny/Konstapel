@@ -202,11 +202,7 @@ func Status(ctx context.Context, env Env, args []string) int {
 	s := &statusCmd{now: env.Now}
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
-	fs.StringVar(&s.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG or ~/.kube/config)")
-	fs.StringVar(&s.context, "context", "", "kubeconfig context (default: the current context)")
-	fs.DurationVar(&s.requestTimeout, "request-timeout", 30*time.Second, "timeout of each Kubernetes API request")
-	fs.StringVar(&s.format, "format", "text", "output format: text or json")
-	fs.BoolVar(&s.verbose, "verbose", false, "text only: show identities, generations, times and full diagnostics")
+	s.defineFlags(fs)
 	fs.Usage = func() { fmt.Fprintln(env.Stderr, named(statusUsage, name, "status")) }
 	pos, err := positionals(fs, args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -228,6 +224,15 @@ func Status(ctx context.Context, env Env, args []string) int {
 		return 1
 	}
 	return s.run(ctx, env, view, target)
+}
+
+// defineFlags defines the status flags on fs.
+func (s *statusCmd) defineFlags(fs *flag.FlagSet) {
+	fs.StringVar(&s.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG or ~/.kube/config)")
+	fs.StringVar(&s.context, "context", "", "kubeconfig context (default: the current context)")
+	fs.DurationVar(&s.requestTimeout, "request-timeout", 30*time.Second, "timeout of each Kubernetes API request")
+	fs.StringVar(&s.format, "format", "text", "output format: text or json")
+	fs.BoolVar(&s.verbose, "verbose", false, "text only: show identities, generations, times and full diagnostics")
 }
 
 // statusQuery selects the view from the positional arguments.
@@ -275,17 +280,28 @@ func report(env Env, o *StatusObservation, format string, verbose bool) int {
 	return 0
 }
 
-// kubeReader is the caller's client for the two status resources. Its
-// fixed REST mapping sends no discovery request. Like preview, status reads
-// only a kubeconfig the caller selects and never falls back to in-cluster
-// ServiceAccount credentials (design decision 2); evidence keeps its
-// existing client-go loading (decision 6).
+// kubeReader is the caller's client for the two status resources. See
+// NewStatusReader.
 func (s *statusCmd) kubeReader() (client.Reader, error) {
-	cfg, _, err := preview.RESTConfig(s.kubeconfig, s.context)
+	return NewStatusReader(s.kubeconfig, s.context, s.requestTimeout, "konstapel-status")
+}
+
+// NewStatusReader is the client of the status command for the two status
+// resources, ComplianceBindings and AssessmentRuns, with the caller's
+// kubeconfig (path, else KUBECONFIG, else ~/.kube/config) and context
+// (empty: the current context). timeout bounds each request. Its fixed REST
+// mapping sends no discovery request. Like preview, it reads only a
+// kubeconfig the caller selects and never falls back to in-cluster
+// ServiceAccount credentials (design decision 2); evidence keeps its
+// existing client-go loading (decision 6). The completion of status names
+// in internal/cli uses the same client, so it selects the same identity as
+// the command.
+func NewStatusReader(kubeconfig, kubeContext string, timeout time.Duration, userAgent string) (client.Reader, error) {
+	cfg, _, err := preview.RESTConfig(kubeconfig, kubeContext)
 	if err != nil {
 		return nil, fmt.Errorf("%w (select one with --kubeconfig or KUBECONFIG, and a context with --context)", err)
 	}
-	cfg.Timeout, cfg.UserAgent = s.requestTimeout, "konstapel-status"
+	cfg.Timeout, cfg.UserAgent = timeout, userAgent
 	sch := runtime.NewScheme()
 	if err := v1alpha1.AddToScheme(sch); err != nil {
 		return nil, err

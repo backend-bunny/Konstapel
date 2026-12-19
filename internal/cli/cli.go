@@ -1,7 +1,7 @@
 // Package cli is the command tree of the native Konstapel CLI: the
 // standalone konstapel program (cmd/konstapel) and the kubectl plugin
-// (cmd/kubectl-konstapel) build their commands, root help and (task 5.4)
-// shell completion from the one Cobra tree of this package
+// (cmd/kubectl-konstapel) build their commands, root help and shell
+// completion (complete.go) from the one Cobra tree of this package
 // (add-kubectl-plugin design decision 7).
 //
 // The tree only selects a command. Each user command keeps its own parser,
@@ -69,6 +69,12 @@ var userCommands = []Command{
 
 // versionCommand is the version command, after the user commands.
 var versionCommand = Command{"version", "print the version"}
+
+// completionCommand prints a shell completion script. Only the standalone
+// program has it: kubectl completes the plugin through the adapter
+// kubectl_complete-konstapel, which calls the hidden __complete command of
+// the plugin.
+var completionCommand = Command{"completion", "print the Bash or Zsh completion script"}
 
 // Execute runs the command that args (the arguments after the program
 // name) select and returns the process exit status.
@@ -143,10 +149,12 @@ func newRoot(env usercmd.Env, opts Options) *root {
 		SilenceErrors:      true,
 		SilenceUsage:       true,
 		CompletionOptions: cobra.CompletionOptions{
-			// "completion bash|zsh" is task 5.4; until then
-			// "completion" is an unknown command, as before.
+			// The standalone program has its own "completion bash|zsh"
+			// command (completionUsage); the plugin has none.
 			DisableDefaultCmd: true,
 		},
+		// No operand of the root is a command or a file.
+		ValidArgsFunction: cobra.NoFileCompletions,
 		Run: func(_ *cobra.Command, args []string) {
 			if len(args) == 0 {
 				// Unreachable: Execute handles no arguments.
@@ -165,6 +173,7 @@ func newRoot(env usercmd.Env, opts Options) *root {
 		Use:                "help",
 		Short:              "show this help",
 		DisableFlagParsing: true,
+		ValidArgsFunction:  cobra.NoFileCompletions,
 		Run: func(*cobra.Command, []string) {
 			fmt.Fprint(env.Stdout, r.help())
 			r.code = 0
@@ -175,13 +184,27 @@ func newRoot(env usercmd.Env, opts Options) *root {
 		if !ok {
 			panic("cli: " + c.Name + " is not a user command")
 		}
-		r.user = append(r.user, r.add(c, func(ctx context.Context, args []string) int { return run(ctx, env, args) }))
+		leaf := r.add(c, func(ctx context.Context, args []string) int { return run(ctx, env, args) })
+		leaf.ValidArgsFunction = completeUser(c.Name)
+		r.user = append(r.user, leaf)
 	}
-	r.user = append(r.user, r.add(versionCommand, func(context.Context, []string) int {
+	version := r.add(versionCommand, func(context.Context, []string) int {
 		fmt.Fprint(env.Stdout, usercmd.VersionText(env))
 		return 0
-	}))
+	})
+	version.ValidArgsFunction = cobra.NoFileCompletions
+	r.user = append(r.user, version)
 	if s := opts.Service; s != nil {
+		completion := r.add(completionCommand, r.completion)
+		completion.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+			if len(args) > 0 {
+				return nil, cobra.ShellCompDirectiveNoFileComp
+			}
+			return withPrefix([]string{"bash", "zsh"}, toComplete), cobra.ShellCompDirectiveNoFileComp
+		}
+		r.user = append(r.user, completion)
+		// Service and prototype commands keep the shell's file name
+		// completion: the tree does not know their flags.
 		for _, c := range s.Commands {
 			r.service = append(r.service, r.add(c, func(ctx context.Context, args []string) int {
 				return s.Run(ctx, env, append([]string{c.Name}, args...))
@@ -205,6 +228,45 @@ func (r *root) add(c Command, run func(ctx context.Context, args []string) int) 
 	}
 	r.cmd.AddCommand(leaf)
 	return leaf
+}
+
+// completionUsage is the help of the completion command.
+const completionUsage = `Usage: %[1]s completion bash|zsh
+
+Print the shell completion script of %[1]s on standard output.
+
+  Bash: source <(%[1]s completion bash)
+  Zsh:  source <(%[1]s completion zsh)    (after compinit)
+
+Completion of commands, flags, flag values and kubeconfig contexts reads only
+local files. Completion of the NAME of "status binding NAME" and "status run
+NAME" sends one list request with the kubeconfig and context of the command
+line. When the request fails or is denied, it offers no names.
+`
+
+// completion runs "completion bash|zsh": the script on standard output
+// and exit status 0; "-h", "--help" or "help": the help on standard output
+// and exit status 0; other arguments: the help on standard error and exit
+// status 1.
+func (r *root) completion(_ context.Context, args []string) int {
+	var err error
+	switch {
+	case len(args) == 1 && args[0] == "bash":
+		err = r.cmd.GenBashCompletionV2(r.env.Stdout, true)
+	case len(args) == 1 && args[0] == "zsh":
+		err = r.cmd.GenZshCompletion(r.env.Stdout)
+	case len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help"):
+		fmt.Fprintf(r.env.Stdout, completionUsage, r.name)
+		return 0
+	default:
+		fmt.Fprintf(r.env.Stderr, "%s completion: name one shell, bash or zsh\n\n"+completionUsage, r.name)
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintf(r.env.Stderr, "%s completion: writing the script: %v\n", r.name, err)
+		return 1
+	}
+	return 0
 }
 
 // unknown reports an unknown command and returns exit status 1.

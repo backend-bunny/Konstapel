@@ -26,15 +26,17 @@ Commands:
 Run "kubectl konstapel <command> -h" for the flags of a command.
 `
 
-// standaloneHelp is the root help of the standalone program.
+// standaloneHelp is the root help of the standalone program. It also
+// lists the completion command (task 5.4).
 const standaloneHelp = `Usage: konstapel <command> [flags]
 
 Commands:
-  preview   preview a change of a compliance configuration against a cluster
-  evidence  register, upload, download and show supporting evidence
-  replay    re-evaluate a retained package offline
-  status    show recorded binding and run status (read-only)
-  version   print the version
+  preview     preview a change of a compliance configuration against a cluster
+  evidence    register, upload, download and show supporting evidence
+  replay      re-evaluate a retained package offline
+  status      show recorded binding and run status (read-only)
+  version     print the version
+  completion  print the Bash or Zsh completion script
 
 Service and prototype commands:
   controller  run the controller manager
@@ -194,8 +196,8 @@ func TestUserCommandsAreUnparsed(t *testing.T) {
 
 // TestCommandTree: the leaves are exactly the user commands and version
 // (plugin) plus the service commands (standalone), and every leaf passes
-// its arguments unparsed. The completion command of Cobra is not added;
-// shell completion is add-kubectl-plugin task 5.4.
+// its arguments unparsed. The completion command of Cobra is not added: the
+// standalone program has its own completion command, the plugin none.
 func TestCommandTree(t *testing.T) {
 	f := &fakeService{}
 	for _, tc := range []struct {
@@ -203,7 +205,7 @@ func TestCommandTree(t *testing.T) {
 		want []string
 	}{
 		{Options{}, []string{"evidence", "help", "preview", "replay", "status", "version"}},
-		{Options{Service: f.service()}, []string{"controller", "evidence", "generate", "help", "preview", "replay", "status", "version"}},
+		{Options{Service: f.service()}, []string{"completion", "controller", "evidence", "generate", "help", "preview", "replay", "status", "version"}},
 	} {
 		r := newRoot(usercmd.Env{}, tc.opts)
 		r.cmd.InitDefaultHelpCmd()
