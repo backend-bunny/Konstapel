@@ -27,6 +27,8 @@ import (
 	"testing"
 	"time"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
@@ -153,6 +155,15 @@ func newSplitFixture(t *testing.T) splitFixture {
 // f, and each case as a Pod and a Deployment in its selected namespace.
 func newCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []splitCase) splitFixture {
 	t.Helper()
+	return newParamCaseFixture(t, dir, f, cases, nil)
+}
+
+// newParamCaseFixture is newCaseFixture with profile parameters by policy,
+// as a profile writes them: the configuration digest covers them as
+// written, and a policy that declares typed parameters is delivered and
+// rendered with their canonical form, as delivery does.
+func newParamCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []splitCase, params map[string]json.RawMessage) splitFixture {
+	t.Helper()
 	x := splitFixture{dir: dir, frozen: f, contrib: map[string]targeting.Contribution{}, caseOf: map[string]splitCase{}}
 	namespaces := []targeting.Namespace{
 		{Name: "sm-audit", UID: splitNamespaceUID, Labels: map[string]string{"env": "sm-audit"}},
@@ -173,7 +184,19 @@ func newCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []splitCas
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := targeting.ConfigurationDigest(v1alpha1.ProfilePolicy{Name: p.Name})
+		pp := v1alpha1.ProfilePolicy{Name: p.Name}
+		var canonical json.RawMessage
+		if raw, ok := params[p.Name]; ok {
+			pp.Parameters = &apiextensionsv1.JSON{Raw: raw}
+			declared, err := targeting.PolicyParameterTypes(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if canonical, err = targeting.CanonicalTypedParameters(p.Name, declared, raw); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cfg, err := targeting.ConfigurationDigest(pp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +204,7 @@ func newCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []splitCas
 			Binding:    targeting.ObjectRevision{Name: "sm-audit", UID: splitBinding, Generation: 1},
 			Profile:    targeting.ObjectRevision{Name: "sm-split", UID: "uid-sm-split", Generation: 1},
 			BundleName: f.Identity.Name, BundleDigest: f.Identity.Digests.OCI, ConfigurationDigest: cfg,
-			Mode: v1alpha1.ModeAudit, NamespaceSelector: selector}
+			Mode: v1alpha1.ModeAudit, NamespaceSelector: selector, Parameters: canonical}
 		c.Revision = targeting.EnforcementRevision(targeting.EnforcementInput{Cluster: c.Cluster, BindingUID: c.Binding.UID, BindingEpoch: 1,
 			ProfileUID: c.Profile.UID, ProfileGeneration: 1, Policy: p.Name, BundleDigest: c.BundleDigest, ConfigurationDigest: cfg,
 			Mode: c.Mode, NamespaceSelector: selector})

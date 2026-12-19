@@ -269,18 +269,30 @@ func TestExportHostIsolationSharedStatementOnce(t *testing.T) {
 // every other observation keeps its own attributable outcome, and the
 // package replays to the same evaluation.
 func TestExportHostIsolationIncompleteEvidence(t *testing.T) {
-	x := newHostFixture(t)
-	var mixed, pass Workload // the mixed-network-ipc and all-pass Pods
+	testCaseIncompleteEvidence(t, newHostFixture(t), "mixed-network-ipc", "all-pass", "disallow-host-pid", "disallow-host-network")
+}
+
+// testCaseIncompleteEvidence removes, from the Pod of case mixedCase, the
+// result of its passing check passing and of its failing check failing,
+// removes the whole report of the Pod of case passCase, and ages the
+// evidence of the mixedCase Pod past the evidence-age limit; each export
+// must keep exactly the affected observations unattributed.
+func testCaseIncompleteEvidence(t *testing.T, x splitFixture, mixedCase, passCase, passing, failing string) {
+	t.Helper()
+	var mixed, pass Workload
 	for _, w := range x.capture.Workloads {
 		if !strings.HasSuffix(w.Resource, "/pods") {
 			continue
 		}
 		switch x.caseOf[w.UID].name {
-		case "mixed-network-ipc":
+		case mixedCase:
 			mixed = w
-		case "all-pass":
+		case passCase:
 			pass = w
 		}
+	}
+	if mixed.UID == "" || pass.UID == "" || slices.Contains(x.caseOf[mixed.UID].fails, passing) || !slices.Contains(x.caseOf[mixed.UID].fails, failing) {
+		t.Fatalf("case %s must fail %s and pass %s, and case %s must exist", mixedCase, failing, passing, passCase)
 	}
 	base, _, _ := hostExport(t, x, x.capture, nil)
 	for _, tc := range []struct {
@@ -290,19 +302,19 @@ func TestExportHostIsolationIncompleteEvidence(t *testing.T) {
 		state    ObservationState
 		edit     func(*CaptureV2) []Boundary
 	}{
-		{name: "absent passing sibling", uid: mixed.UID, affected: []string{"disallow-host-pid"}, state: Missing,
+		{name: "absent passing sibling", uid: mixed.UID, affected: []string{passing}, state: Missing,
 			edit: func(c *CaptureV2) []Boundary {
-				c.Reports = x.reports(map[string]bool{mixed.UID + "/disallow-host-pid": true})
+				c.Reports = x.reports(map[string]bool{mixed.UID + "/" + passing: true})
 				return nil
 			}},
-		{name: "absent failing sibling", uid: mixed.UID, affected: []string{"disallow-host-network"}, state: Missing,
+		{name: "absent failing sibling", uid: mixed.UID, affected: []string{failing}, state: Missing,
 			edit: func(c *CaptureV2) []Boundary {
-				c.Reports = x.reports(map[string]bool{mixed.UID + "/disallow-host-network": true})
+				c.Reports = x.reports(map[string]bool{mixed.UID + "/" + failing: true})
 				return nil
 			}},
-		{name: "absent report", uid: pass.UID, affected: hostChecks, state: Missing,
+		{name: "absent report", uid: pass.UID, affected: x.checks, state: Missing,
 			edit: func(c *CaptureV2) []Boundary { c.Reports = x.reports(map[string]bool{pass.UID: true}); return nil }},
-		{name: "stale evidence", uid: mixed.UID, affected: hostChecks, state: Rejected,
+		{name: "stale evidence", uid: mixed.UID, affected: x.checks, state: Rejected,
 			edit: func(c *CaptureV2) []Boundary {
 				// Observed continuously in this state, but evaluated longer
 				// ago than the evidence-age limit.
