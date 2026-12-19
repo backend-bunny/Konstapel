@@ -25,7 +25,7 @@ import (
 
 const (
 	packagedBundle     = "konstapel-image-sources"
-	definitionFile     = "bundles/konstapel-image-sources/definition.unreleased.json"
+	definitionFile     = "bundles/konstapel-image-sources/definition.json"
 	registeredFile     = "bundles/konstapel-image-sources/definition.json"
 	componentDef       = "content/image-sources/component-definition.json"
 	registrySchemaFile = "content/image-sources/schemas/restrict-image-registries.json"
@@ -511,32 +511,32 @@ func TestBundleShipsSourcesLicensesAndSuites(t *testing.T) {
 	}
 }
 
-// The definition is deliberately not registered. Only a file named
-// definition.json makes package.sh and the bundle-release workflow see a
-// bundle, and the guards that treat every definition.json as distributable
-// (the official-sources rule, the Kyverno permission matrix) do not cover
-// these policies yet. Registration needs a rerun of the permission matrix on
-// a cluster and is a separate step. This test pins the unregistered state;
-// the registration change replaces it.
-func TestBundleIsNotRegistered(t *testing.T) {
-	if _, err := os.Stat(filepath.Join(root, definitionFile)); err != nil {
-		t.Fatalf("%s: %v", definitionFile, err)
+// The bundle is registered: bundles/<name>/definition.json makes package.sh
+// and the manually dispatched bundle-release workflow see it, and
+// bundles/official-sources.yaml holds its keyless publisher rule. Registration
+// does not publish it; a release needs a separate maintainer dispatch. The
+// Kyverno permission matrix covers its two policies (internal/targeting).
+func TestBundleIsRegistered(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(root, registeredFile)); err != nil {
+		t.Fatalf("%s: %v", registeredFile, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, registeredFile)); !os.IsNotExist(err) {
-		t.Fatalf("%s exists (%v); registration needs the permission matrix rerun first", registeredFile, err)
+	if _, err := os.Stat(filepath.Join(root, "bundles/konstapel-image-sources/definition.unreleased.json")); !os.IsNotExist(err) {
+		t.Fatalf("bundles/konstapel-image-sources/definition.unreleased.json still exists (%v)", err)
 	}
 	sources, err := os.ReadFile(filepath.Join(root, "bundles/official-sources.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(sources), packagedBundle) {
-		t.Error("bundles/official-sources.yaml names the unregistered bundle")
+	if !strings.Contains(string(sources), "repository: ghcr.io/backend-bunny/bundles/"+packagedBundle+"\n") {
+		t.Errorf("bundles/official-sources.yaml has no %s rule", packagedBundle)
 	}
 	matrix, err := os.ReadFile(filepath.Join(root, "docs/integration/kyverno-permission-matrix.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(matrix), "content/image-sources/") {
-		t.Error("the permission matrix lists image-source policies that it never ran")
+	for _, n := range []string{"restrict-image-registries", "require-image-digest"} {
+		if !strings.Contains(string(matrix), "content/image-sources/variants/"+n+".yaml") {
+			t.Errorf("permission matrix does not cover %s", n)
+		}
 	}
 }

@@ -137,7 +137,7 @@ query a registry, and they use no credentials.
 
 ## Bundle
 
-`bundles/konstapel-image-sources/definition.unreleased.json` is the source
+`bundles/konstapel-image-sources/definition.json` is the source
 definition of the bundle `konstapel-image-sources`, version `0.1.0`. It uses
 the provider contract `konstapel-kyverno/v1`. It has two policies with one
 check each. The rule ID and the check ID of a policy are the name of the policy.
@@ -153,12 +153,15 @@ A controller of release 0.6.0 or older cannot render the parameter. It would
 deliver the placeholder `[]`, an empty allowlist. Thus the bundle must not
 declare an older version.
 
-**The bundle is not registered.** The file is not named `definition.json`.
-Thus the packaging script and the release workflow do not see it. The official
-sources have no rule for it. The Kyverno permission matrix does not cover its
-policies yet. Registration needs a new run of the matrix on a cluster.
+A keyless rule in `bundles/official-sources.yaml` names the bundle. The
+[permission matrix](kyverno-permission-matrix.json) covers its two policies.
+A live run of `scripts/kyverno-permission-matrix.sh` on 2026-12-18 made that
+matrix. A test pins this state.
 
-A separate step does this run.
+In that run, the probe set `allowedRegistries` to the registry of its own
+image, and the image has a digest. Thus the image checks pass on the probe
+Pods. The matrix shows the permission and readiness behavior of the policies.
+It does not show the result of each check.
 
 **The bundle has no release.** Nobody published, tagged or signed it. A release
 needs a separate dispatch of the release workflow after the owner authorizes it.

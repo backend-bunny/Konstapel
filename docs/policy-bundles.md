@@ -582,9 +582,9 @@ and the Kyverno permission matrix covers its policies.
 a separate dispatch of the release workflow after the owner authorizes it. See [host isolation](integration/host-isolation.md) for
 the checks and the partial OSCAL mappings.
 
-### Image-sources bundle (unreleased)
+### Image-sources bundle (registered, no release)
 
-`bundles/konstapel-image-sources/definition.unreleased.json` is the source
+`bundles/konstapel-image-sources/definition.json` is the source
 definition of the bundle `konstapel-image-sources`, version `0.1.0`. It has
 two single-validation checks. One check restricts the registry of container
 images to an allowlist. The other check requires a digest in each image
@@ -592,10 +592,11 @@ reference. The registry check has a typed parameter schema. The minimum
 controller version is `0.7.0`, the first release that renders the typed
 parameter.
 
-**It is unreleased and not registered.** Nobody published, tagged or signed it.
-No rule in `bundles/official-sources.yaml` names it. The Kyverno permission
-matrix does not cover its policies yet. The file is not named `definition.json`
-for the same reason as the Trivy definition below. See
+A keyless rule in `bundles/official-sources.yaml` names the bundle, and the
+Kyverno permission matrix covers its policies.
+
+**It has no release.** Nobody published, tagged or signed it. A release needs
+a separate dispatch of the release workflow after the owner authorizes it. See
 [image-source checks](integration/image-sources.md) for the checks, the
 partial OSCAL mappings and the parameter use.
 

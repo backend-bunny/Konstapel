@@ -42,7 +42,7 @@ func TestExampleSourcesAreValid(t *testing.T) {
 	off := loadOfficial(t)
 	// One keyless rule per released bundle, all with the same identity and
 	// builder (the release workflow on main).
-	if len(off.Sources) != 3 || off.Sources[0].Name != "konstapel-host-isolation" || off.Sources[1].Name != "konstapel-linux-hardening" || off.Sources[2].Name != "konstapel-privileged-containers" {
+	if len(off.Sources) != 4 || off.Sources[0].Name != "konstapel-host-isolation" || off.Sources[1].Name != "konstapel-image-sources" || off.Sources[2].Name != "konstapel-linux-hardening" || off.Sources[3].Name != "konstapel-privileged-containers" {
 		t.Fatalf("official sources must be one rule per released bundle: %+v", off)
 	}
 	for _, s := range off.Sources {

@@ -22,6 +22,15 @@ sources:
       provenance:
         sourceRepository: https://github.com/backend-bunny/Konstapel
         builder: https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
+  - name: konstapel-image-sources
+    repository: ghcr.io/backend-bunny/bundles/konstapel-image-sources
+    publisher:
+      type: keyless
+      issuer: https://token.actions.githubusercontent.com
+      identity: https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
+      provenance:
+        sourceRepository: https://github.com/backend-bunny/Konstapel
+        builder: https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
   - name: konstapel-linux-hardening
     repository: ghcr.io/backend-bunny/bundles/konstapel-linux-hardening
     publisher:
