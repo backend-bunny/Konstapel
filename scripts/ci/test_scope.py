@@ -202,6 +202,33 @@ class RuleTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIsNotNone(self.classify("README.md", path).full)
 
+    def test_workload_bundle_sources_and_their_tests_run_live_acceptance(self):
+        """expand-workload-policy-bundles 4.1: a change to the host-isolation or
+        image-source content, their bundle definitions or the published source
+        rules runs everything; their live tests and the walkthrough pages that
+        the live walkthroughs run as written require acceptance, which runs every
+        group (bundles included)."""
+        files = subprocess.check_output(["git", "ls-files", "content/host-isolation", "content/image-sources",
+                                         "bundles/konstapel-host-isolation", "bundles/konstapel-image-sources"],
+                                        cwd=ROOT, text=True).split()
+        self.assertGreaterEqual(len(files), 20)
+        for path in files + ["bundles/official-sources.yaml", "bundles/konstapel-linux-hardening/definition.json"]:
+            with self.subTest(path=path):
+                self.assertIsNotNone(self.classify(path).full)
+        for path in ("internal/controller/bundles_hostisolation_live_test.go",
+                     "internal/controller/bundles_hostisolation_walkthrough_live_test.go",
+                     "internal/controller/bundles_imagesources_live_test.go",
+                     "internal/controller/bundles_imagesources_walkthrough_live_test.go",
+                     "internal/controller/bundles_mixed_live_test.go",
+                     "internal/controller/bundles_split_live_test.go",
+                     "internal/imagesources/images_test.go",
+                     "docs/integration/host-isolation-walkthrough.md",
+                     "docs/integration/image-sources-walkthrough.md"):
+            with self.subTest(path=path):
+                self.assertTrue(self.classify(path).acceptance)
+        for doc in ("docs/integration/host-isolation-walkthrough.md", "docs/integration/image-sources-walkthrough.md"):
+            self.assertIn("internal/controller", INPUTS["tagged"][doc])
+
     def test_code_changes_select_build_lint_image_and_acceptance(self):
         result = self.classify("internal/s3store/attempts.go")
         self.assertEqual({k for k, v in result.steps.items() if v}, {"build", "lint", "python", "image"})
@@ -802,6 +829,16 @@ class UnsupportedPatternTests(unittest.TestCase):
         })
         self.assertEqual(result["wildcard"], {})
         self.assertEqual(result["go"], {"testdata/data.json": ["internal/p"]})
+
+    def test_a_package_path_constant_named_by_a_live_test_is_a_tagged_read(self):
+        # The constant lives in an untagged file; the live test only names it.
+        result = self.scan({
+            "internal/p/doc_test.go": 'package p\n\nconst (\n\tguide = "../../docs/guide.md"\n)\n',
+            "internal/p/run_live_test.go": '//go:build live\n\npackage p\n\nfunc f(t *testing.T) { read(t, guide) }\n',
+            "internal/q/q_test.go": 'package q\n\nfunc f(t *testing.T) { read(t, guide) }\n',
+        })
+        self.assertEqual(result["go"], {"docs/guide.md": ["internal/p"]})
+        self.assertEqual(result["tagged"], {"docs/guide.md": ["internal/p"]})
 
     def test_a_local_assignment_is_never_a_constant(self):
         # `name = "docs/guide.md"` inside a function must not stand in for another `name`.

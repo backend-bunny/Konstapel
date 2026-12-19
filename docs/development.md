@@ -98,6 +98,8 @@ Tests read files that are not Go code, so the classifier must know which tests r
 
 The scan finds `../` paths, `filepath.Join` calls, string constants joined to the repository root, and repository paths in shell scripts. If a test builds a path from the repository root at run time and the scan cannot resolve it, the package becomes a wildcard reader. A wildcard package runs for every change except prose, and the `checks` summary names the file and line. Make the path a literal or a package-level constant to remove the warning. Eight packages are wildcard readers today. Together they take about 30 seconds.
 
+A test also reads a `../` path when it names a package-level string constant that has this path. Thus the scan also finds a live test that reads a page through a constant of a file without a build tag.
+
 The classifier runs everything and prints the cause in two cases. It cannot read a revision (a shallow clone, a missing object). Or it cannot compute the Go package closure. Both PR workflows check out the full history (`fetch-depth: 0`) for this reason. `go list` runs offline.
 
 To see the map, run:

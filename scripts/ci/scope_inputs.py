@@ -19,6 +19,9 @@ over-approximating heuristic:
 * A test file whose //go:build line names live, registrycompat, publicinterop or
   s3compat is "tagged": the plain `go test ./...` never runs it, live acceptance
   does.
+* A test file that names a top-level string constant of its own package whose
+  value starts with ../ reads that path too, so a live test that uses a path
+  constant of an untagged file is a tagged reader of it.
 * Shell scripts and the Taskfile that mention a repository path read it.
 
 Paths built entirely at run time are not found by the tables. A test file that
@@ -358,6 +361,23 @@ class ConstantResolver:
         return "/".join(piece for piece in run if piece) or None
 
 
+IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*\b")
+
+
+def constant_reads(text, rel, constants):
+    """The ../-relative paths that text reaches through the package's string
+    constants: every identifier that names one, comments included, so the scan
+    over-approximates rather than misses a reader."""
+    found = set()
+    for name in set(IDENTIFIER.findall(text)):
+        value = constants.get(name)
+        if value and value.startswith("../"):
+            resolved = os.path.normpath(os.path.join(rel.parent, clean_keep_dots(value)))
+            if not resolved.startswith("..") and resolved != "." and resolved not in CODE_ROOTS:
+                found.add(resolved)
+    return {p for p in found if not (p == str(rel.parent) or p.startswith(f"{rel.parent}/"))}
+
+
 def test_reads_text(text, rel, tops):
     """test_reads for a file already in memory."""
     helper = bool(ROOT_HELPERS.search(text))
@@ -401,6 +421,9 @@ def scan(root=ROOT, revision=None):
         if name.endswith("_test.go"):
             is_tagged = bool(TAGS.search(text))
             for read in test_reads_text(text, rel, tops):
+                record(read, str(rel.parent), is_tagged)
+            resolver = resolver or ConstantResolver(source, files)
+            for read in constant_reads(text, rel, resolver.constants(str(rel.parent))):
                 record(read, str(rel.parent), is_tagged)
             for finding in unsupported_patterns(text):
                 resolver = resolver or ConstantResolver(source, files)
