@@ -403,9 +403,62 @@ the same results. The
 [blocked native grant cases](integration/linux-hardening.md#blocked-native-grant-cases)
 did not run. They wait for upstream Kyverno. The task published nothing.
 
+**Publication is pending.** The owner did not authorize a release of 0.2.0.
+This section prepares the release for a review. It does not give the release
+authorization. It does not close #362.
+
+**Release manifest.** The table gives the release inputs from the definition.
+
+| Item | Value |
+| --- | --- |
+| Name and version | `konstapel-linux-hardening` `0.2.0` |
+| Tag | `bundle/konstapel-linux-hardening/v0.2.0` (does not exist) |
+| Repository | `ghcr.io/backend-bunny/bundles/konstapel-linux-hardening` (public, tag `0.1.0` only) |
+| Publisher rule | Keyless, `bundle-release.yml` on `main` (`bundles/official-sources.yaml`) |
+| Content digest | The pin above |
+| Checks | The seven checks above. Each check has one policy with one validation |
+| Parameters | None |
+| Provider | `konstapel-kyverno/v1` |
+| Minimum controller | `0.2.0` ([Minimum controller release](#minimum-controller-release)) |
+| Scope | Pod, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and CronJob. Operating system `linux` |
+| OSCAL | `content/linux-hardening/split/component-definition.json` and `content/component-definition.json`, the NIST SP 800-53 Rev. 5 catalog and the Moderate profile |
+| Fixtures | 24 Kyverno test files (`kyverno test --require-tests`) |
+| Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
+| Previous release | `0.1.0` at `sha256:9f7eb0c411a48abac34d6fdf626bd9a7b3deb5fc4874add9e3427109450b27e3`. The release of 0.2.0 does not change it |
+
+**Publication preparation (2026-12-19).** Task 1.3 of the
+`expand-workload-policy-bundles` change prepared the commands below. It did a
+rehearsal of the release in a disposable local environment. The results are
+these:
+
+- A clean checkout of `main` at `4302d81` gave the pinned content digest.
+  `bundlerelease verify` named the tag
+  `bundle/konstapel-linux-hardening/v0.2.0`. `bundlerelease freeze` reported
+  the same content digest and 24 test files. `verify -package` accepted the
+  package.
+- At that commit, the manifest digest is
+  `sha256:ce280fcaf986d88cfe892c7b3ad2be5011cd14767a40df15d00c603779ecbe88`
+  and the layer digest is
+  `sha256:e6d69b5d52b19871481347cc42b78579e3025472e3175b4c4b812e0fcf983c21`.
+  A second build is byte-identical. These digests are not release pins,
+  because they depend on the source commit and its time.
+- The SHA-256 of the definition is
+  `fbacaeb34be7a93c38216932543a032b84de868a4141ec1e96995527e5c24599`. The
+  publication record contains this value.
+- `content/SHA256SUMS` and `content/linux-hardening/split/SHA256SUMS` verify.
+- An anonymous read of the registry found only the tag `0.1.0`. This tag
+  names the published 0.1.0 digest.
+- `TestReleaseRehearsalLinuxHardening` passed with the pinned tools. The test
+  reads 0.2.0 from the disposable registry without credentials. It examines
+  the sources, the licenses, the provenance, the identity mapping, both
+  component definitions, the minimum controller, the single-validation
+  policies and the official rule.
+- The task changed no content file. It published nothing.
+
 **Release candidate checklist.** Do the steps in sequence. Do not start a step
-before the previous step passes. Steps 7 to 11 need the release authorization
-of the owner. This document does not give that authorization.
+before the previous step passes. The steps with the label **Owner** need the
+release authorization of the owner. This document does not give that
+authorization.
 
 1. Select the release commit. Use the full 40-character SHA of a reviewed
    commit on `origin/main`.
@@ -430,23 +483,307 @@ of the owner. This document does not give that authorization.
    the `acceptance-evidence-bundles` artifact. The
    [candidate live run](#next-version-020-independently-reported-checks)
    above is the record for `da2e319`. Do this step again for a later commit.
-8. Get the release authorization of the owner for the commit and the content
-   digest.
-9. Dispatch the workflow with
-   `gh workflow run bundle-release.yml --ref main -f bundle=konstapel-linux-hardening -f commit=<sha>`.
-10. Make sure that the workflow reports `status=complete`. Record the published
-    manifest digest. Then do the steps in [Verifying a release](#verifying-a-release).
-11. Replace the placeholder digest in
+8. **Owner.** Review the release manifest, the
+   [identity mapping](integration/linux-hardening.md#independently-reported-revision-oci-020),
+   the minimum controller and the
+   [items that the release does not cover](#hardening-020-items-not-covered).
+9. **Owner.** Give the release authorization for this bundle, the commit and
+   the content digest.
+10. **Owner.** Dispatch the workflow with
+    `gh workflow run bundle-release.yml --ref main -f bundle=konstapel-linux-hardening -f commit=<sha>`.
+    Only the owner, or a person with the explicit authorization of the owner
+    for this bundle, does this step.
+11. Make sure that the workflow reports `status=complete`. Record the published
+    manifest digest. Then do the steps in
+    [Verify the hardening 0.2.0 release](#verify-the-hardening-020-release).
+12. Replace the placeholder digest in
     `docs/examples/bundles/linux-hardening-0.2.0.yaml` with the published
     digest. Update this section and the release readiness page in a reviewed
     pull request.
-12. Do the [migration](integration/linux-hardening.md#migrating-to-020) with
-    the published digest. Then write the closure report for #362. Only the
-    owner closes #362.
+13. Do the [consumer walkthrough](#hardening-020-consumer-walkthrough) with the
+    published digest. Then do the
+    [migration](integration/linux-hardening.md#migrating-to-020) for each
+    binding that enforces the vendored bundle or 0.1.0.
+14. Complete the draft closure report for #362 with the results of steps 11
+    and 13. The draft is part of the `expand-workload-policy-bundles` change.
+15. **Owner.** Review the report. Only the owner posts the report and closes
+    #362.
 
 Build it locally with the `bundles:package` command above. Publishing needs
 separate release authorization through the `bundle-release` workflow, which
 then creates the `bundle/konstapel-linux-hardening/v0.2.0` tag.
+
+##### Verify the hardening 0.2.0 release
+
+Users and the owner run these commands after the release. Set `ref` to the
+published manifest digest. The commands need no registry credentials. Run
+them in `devbox shell`, which has the pinned Cosign, `jq` and `curl`.
+
+```sh
+ref=ghcr.io/backend-bunny/bundles/konstapel-linux-hardening@sha256:<hex>
+id=https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
+iss=https://token.actions.githubusercontent.com
+cosign verify "$ref" --certificate-identity "$id" --certificate-oidc-issuer "$iss" > signature.json
+jq -e --arg digest "${ref#*@}" 'type == "array" and any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1" and .critical.image."docker-manifest-digest" == $digest)' signature.json > /dev/null
+cosign verify-attestation "$ref" --type slsaprovenance1 --certificate-identity "$id" --certificate-oidc-issuer "$iss" > attestation.json
+devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-linux-hardening -digest "${ref#*@}" | tee verify-release.txt
+grep -x -e 'version=0.2.0' -e 'content=sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0' -e 'status=complete' verify-release.txt
+```
+
+Make sure that each command passes. The last command must show three lines.
+
+The release must not change 0.1.0. These commands verify the 0.1.0 release
+again and read both tags anonymously:
+
+```sh
+devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-linux-hardening -digest sha256:9f7eb0c411a48abac34d6fdf626bd9a7b3deb5fc4874add9e3427109450b27e3 | grep -x 'status=complete'
+repo=backend-bunny/bundles/konstapel-linux-hardening
+token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
+for tag in 0.1.0 0.2.0; do
+  curl -fsSI -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.manifest.v1+json" \
+    "https://ghcr.io/v2/$repo/manifests/$tag" | tr -d '\r' | awk -F': ' -v tag="$tag" 'tolower($1) == "docker-content-digest" {print tag, $2}'
+done
+```
+
+The tag `0.1.0` must name
+`sha256:9f7eb0c411a48abac34d6fdf626bd9a7b3deb5fc4874add9e3427109450b27e3`.
+The tag `0.2.0` must name the digest in `ref`.
+
+The owner also compares the release with the publication record of the
+release run. The workflow keeps the frozen package for 14 days. Download it
+and give its record to `verify-release`:
+
+```sh
+gh run download <run-id> -n bundle-konstapel-linux-hardening-0.2.0 -D release-package
+devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-linux-hardening -digest "${ref#*@}" -record release-package/publication-record.json -out verification.json
+```
+
+##### Hardening 0.2.0 consumer walkthrough
+
+This walkthrough shows the fix of #362 with the published digest. It adds
+`Audit` bindings beside the existing bindings. Thus it does not change
+enforcement. A person does it by hand after the release. No CI workflow runs
+it.
+
+Before the release, `TestLiveBundlesHardeningSplitMatrix` does these checks
+with a disposable registry. `TestLiveBundlesHardeningMigration` does the
+migration with a disposable registry. Refer to the
+[candidate live run](#next-version-020-independently-reported-checks). The
+expected output below comes from these tests. Nobody ran this walkthrough
+with a published digest.
+
+You need a cluster with a Konstapel controller at version 0.2.0 or later and
+the Kyverno version of `scripts/runtime.env`. The controller must use
+`bundles/official-sources.yaml` as its source configuration. An
+`EvidenceDestination` must be `Ready`. Steps 2 to 7 of the
+[Audit walkthrough](integration/bundle-audit-walkthrough.md) prepare such a
+cluster. Run the commands from the repository root in `devbox shell`. Use one
+`bash` session.
+
+1. Set the variables. Use the published manifest digest and the name of the
+   `EvidenceDestination`.
+
+   ```sh
+   source scripts/runtime.env
+   W=$PWD/out/hardening-020
+   mkdir "$W"
+   export DIGEST=sha256:<hex>
+   CONTENT=sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0
+   DEST=walkthrough
+   DEST_UID=$(kubectl get evidencedestination "$DEST" -o jsonpath='{.metadata.uid}')
+   ASSESS='{"spec":{"assessment":{"interval":"24h","collectionTimeout":"3m","destinationRef":{"name":"'"$DEST"'","uid":"'"$DEST_UID"'"}}}}'
+   ```
+
+2. Do the steps in
+   [Verify the hardening 0.2.0 release](#verify-the-hardening-020-release).
+3. Create the profile from the example. It selects the seven checks of 0.2.0.
+
+   ```sh
+   yq 'select(documentIndex == 0) | .spec.bundle.digest = strenv(DIGEST)' docs/examples/bundles/linux-hardening-0.2.0.yaml > "$W/profile.yaml"
+   kubectl apply -f "$W/profile.yaml"
+   kubectl wait complianceprofile/linux-hardening-independent --for=condition=Resolved --timeout=5m
+   ```
+
+4. Create a namespace and an `Audit` binding that selects only this
+   namespace.
+
+   ```sh
+   kubectl create namespace hardening-020
+   kubectl label namespace hardening-020 walkthrough.konstapel.dev/hardening-020=true
+   kubectl apply -f - <<EOF_BINDING
+   apiVersion: compliance.erenius.io/v1alpha1
+   kind: ComplianceBinding
+   metadata:
+     name: hardening-020-audit
+   spec:
+     profileRef:
+       name: linux-hardening-independent
+     namespaceSelector:
+       matchLabels:
+         walkthrough.konstapel.dev/hardening-020: "true"
+     mode: Audit
+   EOF_BINDING
+   kubectl wait compliancebinding/hardening-020-audit --for=condition=EngineReady --timeout=5m
+   kubectl get compliancebinding hardening-020-audit -o jsonpath='{.status.profile.bundleDigest}{"\n"}'
+   kubectl get validatingpolicies -l compliance.erenius.io/binding-uid="$(kubectl get compliancebinding hardening-020-audit -o jsonpath='{.metadata.uid}')" \
+     -o custom-columns=NAME:.metadata.name,ACTIONS:.spec.validationActions
+   ```
+
+   The binding must show `$DIGEST`. The list must show seven policies, each
+   with the action `Audit`.
+
+5. Create a Pod that fails one check of each split pair. It drops `ALL` and
+   adds `NET_ADMIN`. It sets no seccomp profile.
+
+   ```sh
+   kubectl -n hardening-020 apply -f - <<EOF_POD
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: one-of-each-pair
+   spec:
+     restartPolicy: Never
+     securityContext:
+       runAsNonRoot: true
+       runAsUser: 65534
+     containers:
+       - name: app
+         image: $KONSTAPEL_WORKLOAD_IMAGE
+         command: ["sleep", "3600"]
+         securityContext:
+           allowPrivilegeEscalation: false
+           capabilities:
+             drop: ["ALL"]
+             add: ["NET_ADMIN"]
+   EOF_POD
+   kubectl -n hardening-020 wait pod/one-of-each-pair --for=condition=Ready --timeout=3m
+   ```
+
+6. Run the assessment. The evidence must be complete: seven expected results,
+   seven attributable results and no missing result. Five checks pass and two
+   checks fail.
+
+   ```sh
+   kubectl patch compliancebinding hardening-020-audit --type merge -p "$ASSESS"
+   until RUN=$(kubectl get compliancebinding hardening-020-audit -o jsonpath='{.status.assessment.latestRun.name}') && [ -n "$RUN" ]; do sleep 3; done
+   kubectl wait assessmentrun/"$RUN" --for=jsonpath='{.status.publication.phase}'=Committed --timeout=10m
+   kubectl get assessmentrun "$RUN" -o jsonpath='{.status.summary}' | tee "$W/summary-0.2.0.json" | jq -e \
+     '.evidence.completeness == "Complete" and .evidence.expected == 7 and .evidence.attributable == 7 and .evidence.missing == 0 and .outcomes.pass == 5 and .outcomes.fail == 2'
+   ```
+
+   If the run is `Incomplete`, read
+   [If the run is Incomplete](integration/bundle-audit-walkthrough.md#10-run-the-assessment).
+
+7. Get the package of the run as step 11 of the
+   [Audit walkthrough](integration/bundle-audit-walkthrough.md#11-read-the-finding-and-the-bundle-identity)
+   shows. Extract it to `$W/package`. Then examine the bundle identity and
+   the result of each check.
+
+   ```sh
+   jq -e --arg d "$DIGEST" --arg c "$CONTENT" '.revisions.content | (.applied | length) == 1
+     and (.applied[0] | .bundle == "konstapel-linux-hardening" and .manifestDigest == $d and .contentDigest == $c and .frozen)' "$W/package/descriptor.json"
+   jq -r '.["assessment-results"].results[0].observations[] | .title as $check | .subjects[]
+     | (.props | map({(.name): .value}) | add) | "\($check) \(.result) \(.["evidence-state"]) \(.["validation-index"])"' \
+     "$W/package/assessment-results.json" | sort
+   ```
+
+   Expected output of the second command:
+
+   ```text
+   disallow-privilege-escalation pass Attributable 0
+   disallow-privileged-containers pass Attributable 0
+   require-container-seccomp-profile fail Attributable 0
+   require-drop-all-capabilities pass Attributable 0
+   require-run-as-nonroot pass Attributable 0
+   restrict-added-capabilities fail Attributable 0
+   restrict-pod-seccomp-profile pass Attributable 0
+   ```
+
+8. Compare with 0.1.0 on the same Pod. Kyverno reports only the failing
+   validation of `disallow-capabilities-strict` and `restrict-seccomp-strict`.
+   Thus the evidence is `Incomplete` with two missing results.
+
+   ```sh
+   kubectl apply -f - <<EOF_COMPARE
+   apiVersion: compliance.erenius.io/v1alpha1
+   kind: ComplianceProfile
+   metadata:
+     name: linux-hardening-010-compare
+   spec:
+     bundle:
+       name: konstapel-linux-hardening
+       digest: sha256:9f7eb0c411a48abac34d6fdf626bd9a7b3deb5fc4874add9e3427109450b27e3
+     policies:
+       - name: disallow-privileged-containers
+       - name: disallow-privilege-escalation
+       - name: disallow-capabilities-strict
+       - name: require-run-as-nonroot
+       - name: restrict-seccomp-strict
+   ---
+   apiVersion: compliance.erenius.io/v1alpha1
+   kind: ComplianceBinding
+   metadata:
+     name: hardening-010-compare-audit
+   spec:
+     profileRef:
+       name: linux-hardening-010-compare
+     namespaceSelector:
+       matchLabels:
+         walkthrough.konstapel.dev/hardening-020: "true"
+     mode: Audit
+   EOF_COMPARE
+   kubectl wait compliancebinding/hardening-010-compare-audit --for=condition=EngineReady --timeout=5m
+   kubectl patch compliancebinding hardening-010-compare-audit --type merge -p "$ASSESS"
+   until RUN010=$(kubectl get compliancebinding hardening-010-compare-audit -o jsonpath='{.status.assessment.latestRun.name}') && [ -n "$RUN010" ]; do sleep 3; done
+   kubectl wait assessmentrun/"$RUN010" --for=jsonpath='{.status.publication.phase}'=Committed --timeout=10m
+   kubectl get assessmentrun "$RUN010" -o jsonpath='{.status.summary}' | tee "$W/summary-0.1.0.json" | jq -e \
+     '.evidence.completeness == "Incomplete" and .evidence.expected == 7 and .evidence.attributable == 5 and .evidence.missing == 2'
+   ```
+
+9. Remove the walkthrough objects.
+
+   ```sh
+   kubectl delete compliancebinding hardening-020-audit hardening-010-compare-audit
+   kubectl delete complianceprofile linux-hardening-independent linux-hardening-010-compare
+   kubectl delete namespace hardening-020
+   ```
+
+Keep `$W` and the names of both runs for the #362 report. Then move each
+enforcing binding to 0.2.0 with the staged
+[migration](integration/linux-hardening.md#migrating-to-020).
+
+##### Hardening 0.2.0 items not covered
+
+The release does not cover these items. A follow-up change or a decision of
+the owner must cover them.
+
+- **Vendored bundle and 0.1.0.** They do not change. A profile that pins
+  them keeps the missing sibling results. Only a profile that pins 0.2.0
+  gets independent results.
+- **Native exception grants.** Konstapel creates no native exception grant
+  for these checks. The
+  [blocked native grant cases](integration/linux-hardening.md#blocked-native-grant-cases)
+  did not run. They wait for upstream Kyverno (engine expiry, kyverno#18150,
+  and namespace UID matching). The change `add-self-service-policy-exceptions`
+  owns them.
+- **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
+  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`
+  and `kube-node-lease`. Thus `Deny` does not reject a ReplicaSet that you
+  create directly. A change of these defaults is an open question for the
+  owner.
+- **Changed and removed workloads.** An update or a removal of a workload
+  during collection can make an observation `Unresolved`. 0.2.0 does not
+  change this behavior.
+- **Windows.** A workload with `spec.os.name: windows` is not applicable. It
+  is not a pass.
+- **Control coverage.** The OSCAL mappings are partial. Two checks of a pair
+  do not add control credit.
+- **Released controllers.** The live tests use the controller of the
+  checkout. The one-time check of the released `v0.2.0` controller used the
+  0.1.0 bundle only.
+- **Keyless signing and release notes.** The release rehearsal signs with a
+  key for one run. Only the real release workflow signs keyless and writes
+  the release notes.
 
 #### Minimum controller release
 

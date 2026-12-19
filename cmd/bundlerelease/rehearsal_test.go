@@ -35,7 +35,10 @@ import (
 	"strings"
 	"testing"
 
+	"sigs.k8s.io/yaml"
+
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/bundle/publish"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
 	"github.com/backend-bunny/Konstapel/internal/bundle/release"
@@ -176,6 +179,147 @@ func TestReleaseRehearsalLinuxHardening(t *testing.T) {
 		slices.Sort(names)
 		if strings.Join(names, ",") != strings.Join(v020.checks, ",") {
 			t.Errorf("the 0.2.0 example selects %v; the built 0.2.0 ships %v", names, v020.checks)
+		}
+	})
+
+	// The 0.2.0 release inputs as a consumer reads them back anonymously
+	// from the registry (expand-workload-policy-bundles task 1.3): every
+	// copied file is its source at the release commit, the licenses,
+	// provenance, upstream record, identity mapping and both component
+	// definitions ship, the declared minimum controller is judged as
+	// documented, every delivered policy is one single-validation
+	// ValidatingPolicy without parameters, a PolicyException ships only as a
+	// CLI test input, and the release commit carries the keyless official
+	// rule the real workflow signs for.
+	t.Run("0.2.0 release inputs", func(t *testing.T) {
+		d, files, err := bundle.Unpack(fetch(v020.digest).Layer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.VerifyPayload(files); err != nil {
+			t.Fatal(err)
+		}
+		if d.Name != rhName || d.Version != "0.2.0" || d.ContentDigest() != v020.content || d.Source.Revision != commit020 {
+			t.Fatalf("registry serves %s@%s content %s revision %s", d.Name, d.Version, d.ContentDigest(), d.Source.Revision)
+		}
+		rawDef := rhRun(t, r.src, r.env, "git", "cat-file", "blob", commit020+":bundles/"+rhName+"/definition.json")
+		def, err := bundle.LoadDefinition([]byte(rawDef))
+		if err != nil {
+			t.Fatal(err)
+		}
+		from := map[string]string{}
+		for _, in := range def.Include {
+			if in.From != "" {
+				from[in.To] = in.From
+			}
+		}
+		roles := map[string]string{}
+		for _, f := range d.Files {
+			roles[f.Path] = f.Role
+			if src, ok := from[f.Path]; ok {
+				if want := rhRun(t, r.src, r.env, "git", "cat-file", "blob", commit020+":"+src); !bytes.Equal(files[f.Path].Data, []byte(want)) {
+					t.Errorf("%s differs from %s at %s", f.Path, src, commit020)
+				}
+			}
+		}
+		for p, role := range map[string]string{
+			"LICENSE": bundle.RoleLicense, "NOTICE": bundle.RoleLicense,
+			"content/upstream/kyverno/LICENSE": bundle.RoleLicense, "content/upstream/nist/LICENSE.md": bundle.RoleLicense,
+			"licenses/kyverno-LICENSE": bundle.RoleLicense, "licenses/nist-LICENSE.md": bundle.RoleLicense,
+			"content/provenance.json":                                 bundle.RoleProvenance,
+			"content/component-definition.json":                       bundle.RoleComponentDefinition,
+			"content/linux-hardening/split/component-definition.json": bundle.RoleComponentDefinition,
+			"content/linux-hardening/split/variants.json":             bundle.RoleUpstream,
+			"content/linux-hardening/sources.json":                    bundle.RoleUpstream,
+		} {
+			if roles[p] != role {
+				t.Errorf("%s is missing or has role %q, want %q", p, roles[p], role)
+			}
+		}
+		// The vendored upstream originals are the recorded revision, under
+		// Apache-2.0, with the recorded checksums.
+		var sources struct {
+			Repository string                              `json:"sourceRepository"`
+			Revision   string                              `json:"sourceRevision"`
+			License    struct{ SPDX, File, SHA256 string } `json:"license"`
+			Checks     []struct {
+				Check        string `json:"check"`
+				PolicyFile   string `json:"policyFile"`
+				PolicySHA256 string `json:"policySha256"`
+			} `json:"checks"`
+		}
+		if err := json.Unmarshal(files["content/linux-hardening/sources.json"].Data, &sources); err != nil {
+			t.Fatal(err)
+		}
+		if sources.Repository != "https://github.com/kyverno/policies" || len(sources.Revision) != 40 || sources.License.SPDX != "Apache-2.0" ||
+			hexSum(files[sources.License.File].Data) != sources.License.SHA256 || len(sources.Checks) != 4 {
+			t.Errorf("upstream record %s@%s license %+v, %d checks", sources.Repository, sources.Revision, sources.License, len(sources.Checks))
+		}
+		for _, s := range sources.Checks {
+			if roles[s.PolicyFile] != bundle.RoleUpstream || hexSum(files[s.PolicyFile].Data) != s.PolicySHA256 {
+				t.Errorf("upstream policy %s of %s: role %q, checksum differs from the record", s.PolicyFile, s.Check, roles[s.PolicyFile])
+			}
+		}
+		// Compatibility as docs/policy-bundles.md "Minimum controller
+		// release" states it.
+		if d.Compatibility.Provider != content.DefaultProvider || d.Compatibility.Konstapel != "0.2.0" || !slices.Equal(d.Scope.OS, []string{"linux"}) {
+			t.Errorf("compatibility %+v scope %+v", d.Compatibility, d.Scope)
+		}
+		for v, want := range map[string]bool{"0.1.0": false, "0.2.0-rc.1": false, "0.2.0": true, "0.6.0": true} {
+			if got := (content.Compatibility{Controller: v}).Check(d); got.Compatible != want {
+				t.Errorf("controller %s: %+v, want compatible=%v", v, got, want)
+			}
+		}
+		if len(d.Policies) != len(v020.checks) {
+			t.Errorf("%d policies for %d checks", len(d.Policies), len(v020.checks))
+		}
+		for _, p := range d.Policies {
+			var pol struct {
+				APIVersion string `json:"apiVersion"`
+				Kind       string `json:"kind"`
+				Spec       struct {
+					Validations []json.RawMessage `json:"validations"`
+				} `json:"spec"`
+			}
+			if err := yaml.Unmarshal(files[p.Path].Data, &pol); err != nil {
+				t.Fatal(err)
+			}
+			if p.ParameterSchema != "" || len(p.Checks) != 1 || pol.APIVersion != "policies.kyverno.io/v1" || pol.Kind != "ValidatingPolicy" || len(pol.Spec.Validations) != 1 {
+				t.Errorf("policy %s: %s %s, %d validations, %d checks, parameters %q", p.Name, pol.APIVersion, pol.Kind, len(pol.Spec.Validations), len(p.Checks), p.ParameterSchema)
+			}
+		}
+		for p, f := range files {
+			if bytes.Contains(f.Data, []byte("kind: PolicyException")) && roles[p] != bundle.RoleTest {
+				t.Errorf("%s (role %q) holds a PolicyException outside the test fixtures", p, roles[p])
+			}
+		}
+		var official struct {
+			Sources []struct {
+				Name, Repository string
+				Publisher        struct {
+					Type, Issuer, Identity string
+					Provenance             struct{ SourceRepository, Builder string }
+				}
+			}
+		}
+		rawRules := rhRun(t, r.src, r.env, "git", "cat-file", "blob", commit020+":bundles/official-sources.yaml")
+		if err := yaml.Unmarshal([]byte(rawRules), &official); err != nil {
+			t.Fatal(err)
+		}
+		var rule int
+		for _, s := range official.Sources {
+			if s.Name != rhName {
+				continue
+			}
+			rule++
+			p := s.Publisher
+			if s.Repository != "ghcr.io/backend-bunny/bundles/"+rhName || p.Type != "keyless" || p.Issuer != "https://token.actions.githubusercontent.com" ||
+				p.Identity != rhBuilder || p.Provenance.Builder != rhBuilder || p.Provenance.SourceRepository != rhSource {
+				t.Errorf("official rule %+v", s)
+			}
+		}
+		if rule != 1 {
+			t.Errorf("%d official rules name %s, want 1", rule, rhName)
 		}
 	})
 
