@@ -369,7 +369,7 @@ Run `kubectl konstapel help` or `konstapel help` to show the commands. Run `kube
 
 ### Shell completion
 
-Status of implementation: partial. The project implements the completion of the standalone program and of the plugin. The native archives and the Nix package do not contain the completion script and the adapter yet. Task 5.5 of `add-kubectl-plugin` adds them.
+Status of implementation: implemented. The native archives and the Nix package contain the completion scripts and the adapter. The controller image does not contain them.
 
 The `konstapel completion bash` and `konstapel completion zsh` commands write the completion script of the standalone program to standard output. The plugin has no `completion` command. Kubectl completes the plugin through the completion of kubectl and an adapter.
 
@@ -389,12 +389,50 @@ source <(konstapel completion zsh)
 
 To use completion in each new Zsh shell, add this line to `~/.zshrc` after `compinit`.
 
-Kubectl completes the words after `kubectl konstapel` with a separate program, the adapter `kubectl_complete-konstapel`. Kubectl finds the adapter in `PATH`. The adapter gives the words to the plugin, and the plugin returns the candidates. To use completion of the plugin:
+#### Completion files in an installation
 
-1. Put `kubectl-konstapel` in a directory in `PATH`.
-2. Copy `cmd/kubectl-konstapel/kubectl_complete-konstapel` to the same directory.
-3. Make sure that the adapter is executable.
-4. Load the completion of kubectl with `source <(kubectl completion bash)` or `source <(kubectl completion zsh)`.
+A native archive and the Nix package contain the files of the completion. The files are in the standard locations of a prefix:
+
+| File | Use |
+| --- | --- |
+| `PREFIX/share/bash-completion/completions/konstapel` | The Bash script of the standalone program. |
+| `PREFIX/share/zsh/site-functions/_konstapel` | The Zsh script of the standalone program. |
+| `PREFIX/bin/kubectl_complete-konstapel` | The adapter for `kubectl konstapel`. |
+
+The files are the output of `konstapel completion bash` and `konstapel completion zsh`, and the adapter script of the project. The release archive for a platform has the same files as the archives of the other platforms.
+
+To activate completion from an archive, do these steps:
+
+1. Extract the archive to a prefix, for example `/usr/local`, or link the files from the extracted directory to that prefix.
+2. Make sure that `PREFIX/bin` is in `PATH`. Kubectl finds the plugin and the adapter there.
+3. For Bash, make sure that you installed `bash-completion` and that `PREFIX/share` is in `XDG_DATA_DIRS`. The loader of `bash-completion` then reads `completions/konstapel` when you complete `konstapel` for the first time. Otherwise, add `source PREFIX/share/bash-completion/completions/konstapel` to `~/.bashrc`.
+4. For Zsh, add `PREFIX/share/zsh/site-functions` to `fpath` before `compinit` in `~/.zshrc`.
+5. For `kubectl konstapel`, load the completion of kubectl as shown below.
+
+A link in `PATH` to `kubectl-konstapel` or to the adapter works. The adapter runs the `kubectl-konstapel` that is next to the link. If that program is not there, it runs the program in `PATH`.
+
+#### Activation on Nix and NixOS
+
+The Nix package installs the same files in `$out`. The Bash script has the name `konstapel.bash`, which the loader of `bash-completion` also finds. The package also installs the adapter next to the plugin. To use them on NixOS, add the package to `environment.systemPackages`:
+
+```nix
+environment.systemPackages = [ konstapel ];
+```
+
+Use the package from the flake of the project, or from the overlay `overlays.default`. Also enable the completion of the shells:
+
+```nix
+programs.bash.completion.enable = true;
+programs.zsh.enable = true;
+```
+
+These options make NixOS link `/share/bash-completion` and `/share/zsh` of the system packages. Home Manager and `nix profile install` give the same files through the profile. In these cases the shell finds the files through `XDG_DATA_DIRS` (Bash) and `fpath` (Zsh). Start a new shell after the installation.
+
+Kubectl completes the words after `kubectl konstapel` with a separate program, the adapter `kubectl_complete-konstapel`. Kubectl finds the adapter in `PATH`. The adapter gives the words to the plugin, and the plugin returns the candidates. A native archive and the Nix package already put the adapter next to the plugin. To use completion of the plugin:
+
+1. Put `kubectl-konstapel` and `kubectl_complete-konstapel` in the same directory in `PATH`. Do this only if you do not use an archive or the Nix package. The adapter is `cmd/kubectl-konstapel/kubectl_complete-konstapel` in the source.
+2. Make sure that the adapter is executable.
+3. Load the completion of kubectl with `source <(kubectl completion bash)` or `source <(kubectl completion zsh)`.
 
 The adapter runs the `kubectl-konstapel` program in its own directory when that program is there. If it is not there, the adapter runs `kubectl-konstapel` from `PATH`. The adapter does not use a program in the working directory.
 
@@ -1171,9 +1209,12 @@ PREFIX/bin/konstapel
 PREFIX/bin/kubectl-konstapel
 PREFIX/share/konstapel/content/SHA256SUMS
 PREFIX/share/konstapel/content/...
+PREFIX/bin/kubectl_complete-konstapel
+PREFIX/share/bash-completion/completions/konstapel
+PREFIX/share/zsh/site-functions/_konstapel
 ```
 
-Install the programs and the `content` tree together, from the same release. The prefix can be in any location. If a link in `PATH` points to a program, the preview resolves the link and finds the prefix of the real program. A program that is not in a directory named `bin` has no prefix.
+The last three files are the [completion files](#shell-completion). Install the programs and the `content` tree together, from the same release. The prefix can be in any location. If a link in `PATH` points to a program, the preview resolves the link and finds the prefix of the real program. A program that is not in a directory named `bin` has no prefix.
 
 The preview selects the content root in this order:
 

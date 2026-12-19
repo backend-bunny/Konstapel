@@ -7,7 +7,14 @@
 # has one top-level directory with the same name as the archive and the
 # relocatable layout that `konstapel preview` discovers (design Decision 4):
 #
-#   bin/konstapel  bin/kubectl-konstapel  share/konstapel/content/  LICENSE  NOTICE
+#   bin/konstapel  bin/kubectl-konstapel  bin/kubectl_complete-konstapel
+#   share/konstapel/content/  LICENSE  NOTICE
+#   share/bash-completion/completions/konstapel  share/zsh/site-functions/_konstapel
+#
+# The completion scripts are the output of `konstapel completion bash|zsh` in
+# the standard prefix locations, and bin/kubectl_complete-konstapel is the
+# kubectl plugin completion adapter (task 5.5). The scripts do not depend on
+# the target, so a program built for the host writes them.
 #
 # The content tree is the vendored content with its SHA256SUMS. The build uses
 # CGO_ENABLED=0, so it needs no C toolchain for any target. The script also
@@ -37,6 +44,18 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/konstapel-archives.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 host="$(go env GOOS)/$(go env GOARCH)"
 
+# The completion scripts, written once by a program built for the host.
+mkdir -p "$work/completion"
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" \
+  -o "$work/completion/konstapel" ./cmd/konstapel
+for shell in bash zsh; do
+  "$work/completion/konstapel" completion "$shell" > "$work/completion/$shell"
+  [ -s "$work/completion/$shell" ] || { echo "empty $shell completion script" >&2; exit 1; }
+done
+bash_dest=share/bash-completion/completions/konstapel
+zsh_dest=share/zsh/site-functions/_konstapel
+adapter=kubectl_complete-konstapel
+
 for target in $targets; do
   goos=${target%/*}
   goarch=${target#*/}
@@ -48,6 +67,11 @@ for target in $targets; do
       -ldflags "-s -w -X main.version=$version" -o "$root/bin/$cmd" "./cmd/$cmd"
   done
   cp -R content "$root/share/konstapel/content"
+  mkdir -p "$root/$(dirname "$bash_dest")" "$root/$(dirname "$zsh_dest")"
+  cp "$work/completion/bash" "$root/$bash_dest"
+  cp "$work/completion/zsh" "$root/$zsh_dest"
+  cp "cmd/kubectl-konstapel/$adapter" "$root/bin/$adapter"
+  chmod 755 "$root/bin/$adapter"
   cp LICENSE NOTICE "$root/"
   chmod -R u+rwX,go+rX,go-w "$root"
   archive="$out/$name.tar.gz"
@@ -60,11 +84,17 @@ for target in $targets; do
   tar -C "$check" -xzf "$archive"
   top=$(ls "$check")
   [ "$top" = "$name" ] || { echo "$archive: unexpected top-level entry $top" >&2; exit 1; }
-  for f in bin/konstapel bin/kubectl-konstapel share/konstapel/content/SHA256SUMS LICENSE NOTICE; do
+  for f in bin/konstapel bin/kubectl-konstapel "bin/$adapter" "$bash_dest" "$zsh_dest" share/konstapel/content/SHA256SUMS LICENSE NOTICE; do
     [ -f "$check/$name/$f" ] || { echo "$archive: missing $f" >&2; exit 1; }
   done
-  [ -x "$check/$name/bin/konstapel" ] && [ -x "$check/$name/bin/kubectl-konstapel" ] \
+  [ -x "$check/$name/bin/konstapel" ] && [ -x "$check/$name/bin/kubectl-konstapel" ] && [ -x "$check/$name/bin/$adapter" ] \
     || { echo "$archive: a program is not executable" >&2; exit 1; }
+  cmp -s "$work/completion/bash" "$check/$name/$bash_dest" && cmp -s "$work/completion/zsh" "$check/$name/$zsh_dest" \
+    || { echo "$archive: a completion script differs from the generated script" >&2; exit 1; }
+  cmp -s "cmd/kubectl-konstapel/$adapter" "$check/$name/bin/$adapter" \
+    || { echo "$archive: the adapter differs from the repository" >&2; exit 1; }
+  head -n 1 "$check/$name/$zsh_dest" | grep -qx '#compdef konstapel' \
+    || { echo "$archive: the Zsh script has no #compdef line" >&2; exit 1; }
   diff -r content "$check/$name/share/konstapel/content" >/dev/null \
     || { echo "$archive: content differs from the repository" >&2; exit 1; }
   (cd "$check/$name/share/konstapel/content" && sha256sum --quiet -c <(sed 's# content/# #' SHA256SUMS)) \

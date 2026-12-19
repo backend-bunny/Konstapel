@@ -269,7 +269,11 @@ The plugin has no `completion` command. Kubectl runs the adapter `cmd/kubectl-ko
 
 The tests of `internal/cli` compare each user command through the tree with a direct call of the command. They also examine the root help, the version, unknown commands and flags before the command name. The test `TestRootHelpAndUnknownCommandsStartNothing` in `cmd/konstapel` makes sure that help and unknown commands do not start a service or the provider.
 
-The completion tests are in `internal/cli/complete_test.go` and `cmd/kubectl-konstapel/completion_test.go`. The second file runs the standalone program, the plugin, the adapter and the real kubectl against the RBAC test API server. It examines denied lists, unknown contexts, time limits and the named `get` without the `list` permission. `TestBashCompletion` runs the Bash scripts of the standalone program and of kubectl. It needs the `bash-completion` package. The Devbox environment does not contain that package, so the test stops without a result when it does not find the package. To run it, set `KONSTAPEL_TEST_BASH_COMPLETION` to the path of the `bash_completion` file.
+The completion tests are in `internal/cli/complete_test.go` and `cmd/kubectl-konstapel/completion_test.go`. The second file runs the standalone program, the plugin, the adapter and the real kubectl against the RBAC test API server. It examines denied lists, unknown contexts, time limits and the named `get` without the `list` permission. `TestBashCompletion` runs the Bash scripts of the standalone program and of kubectl.
+
+`TestInstalledCompletion` assembles an installation prefix with the layout of a native archive. The directory name of the prefix has a space. The test reaches the files through a directory of symbolic links, as a Nix profile does. It completes in real Bash and real Zsh. Bash loads the installed script with the loader of `bash-completion` through `XDG_DATA_DIRS`. Zsh loads it through `fpath` and `compinit`.
+
+The test replaces the Zsh primitives `_describe`, `_arguments` and `compadd`, which need a terminal, with functions that print their candidates. Both tests need `bash-completion` and Zsh. The Devbox environment contains them and sets `KONSTAPEL_REQUIRE_SHELL_COMPLETION`. With that variable, a missing shell or package fails the test. Without it, the test stops without a result. To use a `bash-completion` outside Devbox, set `KONSTAPEL_TEST_BASH_COMPLETION` to the path of the `bash_completion` file.
 
 ## Service build boundary
 
@@ -303,9 +307,20 @@ Do not search the bytes of the image for "cobra". That search also finds the app
 
 `task build -- archives` runs `scripts/package-archives.sh`. It builds the archives for linux and darwin, each for amd64 and arm64. The build uses `CGO_ENABLED=0` and the pinned Go of Devbox. It does not need a C toolchain or a runner of the target platform. A build is not evidence that a target runs. The [native smoke checks](#native-smoke-checks) run each archive on its own platform.
 
-The archive `konstapel_<version>_<os>_<arch>.tar.gz` has one directory with the same name. The directory has `bin/konstapel`, `bin/kubectl-konstapel`, `share/konstapel/content`, `LICENSE` and `NOTICE`. The content is the vendored content with its `SHA256SUMS`. See [Installation layout](policy-preview.md#installation-layout-and-vendored-content). The `<version>` is the content of the `VERSION` file. The same commit gives the same archives.
+The archive `konstapel_<version>_<os>_<arch>.tar.gz` has one directory with the same name. The directory has `bin/konstapel`, `bin/kubectl-konstapel`, `bin/kubectl_complete-konstapel`, `share/konstapel/content`, `share/bash-completion/completions/konstapel`, `share/zsh/site-functions/_konstapel`, `LICENSE` and `NOTICE`.
 
-The script checks each archive after it writes the archive. It checks the file names, the program permissions, the content against the repository and against `SHA256SUMS`, and the version in both programs. For the platform of the host, it runs both programs. They must print the same version.
+The two completion scripts are the output of `konstapel completion bash` and `konstapel completion zsh`. The script builds one program for the host to write them, because they do not depend on the target. The adapter is the file `cmd/kubectl-konstapel/kubectl_complete-konstapel`.
+
+The content tree is the vendored content with its `SHA256SUMS`. See [Installation layout](policy-preview.md#installation-layout-and-vendored-content). The `<version>` is the content of the `VERSION` file. The same commit gives the same archives.
+
+The script checks each archive after it writes the archive. It checks these items:
+
+- The file names and the permissions of the programs and the adapter.
+- The completion scripts and the adapter, against their source.
+- The content, against the repository and against `SHA256SUMS`.
+- The version in both programs.
+
+For the platform of the host, the script runs both programs. They must print the same version.
 
 The script also writes `konstapel_<version>_checksums.txt`, with the SHA-256 of the four archives. The script does not make attestations. Only the release workflow makes them. See [Command-line archives](releases.md#command-line-archives).
 
@@ -329,6 +344,8 @@ The check extracts the archive to a relocated prefix with a space in its name. I
 - `preview`, `evidence`, `replay` and `status` print a usage text for `-h` in both programs. The check does not use the exit status of `-h`.
 - `kubectl-konstapel` rejects an unknown command.
 - The packaged content in `share/konstapel/content` matches its `SHA256SUMS`.
+- The archive has the Bash and Zsh scripts in the standard locations and the executable adapter. The scripts are the output of `konstapel completion bash` and `konstapel completion zsh`. The plugin has no `completion` command.
+- The adapter and the plugin give the same completion for `status --format`. This is true when the adapter runs the plugin next to it with an empty `PATH`. It is also true when the adapter runs through a link in another directory, with the plugin in `PATH`.
 - `replay --package` exits with status 0 in both programs. The reports show `Recomputed` and `equivalent: true`, and the two reports are the same.
 
 The replay reads only the package. It does not read the packaged content. The content check shows that the archive has complete content at the relocated prefix. The preview commands that read the packaged content need a cluster. The Linux acceptance workflows run them (see below).
@@ -348,7 +365,11 @@ The plugin flows that need a cluster run in the existing Linux acceptance groups
 
 ## Nix package
 
-The `flake.nix` file builds the `konstapel` and `kubectl-konstapel` programs as one Nix package. The package has the same layout as a native archive: `bin/konstapel`, `bin/kubectl-konstapel` and `share/konstapel/content`. The build verifies the content against `SHA256SUMS` before it installs the content. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
+The `flake.nix` file builds the `konstapel` and `kubectl-konstapel` programs as one Nix package. The package has the same layout as a native archive: `bin/konstapel`, `bin/kubectl-konstapel`, `bin/kubectl_complete-konstapel`, `share/konstapel/content` and the completion scripts.
+
+`installShellCompletion` installs the scripts in `share/bash-completion/completions/konstapel.bash` and `share/zsh/site-functions/_konstapel`.
+
+The loader of `bash-completion` also finds the name `konstapel.bash`. For the activation, see [Shell completion](policy-preview.md#shell-completion). The build verifies the content against `SHA256SUMS` before it installs the content. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
 
 To build the package, run `nix build github:backend-bunny/Konstapel`. The flake also gives the overlay `overlays.default`, which adds `konstapel` to `pkgs`.
 

@@ -300,26 +300,15 @@ printf '%s\n' "${COMPREPLY[@]}"
 // script of "konstapel completion bash", and "kubectl konstapel" with the
 // script of "kubectl completion bash" and the adapter in PATH. The Cobra
 // scripts need the bash-completion package. The test runs when it finds
-// it (KONSTAPEL_TEST_BASH_COMPLETION or a standard location) and is
-// skipped otherwise. Task 5.5 verifies the installed scripts in Bash and
-// Zsh.
+// it (KONSTAPEL_TEST_BASH_COMPLETION, the PATH or a standard location) and is
+// skipped otherwise, unless KONSTAPEL_REQUIRE_SHELL_COMPLETION is set (the
+// Devbox environment sets it). TestInstalledCompletion checks the installed
+// files in Bash and Zsh.
 func TestBashCompletion(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds both programs")
 	}
-	bash, err := exec.LookPath("bash")
-	if err != nil {
-		t.Skip("bash is not on PATH")
-	}
-	lib := os.Getenv("KONSTAPEL_TEST_BASH_COMPLETION")
-	for _, p := range []string{"/usr/share/bash-completion/bash_completion", "/run/current-system/sw/share/bash-completion/bash_completion"} {
-		if _, err := os.Stat(p); lib == "" && err == nil {
-			lib = p
-		}
-	}
-	if lib == "" {
-		t.Skip("bash-completion is not available; set KONSTAPEL_TEST_BASH_COMPLETION")
-	}
+	bash, lib := bashWithCompletion(t)
 	e := buildEntryPoints(t)
 	invokers := completionInvokers(t, e)
 	lab := newAPIServer(t, statusAuthorizer(t), statusWorld(t), nil)
@@ -355,6 +344,224 @@ func TestBashCompletion(t *testing.T) {
 		}
 		if reqs := other.take(); len(reqs) != 0 {
 			t.Errorf("%q: requests to another cluster %v", tc.words, requestSet(reqs))
+		}
+	}
+}
+
+// shellMissing stops a shell completion test, or fails it when
+// KONSTAPEL_REQUIRE_SHELL_COMPLETION is set. The pinned Devbox environment
+// has Bash, bash-completion and Zsh and sets the variable, so that a missing
+// tool cannot skip the tests in CI.
+func shellMissing(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv("KONSTAPEL_REQUIRE_SHELL_COMPLETION") != "" {
+		t.Fatalf(format, args...)
+	}
+	t.Skipf(format, args...)
+}
+
+// bashWithCompletion returns bash and the bash_completion file. The file comes
+// from KONSTAPEL_TEST_BASH_COMPLETION, from the share directory next to a
+// PATH entry (Nix and Devbox profiles) or from a standard location.
+func bashWithCompletion(t *testing.T) (string, string) {
+	t.Helper()
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		shellMissing(t, "bash is not on PATH")
+	}
+	cands := []string{os.Getenv("KONSTAPEL_TEST_BASH_COMPLETION")}
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		cands = append(cands, filepath.Join(filepath.Dir(d), "share", "bash-completion", "bash_completion"))
+	}
+	cands = append(cands, "/usr/share/bash-completion/bash_completion", "/run/current-system/sw/share/bash-completion/bash_completion")
+	for _, c := range cands {
+		if c == "" {
+			continue
+		}
+		if _, err := os.Stat(c); err == nil {
+			return bash, c
+		}
+	}
+	shellMissing(t, "bash-completion is not available; set KONSTAPEL_TEST_BASH_COMPLETION")
+	return "", ""
+}
+
+// installedPrefix assembles the layout of a native archive (design Decision
+// 4 and task 5.5) in a directory whose name has a space: the programs and the
+// adapter in bin, the completion scripts that "konstapel completion" writes
+// in the standard locations. It also returns a profile directory in which
+// every file is a symbolic link to the prefix, as a Nix profile or a link in
+// /usr/local/bin has it. The profile is what the PATH and the shell see.
+func installedPrefix(t *testing.T) (prefix, profile string) {
+	t.Helper()
+	root := t.TempDir()
+	prefix = filepath.Join(root, "relocated prefix")
+	profile = filepath.Join(root, "profile")
+	files := map[string][]byte{}
+	for _, n := range []string{"konstapel", "kubectl-konstapel"} {
+		b, err := os.ReadFile(filepath.Join(built.dir, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files["bin/"+n] = b
+	}
+	src, err := os.ReadFile(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["bin/"+adapter] = src
+	for shell, file := range map[string]string{"bash": "share/bash-completion/completions/konstapel", "zsh": "share/zsh/site-functions/_konstapel"} {
+		out, err := exec.Command(filepath.Join(built.dir, "konstapel"), "completion", shell).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[file] = out
+	}
+	for rel, b := range files {
+		for _, dir := range []string{prefix, profile} {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(rel, "bin/") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(filepath.Join(prefix, rel), b, mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(prefix, rel), filepath.Join(profile, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return prefix, profile
+}
+
+// installedBash loads the installed script as an installation does: the
+// completion loader of bash-completion finds completions/konstapel in
+// XDG_DATA_DIRS (the profile). The kubectl script is the one of kubectl.
+const installedBash = `
+source "$BASH_COMPLETION"
+prog=$1; shift
+COMP_WORDS=("$@"); COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
+COMP_LINE="${COMP_WORDS[*]}"; COMP_POINT=${#COMP_LINE}
+if [ "$prog" = konstapel ]; then
+  if declare -F _comp_load >/dev/null; then _comp_load konstapel; else __load_completion konstapel; fi
+  fn=$(complete -p konstapel | sed -n 's/.* -F \([^ ]*\) .*/\1/p')
+  [ -n "$fn" ] || { echo "the loader did not register konstapel" >&2; exit 3; }
+else
+  source <(kubectl completion bash)
+  fn=__start_kubectl
+fi
+$fn "$prog" "${COMP_WORDS[COMP_CWORD]}" "${COMP_WORDS[COMP_CWORD-1]}" 2>/dev/null
+printf '%s\n' "${COMPREPLY[@]}"
+`
+
+// installedZsh loads the installed script as an installation does: the
+// profile directory is in fpath and compinit registers _konstapel from its
+// "#compdef" line. The completion system primitives that need a terminal
+// (_describe, _arguments, compadd) print what the script gives them.
+//
+// Some systems (NixOS) have an /etc/zshenv that changes PATH even for
+// "zsh -f", so the script sets PATH again.
+const installedZsh = `
+PATH=$TEST_PATH
+prog=$1; shift
+fpath=("$ZSH_PROFILE/share/zsh/site-functions" $fpath)
+autoload -Uz compinit && compinit -u -d "$ZDOTDIR/zcompdump" || exit 3
+if [ "$prog" = konstapel ]; then
+  [ "$_comps[konstapel]" = _konstapel ] || { echo "compinit did not register _konstapel" >&2; exit 3; }
+  fn=_konstapel
+else
+  source <(kubectl completion zsh)
+  fn=_kubectl
+fi
+_describe() { print -rl -- "${completions[@]%%:*}"; }
+_arguments() { print -r -- "FILES"; }
+compadd() { :; }
+words=("$prog" "$@"); CURRENT=${#words[@]}
+$fn
+`
+
+// TestInstalledCompletion: the files of an installed archive, reached
+// through links, complete in real Bash (with bash-completion) and real Zsh
+// (with compinit): the standalone program from its installed script and
+// "kubectl konstapel" through the installed adapter, the plugin in a link
+// directory and the script of kubectl. The status names come from one list
+// request; the other completions send none.
+func TestInstalledCompletion(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds both programs")
+	}
+	bash, lib := bashWithCompletion(t)
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		shellMissing(t, "zsh is not on PATH")
+	}
+	e := buildEntryPoints(t)
+	_, profile := installedPrefix(t)
+	// PATH has only the link directory (and kubectl): the adapter and the
+	// plugin are links to the prefix.
+	inst := &entryPoints{bin: filepath.Join(profile, "bin")}
+	hasKubectl := false
+	if i := strings.Index(e.bin, string(os.PathListSeparator)); i >= 0 {
+		inst.bin += e.bin[i:]
+		hasKubectl = true
+	}
+	for _, f := range []string{"bin/konstapel", "bin/" + adapter} {
+		if fi, err := os.Lstat(filepath.Join(profile, f)); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("%s is not a link: %v", f, err)
+		}
+	}
+	lab := newAPIServer(t, statusAuthorizer(t), statusWorld(t), nil)
+	other := newAPIServer(t, &authorizer{}, statusWorld(t), nil)
+	kc := writeKubeconfig(t, filepath.Join(t.TempDir(), "kubeconfig"), lab.srv, other.srv, "status-reader")
+	for _, tc := range []struct {
+		prog  string
+		words []string
+		want  []string
+		list  bool
+	}{
+		{"konstapel", []string{"st"}, []string{"status"}, false},
+		{"konstapel", []string{"status", "--form"}, []string{"--format"}, false},
+		{"konstapel", []string{"status", "--format=j"}, []string{"json"}, false},
+		{"konstapel", []string{"status", "binding", "de"}, []string{"deny-prod"}, true},
+		{"kubectl", []string{"konstapel", "st"}, []string{"status"}, false},
+		{"kubectl", []string{"konstapel", "status", "binding", "de"}, []string{"deny-prod"}, true},
+	} {
+		if tc.prog == "kubectl" && !hasKubectl {
+			continue
+		}
+		for _, sh := range []struct {
+			name string
+			argv []string
+		}{
+			{"bash", []string{bash, "-c", installedBash, "bash", tc.prog}},
+			{"zsh", []string{zsh, "-f", "-c", installedZsh, "zsh", tc.prog}},
+		} {
+			// Bash completes the word before the cursor with the words
+			// before it, so the Bash words include the program, as in
+			// TestBashCompletion. The Zsh script adds the program itself.
+			words := tc.words
+			if sh.name == "bash" {
+				words = append([]string{tc.prog}, tc.words...)
+			}
+			if sh.name == "zsh" && tc.prog == "kubectl" {
+				words = tc.words
+			}
+			zdot := t.TempDir()
+			res := inst.run(t, append(sh.argv, words...), "KUBECONFIG="+kc, "BASH_COMPLETION="+lib,
+				"XDG_DATA_DIRS="+filepath.Join(profile, "share"), "ZSH_PROFILE="+profile, "TEST_PATH="+inst.bin, "ZDOTDIR="+zdot)
+			got := strings.Fields(res.stdout)
+			if res.code != 0 || !slices.Equal(got, tc.want) {
+				t.Errorf("%s %s %q: exit %d %q, want %q\n%s", sh.name, tc.prog, tc.words, res.code, got, tc.want, res.stderr)
+			}
+			if reqs := lab.take(); tc.list != (len(reqs) == 1) || len(reqs) > 1 {
+				t.Errorf("%s %s %q: requests %v", sh.name, tc.prog, tc.words, requestSet(reqs))
+			}
+			if reqs := other.take(); len(reqs) != 0 {
+				t.Errorf("%s %s %q: requests to another cluster %v", sh.name, tc.prog, tc.words, requestSet(reqs))
+			}
 		}
 	}
 }
