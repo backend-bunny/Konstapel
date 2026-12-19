@@ -116,46 +116,69 @@ func (e *evidenceCmd) run(args []string) error {
 	}
 	fs := flag.NewFlagSet("evidence "+args[0], flag.ContinueOnError)
 	fs.SetOutput(e.stderr)
-	fs.StringVar(&e.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG or ~/.kube/config)")
-	fs.StringVar(&e.context, "context", "", "kubeconfig context (default: the current context)")
-	fs.DurationVar(&e.requestTimeout, "request-timeout", 30*time.Second, "timeout of each Kubernetes API request")
+	f, known := e.defineFlags(fs, args[0])
 	if e.newClient == nil {
 		e.newClient = e.kubeClient
 	}
-	switch args[0] {
-	case "register":
-		file := fs.String("f", "", "EvidenceAttachment manifest (YAML or JSON)")
-		doc := fs.String("document", "", "the document file whose size and SHA-256 are registered")
-		dry := fs.Bool("dry-run", false, "validate with a server-side dry run and print the completed record without creating it")
+	switch {
+	case !known:
+	case args[0] == "register":
 		if _, err := parseInterspersed(fs, args[1:], 0); err != nil {
 			return err
 		}
-		return e.register(*file, *doc, *dry)
-	case "upload", "download":
-		uid := fs.String("uid", "", "the record's exact UID (required)")
-		file := fs.String("file", "", "the document to upload")
-		out := fs.String("output", "", "where to write the downloaded document (must not exist)")
-		fs.DurationVar(&e.pinWait, "pin-wait", time.Minute, "upload: how long to wait for the controller to pin a new record's storage destination")
-		e.transferFlags(fs)
+		return e.register(*f.file, *f.document, *f.dryRun)
+	case args[0] == "upload", args[0] == "download":
 		pos, err := parseInterspersed(fs, args[1:], 1)
 		if err != nil {
 			return err
 		}
 		if args[0] == "upload" {
-			return e.upload(pos[0], *uid, *file)
+			return e.upload(pos[0], *f.uid, *f.file)
 		}
-		return e.download(pos[0], *uid, *out)
-	case "status":
-		uid := fs.String("uid", "", "the record's exact UID (optional check)")
-		output := fs.String("o", "text", "output format: text or json")
+		return e.download(pos[0], *f.uid, *f.output)
+	case args[0] == "status":
 		pos, err := parseInterspersed(fs, args[1:], 1)
 		if err != nil {
 			return err
 		}
-		return e.status(pos[0], *uid, *output)
+		return e.status(pos[0], *f.uid, *f.output)
 	}
 	fmt.Fprintln(e.stderr, named(evidenceUsage, e.invocationName(), "evidence"))
 	return fmt.Errorf("unknown evidence command %q", args[0])
+}
+
+// evidenceFlags are the values of the flags of one evidence command that
+// are not fields of evidenceCmd.
+type evidenceFlags struct {
+	file, document, uid, output *string
+	dryRun                      *bool
+}
+
+// defineFlags defines the flags of the evidence command sub on fs. For an
+// unknown command it defines only the Kubernetes flags and returns false.
+func (e *evidenceCmd) defineFlags(fs *flag.FlagSet, sub string) (evidenceFlags, bool) {
+	var f evidenceFlags
+	fs.StringVar(&e.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG or ~/.kube/config)")
+	fs.StringVar(&e.context, "context", "", "kubeconfig context (default: the current context)")
+	fs.DurationVar(&e.requestTimeout, "request-timeout", 30*time.Second, "timeout of each Kubernetes API request")
+	switch sub {
+	case "register":
+		f.file = fs.String("f", "", "EvidenceAttachment manifest (YAML or JSON)")
+		f.document = fs.String("document", "", "the document file whose size and SHA-256 are registered")
+		f.dryRun = fs.Bool("dry-run", false, "validate with a server-side dry run and print the completed record without creating it")
+	case "upload", "download":
+		f.uid = fs.String("uid", "", "the record's exact UID (required)")
+		f.file = fs.String("file", "", "the document to upload")
+		f.output = fs.String("output", "", "where to write the downloaded document (must not exist)")
+		fs.DurationVar(&e.pinWait, "pin-wait", time.Minute, "upload: how long to wait for the controller to pin a new record's storage destination")
+		e.transferFlags(fs)
+	case "status":
+		f.uid = fs.String("uid", "", "the record's exact UID (optional check)")
+		f.output = fs.String("o", "text", "output format: text or json")
+	default:
+		return f, false
+	}
+	return f, true
 }
 
 func (e *evidenceCmd) transferFlags(fs *flag.FlagSet) {

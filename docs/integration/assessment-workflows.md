@@ -200,6 +200,13 @@ A failed read is never an empty or a healthy result. The command does not try
 the read again with different credentials. Each read shows a resource at the
 time of that read. The output is not an atomic snapshot of the cluster.
 
+Shell completion can give the `NAME` of `status binding NAME` and `status run
+NAME`. It sends one `list` request with the credentials of the command line.
+Completion of run names needs `list` on `assessmentruns`, which the status
+reader roles do not give. When the API server refuses the request, completion
+gives no names. Type the name, and the named view works with `get` only. See
+[Shell completion](../policy-preview.md#shell-completion).
+
 ### Exit status and query completeness
 
 Exit status 0 shows that the command completed the query. Every required read

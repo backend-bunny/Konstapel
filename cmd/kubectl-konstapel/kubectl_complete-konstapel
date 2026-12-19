@@ -1,0 +1,21 @@
+#!/bin/sh
+# kubectl_complete-konstapel is the kubectl plugin completion adapter of
+# Konstapel (add-kubectl-plugin task 5.4). kubectl runs it from PATH to
+# complete "kubectl konstapel ...". kubectl gives the words after the plugin
+# name, and the last word is the word to complete. The adapter gives them to
+# the hidden __complete command of the plugin, which answers with the
+# completion protocol of Cobra. The plugin and the standalone program share
+# the completion code (internal/cli).
+#
+# The adapter runs the plugin in its own directory when it is there, so that
+# an installation directory uses its own plugin. Otherwise it runs
+# kubectl-konstapel from PATH: kubectl finds the plugin in PATH too. The
+# adapter does not search the working directory.
+case $0 in
+*/*)
+  if [ -x "${0%/*}/kubectl-konstapel" ]; then
+    exec "${0%/*}/kubectl-konstapel" __complete "$@"
+  fi
+  ;;
+esac
+exec kubectl-konstapel __complete "$@"

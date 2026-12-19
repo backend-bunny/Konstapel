@@ -211,7 +211,10 @@ func TestRootHelpAndUnknownCommandsStartNothing(t *testing.T) {
 		{[]string{"help", "controller"}, 0, "  download-server", ""},
 		{[]string{"bogus"}, 1, "", `konstapel: unknown command "bogus"`},
 		{[]string{"--bogus", "generate"}, 1, "", `konstapel: unknown command "--bogus"`},
-		{[]string{"completion", "bash"}, 1, "", `konstapel: unknown command "completion"`},
+		// Task 5.4: the completion command prints a script and starts
+		// nothing either.
+		{[]string{"completion", "bash"}, 0, "__start_konstapel", ""},
+		{[]string{"completion", "fish"}, 1, "", "konstapel completion: name one shell"},
 	} {
 		noOtherStartup(t)
 		var out, errOut bytes.Buffer

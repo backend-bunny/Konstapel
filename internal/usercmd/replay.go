@@ -57,6 +57,12 @@ func replayWith(args []string, stdout, stderr io.Writer, readers *provider.Regis
 	return replayNamed("konstapel", args, stdout, stderr, readers)
 }
 
+// defineReplayFlags defines the replay flag on fs and returns the package
+// directory.
+func defineReplayFlags(fs *flag.FlagSet) *string {
+	return fs.String("package", "", "package directory (descriptor.json, capture.json, evaluation.json, ...)")
+}
+
 // replayNamed is replayWith with the invocation name that the usage shows.
 func replayNamed(name string, args []string, stdout, stderr io.Writer, readers *provider.Registry) int {
 	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
@@ -65,7 +71,7 @@ func replayNamed(name string, args []string, stdout, stderr io.Writer, readers *
 		fmt.Fprint(stderr, named(replayUsage, name, "replay"))
 		fs.PrintDefaults()
 	}
-	dir := fs.String("package", "", "package directory (descriptor.json, capture.json, evaluation.json, ...)")
+	dir := defineReplayFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return ExitReplayFailed
 	}
