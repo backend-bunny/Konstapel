@@ -25,50 +25,56 @@ var scanWalkthroughSteps = []string{
 	"second-run", "second-run-state", "revoke", "revoked-status", "cleanup",
 }
 
-// walkthroughBlock is a marked command block: `<!-- scan-walkthrough: NAME -->`
-// (with ` fails` when the command must fail) before a ```sh fence, and its
-// expected standard output, `<!-- scan-walkthrough-output: NAME -->` before a
-// ```text fence, if the page shows one.
+// walkthroughBlock is a marked command block of a walkthrough page and its
+// expected standard output, if the page shows one (readMarkedBlocks).
 type walkthroughBlock struct {
 	name, script, output string
 	fails                bool
 }
 
-var (
-	walkthroughCommand = regexp.MustCompile("(?s)<!-- scan-walkthrough: ([a-z-]+)( fails)? -->\n```sh\n(.*?)```\n")
-	walkthroughOutput  = regexp.MustCompile("(?s)<!-- scan-walkthrough-output: ([a-z-]+) -->\n```text\n(.*?)```\n")
-	walkthroughMarker  = regexp.MustCompile(`<!-- scan-walkthrough(-output)?:`)
-)
-
 // readScanWalkthrough parses the page: its marked blocks in page order and
 // the page text.
 func readScanWalkthrough(t testing.TB) ([]walkthroughBlock, string) {
 	t.Helper()
-	raw, err := os.ReadFile(scanWalkthroughDoc)
+	return readMarkedBlocks(t, scanWalkthroughDoc, "scan-walkthrough")
+}
+
+// readMarkedBlocks parses the marked command blocks of a walkthrough page,
+// `<!-- MARKER: NAME -->` (with ` fails` when the command must fail) before
+// a ```sh fence, and their expected standard output,
+// `<!-- MARKER-output: NAME -->` before a ```text fence: the blocks in page
+// order and the page text.
+func readMarkedBlocks(t testing.TB, path, marker string) ([]walkthroughBlock, string) {
+	t.Helper()
+	q := regexp.QuoteMeta(marker)
+	command := regexp.MustCompile("(?s)<!-- " + q + ": ([a-z-]+)( fails)? -->\n```sh\n(.*?)```\n")
+	output := regexp.MustCompile("(?s)<!-- " + q + "-output: ([a-z-]+) -->\n```text\n(.*?)```\n")
+	markers := regexp.MustCompile("<!-- " + q + "(-output)?:")
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc := string(raw)
 	var blocks []walkthroughBlock
 	index := map[string]int{}
-	for _, m := range walkthroughCommand.FindAllStringSubmatch(doc, -1) {
+	for _, m := range command.FindAllStringSubmatch(doc, -1) {
 		if _, dup := index[m[1]]; dup {
-			t.Fatalf("%s: two command blocks are named %q", scanWalkthroughDoc, m[1])
+			t.Fatalf("%s: two command blocks are named %q", path, m[1])
 		}
 		index[m[1]] = len(blocks)
 		blocks = append(blocks, walkthroughBlock{name: m[1], script: m[3], fails: m[2] != ""})
 	}
-	outputs := walkthroughOutput.FindAllStringSubmatch(doc, -1)
+	outputs := output.FindAllStringSubmatch(doc, -1)
 	for _, m := range outputs {
 		i, ok := index[m[1]]
 		if !ok || blocks[i].output != "" || blocks[i].fails {
-			t.Fatalf("%s: output block %q has no single, succeeding command block", scanWalkthroughDoc, m[1])
+			t.Fatalf("%s: output block %q has no single, succeeding command block", path, m[1])
 		}
 		blocks[i].output = m[2]
 	}
 	// A marker that is not followed by its fence is not run: refuse it.
-	if n := len(walkthroughMarker.FindAllString(doc, -1)); n != len(blocks)+len(outputs) {
-		t.Fatalf("%s: %d markers, but only %d command and %d output blocks parse", scanWalkthroughDoc, n, len(blocks), len(outputs))
+	if n := len(markers.FindAllString(doc, -1)); n != len(blocks)+len(outputs) {
+		t.Fatalf("%s: %d markers, but only %d command and %d output blocks parse", path, n, len(blocks), len(outputs))
 	}
 	return blocks, doc
 }
