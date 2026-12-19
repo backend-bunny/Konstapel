@@ -30,7 +30,11 @@ package controller
 //     supported forms (Pod, ReplicationController, Deployment, StatefulSet,
 //     DaemonSet, ReplicaSet, Job and CronJob). Admission rejects exactly the
 //     failing cases and the rejection names exactly the failing checks'
-//     engine policies. A dry-run ephemeral container update of a Pod that
+//     engine policies. The installed Kyverno configuration excludes some
+//     kinds from admission in every namespace (the chart default excludes
+//     ReplicaSet): such a form is admitted and recorded, never counted as a
+//     pass; its Pod form and its background evidence stay required. A
+//     dry-run ephemeral container update of a Pod that
 //     exists before the policies is rejected by exactly the checks that the
 //     Pod fails, and an ephemeral container with each image of the matrix,
 //     added to a compliant Pod, by exactly the checks that the image fails.
@@ -65,6 +69,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -302,6 +307,28 @@ func (l *live) imgSeed(ns string, c imgCase, forms []string) []client.Object {
 	return out
 }
 
+// imgEngineFiltered are the workload forms that the installed Kyverno
+// configuration (ConfigMap kyverno/kyverno, resourceFilters) excludes from
+// admission in every namespace: the engine never evaluates their admission
+// requests, so Deny cannot reject them. The Kyverno chart's default
+// resourceFilters contain [ReplicaSet,*,*]. Background reports and the
+// admission of the Pods such a controller creates are not affected.
+func (l *live) imgEngineFiltered() map[string]bool {
+	l.t.Helper()
+	var cm corev1.ConfigMap
+	if err := l.c.Get(l.ctx, client.ObjectKey{Namespace: "kyverno", Name: "kyverno"}, &cm); err != nil {
+		l.t.Fatalf("read the Kyverno configuration: %v", err)
+	}
+	out := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\[([^\]]*)\]`).FindAllStringSubmatch(cm.Data["resourceFilters"], -1) {
+		parts := strings.Split(m[1], ",")
+		if len(parts) == 3 && parts[1] == "*" && parts[2] == "*" && slices.Contains(imgForms, parts[0]) {
+			out[parts[0]] = true
+		}
+	}
+	return out
+}
+
 // imgVariable is the allowedRegistries variable expression of an engine
 // policy, and whether it has one.
 func imgVariable(p assessment.Object) (string, bool) {
@@ -491,12 +518,28 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 		}
 		return true, ""
 	})
-	denials := map[string]string{}
+	// A form that the engine configuration excludes from admission is
+	// admitted in Deny whatever it fails: this is recorded, never counted as
+	// a pass. Its background evidence (img-audit) and the Pod form of the
+	// same spec stay required. Pods are the enforcement point and must
+	// never be excluded.
+	filtered := l.imgEngineFiltered()
+	if filtered["Pod"] {
+		t.Fatalf("the Kyverno configuration excludes Pods from admission: %v", filtered)
+	}
+	denials, filteredAdmitted := map[string]string{}, map[string][]string{}
 	for _, c := range created {
 		for _, form := range imgForms {
 			err := l.c.Create(l.ctx, imgWorkload(form, "img-deny", "img-dry-", c), client.DryRunAll)
-			if got := smDenial(err, deny, c.fails()); got != "" {
-				t.Errorf("Deny %s/%s (fails %v): %s", form, c.name, c.fails(), got)
+			want := c.fails()
+			if filtered[form] {
+				want = nil
+				if len(c.fails()) > 0 {
+					filteredAdmitted[form] = append(filteredAdmitted[form], c.name)
+				}
+			}
+			if got := smDenial(err, deny, want); got != "" {
+				t.Errorf("Deny %s/%s (fails %v, engine-filtered %v): %s", form, c.name, c.fails(), filtered[form], got)
 			}
 			if err != nil {
 				denials[form+"/"+c.name] = err.Error()
@@ -534,7 +577,7 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 		}
 	}
 	l.record("deny-matrix", map[string]any{"forms": append(slices.Clone(imgForms), "pods/ephemeralcontainers"), "cases": len(created),
-		"ephemeralImages": len(ephemeralImages), "denials": denials})
+		"ephemeralImages": len(ephemeralImages), "denials": denials, "engineFiltered": filtered, "engineFilteredAdmitted": filteredAdmitted})
 
 	// Audit: every case is admitted on every form and ephemeral update.
 	for _, c := range created {

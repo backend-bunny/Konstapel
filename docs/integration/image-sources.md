@@ -105,6 +105,15 @@ Pod spec or the Pod template of the workload.
 of `pods/ephemeralcontainers`. The engine evaluates an update of the ephemeral
 containers against the full Pod. Thus each container image of that Pod counts.
 
+**Engine filters.** Kyverno does not evaluate the admission of a kind that
+its `resourceFilters` configuration excludes. The default values of the
+Kyverno chart exclude `ReplicaSet`. Thus `Deny` does not reject a ReplicaSet
+that you create directly. Kyverno still evaluates the admission of the Pods of
+that ReplicaSet, and the background reports include the ReplicaSet.
+
+The default values also exclude the namespaces `kube-system`, `kube-public` and
+`kube-node-lease`. The live test does not examine these namespaces.
+
 **Containers.** Both checks read all regular, init and ephemeral containers.
 Pod templates cannot have ephemeral containers.
 
@@ -372,6 +381,10 @@ the checks with Kyverno in a disposable cluster:
   update of the ephemeral containers of an existing Pod gets the same result.
   An ephemeral container with each image of the matrix fails exactly the
   checks of that image.
+- The test reads the `resourceFilters` of the installed Kyverno. When they
+  exclude a workload form, the test expects that Deny accepts this form and
+  records it as a limit, not as a pass. The test fails when they exclude
+  Pods. The Pod form and the background results stay necessary.
 - Audit: the API server accepts all cases and all ephemeral container
   updates. Each case exists as each workload form before the policies. An
   ephemeral case exists as a Pod. The test makes sure that Audit does not
