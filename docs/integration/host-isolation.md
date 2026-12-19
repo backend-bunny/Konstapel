@@ -48,6 +48,15 @@ of `pods/ephemeralcontainers`. The engine evaluates an update of the ephemeral
 containers against the full Pod. In Deny mode, the engine therefore rejects
 that update for a Pod with a prohibited host setting.
 
+**Engine filters.** Kyverno does not evaluate the admission of a kind that
+its `resourceFilters` configuration excludes. The default values of the
+Kyverno chart exclude `ReplicaSet`. Thus `Deny` does not reject a ReplicaSet
+that you create directly. Kyverno still evaluates the admission of the Pods of
+that ReplicaSet. This is a configuration of Kyverno, not of the content.
+
+The default values also exclude the namespaces `kube-system`, `kube-public` and
+`kube-node-lease`. The live tests do not examine these namespaces.
+
 **Containers.** `disallow-host-ports` reads all regular, init and ephemeral
 containers. The Kubernetes API does not accept ports on an ephemeral
 container, but the check also reads them. The other four checks read only
@@ -72,7 +81,8 @@ test in an expression. Only the selector of a `ComplianceBinding` selects the
 targets.
 
 A platform namespace, for example `kube-system`, gets the same
-checks when a binding selects it. To remove a platform workload from scope,
+checks when a binding selects it. The engine filters of Kyverno can still
+prevent the evaluation in that namespace (see the engine filters above). To remove a platform workload from scope,
 change the selector of the binding. Alternatively, use the
 [exception governance](policy-exceptions.md) when it supports these checks.
 

@@ -124,6 +124,38 @@ class AttachmentAcceptanceTests(unittest.TestCase):
                 self.assertIn(test, acceptance.GROUPS[group]["goTests"])
 
 
+class WorkloadBundleAcceptanceTests(unittest.TestCase):
+    """expand-workload-policy-bundles 4.1: the host-isolation and image-source
+    matrices and walkthroughs, the mixed-bundle bindings and the #362
+    split-hardening regressions run in the bundles group, which CI requires
+    for every change that is not prose-only. The group budget keeps room for
+    them: the group took about 15 minutes of its 30 on 2026-12-19."""
+
+    REQUIRED = (
+        "TestLiveBundlesHardening",
+        "TestLiveBundlesHardeningMigration",
+        "TestLiveBundlesHardeningSplitMatrix",
+        "TestLiveBundlesHostIsolationMatrix",
+        "TestLiveBundlesHostIsolationWalkthrough",
+        "TestLiveBundlesImageSourcesMatrix",
+        "TestLiveBundlesImageSourcesWalkthrough",
+        "TestLiveBundlesMixedBindings",
+    )
+
+    def test_workload_bundle_cases_are_in_the_bundles_group(self):
+        for test in self.REQUIRED:
+            with self.subTest(test=test):
+                self.assertIn(test, acceptance.GROUPS["bundles"]["goTests"])
+        self.assertFalse(acceptance.GROUPS["bundles"]["release"])
+        self.assertGreaterEqual(acceptance.GROUPS["bundles"]["timeoutMinutes"], 30)
+
+    def test_the_mixed_bindings_bind_all_three_bundles_together(self):
+        text = (HERE.parents[1] / "internal/controller/bundles_mixed_live_test.go").read_text()
+        for name in ("bhBundle", "hiBundle", "imgBundle", "hmLiveDefinition", "mxTargeting(", "mxAuditRun(",
+                     's.remove([]string{"mx-deny-host"}', "l.imgEngineFiltered()"):
+            self.assertIn(name, text)
+
+
 class SigningRecoveryFaultTests(unittest.TestCase):
     """add-evidence-signing-recovery 5.2: the live recovery fault cases run in
     the mandatory recovery group on the test S3 service, each with its fault

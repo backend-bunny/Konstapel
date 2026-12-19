@@ -4515,6 +4515,22 @@ The command does these steps in order:
      (`internal/controller/bundles_migration_live_test.go`).
    - The split outcome matrix `TestLiveBundlesHardeningSplitMatrix`
      (`internal/controller/bundles_split_live_test.go`).
+   - The host-isolation matrix and walkthrough
+     `TestLiveBundlesHostIsolationMatrix` and
+     `TestLiveBundlesHostIsolationWalkthrough`
+     ([host isolation](integration/host-isolation.md)).
+   - The image-source matrix and walkthrough
+     `TestLiveBundlesImageSourcesMatrix` and
+     `TestLiveBundlesImageSourcesWalkthrough`
+     ([image sources](integration/image-sources.md)).
+   - The mixed bindings `TestLiveBundlesMixedBindings`
+     (`internal/controller/bundles_mixed_live_test.go`). The hardening 0.2.0,
+     host-isolation and image-source bundles each have a profile. A Deny
+     binding and an Audit binding of each profile select the same namespaces.
+     The test makes sure that each bundle denies and reports only its own
+     checks. It also makes sure that each delivered policy uses only the
+     selector of its binding. When you remove one binding, only its policies
+     go.
 3. It runs the policy-change preview cases `TestLivePolicyPreviewPrivateBundle`
    and `TestLivePolicyPreviewCLI`
    ([policy preview](policy-preview.md#local-and-ci-use)).

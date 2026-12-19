@@ -141,7 +141,8 @@ does not attest the operating system of the node.
 `namespaceSelector`, an `objectSelector`, `matchConditions` or a namespace test
 in an expression. Only the selector of a `ComplianceBinding` selects the
 targets. A platform namespace, for example `kube-system`, gets the same checks
-when a binding selects it.
+when a binding selects it. The engine filters of Kyverno can still prevent the
+evaluation in that namespace (see the engine filters above).
 
 **Exception references.** Both expressions keep the upstream
 `exceptions.allowedImages` reference without change. Only a Kyverno
