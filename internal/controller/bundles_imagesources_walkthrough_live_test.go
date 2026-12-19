@@ -171,6 +171,9 @@ func (l *live) iwPackage(pub *s3store.Publisher, run *v1alpha1.AssessmentRun) ma
 	}
 	out := map[string]targeting.Contribution{}
 	for _, c := range frozen.Capture.Contributions {
+		if c.Binding.Name != iwBinding {
+			continue
+		}
 		if _, dup := out[c.Policy]; dup {
 			l.t.Fatalf("the package of %s freezes two %s contributions", run.Name, c.Policy)
 		}
@@ -350,7 +353,7 @@ func TestLiveBundlesImageSourcesWalkthrough(t *testing.T) {
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		start := time.Now()
 		if err := cmd.Run(); err != nil {
-			t.Fatalf("walkthrough block %s: %v\n%s\n%s", name, err, stdout.String(), stderr.String())
+			t.Fatalf("walkthrough block %s: %v\nstdout:\n%s\nstderr:\n%s", name, err, stdout.String(), stderr.String())
 		}
 		if b.output != "" && strings.TrimSpace(stdout.String()) != strings.TrimSpace(b.output) {
 			t.Fatalf("walkthrough block %s printed\n%s\nthe page shows\n%s\nstderr:\n%s", name, stdout.String(), b.output, stderr.String())

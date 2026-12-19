@@ -118,9 +118,9 @@ policies() {
     | "\($a["compliance.erenius.io/policy"]) \(.spec.validationActions | join(",")) \($a["compliance.erenius.io/parameters"] // "-")"' | sort
 }
 
-# run_name prints the name of a run of the current binding. The value
-# "first" selects the first scheduled run. Another value selects the
-# manual run with that label.
+# run_name prints the name of a run of the current binding after the
+# controller starts it. The value "first" selects the first scheduled run.
+# Another value selects the manual run with that label.
 run_name() {
   local uid
   uid=$(kubectl get compliancebinding image-sources -o jsonpath='{.metadata.uid}')
@@ -140,12 +140,14 @@ summary() {
 # assess makes a manual run with the label $1. It waits until the
 # controller publishes the package. Then it prints the result.
 assess() {
-  kubectl create -f - >/dev/null <<EOF
+  local run
+  run=$(kubectl create -o name -f - <<EOF | cut -d/ -f2
 {"apiVersion": "compliance.erenius.io/v1alpha1", "kind": "AssessmentRun",
  "metadata": {"generateName": "image-sources-$1-", "labels": {"walkthrough.konstapel.dev/run": "$1"}},
  "spec": {"bindingRef": {"name": "image-sources"}, "scope": "Binding"}}
 EOF
-  kubectl wait assessmentrun/"$(run_name "$1")" --for=jsonpath='{.status.publication.phase}'=Committed --timeout=5m >/dev/null
+)
+  kubectl wait assessmentrun/"$run" --for=jsonpath='{.status.publication.phase}'=Committed --timeout=5m >/dev/null
   summary "$1"
 }
 
