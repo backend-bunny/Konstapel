@@ -383,6 +383,12 @@ of the owner. This document does not give that authorization.
    files.
 7. Run the live split-pair matrix, the migration and the C2P export again on
    the candidate (task 1.2). Record the versions and digests.
+   A push to `main` runs all acceptance groups. A pull request that changes
+   only documentation does not run them. To run them on a branch, run
+   `gh workflow run test.yml --ref <branch>`. Make sure that the `checks`,
+   `acceptance-live (bundles)` and `acceptance-live (admission)` jobs pass.
+   Read the versions and digests in the `published` and `fixtures` steps of
+   the `acceptance-evidence-bundles` artifact.
 8. Get the release authorization of the owner for the commit and the content
    digest.
 9. Dispatch the workflow with
