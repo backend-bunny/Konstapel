@@ -37,7 +37,7 @@
             ];
           };
 
-          vendorHash = "sha256-Y4CKHjb03qhjtQtNfTSbjkBJmAOYSEsBlkhN/7Y+pMY=";
+          vendorHash = "sha256-K+flKdYKkN3iFFx9vG4w5BBkYva+eJ60F9FhJkGRwao=";
 
           subPackages = [
             "cmd/konstapel"
