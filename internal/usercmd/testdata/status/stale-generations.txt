@@ -1,0 +1,9 @@
+ComplianceBinding prod
+  Configuration:      not ready (Resolved and EngineReady, not evidence)
+  Current evidence (assessment.current, the controller view):
+    Basis:     Usable (source LastAssessment, run run-1)
+    Evidence:  Complete, 6 of 6 attributable
+    Outcomes:  pass 4, fail 2
+  Notes:
+    - STALE status: observed generation 2, current generation 3
+    - EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]

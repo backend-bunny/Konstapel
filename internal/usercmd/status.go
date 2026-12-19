@@ -47,14 +47,17 @@ Views:
                        status references (latest run, current basis run)
   status run NAME      read one AssessmentRun
 
-Flags: --kubeconfig, --context, --request-timeout, --format text|json.
+Flags: --kubeconfig, --context, --request-timeout, --format text|json,
+--verbose (text only).
 
 Status reads recorded status with the caller's credentials. It sends only get
 and list requests for cluster-scoped resources: list compliancebindings
 (overview), get compliancebindings and get assessmentruns (named views). It
 never writes, starts an assessment, contacts a provider or downloads
-evidence. The text report is the default. --format json writes the versioned
-report (kind KonstapelStatusReport) and nothing else on standard output.
+evidence. The compact text report is the default. --verbose writes the full
+diagnostic text. --format json writes the versioned report (kind
+KonstapelStatusReport) and nothing else on standard output. --verbose does not
+change the JSON.
 Exit status 0 means that every required read succeeded; it is not a
 compliance verdict. Exit status 1 means invalid input, a failed read or a
 failed write of the report.`
@@ -181,6 +184,7 @@ type statusCmd struct {
 	kubeconfig, context string
 	requestTimeout      time.Duration
 	format              string
+	verbose             bool
 	now                 func() time.Time
 	// newReader gives a reader only: the command has no write path.
 	newReader func() (client.Reader, error)
@@ -202,6 +206,7 @@ func Status(ctx context.Context, env Env, args []string) int {
 	fs.StringVar(&s.context, "context", "", "kubeconfig context (default: the current context)")
 	fs.DurationVar(&s.requestTimeout, "request-timeout", 30*time.Second, "timeout of each Kubernetes API request")
 	fs.StringVar(&s.format, "format", "text", "output format: text or json")
+	fs.BoolVar(&s.verbose, "verbose", false, "text only: show identities, generations, times and full diagnostics")
 	fs.Usage = func() { fmt.Fprintln(env.Stderr, named(statusUsage, name, "status")) }
 	pos, err := positionals(fs, args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -247,17 +252,17 @@ func (s *statusCmd) run(ctx context.Context, env Env, view StatusView, target st
 		fmt.Fprintln(env.Stderr, err)
 		return 1
 	}
-	return report(env, s.read(ctx, r, view, target), s.format)
+	return report(env, s.read(ctx, r, view, target), s.format, s.verbose)
 }
 
 // report writes the observation and returns the exit status.
-func report(env Env, o *StatusObservation, format string) int {
+func report(env Env, o *StatusObservation, format string, verbose bool) int {
 	rep := buildStatusReport(o)
 	var err error
 	if format == "json" {
 		err = writeStatusJSON(env.Stdout, rep)
 	} else {
-		err = writeStatusText(env.Stdout, rep)
+		err = writeStatusText(env.Stdout, rep, verbose)
 	}
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "writing the status: %v\n", err)

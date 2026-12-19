@@ -1,0 +1,141 @@
+{
+  "kind": "KonstapelStatusReport",
+  "schemaVersion": 1,
+  "view": "binding",
+  "name": "prod",
+  "readAt": "2026-12-18T10:00:00Z",
+  "complete": true,
+  "bindings": [
+    {
+      "name": "prod",
+      "uid": "b-prod",
+      "generation": 3,
+      "observedGeneration": 3,
+      "statusStale": false,
+      "conditions": [
+        {
+          "type": "EngineReady",
+          "status": "True",
+          "reason": "AllReady",
+          "observedGeneration": 3,
+          "stale": false
+        },
+        {
+          "type": "Resolved",
+          "status": "True",
+          "reason": "Resolved",
+          "observedGeneration": 3,
+          "stale": false
+        }
+      ],
+      "current": {
+        "recorded": true,
+        "evaluatedAt": "2026-12-18T09:59:00Z",
+        "basis": {
+          "source": "LastAssessment",
+          "state": "Usable",
+          "run": {
+            "name": "run-9",
+            "uid": "r-9"
+          }
+        },
+        "evidence": {
+          "availability": "available",
+          "completeness": "Incomplete",
+          "counts": {
+            "expected": 3899,
+            "attributable": 0,
+            "missing": 3899,
+            "rejected": 0,
+            "unresolved": 0,
+            "staleScopes": 0
+          },
+          "incomplete": true,
+          "noAttributableEvidence": true
+        },
+        "outcomes": {
+          "availability": "unavailable",
+          "reason": "no attributable evidence: the zero counts are not a pass"
+        },
+        "expiryElapsed": false,
+        "limitations": [
+          "the provider reported no attributable evidence",
+          "the provider reported no attributable evidence"
+        ]
+      },
+      "latestRun": {
+        "name": "run-9",
+        "uid": "r-9"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "roles": [
+        "latestRun",
+        "currentBasis"
+      ],
+      "ref": {
+        "name": "run-9",
+        "uid": "r-9"
+      },
+      "resolved": true,
+      "run": {
+        "name": "run-9",
+        "uid": "r-9",
+        "generation": 0,
+        "historical": true,
+        "phase": "Completed",
+        "scope": "Binding",
+        "trigger": "Scheduled",
+        "binding": {
+          "name": "prod",
+          "uid": "b-prod",
+          "uidRecorded": true
+        },
+        "frozenScope": {
+          "namespaceCount": 12,
+          "revision": "rev-9"
+        },
+        "windowStarted": "2026-12-18T07:00:00Z",
+        "windowClosed": "2026-12-18T08:00:00Z",
+        "evidence": {
+          "availability": "available",
+          "completeness": "Incomplete",
+          "counts": {
+            "expected": 3899,
+            "attributable": 0,
+            "missing": 3899,
+            "rejected": 0,
+            "unresolved": 0,
+            "staleScopes": 0
+          },
+          "incomplete": true,
+          "noAttributableEvidence": true
+        },
+        "outcomes": {
+          "availability": "unavailable",
+          "reason": "the export is Diagnostic, not an assessment"
+        },
+        "export": "Diagnostic",
+        "oldestEvaluation": "2026-12-18T07:30:00Z",
+        "conditions": [],
+        "scan": {
+          "authorization": "NotAuthorized",
+          "reason": "ScanDisabled",
+          "trigger": "Scheduled",
+          "bindingGeneration": 3,
+          "checks": 0
+        },
+        "publication": {
+          "phase": "Committed",
+          "availability": "Available",
+          "cleanup": "NotDue",
+          "destinationID": "central",
+          "publishedAt": "2026-12-18T08:00:00Z"
+        }
+      }
+    }
+  ],
+  "errors": []
+}

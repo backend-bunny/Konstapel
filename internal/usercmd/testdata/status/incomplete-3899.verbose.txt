@@ -1,0 +1,31 @@
+Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
+ComplianceBinding prod (uid b-prod, generation 3)
+  Recorded configuration (readiness of the setup, not evidence):
+    Resolved: True, Resolved
+    EngineReady: True, AllReady
+  Current evidence (assessment.current, the current view of the controller):
+    Evaluated at: 2026-12-18T09:59:00Z
+    Basis: Usable (source LastAssessment, run run-9)
+    Evidence: Incomplete. Expected 3899, attributable 0, missing 3899, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: UNAVAILABLE (no attributable evidence: the zero counts are not a pass)
+    Evidence state: INCOMPLETE, NOT A CLEAN ASSESSMENT (no attributable evidence)
+    Limitation: the provider reported no attributable evidence
+    Limitation: the provider reported no attributable evidence
+  Latest run: run-9 (historical)
+AssessmentRun run-9 (uid r-9, latestRun, currentBasis)
+  Historical record (this run at its own time, not the current evidence):
+    Phase: Completed
+    Binding: prod (uid b-prod)
+    Scope: Binding, trigger Scheduled
+    Frozen scope: 12 namespaces, revision rev-9
+    Capture window: started 2026-12-18T07:00:00Z, closed 2026-12-18T08:00:00Z
+    Evidence: Incomplete. Expected 3899, attributable 0, missing 3899, rejected 0, unresolved 0, stale scopes 0
+    Outcomes: UNAVAILABLE (the export is Diagnostic, not an assessment)
+    Evidence state: INCOMPLETE, NOT A CLEAN ASSESSMENT (no attributable evidence)
+    Export: Diagnostic
+    Oldest source evaluation: 2026-12-18T07:30:00Z
+    Conditions: none recorded
+    Scan: authorization NotAuthorized (ScanDisabled), trigger Scheduled, binding generation 3, 0 checks
+    Publication: phase Committed, availability Available, cleanup NotDue, destination central, published 2026-12-18T08:00:00Z
+    Publication is the storage state of the package. It does not show complete evidence.
+Query: complete. Every required read succeeded. This is not a compliance verdict.

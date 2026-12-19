@@ -147,8 +147,12 @@ caller. They have three views:
 
 Use `konstapel status` for the standalone program. Use `kubectl konstapel
 status` for the plugin. The two commands have the same flags, output and exit
-status. The flags are `--kubeconfig`, `--context`, `--request-timeout` and
-`--format`. The `--format` flag has the value `text` (default) or `json`.
+status. The flags are `--kubeconfig`, `--context`, `--request-timeout`,
+`--format` and `--verbose`.
+
+The `--format` flag has the value `text` (default) or `json`. The `--verbose`
+flag shows the full diagnostic text. It controls the text only. The JSON report and the exit status are the same with and
+without `--verbose`.
 
 The binding view reads only the runs in `status.assessment.latestRun` and
 `status.assessment.current.basis.run`. When the two references are equal, the
@@ -206,7 +210,8 @@ as a compliance gate.
 
 Exit status 1 shows invalid input, a failed or unverified read, a timeout or a
 failed write of the report. The report of an incomplete query has the line
-`Query: INCOMPLETE` in text and `"complete": false` in JSON. It lists each
+`Query: INCOMPLETE` in text and `"complete": false` in JSON. A complete query
+has no success line in the compact text. It lists each
 error. It keeps the information that the command read.
 
 ### What the report shows
@@ -227,10 +232,10 @@ The report shows these parts apart from each other:
 The current evidence follows these rules:
 
 - If `current.basis.state` is `Expired`, `Changed`, `Unusable`, `Unknown` or
-  `NoAssessment`, the counts are `UNAVAILABLE`. The report never shows them as
+  `NoAssessment`, the counts are `unavailable`. The report never shows them as
   zero. It does not use an older successful run in their place.
 - If the binding has no `status.assessment.current`, the report shows
-  `UNAVAILABLE`. An older controller does not write the field.
+  `unavailable`. An older controller does not write the field.
 - If the basis is `Usable` and no evidence is attributable, the report shows
   `INCOMPLETE, NOT A CLEAN ASSESSMENT` and no outcome counts.
 - A recorded expiry that is before the time of the query gives a `WARNING` line.
@@ -245,41 +250,67 @@ It shows the ID of the publication destination only.
 
 ### Text examples
 
-The overview shows one block for each binding. The binding `dev` has no current
-evidence. The binding `prod` has usable evidence with two failed checks. The
-binding `staging` has an expired basis:
+The default text is compact. It does not show identities, read time or
+generations, and it has no footer when the query is complete. Use `--verbose`
+for the full diagnostic text. The text has no color and no terminal control
+code. It is the same on a terminal, in a file and in a pipe.
+
+The overview shows one table of bindings. The column `CONFIG` is the
+readiness of the setup. It is not evidence. The column `HISTORICAL RUN` is
+the latest run, and it is not the current evidence. The notes show each
+reason one time.
+
+The binding `dev` has no current evidence. The binding `prod`
+has usable evidence with two failed checks. The binding `staging` has an
+expired basis:
 
 ```text
-Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
-ComplianceBinding dev (uid b-dev, generation 3)
-  Recorded configuration (readiness of the setup, not evidence):
-    Resolved: not recorded
-    EngineReady: not recorded
-  Current evidence (assessment.current, the current view of the controller):
-    UNAVAILABLE: the binding status records no current evidence (no assessment.current): an older controller, or no evaluation yet
-ComplianceBinding prod (uid b-prod, generation 3)
-  Recorded configuration (readiness of the setup, not evidence):
-    Resolved: True, Resolved
-    EngineReady: True, AllReady
-  Current evidence (assessment.current, the current view of the controller):
-    Basis: Usable (source LastAssessment, run run-7)
-    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
-    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
-    Next expiry (recorded): 2026-12-18T11:30:00Z
-  Latest run: run-7 (historical)
-ComplianceBinding staging (uid b-staging, generation 3)
-  Recorded configuration (readiness of the setup, not evidence):
-    Resolved: True, Resolved
-    EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]
-  Current evidence (assessment.current, the current view of the controller):
-    Basis: Expired (source LastAssessment, run run-5): the evidence is older than maxEvidenceAge
-    Evidence: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
-    Outcomes: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
-  Latest run: run-5 (historical)
-Query: complete. Every required read succeeded. This is not a compliance verdict.
+NAME     CONFIG        BASIS          EVIDENCE                       OUTCOMES        HISTORICAL RUN
+dev      not recorded  none recorded  unavailable                    unavailable     -
+prod     ready         Usable         Complete, 6 of 6 attributable  pass 4, fail 2  run-7
+staging  not ready     Expired        unavailable                    unavailable     run-5
+
+Notes:
+  dev: Resolved: not recorded
+  dev: EngineReady: not recorded
+  dev: the binding status records no current evidence (no assessment.current): an older controller, or no evaluation yet
+  staging: EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]
+  staging: Basis Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge
 ```
 
-The binding view shows the binding and the runs that its status references:
+The binding view shows short fields for the binding and a table of the runs
+that its status references:
+
+```text
+ComplianceBinding prod
+  Configuration:      ready (Resolved and EngineReady, not evidence)
+  Current evidence (assessment.current, the controller view):
+    Basis:     Usable (source LastAssessment, run run-7)
+    Evidence:  Complete, 6 of 6 attributable
+    Outcomes:  pass 4, fail 2
+    Expires:   2026-12-18T11:30:00Z (recorded)
+  Historical runs (each run at its own time, not the current evidence):
+    RUN    ROLE                    PHASE      EVIDENCE                       OUTCOMES        SCAN           PUBLICATION
+    run-7  latestRun,currentBasis  Completed  Complete, 6 of 6 attributable  pass 4, fail 2  NotAuthorized  Committed, Available
+```
+
+The run view shows one run:
+
+```text
+AssessmentRun run-7 (historical record, not the current evidence)
+  Binding:      prod
+  Phase:        Completed
+  Scope:        Binding, trigger Scheduled
+  Evidence:     Complete, 6 of 6 attributable
+  Outcomes:     pass 4, fail 2
+  Scan:         NotAuthorized
+  Publication:  Committed, Available
+This view does not show whether a run is the current basis of its binding. Use the binding view for that.
+```
+
+The option `--verbose` shows the read time, the UIDs, the generations, the
+revisions, the capture windows, all conditions and the publication details.
+The binding view with `--verbose` is:
 
 ```text
 Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
@@ -310,29 +341,6 @@ AssessmentRun run-7 (uid r-7, latestRun, currentBasis)
     Scan: authorization NotAuthorized (ScanDisabled), trigger Scheduled, binding generation 3, 0 checks
     Publication: phase Committed, availability Available, cleanup NotDue, destination central, published 2026-12-18T08:00:00Z, expires 2027-03-11T18:00:00Z
     Publication is the storage state of the package. It does not show complete evidence.
-Query: complete. Every required read succeeded. This is not a compliance verdict.
-```
-
-The run view shows one run:
-
-```text
-Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
-AssessmentRun run-7 (uid r-7)
-  Historical record (this run at its own time, not the current evidence):
-    Phase: Completed
-    Binding: prod (uid b-prod)
-    Scope: Binding, trigger Scheduled
-    Frozen scope: 4 namespaces, revision rev-12
-    Capture window: started 2026-12-18T07:00:00Z, closed 2026-12-18T08:00:00Z
-    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
-    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
-    Export: Assessment
-    Oldest source evaluation: 2026-12-18T07:30:00Z
-    Conditions: none recorded
-    Scan: authorization NotAuthorized (ScanDisabled), trigger Scheduled, binding generation 3, 0 checks
-    Publication: phase Committed, availability Available, cleanup NotDue, destination central, published 2026-12-18T08:00:00Z, expires 2027-03-11T18:00:00Z
-    Publication is the storage state of the package. It does not show complete evidence.
-This view does not show whether a run is the current basis of its binding. Use the binding view for that.
 Query: complete. Every required read succeeded. This is not a compliance verdict.
 ```
 

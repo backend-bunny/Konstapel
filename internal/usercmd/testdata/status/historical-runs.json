@@ -1,0 +1,226 @@
+{
+  "kind": "KonstapelStatusReport",
+  "schemaVersion": 1,
+  "view": "binding",
+  "name": "prod",
+  "readAt": "2026-12-18T10:00:00Z",
+  "complete": true,
+  "bindings": [
+    {
+      "name": "prod",
+      "uid": "b-prod",
+      "generation": 3,
+      "observedGeneration": 3,
+      "statusStale": false,
+      "conditions": [
+        {
+          "type": "EngineReady",
+          "status": "True",
+          "reason": "AllReady",
+          "observedGeneration": 3,
+          "stale": false
+        },
+        {
+          "type": "Resolved",
+          "status": "True",
+          "reason": "Resolved",
+          "observedGeneration": 3,
+          "stale": false
+        }
+      ],
+      "current": {
+        "recorded": true,
+        "evaluatedAt": "2026-12-18T09:59:00Z",
+        "basis": {
+          "source": "LastAssessment",
+          "state": "Usable",
+          "run": {
+            "name": "run-7",
+            "uid": "r-7"
+          }
+        },
+        "evidence": {
+          "availability": "available",
+          "completeness": "Complete",
+          "counts": {
+            "expected": 6,
+            "attributable": 6,
+            "missing": 0,
+            "rejected": 0,
+            "unresolved": 0,
+            "staleScopes": 0
+          },
+          "incomplete": false,
+          "noAttributableEvidence": false
+        },
+        "outcomes": {
+          "availability": "available",
+          "counts": {
+            "pass": 4,
+            "fail": 2,
+            "error": 0,
+            "skip": 0,
+            "acceptedRisk": 0,
+            "notApplicable": 0,
+            "unknown": 0
+          }
+        },
+        "expiryElapsed": false,
+        "limitations": []
+      },
+      "latestRun": {
+        "name": "run-8",
+        "uid": "r-8"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "roles": [
+        "latestRun"
+      ],
+      "ref": {
+        "name": "run-8",
+        "uid": "r-8"
+      },
+      "resolved": true,
+      "run": {
+        "name": "run-8",
+        "uid": "r-8",
+        "generation": 0,
+        "historical": true,
+        "phase": "Failed",
+        "scope": "Binding",
+        "trigger": "Scheduled",
+        "binding": {
+          "name": "prod",
+          "uid": "b-prod",
+          "uidRecorded": true
+        },
+        "frozenScope": {
+          "namespaceCount": 12,
+          "revision": "rev-9"
+        },
+        "windowStarted": "2026-12-18T07:00:00Z",
+        "windowClosed": "2026-12-18T08:00:00Z",
+        "evidence": {
+          "availability": "available",
+          "completeness": "Incomplete",
+          "counts": {
+            "expected": 6,
+            "attributable": 3,
+            "missing": 3,
+            "rejected": 0,
+            "unresolved": 0,
+            "staleScopes": 0
+          },
+          "incomplete": true,
+          "noAttributableEvidence": false
+        },
+        "outcomes": {
+          "availability": "available",
+          "counts": {
+            "pass": 3,
+            "fail": 0,
+            "error": 0,
+            "skip": 0,
+            "acceptedRisk": 0,
+            "notApplicable": 0,
+            "unknown": 0
+          }
+        },
+        "export": "Assessment",
+        "oldestEvaluation": "2026-12-18T07:30:00Z",
+        "conditions": [],
+        "scan": {
+          "authorization": "NotAuthorized",
+          "reason": "ScanDisabled",
+          "trigger": "Scheduled",
+          "bindingGeneration": 3,
+          "checks": 0
+        },
+        "publication": {
+          "phase": "Committed",
+          "availability": "Available",
+          "cleanup": "NotDue",
+          "destinationID": "central",
+          "publishedAt": "2026-12-18T08:00:00Z"
+        }
+      }
+    },
+    {
+      "roles": [
+        "currentBasis"
+      ],
+      "ref": {
+        "name": "run-7",
+        "uid": "r-7"
+      },
+      "resolved": true,
+      "run": {
+        "name": "run-7",
+        "uid": "r-7",
+        "generation": 0,
+        "historical": true,
+        "phase": "Completed",
+        "scope": "Binding",
+        "trigger": "Scheduled",
+        "binding": {
+          "name": "prod",
+          "uid": "b-prod",
+          "uidRecorded": true
+        },
+        "frozenScope": {
+          "namespaceCount": 12,
+          "revision": "rev-9"
+        },
+        "windowStarted": "2026-12-18T07:00:00Z",
+        "windowClosed": "2026-12-18T08:00:00Z",
+        "evidence": {
+          "availability": "available",
+          "completeness": "Complete",
+          "counts": {
+            "expected": 6,
+            "attributable": 6,
+            "missing": 0,
+            "rejected": 0,
+            "unresolved": 0,
+            "staleScopes": 0
+          },
+          "incomplete": false,
+          "noAttributableEvidence": false
+        },
+        "outcomes": {
+          "availability": "available",
+          "counts": {
+            "pass": 4,
+            "fail": 2,
+            "error": 0,
+            "skip": 0,
+            "acceptedRisk": 0,
+            "notApplicable": 0,
+            "unknown": 0
+          }
+        },
+        "export": "Assessment",
+        "oldestEvaluation": "2026-12-18T07:30:00Z",
+        "conditions": [],
+        "scan": {
+          "authorization": "NotAuthorized",
+          "reason": "ScanDisabled",
+          "trigger": "Scheduled",
+          "bindingGeneration": 3,
+          "checks": 0
+        },
+        "publication": {
+          "phase": "Committed",
+          "availability": "Available",
+          "cleanup": "NotDue",
+          "destinationID": "central",
+          "publishedAt": "2026-12-18T08:00:00Z"
+        }
+      }
+    }
+  ],
+  "errors": []
+}

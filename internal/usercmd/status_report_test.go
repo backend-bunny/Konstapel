@@ -60,7 +60,16 @@ func observe(b *v1alpha1.ComplianceBinding, runs ...*v1alpha1.AssessmentRun) *St
 func renderText(t *testing.T, o *StatusObservation) string {
 	t.Helper()
 	var out bytes.Buffer
-	if err := writeStatusText(&out, buildStatusReport(o)); err != nil {
+	if err := writeStatusText(&out, buildStatusReport(o), true); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func renderCompact(t *testing.T, o *StatusObservation) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := writeStatusText(&out, buildStatusReport(o), false); err != nil {
 		t.Fatal(err)
 	}
 	return out.String()
@@ -453,7 +462,7 @@ func TestStatusFormatAndExit(t *testing.T) {
 		t.Errorf("failing evidence, complete query: %v %+v", err, rep)
 	}
 	out.Reset()
-	if code, _ = exec("text", &out, "binding", "prod"); code != 0 || !strings.Contains(out.String(), "Outcomes: pass 0, fail 3,") {
+	if code, _ = exec("text", &out, "binding", "prod"); code != 0 || !strings.Contains(out.String(), "Outcomes:  pass 0, fail 3") {
 		t.Errorf("text exit %d:\n%s", code, out.String())
 	}
 
@@ -521,8 +530,16 @@ func TestStatusExamples(t *testing.T) {
 	detail := observe(prod, run)
 	detail.Runs[0].Roles = []RunRole{RoleLatestRun, RoleCurrentBasis}
 	runView := &StatusObservation{View: StatusRun, Name: "run-7", ReadAt: statusNow, Runs: []RunObservation{{Ref: v1alpha1.RunReference{Name: "run-7"}, Run: run}}}
-	for file, o := range map[string]*StatusObservation{"overview.txt": overview, "binding.txt": detail, "run.txt": runView} {
-		got := renderText(t, o)
+	type example struct {
+		o       *StatusObservation
+		verbose bool
+	}
+	for file, ex := range map[string]example{"overview.txt": {overview, false}, "binding.txt": {detail, false}, "run.txt": {runView, false},
+		"binding-verbose.txt": {detail, true}} {
+		got := renderCompact(t, ex.o)
+		if ex.verbose {
+			got = renderText(t, ex.o)
+		}
 		path := filepath.Join(dir, file)
 		if os.Getenv("KONSTAPEL_UPDATE_GOLDEN") != "" {
 			if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
@@ -549,7 +566,7 @@ func TestStatusExamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"overview.txt", "binding.txt", "run.txt"} {
+	for _, file := range []string{"overview.txt", "binding.txt", "run.txt", "binding-verbose.txt"} {
 		want, _ := os.ReadFile(filepath.Join(dir, file))
 		if !strings.Contains(string(doc), string(want)) {
 			t.Errorf("assessment-workflows.md does not show the example %s", file)

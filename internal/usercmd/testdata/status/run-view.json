@@ -1,0 +1,82 @@
+{
+  "kind": "KonstapelStatusReport",
+  "schemaVersion": 1,
+  "view": "run",
+  "name": "run-8",
+  "readAt": "2026-12-18T10:00:00Z",
+  "complete": true,
+  "bindings": [],
+  "runs": [
+    {
+      "roles": [],
+      "ref": {
+        "name": "run-8"
+      },
+      "resolved": true,
+      "run": {
+        "name": "run-8",
+        "uid": "r-8",
+        "generation": 0,
+        "historical": true,
+        "phase": "Failed",
+        "scope": "Binding",
+        "trigger": "Scheduled",
+        "binding": {
+          "name": "prod",
+          "uid": "b-prod",
+          "uidRecorded": true
+        },
+        "frozenScope": {
+          "namespaceCount": 12,
+          "revision": "rev-9"
+        },
+        "windowStarted": "2026-12-18T07:00:00Z",
+        "windowClosed": "2026-12-18T08:00:00Z",
+        "evidence": {
+          "availability": "available",
+          "completeness": "Incomplete",
+          "counts": {
+            "expected": 6,
+            "attributable": 3,
+            "missing": 3,
+            "rejected": 0,
+            "unresolved": 0,
+            "staleScopes": 0
+          },
+          "incomplete": true,
+          "noAttributableEvidence": false
+        },
+        "outcomes": {
+          "availability": "available",
+          "counts": {
+            "pass": 3,
+            "fail": 0,
+            "error": 0,
+            "skip": 0,
+            "acceptedRisk": 0,
+            "notApplicable": 0,
+            "unknown": 0
+          }
+        },
+        "export": "Assessment",
+        "oldestEvaluation": "2026-12-18T07:30:00Z",
+        "conditions": [],
+        "scan": {
+          "authorization": "NotAuthorized",
+          "reason": "ScanDisabled",
+          "trigger": "Scheduled",
+          "bindingGeneration": 3,
+          "checks": 0
+        },
+        "publication": {
+          "phase": "Committed",
+          "availability": "Available",
+          "cleanup": "NotDue",
+          "destinationID": "central",
+          "publishedAt": "2026-12-18T08:00:00Z"
+        }
+      }
+    }
+  ],
+  "errors": []
+}

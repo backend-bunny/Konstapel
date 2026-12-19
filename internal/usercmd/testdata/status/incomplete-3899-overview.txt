@@ -1,0 +1,6 @@
+NAME  CONFIG  BASIS   EVIDENCE                                           OUTCOMES     HISTORICAL RUN
+prod  ready   Usable  Incomplete, 0 of 3899 attributable (missing 3899)  unavailable  run-9
+
+Notes:
+  prod: INCOMPLETE, NOT A CLEAN ASSESSMENT: no attributable evidence, so the outcomes are unavailable
+  prod: Limitation: the provider reported no attributable evidence

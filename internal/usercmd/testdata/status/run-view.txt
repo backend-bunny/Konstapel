@@ -1,0 +1,9 @@
+AssessmentRun run-8 (historical record, not the current evidence)
+  Binding:      prod
+  Phase:        Failed
+  Scope:        Binding, trigger Scheduled
+  Evidence:     Incomplete, 3 of 6 attributable (missing 3)
+  Outcomes:     pass 3, fail 0
+  Scan:         NotAuthorized
+  Publication:  Committed, Available
+This view does not show whether a run is the current basis of its binding. Use the binding view for that.

@@ -1,27 +1,11 @@
-Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
-ComplianceBinding dev (uid b-dev, generation 3)
-  Recorded configuration (readiness of the setup, not evidence):
-    Resolved: not recorded
-    EngineReady: not recorded
-  Current evidence (assessment.current, the current view of the controller):
-    UNAVAILABLE: the binding status records no current evidence (no assessment.current): an older controller, or no evaluation yet
-ComplianceBinding prod (uid b-prod, generation 3)
-  Recorded configuration (readiness of the setup, not evidence):
-    Resolved: True, Resolved
-    EngineReady: True, AllReady
-  Current evidence (assessment.current, the current view of the controller):
-    Basis: Usable (source LastAssessment, run run-7)
-    Evidence: Complete. Expected 6, attributable 6, missing 0, rejected 0, unresolved 0, stale scopes 0
-    Outcomes: pass 4, fail 2, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
-    Next expiry (recorded): 2026-12-18T11:30:00Z
-  Latest run: run-7 (historical)
-ComplianceBinding staging (uid b-staging, generation 3)
-  Recorded configuration (readiness of the setup, not evidence):
-    Resolved: True, Resolved
-    EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]
-  Current evidence (assessment.current, the current view of the controller):
-    Basis: Expired (source LastAssessment, run run-5): the evidence is older than maxEvidenceAge
-    Evidence: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
-    Outcomes: UNAVAILABLE (the current basis is Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge)
-  Latest run: run-5 (historical)
-Query: complete. Every required read succeeded. This is not a compliance verdict.
+NAME     CONFIG        BASIS          EVIDENCE                       OUTCOMES        HISTORICAL RUN
+dev      not recorded  none recorded  unavailable                    unavailable     -
+prod     ready         Usable         Complete, 6 of 6 attributable  pass 4, fail 2  run-7
+staging  not ready     Expired        unavailable                    unavailable     run-5
+
+Notes:
+  dev: Resolved: not recorded
+  dev: EngineReady: not recorded
+  dev: the binding status records no current evidence (no assessment.current): an older controller, or no evaluation yet
+  staging: EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]
+  staging: Basis Expired: the counts are not known and are not zero: the evidence is older than maxEvidenceAge
