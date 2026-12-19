@@ -364,6 +364,45 @@ ships changed. The results are these:
   `konstapel-linux-hardening`. The tag `bundle/konstapel-linux-hardening/v0.2.0`
   does not exist.
 
+**Candidate live run (2026-12-19).** Task 1.2 of the
+`expand-workload-policy-bundles` change ran the live checks again on the
+candidate content. A pull request that changes only documentation does not
+run live acceptance. Therefore a manual `test` workflow run on the task branch
+ran all acceptance groups.
+
+The run is 50524287218 at commit `96c8f3c`. The tree of that commit is `main`
+at `da2e319` with one documentation change. All groups passed. The results
+are these:
+
+- The environment was kind with Kubernetes v1.37.0 and Kyverno v1.19.2
+  (chart 3.9.2).
+- The 0.2.0 build had the pinned content digest
+  `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0`.
+  Its manifest digest was
+  `sha256:d9acb2ca714cb0a34470a2cc9e0ce0493ddb8438ae2930c2ad448554bd53b6cf`.
+  This digest is not a release pin. The 0.1.0 content digest and the vendored
+  digest did not change.
+- `TestLiveBundlesHardeningSplitMatrix` passed. In `Deny`, admission rejected
+  exactly the six failing cases as a Pod, a Deployment and a CronJob. Each
+  rejection named only the failing checks. In `Audit`, the background run
+  expected 147 results: 123 pass, 24 fail and 0 missing. Each check of a
+  split pair failed on 6 subjects and passed on 15. Each result came from its
+  own policy, binding, revision and check index.
+- `TestLiveBundlesHardeningMigration` passed. The staged replacement, both
+  cutovers and the rollback admitted no violation in 32 probe sweeps. The
+  probe denied no compliant Pod. The unrelated binding did not change.
+- `TestLiveBundlesHardening` and the three vendored hardening tests of the
+  `admission` group passed.
+- The `checks` job passed the C2P export tests, the incomplete-evidence tests
+  and `TestReleaseRehearsalLinuxHardening`. These tests do not use a cluster.
+  The live matrix examines the frozen package. It does not replay the
+  package without the live policies.
+
+The `main` push run 50523919137 at `da2e319` gave the same content digest and
+the same results. The
+[blocked native grant cases](integration/linux-hardening.md#blocked-native-grant-cases)
+did not run. They wait for upstream Kyverno. The task published nothing.
+
 **Release candidate checklist.** Do the steps in sequence. Do not start a step
 before the previous step passes. Steps 7 to 11 need the release authorization
 of the owner. This document does not give that authorization.
@@ -383,6 +422,14 @@ of the owner. This document does not give that authorization.
    files.
 7. Run the live split-pair matrix, the migration and the C2P export again on
    the candidate (task 1.2). Record the versions and digests.
+   A push to `main` runs all acceptance groups. A pull request that changes
+   only documentation does not run them. To run them on a branch, run
+   `gh workflow run test.yml --ref <branch>`. Make sure that the `checks`,
+   `acceptance-live (bundles)` and `acceptance-live (admission)` jobs pass.
+   Read the versions and digests in the `published` and `fixtures` steps of
+   the `acceptance-evidence-bundles` artifact. The
+   [candidate live run](#next-version-020-independently-reported-checks)
+   above is the record for `da2e319`. Do this step again for a later commit.
 8. Get the release authorization of the owner for the commit and the content
    digest.
 9. Dispatch the workflow with
