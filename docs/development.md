@@ -239,6 +239,31 @@ The tests of `internal/usercmd/status_report_test.go` examine the text and JSON 
 
 Keep the same flags, defaults, output and exit statuses for each entry point. The test file `cmd/konstapel/dispatch_test.go` compares the standalone CLI with a direct call of each shared command.
 
+## User command tree
+
+The native CLI and the plugin use one command tree. The `internal/cli` package contains it, and it uses Cobra. The runtime image does not use this tree. See [Service build boundary](#service-build-boundary).
+
+The tree only selects the command. Each user command keeps its parser, help text, output and exit statuses in `internal/usercmd`. The tree does not parse the flags of a command. It gives the arguments after the command name to the command with no change. The flags, the defaults and the two meanings of `-o` do not change. Cobra does not write error text or usage text.
+
+The first argument selects the command:
+
+| First argument | Result |
+| --- | --- |
+| No argument | `konstapel` writes the usage of the service commands to standard error. `kubectl konstapel` writes the root help to standard error. The exit status is 1. |
+| `-h`, `--help` or `help` | The root help on standard output, exit status 0 |
+| `version` or `--version` | The version on standard output, exit status 0 |
+| `preview`, `evidence`, `replay` or `status` | The user command. Its help flag `-h` keeps its output stream and exit status. For example, `replay -h` exits with status 1. |
+| A service or prototype command | Only `konstapel`. The command of `internal/servicecmd`. |
+| Other argument | The text `unknown command` and the root help on standard error, exit status 1 |
+
+A flag before the command name is an unknown command. For example, `konstapel --context lab preview` fails. Write the flags after the command name. An unknown command does not start a service or the C2P provider. The root help of `konstapel` also lists the service and prototype commands.
+
+Shell completion is planned (task 5.4 of `add-kubectl-plugin`). The design requires the commands `konstapel completion bash` and `konstapel completion zsh`. It also requires the adapter `kubectl_complete-konstapel` for the completion of kubectl plugins. Completion of commands, flags, flag values and kubeconfig contexts will use only local data. Completion of binding and run names for `status` will send list requests with the credentials of the caller. Until task 5.4, `completion` is an unknown command.
+
+Cobra adds the hidden command `__complete`. It is the internal interface between the shell completion and the program. At this time, it completes only command names, and it sends no request. Do not use it in scripts.
+
+The tests of `internal/cli` compare each user command through the tree with a direct call of the command. They also examine the root help, the version, unknown commands and flags before the command name. The test `TestRootHelpAndUnknownCommandsStartNothing` in `cmd/konstapel` makes sure that help and unknown commands do not start a service or the provider.
+
 ## Service build boundary
 
 The runtime image and the native CLI are two different builds. Each build has its own dependency closure.
@@ -253,7 +278,7 @@ The runtime image and the native CLI are two different builds. Each build has it
 
 The image keeps the `controller` and `download-server` commands with the same arguments, so the Helm chart does not change. It also keeps the prototype commands and the user commands `preview`, `evidence`, `replay` and `status`. The `internal/servicecmd` package dispatches these commands without a command framework. The user commands use the flag parsers of `internal/usercmd`.
 
-The controller excludes interactive CLI functionality. The image does not contain a Konstapel command tree, completion code, a completion adapter, the native CLI or the kubectl plugin. Put the command tree and the completion code of the native CLI in `internal/cli`. The service build must not import that package.
+The controller excludes interactive CLI functionality. The image does not contain a Konstapel command tree, completion code, a completion adapter, the native CLI or the kubectl plugin. The `internal/cli` package contains the command tree of the native CLI. Put the completion code of the native CLI there too. The service build must not import that package.
 
 The controller binary is not free of Cobra. The metrics filter of controller-runtime links Cobra through Kubernetes libraries. The file `cmd/konstapel-service/testdata/cobra-paths.txt` records each import edge of that path. The owner approved this path, and a new path needs a review.
 
