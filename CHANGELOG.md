@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.7.0](https://github.com/backend-bunny/Konstapel/compare/v0.6.0...v0.7.0) (2026-12-19)
+
+
+### Features
+
+* add read-only Trivy report collection (add-trivy 3.2, partial) ([#618](https://github.com/backend-bunny/Konstapel/issues/618)) ([1ece0fc](https://github.com/backend-bunny/Konstapel/commit/1ece0fc2b687f8eb734a9f0149d12cd5c5a1f96a))
+* **assessment:** derive reporting-only current status from the last run ([#670](https://github.com/backend-bunny/Konstapel/issues/670)) ([5673d10](https://github.com/backend-bunny/Konstapel/commit/5673d1076f8d6f9fc60460813e783d564b194fec))
+* **assessment:** invalidate and expire reporting-only current status ([#674](https://github.com/backend-bunny/Konstapel/issues/674)) ([1eea323](https://github.com/backend-bunny/Konstapel/commit/1eea323b7551506a1b1fc035c136034fdaf03527))
+* **assessment:** record reporting-only run applicability basis ([#665](https://github.com/backend-bunny/Konstapel/issues/665)) ([21cdb16](https://github.com/backend-bunny/Konstapel/commit/21cdb165c030c33925c90d0dffe4becfc7e23c5f))
+* **assessment:** trigger and recheck reporting-only current status ([#673](https://github.com/backend-bunny/Konstapel/issues/673)) ([77af3ff](https://github.com/backend-bunny/Konstapel/commit/77af3ff304e1643c88706c6414661b5046f3a04a))
+* **bundle:** package image-source checks as unreleased bundle (3.3) ([#706](https://github.com/backend-bunny/Konstapel/issues/706)) ([63ddb54](https://github.com/backend-bunny/Konstapel/commit/63ddb543026bba4c53e34c4ffb2529b3c22d790a))
+* **bundles:** package host-isolation checks with partial OSCAL mappings (2.2) ([#696](https://github.com/backend-bunny/Konstapel/issues/696)) ([48320bc](https://github.com/backend-bunny/Konstapel/commit/48320bc74c7bceb73a7f655a4ab8e2e97924f98a))
+* **bundles:** register the image-sources bundle ([#711](https://github.com/backend-bunny/Konstapel/issues/711)) ([c5e2e83](https://github.com/backend-bunny/Konstapel/commit/c5e2e83d33410b5628c9a37bcb68240f8193f238))
+* **cli:** add kubectl-konstapel plugin entry point (add-kubectl-plugin 1.2) ([#694](https://github.com/backend-bunny/Konstapel/issues/694)) ([e904ec7](https://github.com/backend-bunny/Konstapel/commit/e904ec715874dfe875b5fe304781fa6eca29bca0))
+* **cli:** add read-only status views (add-kubectl-plugin 2.1) ([#700](https://github.com/backend-bunny/Konstapel/issues/700)) ([9d260f9](https://github.com/backend-bunny/Konstapel/commit/9d260f927e3131d1cba03f6daf17d3ec785d063d))
+* **cli:** add text and JSON status reports (add-kubectl-plugin 2.2) ([#701](https://github.com/backend-bunny/Konstapel/issues/701)) ([b1dd615](https://github.com/backend-bunny/Konstapel/commit/b1dd61577bd9061afe79a90ed2d57531d61eb3b8))
+* **cli:** discover packaged preview content (add-kubectl-plugin 3.1) ([#702](https://github.com/backend-bunny/Konstapel/issues/702)) ([4a41e5f](https://github.com/backend-bunny/Konstapel/commit/4a41e5f7373901d3845af055ca830dd666875bde))
+* **cli:** native archives and Nix layout (add-kubectl-plugin 3.2) ([#707](https://github.com/backend-bunny/Konstapel/issues/707)) ([5412535](https://github.com/backend-bunny/Konstapel/commit/5412535aeb8db446d70977daa8b24d6fb31784a7))
+* **cli:** separate the image service build from the user CLI (5.1) ([#720](https://github.com/backend-bunny/Konstapel/issues/720)) ([81c89f0](https://github.com/backend-bunny/Konstapel/commit/81c89f0dac8444074678c291193dd4173f6a666d))
+* **cli:** shared Cobra command tree for konstapel and the plugin (5.2) ([#721](https://github.com/backend-bunny/Konstapel/issues/721)) ([113d85e](https://github.com/backend-bunny/Konstapel/commit/113d85e418c43e53a976968302c7ed330cdab35e))
+* **conformance:** outcome-capability declarations (add-trivy 4.6, 4.5) ([#652](https://github.com/backend-bunny/Konstapel/issues/652)) ([48a83f5](https://github.com/backend-bunny/Konstapel/commit/48a83f5b87f9f8798993451f870e36b1817e104d))
+* **content:** add single-validation host-isolation checks (2.1) ([#691](https://github.com/backend-bunny/Konstapel/issues/691)) ([a91d25a](https://github.com/backend-bunny/Konstapel/commit/a91d25a71adb5da8df84d4864708e98cd48648c7))
+* **content:** add single-validation image-source checks (3.2) ([#697](https://github.com/backend-bunny/Konstapel/issues/697)) ([71bec19](https://github.com/backend-bunny/Konstapel/commit/71bec19daa0b4dfa929b2e07b60a610e94e5feb0))
+* **controller:** shared in-tree run writing provider record version 3 (trivy 3.9) ([#555](https://github.com/backend-bunny/Konstapel/issues/555)) ([357f098](https://github.com/backend-bunny/Konstapel/commit/357f098b3003a9e000d4a4f678419aa7259df6ae))
+* **controller:** write combined narrow-scan evidence (3.1, 3.2) ([#562](https://github.com/backend-bunny/Konstapel/issues/562)) ([a87f62e](https://github.com/backend-bunny/Konstapel/commit/a87f62e427b4dc60c5b5e00c20cc5f46a4301fa4))
+* **grafana:** add assessment-overview dashboard with executable query tests (1.2) ([#571](https://github.com/backend-bunny/Konstapel/issues/571)) ([a1fe9c2](https://github.com/backend-bunny/Konstapel/commit/a1fe9c2156293b9a10d4a6dbb137c4412e0f43d1))
+* **grafana:** add default-off ConfigMap and GrafanaDashboard chart options (2.1) ([#577](https://github.com/backend-bunny/Konstapel/issues/577)) ([46331d6](https://github.com/backend-bunny/Konstapel/commit/46331d67b47661d8b2848cf737ff4e1ce6cd5611))
+* **grafana:** add operational-health dashboard with executable query tests (1.3) ([#573](https://github.com/backend-bunny/Konstapel/issues/573)) ([9495da5](https://github.com/backend-bunny/Konstapel/commit/9495da524b1ae7e6714bd7529562173c04784a59))
+* **grafana:** pin dashboard test dependencies and record compatibility matrix (1.1) ([#568](https://github.com/backend-bunny/Konstapel/issues/568)) ([61608a8](https://github.com/backend-bunny/Konstapel/commit/61608a806818f900d694afb02f2a4ab998b1bc4c))
+* **grafana:** render dashboards with cluster form, size, selector and datasource tests (2.2) ([#579](https://github.com/backend-bunny/Konstapel/issues/579)) ([347a66e](https://github.com/backend-bunny/Konstapel/commit/347a66e34c3ea6feb3fb2cc96516cd9507e18dd4))
+* **grafana:** scope dashboards by installation, add cluster form and scope query tests (1.4) ([#575](https://github.com/backend-bunny/Konstapel/issues/575)) ([49d2bf7](https://github.com/backend-bunny/Konstapel/commit/49d2bf76ad29087aaefd57f6f3e38324edbcd5ad))
+* **nix:** add flake for the konstapel CLI with vendorHash automation ([#683](https://github.com/backend-bunny/Konstapel/issues/683)) ([821a829](https://github.com/backend-bunny/Konstapel/commit/821a829bb5a4723eb4321f28b5b0f2335434b6da))
+* **observability:** expose the current evidence basis ([#676](https://github.com/backend-bunny/Konstapel/issues/676)) ([79f9207](https://github.com/backend-bunny/Konstapel/commit/79f92073ffb94174c5e6f9c78b6447c882224b22))
+* **provider:** split package reader from runtime registration (add-trivy 3.12) ([#646](https://github.com/backend-bunny/Konstapel/issues/646)) ([202f95a](https://github.com/backend-bunny/Konstapel/commit/202f95a7cbddf5eda06a4a1704087b3a98661d5e))
+* **release:** attest and publish kubectl plugin archives (add-kubectl-plugin 4.1) ([#717](https://github.com/backend-bunny/Konstapel/issues/717)) ([058411b](https://github.com/backend-bunny/Konstapel/commit/058411b2f234f8c6d2dfe0ccd9439b7f3993e23a))
+* **targeting:** render typed registry-authority parameters (3.1) ([#695](https://github.com/backend-bunny/Konstapel/issues/695)) ([2bf3a13](https://github.com/backend-bunny/Konstapel/commit/2bf3a13fdd6838a75e847339d5bed6fe7099f6f2))
+* **trivy:** add pure evaluator trivy.Evaluate (add-trivy 4.1, partial) ([#620](https://github.com/backend-bunny/Konstapel/issues/620)) ([3a1a1e0](https://github.com/backend-bunny/Konstapel/commit/3a1a1e07f07c78c0b70ab1d2da0246c9d2f9718a))
+* **trivy:** add strict capture payload reader (add-trivy 3.3, partial) ([#619](https://github.com/backend-bunny/Konstapel/issues/619)) ([43f222b](https://github.com/backend-bunny/Konstapel/commit/43f222b08d6a8233166d3026a4361f992c8510f2))
+* **trivy:** convert Trivy packages through the shared record path (add-trivy 5.1) ([#635](https://github.com/backend-bunny/Konstapel/issues/635)) ([c7f652e](https://github.com/backend-bunny/Konstapel/commit/c7f652e307d2ef25a10e2f9cb02b2c0f8e15995f))
+* **trivy:** freeze effective maxEvidenceAge in payload v1 (add-trivy 3.13) ([#647](https://github.com/backend-bunny/Konstapel/issues/647)) ([be8f24f](https://github.com/backend-bunny/Konstapel/commit/be8f24f316d4f24949261e686f70ed0187a9206c))
+* **trivy:** install production package reader only (add-trivy 3.14) ([#654](https://github.com/backend-bunny/Konstapel/issues/654)) ([cac0d93](https://github.com/backend-bunny/Konstapel/commit/cac0d93b3221b5e4ff54cf972ed8b8abe3ac66b7))
+* **trivy:** package shared coverage for in-tree runs (add-trivy 5.6) ([#636](https://github.com/backend-bunny/Konstapel/issues/636)) ([300aded](https://github.com/backend-bunny/Konstapel/commit/300adede3325d72a4d505216fd8392d05efec7e0))
+* **trivy:** reject stale evidence, also with a failure (add-trivy 4.2) ([#649](https://github.com/backend-bunny/Konstapel/issues/649)) ([a7fe183](https://github.com/backend-bunny/Konstapel/commit/a7fe183a3b8716a2dcb6e05cef14439bc160417c))
+* **trivy:** run Trivy on the shared in-tree run path (add-trivy 3.4) ([#621](https://github.com/backend-bunny/Konstapel/issues/621)) ([b374434](https://github.com/backend-bunny/Konstapel/commit/b3744346e3cc361ae37c52cca7052a5f2bbc6e82))
+
+
+### Bug Fixes
+
+* **cache:** settle reservation when an entry is indexed ([#685](https://github.com/backend-bunny/Konstapel/issues/685)) ([8aa2643](https://github.com/backend-bunny/Konstapel/commit/8aa2643bd0dabd695d2a26b751023f27e935c05f))
+* **chart:** stable GrafanaDashboard names; assert immutable-field rejection (grafana dashboards OQ7) ([#643](https://github.com/backend-bunny/Konstapel/issues/643)) ([8583881](https://github.com/backend-bunny/Konstapel/commit/8583881ea2f91c29ecd3e435e662fbf671a72a43))
+* **cli:** pin credential selection; status never falls back to in-cluster credentials ([#704](https://github.com/backend-bunny/Konstapel/issues/704)) ([4bc8fd6](https://github.com/backend-bunny/Konstapel/commit/4bc8fd64864bb14ceab6c0bf651f43845a6c4890))
+* **deps:** update go modules ([#637](https://github.com/backend-bunny/Konstapel/issues/637)) ([d107891](https://github.com/backend-bunny/Konstapel/commit/d10789199ba078170dd98edd27e72d37538576ea))
+* **deps:** update go modules ([#651](https://github.com/backend-bunny/Konstapel/issues/651)) ([70c2c16](https://github.com/backend-bunny/Konstapel/commit/70c2c166992c5c9d27bd3d31b23acca8e12c7ee5))
+* **deps:** update go modules ([#680](https://github.com/backend-bunny/Konstapel/issues/680)) ([27b359c](https://github.com/backend-bunny/Konstapel/commit/27b359c8baaa062d36dac0e0d06b642e2d1fbebd))
+* **deps:** update module github.com/aws/smithy-go to v1.30.1 ([#628](https://github.com/backend-bunny/Konstapel/issues/628)) ([9a740e7](https://github.com/backend-bunny/Konstapel/commit/9a740e72ca3a4826ac62d0cdc1fb217ade21b5c5))
+* **deps:** update module github.com/aws/smithy-go to v1.31.0 ([#640](https://github.com/backend-bunny/Konstapel/issues/640)) ([be73cc8](https://github.com/backend-bunny/Konstapel/commit/be73cc86db098b575827be416540167f28096f61))
+* **reporting:** close current-status verification gaps ([#687](https://github.com/backend-bunny/Konstapel/issues/687)) ([750132c](https://github.com/backend-bunny/Konstapel/commit/750132cd91eceb1c9935251207669f076bac2226))
+* **trivy:** label unproven-time findings as freshness unverified (add-trivy O2) ([#653](https://github.com/backend-bunny/Konstapel/issues/653)) ([520bcf4](https://github.com/backend-bunny/Konstapel/commit/520bcf4c0b95811d4d5579e9ad2e0a6802adb84f))
+
+
+### Build and Image
+
+* **deps:** lock file maintenance ([#605](https://github.com/backend-bunny/Konstapel/issues/605)) ([a53ef71](https://github.com/backend-bunny/Konstapel/commit/a53ef71a1e18496b00e2a7474353b38d123daf23))
+* **deps:** pin go-licenses to a Go 1.27 wrapper build ([#641](https://github.com/backend-bunny/Konstapel/issues/641)) ([b142dac](https://github.com/backend-bunny/Konstapel/commit/b142daca55b4b90a9b96a854c4c3fe1cdceb4797))
+* **deps:** update dependency jetify-com/devbox to v0.23.1 ([#650](https://github.com/backend-bunny/Konstapel/issues/650)) ([c6d7477](https://github.com/backend-bunny/Konstapel/commit/c6d74774a0082e159bfc148c658f7f861c5daaac))
+* **deps:** update dependency likec4 to v1.62.0 ([#672](https://github.com/backend-bunny/Konstapel/issues/672)) ([a73ed6b](https://github.com/backend-bunny/Konstapel/commit/a73ed6b283b97576ac28f587b670db71e6f45560))
+* **deps:** update development tools ([#655](https://github.com/backend-bunny/Konstapel/issues/655)) ([81e531b](https://github.com/backend-bunny/Konstapel/commit/81e531ba53515a2765ef58ec841acdee07d7594a))
+* **nix:** update flake vendorHash for go.sum ([#718](https://github.com/backend-bunny/Konstapel/issues/718)) ([8d986d4](https://github.com/backend-bunny/Konstapel/commit/8d986d4e48d7e7ed3d30de495dcb116f5ea1e656))
+
 ## [0.6.0](https://github.com/backend-bunny/Konstapel/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
