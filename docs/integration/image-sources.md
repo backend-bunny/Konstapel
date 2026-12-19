@@ -6,9 +6,9 @@ typed registry parameter. Task 3.2 adds the vendored upstream source, two
 local checks and their tests. Task 3.3 packages the checks as the bundle
 `konstapel-image-sources` and adds the partial OSCAL mappings.
 
-The live Audit and Deny tests and the release have the status planned (tasks
-3.4 and 3.5). The bundle is not registered, and nobody published it. Thus no
-profile or binding can select these checks yet. See the
+Task 3.4 adds the live Audit and Deny tests. The release has the status
+planned (task 3.5). Nobody published the bundle, so no profile can pin a
+released digest yet. See the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
 
 ## Checks
@@ -104,6 +104,15 @@ Pod spec or the Pod template of the workload.
 **Operations.** The checks match CREATE and UPDATE of these kinds, and UPDATE
 of `pods/ephemeralcontainers`. The engine evaluates an update of the ephemeral
 containers against the full Pod. Thus each container image of that Pod counts.
+
+**Engine filters.** Kyverno does not evaluate the admission of a kind that
+its `resourceFilters` configuration excludes. The default values of the
+Kyverno chart exclude `ReplicaSet`. Thus `Deny` does not reject a ReplicaSet
+that you create directly. Kyverno still evaluates the admission of the Pods of
+that ReplicaSet, and the background reports include the ReplicaSet.
+
+The default values also exclude the namespaces `kube-system`, `kube-public` and
+`kube-node-lease`. The live test does not examine these namespaces.
 
 **Containers.** Both checks read all regular, init and ephemeral containers.
 Pod templates cannot have ephemeral containers.
@@ -317,7 +326,8 @@ sha256sum -c content/image-sources/SHA256SUMS
   broken documents.
 - The bundle carries the files that `content/image-sources/SHA256SUMS` pins
   with the same bytes. The digest of the vendored bundle does not change.
-- The bundle has no `definition.json` and no rule in the official sources.
+- The bundle has a `definition.json` and a rule in the official sources. The
+  permission matrix covers its two policies.
 - A table of image references agrees with `go-containerregistry`, except for
   the recorded differences.
 - The resolver accepts a profile with the digest check only. It reports
@@ -347,8 +357,60 @@ fixtures again after a change, run this command:
 go test ./internal/imagesources -run TestCLIFixtures -update
 ```
 
-The live Audit and Deny tests and the background reports have the status
-planned (task 3.4).
+`TestLiveBundlesImageSourcesMatrix` in the `bundles` acceptance group runs
+the checks with Kyverno in a disposable cluster:
+
+- The test builds and signs the bundle and serves it from a disposable
+  registry. One profile selects the two checks. The profile writes
+  `allowedRegistries` as `trusted.example`, `registry.example.com:5000` and
+  `trusted.example` again. Docker Hub is not in the allowlist. A Deny binding
+  selects one namespace. An Audit binding with assessments selects another
+  namespace.
+- The cases are both checks pass, each check as the only failure and both
+  checks fail. Other cases put the failing image in a second regular
+  container, an init container or an ephemeral container. A Windows workload
+  is also a case. No node matches the node selector of the Pods. Each
+  controller has no replicas, has the `suspend` setting or selects no node.
+  Thus no node pulls an image.
+- Admission cases add deceptive hosts, other ports, Docker Hub references,
+  tags without a digest and malformed digests. The test sends these images
+  only as dry-run requests. The API server stores no object with these
+  images.
+- Deny: the API server rejects each of the eight workload forms of a case
+  when a check fails. The rejection names exactly the failing checks. An
+  update of the ephemeral containers of an existing Pod gets the same result.
+  An ephemeral container with each image of the matrix fails exactly the
+  checks of that image.
+- The test reads the `resourceFilters` of the installed Kyverno. When they
+  exclude a workload form, the test expects that Deny accepts this form and
+  records it as a limit, not as a pass. The test fails when they exclude
+  Pods. The Pod form and the background results stay necessary.
+- Audit: the API server accepts all cases and all ephemeral container
+  updates. Each case exists as each workload form before the policies. An
+  ephemeral case exists as a Pod. The test makes sure that Audit does not
+  remove or change these objects.
+- Each rendered registry policy has the canonical allowlist
+  `["registry.example.com:5000", "trusted.example"]` and records it. The
+  digest policies have no parameter. Each check has its own revision.
+- The scheduled run attributes each check on each subject to its own report
+  result, policy, binding and revision. The result of a Windows subject is not
+  applicable. The run is complete, and the counts are exact.
+- The package freezes the canonical allowlist with the registry check. Each
+  engine policy renders again from the packaged content. The test changes the
+  frozen allowlist in a copy of the capture, and Konstapel rejects that copy.
+  The package replays to the same
+  evaluation. Its OSCAL subjects and findings agree with the results. Each
+  mapped statement has one finding.
+- The test removes a sibling result, a report or fresh evidence from the
+  frozen capture of the run. The affected results then become missing or
+  rejected, and the run becomes incomplete. The other check keeps its result.
+  A missing result is never a pass.
+
+`go test ./internal/collector -run ImageSources` exports the same outcomes
+without a cluster. The packages record their evaluation inputs and the frozen
+allowlist, and they replay to the same evaluation. Missing and stale results
+stay in the OSCAL subjects without an outcome. When both checks pass, no
+finding claims a statement.
 
 ## Limits
 

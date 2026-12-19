@@ -205,7 +205,7 @@
     "core": false,
     "exceptionAdmission": false,
     "release": false,
-    "timeoutMinutes": 28,
+    "timeoutMinutes": 30,
     "goTests": [
       "TestLiveBundlesOfficial",
       "TestLiveBundlesOrganization",
@@ -214,6 +214,7 @@
       "TestLiveBundlesHardeningSplitMatrix",
       "TestLiveBundlesHostIsolationMatrix",
       "TestLiveBundlesHostIsolationWalkthrough",
+      "TestLiveBundlesImageSourcesMatrix",
       "TestLivePolicyPreviewPrivateBundle",
       "TestLivePolicyPreviewCLI"
     ]
