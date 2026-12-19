@@ -80,6 +80,8 @@ Context: task 5.1 found that the controller already linked Cobra before any CLI 
 
 As implemented (task 5.1): `cmd/konstapel-service` is the image entry point, built as `bin/konstapel` by `scripts/build.sh image`. `internal/servicecmd` holds the controller, download-server and prototype commands and the Cobra-free dispatch that both `cmd/konstapel-service` and, until task 5.2, `cmd/konstapel` use. The native `cmd/konstapel` keeps the service and prototype commands (decision 1). The command tree and completion of task 5.2 go in the reserved package `internal/cli`, which the service build must not link.
 
+As implemented (task 5.2): `internal/cli` holds the one Cobra command tree of `cmd/konstapel` and `cmd/kubectl-konstapel`. Its leaves disable Cobra's flag parsing and pass their arguments unchanged to the `internal/usercmd` commands, so no parser is duplicated and every flag, help stream and exit stays as before. The first argument still selects the command; a flag before it is an unknown command. Standalone root help and unknown commands no longer enter the prototype path. Completion (task 5.4) can attach completion functions to these leaves. With flag parsing disabled, Cobra gives those functions the raw arguments.
+
 These new requirements supersede the original decision to defer completion. Existing checked tasks retain their historical completion; new tasks below cover the amendment. Final acceptance and release readiness depend on the amendment tasks, not only the earlier implementation.
 
 ## Risks / Trade-offs

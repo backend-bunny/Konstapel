@@ -59,6 +59,28 @@ func Dispatch(ctx context.Context, env usercmd.Env, args []string) int {
 	return 0
 }
 
+// Command is a service or prototype command that Run accepts.
+type Command struct {
+	// Name is the first argument of Run.
+	Name string
+	// Short is the one-line description in the root help of the native
+	// CLI.
+	Short string
+}
+
+// Commands are the service and prototype commands of Run, in the order of
+// the native CLI's root help. The native CLI (cmd/konstapel) adds exactly
+// these to its command tree; every other name is an unknown command there.
+var Commands = []Command{
+	{"controller", "run the controller manager"},
+	{"download-server", "run the evidence download service"},
+	{"generate", "prototype: render the policy with the C2P provider"},
+	{"deliver", "prototype: render and deliver the policy to a cluster"},
+	{"acceptance", "prototype: run the acceptance assessment on a cluster"},
+	{"convert", "prototype: export a version 1 capture as a package"},
+	{"validate", "prototype: validate an assessment package"},
+}
+
 // Startup hooks of the service and prototype commands, replaced in tests to
 // show that a user command never reaches them.
 var (

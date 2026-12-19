@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"time"
 
+	"github.com/backend-bunny/Konstapel/internal/cli"
 	"github.com/backend-bunny/Konstapel/internal/servicecmd"
 	"github.com/backend-bunny/Konstapel/internal/usercmd"
 )
@@ -38,12 +40,31 @@ func main() {
 var previewNow func() time.Time
 
 // dispatch selects the command. This native CLI is the program of the
-// native archives and the Nix package. It runs the same Cobra-free
-// dispatch as the runtime image (cmd/konstapel-service): the user commands
-// through internal/usercmd and the service and prototype commands through
-// internal/servicecmd. Unlike the image, it may adopt Cobra for its user
-// command tree and completion (add-kubectl-plugin design decision 7).
+// native archives and the Nix package. It runs the command tree of
+// internal/cli (Cobra, add-kubectl-plugin design decision 7) with the user
+// commands of internal/usercmd and, standalone only, the service and
+// prototype commands of internal/servicecmd. The runtime image
+// (cmd/konstapel-service) does not use this tree: it runs the Cobra-free
+// servicecmd.Dispatch.
 func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	env := usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Now: previewNow, Executable: os.Executable}
-	return servicecmd.Dispatch(ctx, env, args)
+	return cli.Execute(ctx, env, args, cli.Options{Service: service()})
+}
+
+// service is the standalone part of the tree: the service and prototype
+// commands of internal/servicecmd. No arguments keep servicecmd.Run's
+// usage error. An error is printed to standard error with exit status 1,
+// as servicecmd.Dispatch does.
+func service() *cli.Service {
+	s := &cli.Service{Run: func(_ context.Context, env usercmd.Env, args []string) int {
+		if err := servicecmd.Run(args, env.Version); err != nil {
+			fmt.Fprintln(env.Stderr, err)
+			return 1
+		}
+		return 0
+	}}
+	for _, c := range servicecmd.Commands {
+		s.Commands = append(s.Commands, cli.Command{Name: c.Name, Short: c.Short})
+	}
+	return s
 }

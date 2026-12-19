@@ -1,9 +1,10 @@
 // Package usercmd holds the user commands that a Konstapel entry point
 // exposes to operators and automation: preview, evidence, replay and status.
 //
-// An entry point (cmd/konstapel, cmd/konstapel-service and
-// cmd/kubectl-konstapel) parses nothing of these commands
-// itself. It selects a command with Lookup, prepares the process with
+// An entry point (cmd/konstapel-service through internal/servicecmd, and
+// cmd/konstapel and cmd/kubectl-konstapel through the command tree of
+// internal/cli) parses nothing of these commands itself. It selects a
+// command with Lookup, prepares the process with
 // ProcessSignals and passes the arguments after the command name together
 // with an explicit Env. The package never reads os.Args, os.Stdin, os.Stdout
 // or os.Stderr, never sets the version and never calls os.Exit, so that each
@@ -77,22 +78,6 @@ func named(text, name, command string) string {
 // binary and the kubectl plugin print the same text for the same build.
 func VersionText(env Env) string {
 	return "konstapel version " + env.Version + "\n"
-}
-
-// PluginHelp is the root help of the kubectl plugin: the user commands
-// only. Service and prototype commands are not part of the plugin.
-func PluginHelp(name string) string {
-	return named(`Usage: konstapel <command> [flags]
-
-Commands:
-  preview   preview a change of a compliance configuration against a cluster
-  evidence  register, upload, download and show supporting evidence
-  replay    re-evaluate a retained package offline
-  status    show recorded binding and run status (read-only)
-  version   print the version
-
-Run "konstapel <command> -h" for the flags of a command.
-`, name, "<command>")
 }
 
 // Command runs one user command with the arguments after its name and

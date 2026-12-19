@@ -191,3 +191,33 @@ func TestVersionCommand(t *testing.T) {
 		}
 	}
 }
+
+// TestRootHelpAndUnknownCommandsStartNothing (add-kubectl-plugin task 5.2):
+// root help and unknown commands are answered by the command tree of
+// internal/cli and never reach the service or prototype startup. Before
+// the tree, these arguments went to the prototype path, which loads the
+// repository content and starts the C2P provider. The test runs in the
+// repository root, where that path would reach the provider startup.
+func TestRootHelpAndUnknownCommandsStartNothing(t *testing.T) {
+	t.Chdir("../..")
+	for _, tc := range []struct {
+		args   []string
+		code   int
+		stdout string
+		stderr string
+	}{
+		{[]string{"-h"}, 0, "Usage: konstapel <command> [flags]", ""},
+		{[]string{"--help"}, 0, "Service and prototype commands:", ""},
+		{[]string{"help", "controller"}, 0, "  download-server", ""},
+		{[]string{"bogus"}, 1, "", `konstapel: unknown command "bogus"`},
+		{[]string{"--bogus", "generate"}, 1, "", `konstapel: unknown command "--bogus"`},
+		{[]string{"completion", "bash"}, 1, "", `konstapel: unknown command "completion"`},
+	} {
+		noOtherStartup(t)
+		var out, errOut bytes.Buffer
+		code := dispatch(context.Background(), tc.args, nil, &out, &errOut)
+		if code != tc.code || !strings.Contains(out.String(), tc.stdout) || !strings.Contains(errOut.String(), tc.stderr) {
+			t.Errorf("%q: exit %d stdout %q stderr %q", tc.args, code, out.String(), errOut.String())
+		}
+	}
+}

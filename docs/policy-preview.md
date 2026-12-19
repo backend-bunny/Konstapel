@@ -365,6 +365,8 @@ The `status` command also has no in-cluster fallback. The `evidence` command can
 
 The plugin uses the same RBAC roles as the standalone program. It does not add a role or a permission.
 
+Run `kubectl konstapel help` or `konstapel help` to show the commands. Run `kubectl konstapel preview -h` to show the flags of a command. Write the flags after the command name. Shell completion for Bash and Zsh is planned. See [User command tree](development.md#user-command-tree).
+
 ## Rendered-input model
 
 The caller renders the compliance configuration (Helm, Kustomize, or by hand)
