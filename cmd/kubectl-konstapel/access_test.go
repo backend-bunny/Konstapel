@@ -450,8 +450,12 @@ func (s *apiServer) attachment(w http.ResponseWriter, r *http.Request, attrs aut
 			return
 		}
 		if r.URL.Query().Get("dryRun") != "All" {
-			writeStatus(w, http.StatusMethodNotAllowed, metav1.StatusReasonMethodNotAllowed, "only a dry run is served by this test server")
-			return
+			a.UID = types.UID("uid-created-" + a.Name)
+			if err := s.att.Create(ctx, a); err != nil {
+				writeStatus(w, http.StatusConflict, metav1.StatusReasonAlreadyExists, err.Error())
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
 		}
 	default:
 		writeStatus(w, http.StatusMethodNotAllowed, metav1.StatusReasonMethodNotAllowed, "not served by this test server")

@@ -12,6 +12,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -517,4 +519,113 @@ func TestEvidenceTransferTrustAndRedirects(t *testing.T) {
 	if err := transfer("upload", "up", "--file", e.path("dc-north-2026.pdf"), "--ca-file", ca); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// failingWriter fails every write after the first n bytes, as a closed pipe
+// or a full disk does. n == 0 fails the first write.
+type failingWriter struct {
+	n   int
+	err error
+}
+
+func (w *failingWriter) Write(p []byte) (int, error) {
+	if w.n >= len(p) {
+		w.n -= len(p)
+		return len(p), nil
+	}
+	n := w.n
+	w.n = 0
+	return n, w.err
+}
+
+// shortWriter accepts one byte and reports no error: io.ErrShortWrite.
+type shortWriter struct{}
+
+func (shortWriter) Write([]byte) (int, error) { return 1, nil }
+
+// TestEvidenceStdoutWriteFailure: when standard output cannot be written, each
+// evidence command returns an error (exit 1 through Evidence) that names the
+// write failure. For an operation that already completed the error says so.
+// The operation is not retried and not undone.
+func TestEvidenceStdoutWriteFailure(t *testing.T) {
+	e := newCLIEnv(t)
+	boom := errors.New("write |1: broken pipe")
+	runWith := func(w io.Writer, args ...string) (string, error) {
+		var errOut bytes.Buffer
+		cmd := &evidenceCmd{stdout: w, stderr: &errOut, newClient: func() (client.Client, error) { return e.c, nil }, http: e.ts.Client()}
+		err := cmd.run(args)
+		return errOut.String(), err
+	}
+	transfer := func(w io.Writer, op, uid, token string, extra ...string) error {
+		_, err := runWith(w, append([]string{op, "dc-north-2026", "--uid", uid, "--server", e.ts.URL, "--token-file", e.path(token + ".token")}, extra...)...)
+		return err
+	}
+	check := func(what string, err error, want ...string) {
+		t.Helper()
+		if err == nil || !errors.Is(err, boom) && !errors.Is(err, io.ErrShortWrite) {
+			t.Fatalf("%s: want a write error, got %v", what, err)
+		}
+		for _, w := range want {
+			if !strings.Contains(err.Error(), w) {
+				t.Fatalf("%s: error %q lacks %q", what, err, w)
+			}
+		}
+	}
+	writers := map[string]io.Writer{"error": &failingWriter{err: boom}, "partial": &failingWriter{n: 3, err: boom}}
+	reg := []string{"register", "-f", e.path("attachment.yaml"), "--document", e.path("dc-north-2026.pdf")}
+	for name, w := range writers {
+		_, err := runWith(w, append(reg, "--dry-run")...)
+		check("dry run, "+name, err, "dry run", "completed", "nothing was created", "output could not be written")
+	}
+	_, err := runWith(shortWriter{}, append(reg, "--dry-run")...)
+	check("dry run, short", err, "output could not be written")
+	if list := (&v1alpha1.EvidenceAttachmentList{}); e.c.List(context.Background(), list) != nil || len(list.Items) != 0 {
+		t.Fatal("a dry run created the record")
+	}
+
+	// Registration completes, the summary fails: the record exists once, and
+	// a second attempt would fail with AlreadyExists, so there is no retry.
+	_, err = runWith(&failingWriter{err: boom}, reg...)
+	check("register", err, "was registered", "but its output could not be written", "not retried or undone")
+	uid := string(e.record("dc-north-2026").UID)
+	var list v1alpha1.EvidenceAttachmentList
+	if e.c.List(context.Background(), &list) != nil || len(list.Items) != 1 {
+		t.Fatalf("records after register: %d", len(list.Items))
+	}
+
+	e.pin("dc-north-2026")
+	ref := attachments.Ref{ClusterID: "kube-system:cluster-1", UID: uid}
+	before := e.requests.Load()
+	err = transfer(&failingWriter{err: boom}, "upload", uid, "up", "--file", e.path("dc-north-2026.pdf"))
+	check("upload", err, "upload", "was committed", "but its output could not be written", "not retried or undone")
+	if n := e.requests.Load() - before; n != 1 {
+		t.Fatalf("upload sent %d requests, want 1", n)
+	}
+	if n := e.store.Attempts(ref); n != 1 {
+		t.Fatalf("upload reached storage %d times, want 1", n)
+	}
+	if _, err := e.store.Committed(context.Background(), ref); err != nil {
+		t.Fatalf("the upload was undone: %v", err)
+	}
+
+	e.recordCommitment("dc-north-2026")
+	before = e.requests.Load()
+	out := e.path("copy.pdf")
+	err = transfer(&failingWriter{err: boom}, "download", uid, "down", "--output", out)
+	check("download", err, "download", "completed", out+" was written", "but its output could not be written")
+	if n := e.requests.Load() - before; n != 1 {
+		t.Fatalf("download sent %d requests, want 1", n)
+	}
+	if got, _ := os.ReadFile(out); !bytes.Equal(got, e.doc) {
+		t.Fatal("the downloaded file was removed or changed")
+	}
+
+	for _, o := range []string{"json", "text"} {
+		_, err = runWith(&failingWriter{err: boom}, "status", "dc-north-2026", "-o", o)
+		check("status "+o, err, "output could not be written")
+		if strings.Contains(err.Error(), "operation") || strings.Contains(err.Error(), "retried") {
+			t.Fatalf("a read-only command claims an operation: %v", err)
+		}
+	}
+
 }

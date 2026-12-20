@@ -544,6 +544,8 @@ konstapel evidence download dc-north-physical-access-2026 --uid "$ATTACHMENT_UID
 
 The `kubectl konstapel evidence` command takes the same commands and flags as `konstapel evidence`. See the [plugin for kubectl](policy-preview.md#plugin-for-kubectl). The attachment scope, the RBAC and the transfer credentials do not change.
 
+If the command cannot write its result to standard output, it exits with status 1 and writes the error to standard error. A closed pipe is one cause. The registration, the upload or the download can succeed before the write fails. The error message then states that the operation completed but its output could not be written. The command does not retry the operation and does not undo it. Use `konstapel evidence status` to read the state.
+
 The plugin does not change the attachment scope or the RBAC. An EvidenceAttachment stays a cluster-scoped resource. The `evidence` commands do not have a namespace flag, and they do not use the namespace of the kubeconfig context. The plugin uses the same roles as the standalone program. It does not add a role or a permission.
 
 The two programs keep the two credentials separate. The Kubernetes API requests use the kubeconfig credentials of the selected context. The transfer requests use only the token in `--token-file`. The commands do not send the kubeconfig credentials to the download service. They do not send the service token to the Kubernetes API.
