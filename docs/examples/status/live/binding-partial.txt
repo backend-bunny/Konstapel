@@ -6,6 +6,8 @@ ComplianceBinding status-cli-audit
     Evidence:  Complete, 1 of 1 attributable
     Outcomes:  pass 1, fail 0
     Expires:   <time> (recorded)
+  Notes:
+    - Limitation: binding has no enforcementEpoch: install the konstapel-binding-enforcement-epoch admission policy, or every edit rotates engine policies
 AssessmentRun status-cli-manual (latestRun): not shown, see the error below
 Error: Forbidden: get AssessmentRun status-cli-manual (latestRun): this needs get on assessmentruns (group compliance.erenius.io, cluster scope): assessmentruns.compliance.erenius.io "status-cli-manual" is forbidden: User "system:serviceaccount:status-cli-ci:status-cli-partial" cannot get resource "assessmentruns" in API group "compliance.erenius.io" at the cluster scope
 Query: INCOMPLETE. 1 required reads failed or were not verified.

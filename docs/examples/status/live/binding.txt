@@ -6,6 +6,8 @@ ComplianceBinding status-cli-audit
     Evidence:  Complete, 1 of 1 attributable
     Outcomes:  pass 1, fail 0
     Expires:   <time> (recorded)
+  Notes:
+    - Limitation: binding has no enforcementEpoch: install the konstapel-binding-enforcement-epoch admission policy, or every edit rotates engine policies
   Historical runs (each run at its own time, not the current evidence):
-    RUN                ROLE       PHASE      EVIDENCE                       OUTCOMES        SCAN           PUBLICATION
-    status-cli-manual  latestRun  Completed  Complete, 1 of 1 attributable  pass 0, fail 1  NotAuthorized  Committed, Available
+    RUN                ROLE       PHASE      EVIDENCE                       OUTCOMES        SCAN          PUBLICATION
+    status-cli-manual  latestRun  Completed  Complete, 1 of 1 attributable  pass 0, fail 1  not recorded  Committed, Available

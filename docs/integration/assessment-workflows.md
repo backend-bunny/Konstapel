@@ -391,15 +391,20 @@ binding started when the namespace had a privileged workload. After the run,
 a workload that is not privileged replaced it. The current evidence shows
 `pass 1`, and the historical run shows `fail 1`.
 
-The test replaces each time
-with `<time>`. It compares the output with the files in
-[`docs/examples/status/live`](../examples/status/live).
+The test cluster does not have the admission policy
+`konstapel-binding-enforcement-epoch`. Because of this, the notes show a
+limitation. The run has no scan record, so the scan is `not recorded`. The
+test replaces each time with `<time>`. It compares the output with the files
+in [`docs/examples/status/live`](../examples/status/live).
 
 The overview, for a caller with the role `konstapel-status-reader`:
 
 ```text
 NAME              CONFIG  BASIS       EVIDENCE                       OUTCOMES        HISTORICAL RUN
 status-cli-audit  ready   continuous  Complete, 1 of 1 attributable  pass 1, fail 0  status-cli-manual
+
+Notes:
+  status-cli-audit: Limitation: binding has no enforcementEpoch: install the konstapel-binding-enforcement-epoch admission policy, or every edit rotates engine policies
 ```
 
 The binding view, for the same caller:
@@ -413,9 +418,11 @@ ComplianceBinding status-cli-audit
     Evidence:  Complete, 1 of 1 attributable
     Outcomes:  pass 1, fail 0
     Expires:   <time> (recorded)
+  Notes:
+    - Limitation: binding has no enforcementEpoch: install the konstapel-binding-enforcement-epoch admission policy, or every edit rotates engine policies
   Historical runs (each run at its own time, not the current evidence):
-    RUN                ROLE       PHASE      EVIDENCE                       OUTCOMES        SCAN           PUBLICATION
-    status-cli-manual  latestRun  Completed  Complete, 1 of 1 attributable  pass 0, fail 1  NotAuthorized  Committed, Available
+    RUN                ROLE       PHASE      EVIDENCE                       OUTCOMES        SCAN          PUBLICATION
+    status-cli-manual  latestRun  Completed  Complete, 1 of 1 attributable  pass 0, fail 1  not recorded  Committed, Available
 ```
 
 The run view, for the same caller:
@@ -427,7 +434,7 @@ AssessmentRun status-cli-manual (historical record, not the current evidence)
   Scope:        Binding
   Evidence:     Complete, 1 of 1 attributable
   Outcomes:     pass 0, fail 1
-  Scan:         NotAuthorized
+  Scan:         not recorded
   Publication:  Committed, Available
 This view does not show whether a run is the current basis of its binding. Use the binding view for that.
 ```
@@ -446,6 +453,8 @@ ComplianceBinding status-cli-audit
     Evidence:  Complete, 1 of 1 attributable
     Outcomes:  pass 1, fail 0
     Expires:   <time> (recorded)
+  Notes:
+    - Limitation: binding has no enforcementEpoch: install the konstapel-binding-enforcement-epoch admission policy, or every edit rotates engine policies
 AssessmentRun status-cli-manual (latestRun): not shown, see the error below
 Error: Forbidden: get AssessmentRun status-cli-manual (latestRun): this needs get on assessmentruns (group compliance.erenius.io, cluster scope): assessmentruns.compliance.erenius.io "status-cli-manual" is forbidden: User "system:serviceaccount:status-cli-ci:status-cli-partial" cannot get resource "assessmentruns" in API group "compliance.erenius.io" at the cluster scope
 Query: INCOMPLETE. 1 required reads failed or were not verified.

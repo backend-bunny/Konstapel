@@ -4,6 +4,6 @@ AssessmentRun status-cli-manual (historical record, not the current evidence)
   Scope:        Binding
   Evidence:     Complete, 1 of 1 attributable
   Outcomes:     pass 0, fail 1
-  Scan:         NotAuthorized
+  Scan:         not recorded
   Publication:  Committed, Available
 This view does not show whether a run is the current basis of its binding. Use the binding view for that.
