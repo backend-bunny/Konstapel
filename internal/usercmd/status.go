@@ -51,7 +51,8 @@ Flags: --kubeconfig, --context, --request-timeout, --query-timeout, --limit,
 --format text|json, --verbose (text only).
 
 The overview reads at most --limit bindings (default 5000, positive) within
---query-timeout (default 2m) for all pages. Each request keeps its
+--query-timeout (default 2m). This total limit bounds the full overview
+query, including all pages and any client retries. Each request keeps its
 --request-timeout within the remaining budget. If the limit or the deadline
 stops the read before the last page, the report keeps the bindings read, is
 incomplete and the exit status is 1. The named views ignore both flags.

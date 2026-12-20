@@ -172,9 +172,11 @@ It does not send a request to a provider and does not download evidence.
 The `status` overview has two more limits. The `--limit` flag is the maximum
 number of bindings to read. The value must be positive. The default is 5000.
 
-The `--query-timeout` flag is the total time limit for all pages. The default
-is 2 minutes. Each request keeps its `--request-timeout`, but it cannot
-continue after the total time limit. The two limits do not apply to the named
+The `--query-timeout` flag is the total time limit for the full overview
+query. The limit includes all pages and each retry of the Kubernetes client.
+The default is 2 minutes. The `--request-timeout` flag is the limit for one
+request. Each request can use only the time that remains of the total time
+limit. The two limits do not apply to the named
 views.
 
 If the limit or the total time limit stops the command before the last
