@@ -485,7 +485,9 @@ that selects all seven 0.2.0 checks, with an Audit binding. Its digest is a
 placeholder until 0.2.0 is published and verified. A test keeps its policy
 list equal to the 0.2.0 definition. Do not use it to replace an enforcing
 binding in place: new identities do not inherit the old readiness. Use the
-[staged migration](#migrating-to-020) instead.
+[staged migration](#migrating-to-020) instead. After the release, the
+[consumer walkthrough](../policy-bundles.md#hardening-020-consumer-walkthrough)
+uses the profile of this example with the published digest.
 
 **Retained runs are unchanged.** A retained package replays only against its
 own frozen content, which is the frozen OCI member or the vendored content
