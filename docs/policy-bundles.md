@@ -1069,19 +1069,27 @@ The changes to the component definition changed the content digest.
 
 **Candidate freeze (2026-12-19), superseded.** Task 4.2 of the
 `expand-workload-policy-bundles` change froze the earlier content bytes at
-`main` `6efce05`. That freeze gave the content digest `sha256:0879ce710f8eb9a8ce45e38fefd9811088aed1ee569b634114397fe51b84e67a`, 11 passed
-test files, the manifest digest `sha256:bd654b8ab6bbda10696d99b9c78f00c630f585d378a30a58ff3015c7f18b72a2` and the layer digest `sha256:44452908dd47793200951b0baabb627e234fe18bb17997307010d2d14bf62e4b`.
+`main` `6efce05`. That freeze gave 11 passed test files and these digests:
+
+- content `sha256:0879ce710f8eb9a8ce45e38fefd9811088aed1ee569b634114397fe51b84e67a`
+- manifest `sha256:bd654b8ab6bbda10696d99b9c78f00c630f585d378a30a58ff3015c7f18b72a2`
+- layer `sha256:44452908dd47793200951b0baabb627e234fe18bb17997307010d2d14bf62e4b`
+
 On 2026-12-20 the OSCAL review changed the component definition. Thus that
 freeze is not evidence for the current content. Do not use it as a release
 input.
 
 **Content after the OSCAL review (2026-12-20).** The results are these:
 
-- `TestReleaseRehearsalHostIsolation` built the pinned content digest from the changed
-  files. This page, [host isolation](integration/host-isolation.md#release-preparation) and the
-  rehearsal use the same content digest.
+- `TestReleaseRehearsalHostIsolation` built the pinned content digest from the
+  changed files. This page,
+  [host isolation](integration/host-isolation.md#release-preparation) and
+  the rehearsal use the same content digest.
 - `task bundles:package` on a branch commit of the change built the bundle. The
-  manifest digest was `sha256:e915c8ed78fd37c23045e649b34040926ebd27226c2edcde890f92e0578a9650` and the layer digest was `sha256:614b822c1c5bcb08ee359beca014e82d7c645210030c2289479e63e5388520ba`.
+  manifest digest was
+  `sha256:e915c8ed78fd37c23045e649b34040926ebd27226c2edcde890f92e0578a9650`
+  and the layer digest was
+  `sha256:614b822c1c5bcb08ee359beca014e82d7c645210030c2289479e63e5388520ba`.
   These digests are not release pins, because they depend on the source
   commit and its time.
 - `bundlerelease verify` and `freeze` accept only a commit on `main`. Thus
@@ -1267,19 +1275,27 @@ The changes to the component definition changed the content digest.
 
 **Candidate freeze (2026-12-19), superseded.** Task 4.2 of the
 `expand-workload-policy-bundles` change froze the earlier content bytes at
-`main` `6efce05`. That freeze gave the content digest `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`, 4 passed
-test files, the manifest digest `sha256:97c3a95d59d62cb45f623892ce45672142edf0832c82c2a1647ae1620a961252` and the layer digest `sha256:c0e4fe8ead562fd12a86a750641294259d6b9863957020e953b496ff2340a53e`.
+`main` `6efce05`. That freeze gave 4 passed test files and these digests:
+
+- content `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`
+- manifest `sha256:97c3a95d59d62cb45f623892ce45672142edf0832c82c2a1647ae1620a961252`
+- layer `sha256:c0e4fe8ead562fd12a86a750641294259d6b9863957020e953b496ff2340a53e`
+
 On 2026-12-20 the OSCAL review changed the component definition. Thus that
 freeze is not evidence for the current content. Do not use it as a release
 input.
 
 **Content after the OSCAL review (2026-12-20).** The results are these:
 
-- `TestReleaseRehearsalImageSources` built the pinned content digest from the changed
-  files. This page, [image-source checks](integration/image-sources.md#release-preparation) and the
-  rehearsal use the same content digest.
+- `TestReleaseRehearsalImageSources` built the pinned content digest from the
+  changed files. This page,
+  [image-source checks](integration/image-sources.md#release-preparation)
+  and the rehearsal use the same content digest.
 - `task bundles:package` on a branch commit of the change built the bundle. The
-  manifest digest was `sha256:1fd8704dff6e95c4e309eeb8ecf132c262477f22fb271f6d5fb03abe4853077c` and the layer digest was `sha256:0543d92f13a5160cd381bdf5ad7569cdb9ab505d24ed01dcef59e3cbe4700f62`.
+  manifest digest was
+  `sha256:1fd8704dff6e95c4e309eeb8ecf132c262477f22fb271f6d5fb03abe4853077c`
+  and the layer digest was
+  `sha256:0543d92f13a5160cd381bdf5ad7569cdb9ab505d24ed01dcef59e3cbe4700f62`.
   These digests are not release pins, because they depend on the source
   commit and its time.
 - `bundlerelease verify` and `freeze` accept only a commit on `main`. Thus
