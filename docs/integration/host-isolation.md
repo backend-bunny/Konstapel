@@ -98,7 +98,9 @@ change the selector of the binding. Alternatively, use the
 
 **Evidence and enforcement.** The OSCAL result of a check comes from the
 Kyverno background policy report in the frozen capture of an assessment run.
-Only the namespaces that the binding selects are in scope. The mode `Deny`
+Only the namespaces that the binding selects are in scope.
+
+The mode `Deny`
 enforces the binding at admission, but a rejection is not evidence. A
 background result does not show that admission rejected a workload or will
 reject it. The engine filters above apply to admission. The live tests do not
@@ -108,7 +110,9 @@ examine the namespaces that the default filters exclude.
 `exceptions.allowedValues` and `exceptions.allowedImages` references without
 change. Only a Kyverno `PolicyException` that an administrator creates
 outside Konstapel can supply values for them. The content itself allows no
-path, port, image or namespace. Konstapel does not render these references
+path, port, image or namespace.
+
+Konstapel does not render these references
 and does not create a `PolicyException`. The native exception grants of
 Konstapel are not available for these checks. They wait for upstream Kyverno,
 as for the [Linux hardening checks](linux-hardening.md), and each check keeps
@@ -240,7 +244,9 @@ the released `konstapel-linux-hardening` versions pin keep their bytes.
 The component definition maps each check to statements of the pinned NIST
 SP 800-53 Rev 5.2.0 catalog. Each control is in the Moderate baseline that
 the bundle selects. A check never maps to a whole control. Each mapping is
-partial, configuration level evidence. On 2026-12-20 the owner confirmed
+partial, configuration level evidence.
+
+On 2026-12-20 the owner accepted
 each mapping after a review of the exact statement text. Refer to the
 [OSCAL mapping review](../../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md).
 A test compares each mapped statement with the reviewed catalog text.
@@ -255,9 +261,9 @@ A test compares each mapped statement with the reviewed catalog text.
 
 The reasons for the mappings are:
 
-- `ac-6_smt` (least privilege): a shared host process namespace, a shared
-  host IPC namespace or a `hostPath` volume gives a process more access to the
-  node than the Pod needs. A prohibition of the host network namespace
+- `ac-6_smt` (least privilege): a shared host process namespace gives a
+  process more access to the node than the Pod needs. A shared host IPC
+  namespace and a `hostPath` volume do the same. A prohibition of the host network namespace
   decreases the access of the workload to the network facilities of the host.
   Each check removes one access path. The mapping does not prove least
   privilege. `disallow-host-network` does not prevent the capture of network
@@ -268,7 +274,8 @@ The reasons for the mappings are:
   organization established an adequate baseline (`cm-6_smt.a`).
 - `cm-7_smt.b` (prohibit or restrict functions and ports): the mapping
   applies only when the organization lists the use in its value of the
-  parameter `cm-7_prm_2`. The checks do not read or verify that value.
+  parameter `cm-7_prm_2`. The checks do not read that value, and they do
+  not show that the organization assigned it.
   `disallow-host-ports` covers only the `hostPort` field. A workload with
   `hostNetwork: true` can use node ports without a `hostPort` field.
   `disallow-host-network` supports a prohibition of the host network
@@ -319,7 +326,7 @@ control.
   validation, which resolves each control and statement in the packaged
   catalog and Moderate profile.
 - Each mapped statement ID is a part of the pinned catalog. It belongs to
-  the mapped control and has the text that the owner confirmed. Each mapped
+  the mapped control and has the text that the owner accepted. Each mapped
   control is in the Moderate profile. The mapping set equals the approved
   set. The rationales state the limits of the evidence.
 - The mappings equal the reviewed table. The shared validation rejects six

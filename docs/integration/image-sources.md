@@ -156,7 +156,9 @@ evaluation in that namespace (see the engine filters above).
 
 **Evidence and enforcement.** The OSCAL result of a check comes from the
 Kyverno background policy report in the frozen capture of an assessment run.
-Only the namespaces that the binding selects are in scope. The mode `Deny`
+Only the namespaces that the binding selects are in scope.
+
+The mode `Deny`
 enforces the binding at admission, but a rejection is not evidence. A
 background result does not show that admission rejected a workload or will
 reject it. The engine filters above apply to admission. The live tests do not
@@ -166,6 +168,7 @@ examine the namespaces that the default filters exclude.
 `exceptions.allowedImages` reference without change. Only a Kyverno
 `PolicyException` that an administrator creates outside Konstapel can supply
 images for it. The content itself allows no image, registry or namespace.
+
 Konstapel does not render this reference and does not create a
 `PolicyException`. The native exception grants of Konstapel are not available
 for these checks. They wait for upstream Kyverno, as for the
@@ -270,7 +273,9 @@ the released `konstapel-linux-hardening` versions pin keep their bytes.
 The component definition maps each check to statements of the pinned NIST
 SP 800-53 Rev 5.2.0 catalog. Each control is in the Moderate baseline that
 the bundle selects. A check never maps to a whole control. Each mapping is
-partial, configuration level evidence. On 2026-12-20 the owner confirmed
+partial, configuration level evidence.
+
+On 2026-12-20 the owner accepted
 each mapping after a review of the exact statement text. Refer to the
 [OSCAL mapping review](../../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md).
 A test compares each mapped statement with the reviewed catalog text.
@@ -291,9 +296,10 @@ The reasons for the mappings are:
 - `cm-7_smt.b` (restrict the use of software): the registry check restricts
   the use of images to approved registries. The mapping applies only when the
   organization lists software from other registries in its value of the
-  parameter `cm-7_prm_2`. The check does not read or verify that value. An
-  allowed registry does not show that each image in it is authorized. A
-  digest does not restrict which software is allowed. Thus the digest check
+  parameter `cm-7_prm_2`. The check does not read that value, and it does
+  not show that the organization assigned it. An allowed registry does not
+  show that the organization authorized each image in it. A digest does not
+  restrict which software the organization allows. Thus the digest check
   has no mapping to this statement.
 
 A digest gives an immutable reference. It is not a signature verification,
@@ -303,7 +309,9 @@ vulnerability status.
 The component definition sets no organization-defined parameter. The
 component definition does not map a check to AC-6, SI-7, SI-7(1), CM-7(2),
 CM-7(5) or SR-11. The review found no supported reason for these mappings
-from these checks. The review also found no supported reason for SI-7(6),
+from these checks.
+
+The review also found no supported reason for SI-7(6),
 SI-7(15), CM-14 or CM-7(4). These four controls are also outside the
 Moderate baseline that this bundle selects. That fact applies to this
 baseline only. It does not prohibit a mapping in a different baseline that
@@ -437,7 +445,7 @@ sha256sum -c content/image-sources/SHA256SUMS
   empty or malformed allowlist gives an error. The digest check accepts no
   parameter.
 - Each mapped statement ID is a part of the pinned catalog. It belongs to
-  the mapped control and has the text that the owner confirmed. Each mapped
+  the mapped control and has the text that the owner accepted. Each mapped
   control is in the Moderate profile. The mapping set equals the approved
   set. The rationales state the limits of the evidence.
 - The mappings equal the reviewed table. The shared validation rejects six
