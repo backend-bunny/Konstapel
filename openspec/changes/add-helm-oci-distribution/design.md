@@ -348,6 +348,12 @@ image recipes, dependency/tool locks, acceptance helpers, version/release inputs
 and CI changes must trigger the tests. Unknown changed paths run the suite rather
 than silently opting out. Bot-created release PRs must receive the same checks
 through explicit dispatch where GitHub token-trigger rules require it.
+GitHub holds the `pull_request` runs of a PR that GITHUB_TOKEN updates and ignores
+the check runs of a `workflow_dispatch` run for the PR's required checks. Without
+the automation App, the dispatched `test` run therefore ends with a
+`bot-pr-checks` job that reports its `checks` and `acceptance` results as check
+runs of the same names on the tested commit, only for trusted same-repository bot
+branches and PRs, and fails when GitHub does not count them (task 6.5.1).
 
 PR acceptance builds the image and packages from the tested revision, loads them
 into test-owned infrastructure, and needs no production registry writes or

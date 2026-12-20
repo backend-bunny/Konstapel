@@ -1036,8 +1036,10 @@ succeeded:
    install commands pull the frozen archives.
 
 Until the automation App is configured, release-please PR runs are held at
-approval required, so a maintainer must approve them before the PR's checks
-start ([Releases](releases.md#automation-app)).
+approval required. The dispatched `test` run then reports the required `checks`
+and `acceptance` checks on the PR head
+([Releases](releases.md#bot-pull-requests)); a maintainer can still approve the
+held runs ([Releases](releases.md#automation-app)).
 
 If any step fails, the workflow stops before reporting the charts released.
 Resume it with the tag, as described in [Releases](releases.md). The

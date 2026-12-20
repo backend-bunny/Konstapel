@@ -220,3 +220,34 @@ jobs:
           SCOPE_STEPS: ${{ needs.acceptance-scope.outputs.steps }}
           LEGACY_REQUIRED: ${{ needs.acceptance-scope.outputs.legacy-required }}
         run: bash scripts/ci/acceptance-gate.sh | tee -a "$GITHUB_STEP_SUMMARY"
+  bot-pr-checks:
+    # GitHub holds the pull_request runs of a PR that GITHUB_TOKEN opened or
+    # updated, and it ignores the check runs of this dispatched run for the
+    # PR's required checks. For the bot branches only, this job reports the
+    # results of `checks` and `acceptance` as check runs of the same names on
+    # the tested commit (scripts/ci/bot-pr-checks.py, docs/releases.md).
+    # Same-repository branches only: a fork cannot dispatch a workflow.
+    needs: [checks, acceptance]
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' &&
+      (startsWith(github.ref, 'refs/heads/release-please--branches--main--') ||
+      github.ref == 'refs/heads/chore/image-lock-refresh' ||
+      github.ref == 'refs/heads/chore/nix-vendor-hash')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+      checks: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The documentation lint needs the merge base with main.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Report the required checks to the bot PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
+        run: python3 -I scripts/ci/bot-pr-checks.py

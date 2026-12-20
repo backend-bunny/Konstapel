@@ -70,15 +70,11 @@ it is configured. Otherwise release-please falls back to `GITHUB_TOKEN`, and the
 repository must allow GitHub Actions to create PRs.
 
 With the `GITHUB_TOKEN` fallback, GitHub holds the `pull_request` runs of the
-release PR at **Approval required** (`action_required`). Release-please also
-dispatches `test` and `image` on the release branch. Those dispatched runs report
-on the PR head commit.
-
-GitHub does not count `workflow_dispatch` runs toward the required `checks` and
-`acceptance` gates of the PR. The release PR therefore shows no checks and stays
-blocked until a maintainer approves the held `test` and `image` runs for the
-current head commit. Merge only once their checks pass. Do not substitute
-main-branch runs or the dispatched runs for them.
+release PR at **Approval required** (`action_required`). Release-please then
+dispatches `test` and `image` on the release branch. The dispatched `test` run
+reports the required `checks` and `acceptance` checks on the head commit of the
+PR. Refer to [bot pull requests](#bot-pull-requests). Merge only when both checks
+pass. Do not use main-branch runs in place of them.
 
 To retry image publication for an existing release, run the `publish` workflow
 on `main` with its `tag` input set to `vX.Y.Z`. The workflow verifies the version,
@@ -90,6 +86,63 @@ be published through this gate.
 If you re-run the failed jobs in the original release-please workflow, you also
 retry the release notes update. If you re-run release-please from scratch after a
 release already exists, it may only update the next release PR.
+
+## Bot pull requests
+
+Three workflows open PRs: `release-please`, `lock-refresh` and
+`nix-vendor-hash`. Without the [automation App](#automation-app), they use
+`GITHUB_TOKEN`. GitHub then holds the `pull_request` runs of the PR at
+**Approval required**. Each workflow dispatches `test` on its PR branch. But
+GitHub ignores the check runs of a `workflow_dispatch` run for the required
+checks of a PR. Thus the dispatched run alone does not attach the required
+checks.
+
+The last job of the `test` workflow, `bot-pr-checks`, attaches them. It runs only
+for a `workflow_dispatch` run on one of these branches:
+
+- `release-please--branches--main--*`
+- `chore/image-lock-refresh`
+- `chore/nix-vendor-hash`
+
+The job runs `scripts/ci/bot-pr-checks.py`. The script reports only when all of
+these conditions are true:
+
+- Exactly one open PR goes from the branch into `main`.
+- The PR comes from this repository, not from a fork.
+- `github-actions[bot]` opened the PR.
+- The head commit of the PR is the tested commit.
+- The PR has no approved `test` run of its own for that commit.
+
+The script then creates the check runs `checks` and `acceptance` on the tested
+commit. Each check run gets the result of the job with the same name in the
+dispatched run. Only `success` passes. A failed, cancelled or skipped job gives a
+check that does not pass. The script also does the two steps of `checks` that
+run only for pull requests: the Conventional Commit title check and the strict
+documentation lint. If one of these steps fails, the `checks` check run fails.
+
+A check run that a job creates with `GITHUB_TOKEN` goes into an existing GitHub
+Actions check suite of the commit. GitHub counts it for the PR only when that
+suite belongs to a held `pull_request` run. The script makes sure of this. If
+GitHub puts a check run into a different suite, the job fails. A maintainer must
+then approve the held runs.
+
+When the bot pushes a new head commit, the bot workflow dispatches `test` again.
+The new run reports on the new commit. A dispatched run for an old head commit
+reports nothing. GitHub uses the most recent check run of a name, so a later run
+replaces the result of an earlier run on the same commit.
+
+The held `pull_request` runs stay unapproved. A maintainer can approve them. The
+`test` run of the PR then reports a newer result for the same checks. A
+dispatched run that ends after the approval does not report. GitHub marks a run
+that waits for approval for more than 30 days as failed. The script then stops
+the reports until the bot updates the PR again.
+
+Only a user with write access can dispatch a workflow or push to these branches.
+A fork cannot do either. No workflow uses `pull_request_target`. The
+`bot-pr-checks` job has `checks: write` and no other write permission.
+
+A user with write access can change the workflows on a branch. This is also true for an
+ordinary PR. Thus the job gives no new permission to a user.
 
 ## Automation App
 
