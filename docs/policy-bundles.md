@@ -119,8 +119,10 @@ official one. It differs only in who publishes and signs it.
 > **Status.** Planned. The `enable-independent-bundle-authoring` change
 > allocates the new versions in this table. Konstapel implements the strict
 > parsers of the descriptor format v2 and the source definition. It also
-> reads and writes Kyverno capture payload 4 in a provisional shape. No
-> release reads or writes a new format.
+> implements the schema subset of the parameter contract
+> ([Parameter contract v1](#parameter-contract-v1)). It reads and writes
+> Kyverno capture payload 4 in a provisional shape. No release reads or writes
+> a new format.
 
 > **0.7.0 blocker.** The runtime refuses a format v2 descriptor. The owner holds 0.7.0 until
 > the change passes its acceptance gates.
@@ -183,6 +185,224 @@ released version.
 | Supporting evidence context | `supporting-evidence/context.json` `version` | `konstapel.io/supporting-evidence-context/v1` | `konstapel.io/supporting-evidence-context/v2` | 4.2 |
 | OSCAL profile selection semantics | coverage baseline `semantics` | `konstapel.io/oscal-profile-selection/v1` | `konstapel.io/oscal-profile-selection/v2` | 4.2 |
 | Preview report | preview `schemaVersion` | 1 | 2 | 3.3 |
+
+## Parameter contract v1
+
+> **Status.** Partial. Konstapel implements the schema subset and the limits
+> of `konstapel.policy.parameters/v1` in `internal/bundle/parameters`
+> (task 2.1). Content validation uses them for a format v2 descriptor.
+> Planned: defaults and canonical values (task 2.2), and the
+> `variables.params` rendering (task 2.3). No release reads or writes this
+> contract.
+
+A bundle declares the parameters of a policy in a JSON Schema document. The
+contract accepts only a closed subset of JSON Schema 2020-12. A schema that
+uses a keyword outside the subset fails validation. Konstapel does not ignore
+an unknown keyword. Konstapel does not load a schema from a different file or
+from the network.
+
+### Example schema
+
+This schema declares an array of label requirements. Each requirement has a
+label key and a list of allowed values. The `settings` object shows nested
+defaults.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Required workload labels",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["labels"],
+  "properties": {
+    "labels": {
+      "description": "Each entry names a label key and the values that it may have.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/labelRequirement" }
+    },
+    "settings": {
+      "$ref": "#/$defs/settings",
+      "default": {}
+    }
+  },
+  "$defs": {
+    "labelKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+    },
+    "labelRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "allowedValues"],
+      "properties": {
+        "key": { "$ref": "#/$defs/labelKey" },
+        "allowedValues": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "type": "string", "maxLength": 63 }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minimumReplicas": { "type": "integer", "minimum": 1, "maximum": 100, "default": 2 },
+        "allowedTeams": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["platform", "payments", "search"] },
+          "default": ["platform"]
+        },
+        "enforce": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}
+```
+
+### Supported subset
+
+| Keyword | Schema | Rule |
+| --- | --- | --- |
+| `type` | all | Required. One of `object`, `array`, `string`, `integer` and `boolean`. |
+| `$schema` | root | Optional. The value must be `https://json-schema.org/draft/2020-12/schema`. |
+| `$defs` | root | Named schemas. A name matches `^[A-Za-z][A-Za-z0-9_.-]*$` and has at most 64 bytes. |
+| `$ref` | property, `items` | Only `#/$defs/<name>`. Only `title`, `description`, `default` and `examples` can be next to it. |
+| `properties` | object | Required. A property name must not be empty. |
+| `additionalProperties` | object | Required. The value must be `false`. |
+| `required` | object | Names from `properties`, each name one time. |
+| `items` | array | Required. One schema for all items. |
+| `minItems`, `maxItems` | array | 0 to 256. |
+| `uniqueItems` | array | A duplicate item fails. Konstapel does not remove duplicates. |
+| `minLength`, `maxLength` | string | 0 to 4096 Unicode code points. |
+| `pattern` | string | Go RE2 syntax. Refer to the pattern rules below. |
+| `minimum`, `maximum` | integer | Signed 64-bit integers. The limit value is valid. |
+| `enum`, `const` | string, integer, boolean | Use one of the two. Each value must obey the other keywords of the schema. |
+| `default` | all | Task 2.2 checks and applies defaults. |
+| `title`, `description`, `examples` | all | Annotations. Konstapel does not check `examples`. |
+
+These rules also apply:
+
+- The root schema is an object schema. It cannot be a `$ref`.
+- An object accepts only the properties that its schema declares. A
+  parameter object with a different property fails.
+- The contract has no null value and no floating-point number. A number with
+  a fraction or an exponent fails. This rule includes `1.0`.
+- A keyword applies only to its type. For example, `pattern` in an integer
+  schema fails.
+- These keywords fail: `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`,
+  `else`, `format`, `patternProperties`, `propertyNames`, `prefixItems`,
+  `contains`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `$id`,
+  `$anchor` and `$comment`. Each other unknown keyword also fails.
+- A reference must not make a cycle. Konstapel expands each reference in
+  place. Then it applies the limits to the expanded schema.
+- A constraint must have a valid value. For example, a `minItems` value that
+  is more than the `maxItems` value fails.
+- A schema and a parameter document must not repeat a member name. Invalid
+  UTF-8 fails. An escaped UTF-16 surrogate without its pair also fails.
+
+Konstapel compiles a pattern with the Go `regexp` package (RE2). This syntax
+is not the ECMA-262 syntax that JSON Schema specifies. Lookaround and
+backreferences fail.
+
+A pattern is not anchored. Use `^` and `$` to match the full string. In RE2, `\d`, `\s` and `\w` match only ASCII characters. The
+dot does not match a newline.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| Schema document | 65536 bytes |
+| Parameter document of one policy | 65536 bytes |
+| Nesting of objects and arrays in a value | 8 levels (the root object is level 1) |
+| Members of an object | 128 (properties, `$defs` names and parameter members) |
+| Items of an array | 256 (parameter arrays, `enum` and `examples`) |
+| String | 4096 UTF-8 bytes, member names included |
+| Expanded schema | 4096 schema nodes after `$ref` expansion |
+| Pattern | 512 bytes and 1024 compiled RE2 instructions |
+| JSON nesting of a schema document | 32 levels |
+| Problems in one error | 16 |
+
+A schema can make a limit smaller with `maxItems`, `maxLength`, `minimum` or
+`maximum`. A schema cannot make a limit larger. Task 2.2 applies the
+65536-byte limit to the effective parameters also. A different limit needs a
+new contract version.
+
+Konstapel checks each limit before the work that the limit controls. It
+checks the size before it decodes a document. It checks the nesting and the
+member counts while it decodes. It checks the pattern size before it compiles
+the pattern. It stops the reference expansion at the node limit.
+
+### Errors
+
+Each error gives the location of each problem as a JSON Pointer. `(root)` is
+the root. A schema error gives a location in the schema document. A
+parameter error gives a location in the parameter value. Konstapel reports
+at most 16 problems in a fixed order. The same input always gives the same
+error.
+
+The schema errors that follow are examples. Each example shows the error
+first and then the correction.
+
+```text
+parameter schema /properties/mode/oneOf: keyword "oneOf" is not supported by konstapel.policy.parameters/v1; keywords for type string are const, default, description, enum, examples, maxLength, minLength, pattern, title, type
+```
+
+Use `enum` for a list of allowed values.
+
+```text
+parameter schema /properties/settings: an object schema must declare "additionalProperties": false; objects are closed in konstapel.policy.parameters/v1
+```
+
+Add `"additionalProperties": false` and declare each property.
+
+```text
+parameter schema /properties/ratio/type: type "number" is not supported; use "integer": konstapel.policy.parameters/v1 has no floating-point numbers
+```
+
+Use an integer, for example a percentage.
+
+```text
+parameter schema /properties/labels/items/$ref: remote reference "https://example.com/label.json" is not allowed; copy the schema into $defs and use "#/$defs/<name>"
+```
+
+Copy the schema into `$defs` and reference it with `#/$defs/<name>`.
+
+```text
+parameter schema /$defs/node: recursive reference #/$defs/node -> #/$defs/node; konstapel.policy.parameters/v1 refuses recursive schemas
+```
+
+Remove the cycle. Declare each nesting level as a separate schema.
+
+```text
+parameter schema /properties/labels/maxItems: maxItems 1000 is more than the limit of 256 in konstapel.policy.parameters/v1; a schema can only narrow a limit
+```
+
+Use a value of 256 or less.
+
+```text
+parameter schema /properties/key/pattern: the pattern is not valid Go RE2 syntax (lookaround and backreferences are not supported): error parsing regexp: invalid or unsupported Perl syntax: `(?!`
+```
+
+Write the pattern without lookaround.
+
+The parameter errors that follow use the example schema.
+
+```text
+parameters /labels/0: property "values" is not declared; declared properties: "allowedValues", "key"
+parameters /labels/1/key: "Bad Key" does not match the pattern "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+parameters /settings/minimumReplicas: null is not allowed; omit an optional property instead
+parameters /settings/minimumReplicas: number 1.5 is not an integer; konstapel.policy.parameters/v1 supports only integers
+parameters /settings: duplicate member "enforce"
+parameters (root): required property "labels" is missing
+```
 
 ## Deterministic builds
 

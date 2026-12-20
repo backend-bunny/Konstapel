@@ -1,5 +1,7 @@
 package bundle
 
+import "github.com/backend-bunny/Konstapel/internal/bundle/parameters"
+
 // Format identifiers of independent bundle authoring
 // (enable-independent-bundle-authoring task 1.1). The allocation, with the
 // owner task of each format and the evidence formats that change with it,
@@ -18,8 +20,9 @@ const (
 	// their injection as variables.params (task 2.3). A format v2
 	// descriptor and a source definition name it in parameterContract. It
 	// replaces no v1 meaning: a v1 parameterSchema stays a plain JSON
-	// Schema that the typed-parameter path reads.
-	ParameterContractV1 = "konstapel.policy.parameters/v1"
+	// Schema that the typed-parameter path reads. Package
+	// internal/bundle/parameters implements it.
+	ParameterContractV1 = parameters.ContractV1
 
 	// ProjectFormatV1 is the source definition (bundle.yaml) of an
 	// independent bundle project (internal/bundle/project).

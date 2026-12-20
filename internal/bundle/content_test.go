@@ -121,6 +121,38 @@ func TestContentRejections(t *testing.T) {
 	}
 }
 
+// A descriptor under the generic parameter contract compiles its parameter
+// schemas with the closed subset of internal/bundle/parameters; the v1
+// typed-parameter compiler would accept oneOf.
+func TestContentParameterContractV1(t *testing.T) {
+	const schema = "content/schemas/parameters.json"
+	for name, tc := range map[string]struct {
+		contract, doc, want string
+	}{
+		"subset":          {ParameterContractV1, `{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","minimum":1}}}`, ""},
+		"outside subset":  {ParameterContractV1, `{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","oneOf":[]}}}`, `parameter schema /properties/n/oneOf: keyword "oneOf" is not supported`},
+		"open object":     {ParameterContractV1, `{"type":"object","properties":{}}`, `"additionalProperties": false`},
+		"v1 typed schema": {"", `{"type":"object","properties":{"n":{"type":"integer","oneOf":[{"minimum":1}]}}}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, files := officialPayload(t)
+			d.ParameterContract = tc.contract
+			d.Policies[0].ParameterSchema = schema
+			files[schema] = &fstest.MapFile{Data: []byte(tc.doc)}
+			err := ValidateContent(d, files)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want an error containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestDuplicateKeyScanner(t *testing.T) {
 	for in, ok := range map[string]bool{
 		`{"a":1,"b":{"a":2},"c":[{"a":1},{"a":2}]}`: true,
