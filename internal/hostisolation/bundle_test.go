@@ -27,14 +27,15 @@ const (
 	vendoredDigest = "39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71"
 )
 
-// wantMappings is the reviewed design of the partial mappings, written out
-// so that a broader or narrower mapping fails here: control -> statement ->
-// rules. Each statement is a catalog statement of the pinned NIST Rev 5
-// catalog, and each control is in the Moderate baseline.
+// wantMappings is the owner-confirmed design of the partial mappings
+// (2026-12-20), written out so that a broader or narrower mapping fails here:
+// control -> statement -> rules. Each statement is a catalog statement of the
+// pinned NIST Rev 5.2.0 catalog (catalog_test.go), and each control is in the
+// Moderate baseline.
 var wantMappings = map[string]map[string][]string{
-	"ac-6": {"ac-6_smt": {"disallow-host-ipc", "disallow-host-path", "disallow-host-pid"}},
+	"ac-6": {"ac-6_smt": {"disallow-host-ipc", "disallow-host-network", "disallow-host-path", "disallow-host-pid"}},
 	"cm-6": {"cm-6_smt.b": {"disallow-host-ipc", "disallow-host-network", "disallow-host-path", "disallow-host-pid", "disallow-host-ports"}},
-	"cm-7": {"cm-7_smt.b": {"disallow-host-ports"}},
+	"cm-7": {"cm-7_smt.b": {"disallow-host-network", "disallow-host-ports"}},
 }
 
 func buildHostBundle(t *testing.T) (*bundle.Archive, fstest.MapFS) {
@@ -199,10 +200,17 @@ func TestBundleMappings(t *testing.T) {
 				got[m.ControlID] = map[string][]string{}
 			}
 			got[m.ControlID][m.StatementID] = append(got[m.ControlID][m.StatementID], rule)
-			for _, want := range []string{"Partial ", "technical evidence", "Windows", "does not establish full"} {
+			for _, want := range []string{"Partial ", "technical evidence", "Windows", "does not establish full",
+				"background policy report", "ComplianceBinding selects", "resourceFilters", "does not show admission enforcement",
+				"not proof that the organization established an adequate baseline", "PolicyException"} {
 				if !strings.Contains(m.Rationale, want) {
 					t.Errorf("rule %s rationale lacks %q: %s", rule, want, m.Rationale)
 				}
+			}
+			// A CM-7 mapping holds only under the organization's parameter
+			// assignment; the rationale keeps that condition visible.
+			if m.StatementID == "cm-7_smt.b" && (!strings.Contains(m.Rationale, "cm-7_prm_2") || !strings.Contains(m.Rationale, "does not verify")) {
+				t.Errorf("rule %s rationale does not state the cm-7_prm_2 condition: %s", rule, m.Rationale)
 			}
 		}
 	}

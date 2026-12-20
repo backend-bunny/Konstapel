@@ -3,10 +3,10 @@
     "uuid": "31bdd7b9-2c63-534b-b426-391a47c30064",
     "metadata": {
       "title": "Konstapel host isolation bundle",
-      "last-modified": "2026-12-18T00:00:00Z",
+      "last-modified": "2026-12-20T00:00:00Z",
       "version": "1.0.0",
       "oscal-version": "1.1.3",
-      "remarks": "Five single-validation host-isolation checks (expand-workload-policy-bundles, task 2.2). The mappings are partial, configuration-level evidence at the statements AC-6 ac-6_smt, CM-6 cm-6_smt.b and CM-7 cm-7_smt.b. They follow the reviewed text of the pinned NIST SP 800-53 Rev 5 catalog, and every control is in the Moderate baseline. The checks are independent and map separately, so the number of checks is not control credit."
+      "remarks": "Five single-validation host-isolation checks (expand-workload-policy-bundles, task 2.2). The mappings are partial, configuration-level evidence at the statements AC-6 ac-6_smt, CM-6 cm-6_smt.b and CM-7 cm-7_smt.b of the pinned NIST SP 800-53 Rev 5.2.0 catalog. The owner confirmed each mapping on 2026-12-20 after a review of the exact statement text. Every mapped control is in the Moderate baseline that this bundle selects. The definition sets no organization-defined parameter: CM-6 b is evidence that a selected setting is implemented, not proof that the organization established an adequate baseline, and each CM-7 b mapping applies only when the organization lists the function or port use in cm-7_prm_2. The checks are independent and map separately, so the number of checks is not control credit."
     },
     "components": [
       {
@@ -24,7 +24,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial CM-6 technical evidence: requires spec.hostNetwork of the Pod or template to be unset or false, so the workload keeps its own network namespace. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full CM-6 or Moderate-baseline satisfaction.",
+            "value": "Partial AC-6, CM-6 and CM-7 technical evidence: requires spec.hostNetwork of the Pod or template to be unset or false, so the workload keeps its own network namespace. AC-6: prohibiting the host network namespace reduces workload access to host networking facilities; it does not prove least privilege, prevent traffic sniffing or establish network isolation. CM-6 b: evidence that the selected setting is implemented, not proof that the organization established an adequate baseline (CM-6 a). CM-7 b: supports an organization-defined prohibition on host network namespace use, and applies only when the organization lists that use in cm-7_prm_2; the check does not verify that assignment and does not restrict all node-port exposure (for example NodePort or LoadBalancer Services). Exception hook: the expression keeps the upstream exceptions.allowedValues reference ('control:hostNetwork'). Only a Kyverno PolicyException that an administrator creates outside Konstapel can supply it. Konstapel creates no PolicyException, and its native exception grants are not available for this check (eligibility Forbidden). In the upstream Kyverno CLI tests of the same expression, a PolicyException with that value gave the CLI result pass for a hostNetwork Pod, and a PolicyException without values gave skip. No test observed admission, a cluster policy report or a Konstapel assessment with a PolicyException. Checks workload configuration only; it does not observe node or runtime state. Evidence scope: the assessment uses the Kyverno background policy report result for workloads in the namespaces that the ComplianceBinding selects. Kyverno resourceFilters can exclude kinds and namespaces from admission evaluation: the Kyverno chart defaults exclude ReplicaSet and the kube-system, kube-public, kube-node-lease and Kyverno namespaces, and the live tests do not examine those namespaces. A background report result does not show admission enforcement. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6/CM-7 or Moderate-baseline satisfaction.",
             "remarks": "rule_set_0"
           },
           {
@@ -36,7 +36,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial AC-6 and CM-6 technical evidence: requires spec.hostPID of the Pod or template to be unset or false, so the workload does not share the host process namespace. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
+            "value": "Partial AC-6 and CM-6 technical evidence: requires spec.hostPID of the Pod or template to be unset or false, so the workload does not share the host process namespace. AC-6: removes one process access path to the node; it does not prove least privilege. CM-6 b: evidence that the selected setting is implemented, not proof that the organization established an adequate baseline (CM-6 a). Exception hook: the expression keeps the upstream exceptions.allowedValues reference ('control:hostPID'). Only a Kyverno PolicyException that an administrator creates outside Konstapel can supply it. Konstapel creates no PolicyException, and its native exception grants are not available for this check (eligibility Forbidden). The upstream Kyverno CLI tests did not test this value; on the combined source policy, a PolicyException without values gave the CLI result skip. No test observed admission, a cluster policy report or a Konstapel assessment with a PolicyException. Checks workload configuration only; it does not observe node or runtime state. Evidence scope: the assessment uses the Kyverno background policy report result for workloads in the namespaces that the ComplianceBinding selects. Kyverno resourceFilters can exclude kinds and namespaces from admission evaluation: the Kyverno chart defaults exclude ReplicaSet and the kube-system, kube-public, kube-node-lease and Kyverno namespaces, and the live tests do not examine those namespaces. A background report result does not show admission enforcement. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
             "remarks": "rule_set_1"
           },
           {
@@ -48,7 +48,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial AC-6 and CM-6 technical evidence: requires spec.hostIPC of the Pod or template to be unset or false, so the workload does not share the host IPC namespace. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
+            "value": "Partial AC-6 and CM-6 technical evidence: requires spec.hostIPC of the Pod or template to be unset or false, so the workload does not share the host IPC namespace. AC-6: removes one IPC access path to the node; it does not prove least privilege. CM-6 b: evidence that the selected setting is implemented, not proof that the organization established an adequate baseline (CM-6 a). Exception hook: the expression keeps the upstream exceptions.allowedValues reference ('control:hostIPC'). Only a Kyverno PolicyException that an administrator creates outside Konstapel can supply it. Konstapel creates no PolicyException, and its native exception grants are not available for this check (eligibility Forbidden). The upstream Kyverno CLI tests did not test this value; on the combined source policy, a PolicyException without values gave the CLI result skip. No test observed admission, a cluster policy report or a Konstapel assessment with a PolicyException. Checks workload configuration only; it does not observe node or runtime state. Evidence scope: the assessment uses the Kyverno background policy report result for workloads in the namespaces that the ComplianceBinding selects. Kyverno resourceFilters can exclude kinds and namespaces from admission evaluation: the Kyverno chart defaults exclude ReplicaSet and the kube-system, kube-public, kube-node-lease and Kyverno namespaces, and the live tests do not examine those namespaces. A background report result does not show admission enforcement. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
             "remarks": "rule_set_2"
           },
           {
@@ -60,7 +60,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial AC-6 and CM-6 technical evidence: rejects every hostPath volume of the Pod or template, whatever its path or type. Other volume types are out of this check. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
+            "value": "Partial AC-6 and CM-6 technical evidence: a hostPath volume of the Pod or template makes the check fail, whatever its path or type, unless its path is an exceptions.allowedValues entry (see the exception hook). Other volume types are out of this check. AC-6: removes one filesystem access path to the node; it does not prove least privilege. CM-6 b: evidence that the selected setting is implemented, not proof that the organization established an adequate baseline (CM-6 a). Exception hook: the expression keeps the upstream exceptions.allowedValues reference (the hostPath path). Only a Kyverno PolicyException that an administrator creates outside Konstapel can supply it. Konstapel creates no PolicyException, and its native exception grants are not available for this check (eligibility Forbidden). In the upstream Kyverno CLI tests of the same expression, a PolicyException that listed the path gave the CLI result pass, an unlisted path gave fail, and a PolicyException without values gave skip. No test observed admission, a cluster policy report or a Konstapel assessment with a PolicyException. Checks workload configuration only; it does not observe node or runtime state. Evidence scope: the assessment uses the Kyverno background policy report result for workloads in the namespaces that the ComplianceBinding selects. Kyverno resourceFilters can exclude kinds and namespaces from admission evaluation: the Kyverno chart defaults exclude ReplicaSet and the kube-system, kube-public, kube-node-lease and Kyverno namespaces, and the live tests do not examine those namespaces. A background report result does not show admission enforcement. An explicit Windows workload is not applicable. It does not establish full AC-6/CM-6 or Moderate-baseline satisfaction.",
             "remarks": "rule_set_3"
           },
           {
@@ -72,7 +72,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial CM-7 and CM-6 technical evidence: requires every hostPort of every container to be unset or 0. It does not assess the container ports, a Service or any network control. Checks workload configuration only; it does not observe node or runtime state. An explicit Windows workload is not applicable. It does not establish full CM-7/CM-6 or Moderate-baseline satisfaction.",
+            "value": "Partial CM-7 and CM-6 technical evidence: requires every hostPort of every regular, init and ephemeral container to be unset or 0. It does not assess the container ports, a Service or any network control. CM-6 b: evidence that the selected setting is implemented, not proof that the organization established an adequate baseline (CM-6 a). CM-7 b: covers the hostPort field only, and applies only when the organization lists hostPort bindings in cm-7_prm_2; the check does not verify that assignment, and a hostNetwork workload can use node ports without a hostPort field. Exception hook: the expression keeps the upstream exceptions.allowedValues reference (the hostPort value) and exceptions.allowedImages reference (the container image). Only a Kyverno PolicyException that an administrator creates outside Konstapel can supply it. Konstapel creates no PolicyException, and its native exception grants are not available for this check (eligibility Forbidden). In the upstream Kyverno CLI tests of the same expression, a PolicyException that listed the port gave the CLI result pass, an unlisted port gave fail, and a PolicyException without values gave skip; they did not test exceptions.allowedImages. No test observed admission, a cluster policy report or a Konstapel assessment with a PolicyException. Checks workload configuration only; it does not observe node or runtime state. Evidence scope: the assessment uses the Kyverno background policy report result for workloads in the namespaces that the ComplianceBinding selects. Kyverno resourceFilters can exclude kinds and namespaces from admission evaluation: the Kyverno chart defaults exclude ReplicaSet and the kube-system, kube-public, kube-node-lease and Kyverno namespaces, and the live tests do not examine those namespaces. A background report result does not show admission enforcement. An explicit Windows workload is not applicable. It does not establish full CM-7/CM-6 or Moderate-baseline satisfaction.",
             "remarks": "rule_set_4"
           }
         ],
@@ -97,8 +97,13 @@
                   {
                     "statement-id": "ac-6_smt",
                     "uuid": "59a29163-ab13-5f1e-9480-4995590f79f1",
-                    "description": "Least-privilege configuration evidence for host namespace and host filesystem access of workloads; partial coverage only.",
+                    "description": "Least-privilege configuration evidence: no host PID, host IPC or host network namespace and no hostPath volume for workloads, which removes these access paths to the node. Prohibiting the host network namespace reduces workload access to host networking facilities; it does not prove least privilege, prevent traffic sniffing or establish network isolation. Partial coverage only.",
                     "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-network"
+                      },
                       {
                         "name": "Rule_Id",
                         "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
@@ -126,7 +131,7 @@
                   {
                     "statement-id": "cm-6_smt.b",
                     "uuid": "0158316b-ccd5-51d0-beae-0d3b07fc03b7",
-                    "description": "Implemented security configuration settings for host namespace, host filesystem and host port access of workloads; partial coverage only.",
+                    "description": "Implemented security configuration settings for host namespace, host filesystem and host port access of workloads: evidence that each selected setting is implemented, not proof that the organization established an adequate baseline (cm-6_smt.a). Partial coverage only.",
                     "props": [
                       {
                         "name": "Rule_Id",
@@ -165,8 +170,13 @@
                   {
                     "statement-id": "cm-7_smt.b",
                     "uuid": "b72ee15b-da39-5968-9a30-245dd0f7f4fd",
-                    "description": "Restricted host port use by workloads; partial coverage only.",
+                    "description": "No hostPort binding by workloads (disallow-host-ports, the hostPort field only) and no host network namespace use by workloads (disallow-host-network). Each mapping applies only when the organization lists that port or function use as prohibited or restricted in cm-7_prm_2; the checks do not verify that assignment and do not restrict all node-port exposure. Partial coverage only.",
                     "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "disallow-host-network"
+                      },
                       {
                         "name": "Rule_Id",
                         "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",

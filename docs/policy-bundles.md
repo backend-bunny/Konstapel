@@ -1027,7 +1027,7 @@ the checks and the partial OSCAL mappings.
 The [release rehearsal](#release-rehearsal-konstapel-host-isolation-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:0879ce710f8eb9a8ce45e38fefd9811088aed1ee569b634114397fe51b84e67a`.
+`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:057ba88d46413ba0c3d3340feaa0effc032d586dd9b357acbef00f04c36d8749`.
 The minimum controller is `0.2.0`
 ([Release preparation](integration/host-isolation.md#release-preparation)).
 The [Audit-to-Deny walkthrough](integration/host-isolation-walkthrough.md)
@@ -1216,7 +1216,7 @@ partial OSCAL mappings and the parameter use.
 The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:6c24f23f1c8cfaf247c423351dc7a8c156a521832a99d1a56113a9eaa7fb5e31`.
 The minimum controller is `0.7.0`
 ([Release preparation](integration/image-sources.md#release-preparation)).
 The [walkthrough](integration/image-sources-walkthrough.md) uses the digest

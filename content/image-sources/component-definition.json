@@ -3,10 +3,10 @@
     "uuid": "8729d12a-d88a-5d7f-aa0a-b29932aa3d51",
     "metadata": {
       "title": "Konstapel image sources bundle",
-      "last-modified": "2026-12-18T00:00:00Z",
+      "last-modified": "2026-12-20T00:00:00Z",
       "version": "1.0.0",
       "oscal-version": "1.1.3",
-      "remarks": "Two single-validation image-source checks (expand-workload-policy-bundles, task 3.3). The mappings are partial, configuration-level evidence at the statements CM-6 cm-6_smt.b and CM-7 cm-7_smt.b. They follow the reviewed text of the pinned NIST SP 800-53 Rev 5 catalog, and both controls are in the Moderate baseline. Registry allowlisting is approved-source configuration and digest pinning is immutable reference intent. Neither proves image authenticity, vulnerability safety or a full software inventory. The checks are independent and map separately, so the number of checks is not control credit."
+      "remarks": "Two single-validation image-source checks (expand-workload-policy-bundles, task 3.3). The mappings are partial, configuration-level evidence at the statements CM-6 cm-6_smt.b and CM-7 cm-7_smt.b of the pinned NIST SP 800-53 Rev 5.2.0 catalog. The owner confirmed each mapping on 2026-12-20 after a review of the exact statement text. Both mapped controls are in the Moderate baseline that this bundle selects. The definition sets no organization-defined parameter: CM-6 b is evidence that a selected setting is implemented, not proof that the organization established an adequate baseline, and the CM-7 b mapping applies only when the organization lists software from unapproved registries in cm-7_prm_2. Registry allowlisting is approved-source configuration and digest pinning is an immutable reference. Neither proves image authenticity, publisher trust, vulnerability safety or a full software inventory. The checks are independent and map separately, so the number of checks is not control credit."
     },
     "components": [
       {
@@ -24,7 +24,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial CM-6 and CM-7 technical evidence: requires the parsed registry of every regular, init and ephemeral container image to equal an entry of the administrator-supplied allowlist, so images come only from approved registries. Checks the registry of image references in workload configuration only; it does not observe running containers, verify signatures, provenance or vulnerabilities, or establish the identity of the software. An explicit Windows workload is not applicable. It does not establish full CM-6/CM-7 or Moderate-baseline satisfaction.",
+            "value": "Partial CM-6 and CM-7 technical evidence: requires the parsed registry of every regular, init and ephemeral container image to equal an entry of the administrator-supplied allowlist, so image references name only approved registries. CM-6 b: evidence that the selected setting is implemented, not proof that the organization established an adequate baseline (CM-6 a). CM-7 b: applies only when the organization lists software from registries outside the allowlist in cm-7_prm_2; the check does not verify that assignment, and an allowed registry does not establish that every image in it is authorized. Checks the registry of image references in workload configuration only; it does not observe running containers or registry mirrors on the node, verify signatures, provenance or vulnerabilities, or establish the identity of the software. Exception hook: the expression keeps the upstream exceptions.allowedImages reference (the container image). Only a Kyverno PolicyException that an administrator creates outside Konstapel can supply it. Konstapel creates no PolicyException, and its native exception grants are not available for this check (eligibility Forbidden). No test observed this hook: the upstream source has no exception tests. No test observed admission, a cluster policy report or a Konstapel assessment with a PolicyException. Evidence scope: the assessment uses the Kyverno background policy report result for workloads in the namespaces that the ComplianceBinding selects. Kyverno resourceFilters can exclude kinds and namespaces from admission evaluation: the Kyverno chart defaults exclude ReplicaSet and the kube-system, kube-public, kube-node-lease and Kyverno namespaces, and the live tests do not examine those namespaces. A background report result does not show admission enforcement. An explicit Windows workload is not applicable. It does not establish full CM-6/CM-7 or Moderate-baseline satisfaction.",
             "remarks": "rule_set_0"
           },
           {
@@ -36,7 +36,7 @@
           {
             "name": "Rule_Description",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
-            "value": "Partial CM-6 technical evidence: requires every regular, init and ephemeral container image reference to carry a sha256 digest, so the reference is immutable. Checks image references in workload configuration only; it does not verify that the digest exists, is signed or identifies safe software, and it does not observe running containers. An explicit Windows workload is not applicable. It does not establish full CM-6 or Moderate-baseline satisfaction.",
+            "value": "Partial CM-6 technical evidence: requires every regular, init and ephemeral container image reference to carry a sha256 digest, so the reference is immutable. CM-6 b: evidence that the selected setting is implemented, not proof that the organization established an adequate baseline (CM-6 a). An immutable reference is not signature verification, publisher trust or vulnerability status. Checks image references in workload configuration only; it does not verify that the digest exists, is signed or identifies safe software, and it does not observe running containers. Exception hook: the expression keeps the upstream exceptions.allowedImages reference (the container image). Only a Kyverno PolicyException that an administrator creates outside Konstapel can supply it. Konstapel creates no PolicyException, and its native exception grants are not available for this check (eligibility Forbidden). No test observed this hook: the upstream source has no exception tests. No test observed admission, a cluster policy report or a Konstapel assessment with a PolicyException. Evidence scope: the assessment uses the Kyverno background policy report result for workloads in the namespaces that the ComplianceBinding selects. Kyverno resourceFilters can exclude kinds and namespaces from admission evaluation: the Kyverno chart defaults exclude ReplicaSet and the kube-system, kube-public, kube-node-lease and Kyverno namespaces, and the live tests do not examine those namespaces. A background report result does not show admission enforcement. An explicit Windows workload is not applicable. It does not establish full CM-6 or Moderate-baseline satisfaction.",
             "remarks": "rule_set_1"
           }
         ],
@@ -61,7 +61,7 @@
                   {
                     "statement-id": "cm-6_smt.b",
                     "uuid": "320670fa-a055-5165-bd30-fcff959cd564",
-                    "description": "Implemented security configuration settings for the registry origin and immutable reference of workload container images; partial coverage only.",
+                    "description": "Implemented security configuration settings for the registry origin and immutable reference of workload container images: evidence that each selected setting is implemented, not proof that the organization established an adequate baseline (cm-6_smt.a). Partial coverage only.",
                     "props": [
                       {
                         "name": "Rule_Id",
@@ -85,7 +85,7 @@
                   {
                     "statement-id": "cm-7_smt.b",
                     "uuid": "7fb6b9f9-20df-54df-b26f-1e05b762ea19",
-                    "description": "Restricted use of software by approved image registry origin for workload container images; partial coverage only.",
+                    "description": "Restricted use of software by approved image registry origin for workload container images. Applies only when the organization lists software from registries outside the allowlist in cm-7_prm_2; the check does not verify that assignment, and an allowed registry does not establish that every image in it is authorized. Partial coverage only.",
                     "props": [
                       {
                         "name": "Rule_Id",

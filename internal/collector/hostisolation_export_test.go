@@ -31,12 +31,12 @@ const hostDefinition = "bundles/konstapel-host-isolation/definition.json"
 
 var hostChecks = []string{"disallow-host-network", "disallow-host-pid", "disallow-host-ipc", "disallow-host-path", "disallow-host-ports"}
 
-// hostMappings is the reviewed partial mapping table, statement -> checks.
-// cm-6_smt.b is shared by all five checks.
+// hostMappings is the owner-confirmed partial mapping table (2026-12-20),
+// statement -> checks. cm-6_smt.b is shared by all five checks.
 var hostMappings = map[string][]string{
-	"ac-6_smt":   {"disallow-host-ipc", "disallow-host-path", "disallow-host-pid"},
+	"ac-6_smt":   {"disallow-host-ipc", "disallow-host-network", "disallow-host-path", "disallow-host-pid"},
 	"cm-6_smt.b": {"disallow-host-ipc", "disallow-host-network", "disallow-host-path", "disallow-host-pid", "disallow-host-ports"},
-	"cm-7_smt.b": {"disallow-host-ports"},
+	"cm-7_smt.b": {"disallow-host-network", "disallow-host-ports"},
 }
 
 func hostCases() []splitCase {
@@ -227,6 +227,9 @@ func TestExportHostIsolationMixedOutcomes(t *testing.T) {
 // failing checks, once per statement: with every check passing no finding
 // claims a statement, and when only disallow-host-ports fails the shared
 // cm-6_smt.b gets one finding beside cm-7_smt.b, not one per mapped check.
+// A sole host-network failure claims ac-6_smt, cm-6_smt.b and cm-7_smt.b
+// (owner decision 2026-12-20); a sole host-PID failure never claims
+// cm-7_smt.b.
 func TestExportHostIsolationSharedStatementOnce(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -235,6 +238,8 @@ func TestExportHostIsolationSharedStatementOnce(t *testing.T) {
 	}{
 		{"all pass", nil, map[string][]string{}},
 		{"only host ports fail", []string{"disallow-host-ports"}, map[string][]string{"cm-6_smt.b": {"not-satisfied"}, "cm-7_smt.b": {"not-satisfied"}}},
+		{"only host network fails", []string{"disallow-host-network"}, map[string][]string{"ac-6_smt": {"not-satisfied"}, "cm-6_smt.b": {"not-satisfied"}, "cm-7_smt.b": {"not-satisfied"}}},
+		{"only host pid fails", []string{"disallow-host-pid"}, map[string][]string{"ac-6_smt": {"not-satisfied"}, "cm-6_smt.b": {"not-satisfied"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			x := newHostFixture(t)
