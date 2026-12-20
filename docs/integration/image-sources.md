@@ -154,11 +154,32 @@ targets. A platform namespace, for example `kube-system`, gets the same checks
 when a binding selects it. The engine filters of Kyverno can still prevent the
 evaluation in that namespace (see the engine filters above).
 
+**Evidence and enforcement.** The OSCAL result of a check comes from the
+Kyverno background policy report in the frozen capture of an assessment run.
+Only the namespaces that the binding selects are in scope.
+
+The mode `Deny`
+enforces the binding at admission, but a rejection is not evidence. A
+background result does not show that admission rejected a workload or will
+reject it. The engine filters above apply to admission. The live tests do not
+examine the namespaces that the default filters exclude.
+
 **Exception references.** Both expressions keep the upstream
 `exceptions.allowedImages` reference without change. Only a Kyverno
-`PolicyException` can use it. The content itself allows no image, registry or
-namespace. Konstapel does not render this reference. Konstapel does not create
-native exception grants yet, as for the [Linux hardening checks](linux-hardening.md).
+`PolicyException` that an administrator creates outside Konstapel can supply
+images for it. The content itself allows no image, registry or namespace.
+
+Konstapel does not render this reference and does not create a
+`PolicyException`. The native exception grants of Konstapel are not available
+for these checks. They wait for upstream Kyverno, as for the
+[Linux hardening checks](linux-hardening.md), and each check keeps the
+eligibility `Forbidden`.
+
+No test observed the effect of `exceptions.allowedImages`. The upstream
+source has no exception suite. No test examined admission, the policy report
+of a cluster or a Konstapel assessment with a `PolicyException`. The
+assessment counts the result that the policy report gives. No test examined
+if an assessment can identify a result that an exception changed.
 
 **Network.** The checks read only the text of the workload spec. They do not
 query a registry, and they use no credentials.
@@ -218,7 +239,7 @@ the shared fixture of the host-isolation rehearsal. See
 
 The manifest digest depends on the release commit. Thus the release input
 is the content digest:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:6c24f23f1c8cfaf247c423351dc7a8c156a521832a99d1a56113a9eaa7fb5e31`.
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
 
@@ -250,35 +271,64 @@ the released `konstapel-linux-hardening` versions pin keep their bytes.
 ## OSCAL mappings
 
 The component definition maps each check to statements of the pinned NIST
-SP 800-53 Rev 5 catalog. Each control is in the Moderate baseline. A check
-never maps to a whole control. Each mapping is partial, configuration level
-evidence.
+SP 800-53 Rev 5.2.0 catalog. Each control is in the Moderate baseline that
+the bundle selects. A check never maps to a whole control. Each mapping is
+partial, configuration level evidence.
+
+On 2026-12-20 the owner accepted
+each mapping after a review of the exact statement text. Refer to the
+[OSCAL mapping review](../../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md).
+A test compares each mapped statement with the reviewed catalog text.
 
 | Check | `cm-6_smt.b` | `cm-7_smt.b` |
 | --- | --- | --- |
-| `restrict-image-registries` | yes | yes |
+| `restrict-image-registries` | yes | yes, with a condition |
 | `require-image-digest` | yes |  |
 
 The reasons for the mappings are:
 
 - `cm-6_smt.b` (implement the configuration settings): the registry check
   reads the approved origin of an image. The digest check reads the immutable
-  reference of an image. Each is one configuration setting of the workload.
+  reference of an image. Each is one selected configuration setting of the
+  workload. This is evidence that the workload implements the setting. It
+  does not prove that the organization established an adequate baseline
+  (`cm-6_smt.a`).
 - `cm-7_smt.b` (restrict the use of software): the registry check restricts
-  the use of images to approved registries. A digest does not restrict which
-  software is allowed. Thus the digest check has no mapping to this statement.
+  the use of images to approved registries. The mapping applies only when the
+  organization lists software from other registries in its value of the
+  parameter `cm-7_prm_2`. The check does not read that value, and it does
+  not show that the organization assigned it. An allowed registry does not
+  show that the organization authorized each image in it. A digest does not
+  restrict which software the organization allows. Thus the digest check
+  has no mapping to this statement.
 
-The component definition does not map a check to `ac-6_smt`. The design names
-least privilege, configuration and functionality restrictions as candidates.
-Neither check restricts privilege. A later change can add other mappings after
-a review of the control text.
+A digest gives an immutable reference. It is not a signature verification,
+it does not show that you can trust the publisher, and it does not give the
+vulnerability status.
+
+The component definition sets no organization-defined parameter. The
+component definition does not map a check to AC-6, SI-7, SI-7(1), CM-7(2),
+CM-7(5) or SR-11. The review found no supported reason for these mappings
+from these checks.
+
+The review also found no supported reason for SI-7(6),
+SI-7(15), CM-14 or CM-7(4). These four controls are also outside the
+Moderate baseline that this bundle selects. That fact applies to this
+baseline only. It does not prohibit a mapping in a different baseline that
+an administrator selects.
 
 Each rationale in the component definition states these limits:
 
 - The check reads image references in the configuration of the workload. It
   does not observe running containers.
-- The checks do not prove authenticity, vulnerability safety or a full
-  software inventory.
+- The checks do not prove authenticity, publisher trust, vulnerability
+  safety or a full software inventory.
+- The evidence is the result of the background policy report for the
+  namespaces that the binding selects. Kyverno `resourceFilters` can exclude
+  kinds and namespaces from admission. A background result does not show
+  admission enforcement (see [Scope](#scope)).
+- The check keeps the upstream exception reference. Konstapel creates no
+  `PolicyException`, and no test observed one.
 - An explicit Windows workload is not applicable.
 - The check does not establish a full control or the Moderate baseline.
 
@@ -394,6 +444,10 @@ sha256sum -c content/image-sources/SHA256SUMS
 - The packaged parameter schema equals the generated typed schema. A missing,
   empty or malformed allowlist gives an error. The digest check accepts no
   parameter.
+- Each mapped statement ID is a part of the pinned catalog. It belongs to
+  the mapped control and has the text that the owner accepted. Each mapped
+  control is in the Moderate profile. The mapping set equals the approved
+  set. The rationales state the limits of the evidence.
 - The mappings equal the reviewed table. The shared validation rejects six
   broken documents.
 - The bundle carries the files that `content/image-sources/SHA256SUMS` pins

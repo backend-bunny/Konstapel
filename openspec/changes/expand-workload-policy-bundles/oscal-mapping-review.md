@@ -1,11 +1,13 @@
 # OSCAL mapping review: host-isolation and image-sources
 
-> **Status: pending owner confirmation.** Prepared on 2026-12-20 for the owner
-> decision of the same day. This review changes no mapping and no content
-> byte. The candidate mappings stay as they are until the owner confirms or
-> changes them. Both bundles stay unpublished until the owner resolves this
-> review (docs/policy-bundles.md, release-candidate sections). The review does
-> not block unrelated implementation.
+> **Status: resolved by the owner on 2026-12-20.** Prepared on 2026-12-20.
+> The owner confirmed every recommended row, added `disallow-host-network` to
+> `ac-6_smt` and `cm-7_smt.b`, and ordered discrepancies 1–8 corrected
+> (9 unchanged). See "Owner decisions (2026-12-20)" at the end. The
+> corrections changed the component definitions and both candidate content
+> digests. The analysis sections below keep the text of the review as
+> prepared, except where marked "Resolved" or "Applied". Publication of
+> either bundle still needs a separate owner authorization.
 
 ## Owner decision (verbatim, 2026-12-20)
 
@@ -23,15 +25,19 @@
 | --- | --- |
 | Catalog | `content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json`, sha256 `64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb` (listed in `content/SHA256SUMS`); `usnistgov/oscal-content` at `f0de6d8d8c059d374f15e0ae07508d82e370fc1d` (`content/provenance.json`); metadata title "Electronic (OSCAL) Version of NIST SP 800-53 Rev 5.2.0 Controls and SP 800-53A Rev 5.2.0 Assessment Procedures", version `5.2.0`, OSCAL `1.2.3` |
 | Moderate profile | `.../NIST_SP-800-53_rev5_MODERATE-baseline_profile.json`, sha256 `e3a0f11237cfaac24dfcf1586e07683f17423757fd84208deb33196b12e8f590` |
-| Host-isolation component definition | `content/host-isolation/component-definition.json`, sha256 `7d291c9d4b0580e3749806c07fee977cdb5ffe2b33cf2af4af118d8a32722b14` (content pin `sha256:0879ce71…`) |
-| Image-sources component definition | `content/image-sources/component-definition.json`, sha256 `34c45efbf24328913e7c4a5d4608ad171fc2f525f7c93a7625fc122443f0d96a` (content pin `sha256:a5043497…`) |
+| Host-isolation component definition | `content/host-isolation/component-definition.json`, sha256 `7d291c9d4b0580e3749806c07fee977cdb5ffe2b33cf2af4af118d8a32722b14` (content pin `sha256:0879ce71…`) as reviewed; after the owner decisions sha256 `de8e08439a723b004427f96ddbd4d2e0e13b3a34efef4490ca5a5d434f9c661a` (content pin `sha256:057ba88d…`) |
+| Image-sources component definition | `content/image-sources/component-definition.json`, sha256 `34c45efbf24328913e7c4a5d4608ad171fc2f525f7c93a7625fc122443f0d96a` (content pin `sha256:a5043497…`) as reviewed; after the owner decisions sha256 `aa49e857930ee455ec19c75ece2a2ee47921cdd548e369149172cdf16c72a05b` (content pin `sha256:6c24f23f…`) |
 | Policies | `content/host-isolation/variants/*.yaml`, `content/image-sources/variants/*.yaml`, conventions in `content/image-sources/variants.json` |
 | Source commit | `main` at `0b100f2` |
 
 `ValidateContent` (internal/bundle/content.go) requires every referenced
 control to be in the Moderate profile. Moderate membership is stated below for
-each candidate, because a candidate outside Moderate cannot ship without a
-change of that rule.
+each candidate, because a candidate outside Moderate cannot ship in these
+bundles, which select the Moderate baseline, without a change of that rule.
+"Outside this selected Moderate baseline" is a different finding from "not
+supported by this check": absence from Moderate is a property of the baseline
+that these bundles select. It does not prohibit a mapping under another
+baseline that an administrator selects.
 
 ## Exact statement texts
 
@@ -154,6 +160,20 @@ means and are not repeated per mapping.
    can turn a violating object into a `pass`. Konstapel renders no such grant
    (eligibility `Forbidden`). This review did not verify whether assessment
    can tell such a pass from a pass without an exception.
+   **Resolved (2026-12-20).** Verified behaviour, by level: the only observed
+   results are the upstream Kyverno CLI suites (`task policies:test`), which
+   run the upstream policies with the same exception expressions. There a
+   `PolicyException` that lists `control:hostNetwork`, a `hostPath` path or a
+   host port gives the CLI result `pass` for that value, an unlisted value
+   gives `fail`, and a `PolicyException` without values gives `skip`. No test
+   uses `control:hostPID`, `control:hostIPC` or `exceptions.allowedImages`
+   (the image source has no exception suite). No test observed admission, a
+   cluster policy report or a Konstapel assessment with a `PolicyException`;
+   the assessment counts the report result (`Tally`), and no test shows that
+   it can identify an exception-changed result. Konstapel's native exception
+   grants stay unavailable (blocked upstream). The rationales and integration
+   pages now state this without saying that an exception makes a workload
+   "pass".
 7. **Organization-defined parts.** The component definitions set no OSCAL
    parameter. CM-6 `a` (which settings, from which common secure
    configuration) and the CM-7 `cm-7_prm_2` list are organization-defined.
@@ -261,14 +281,22 @@ docs/integration/host-isolation.md. An argument against the mapping is that
 the main effect of `hostNetwork` is a change of network reachability (an
 information-flow concern, AC-4 and SC-7), and that sniffing or changing
 traffic needs capabilities that other checks assess. The statement text alone
-does not decide between the two views. **Not added; needs owner.**
+does not decide between the two views. **Resolved: added by owner decision
+(2026-12-20)** with bounded wording: prohibiting the host network namespace
+reduces workload access to host networking facilities; no claim of
+least-privilege proof, sniffing prevention or network isolation. AC-4 and
+SC-7 stay unmapped.
 
 **`disallow-host-network` → `cm-7_smt.b`.** A rationale exists: a
 `hostNetwork` workload can use any node port without a `hostPort` field, so
 `disallow-host-ports` alone does not restrict node port use (H5). Sharing the
 node network namespace can also be listed as a restricted function. The
-mapping holds only when the organization lists it in `cm-7_prm_2`. **Not
-added; needs owner.**
+mapping holds only when the organization lists it in `cm-7_prm_2`.
+**Resolved: added by owner decision (2026-12-20)** as support for an
+organization-defined prohibition on host-network namespace use under
+`cm-7_prm_2`. It does not restrict all node-port exposure and does not verify
+the organization's parameter assignment; the rationale and the docs keep that
+condition visible.
 
 **SC-7 (`sc-7_smt.a`–`c`, `sc-7.5_smt`).** No supported rationale. SC-7 is
 about monitoring and controlling communications at managed interfaces, about
@@ -355,15 +383,19 @@ comparison, and it does not detect any change. It shows only the form of a
 reference. A future check with runtime or registry evidence can reconsider
 SI-7. **Keep unmapped.**
 
-**SI-7(6), SI-7(15) and CM-14.** No supported rationale: the checks verify no
-cryptographic signature or authentication. These controls are also not in the
-Moderate profile, so `ValidateContent` would reject them. **Keep unmapped.**
+**SI-7(6), SI-7(15) and CM-14.** Not supported by these checks: they verify
+no cryptographic signature or authentication. Separately, these controls are
+outside the Moderate baseline that these bundles select, so `ValidateContent`
+would reject them in these bundles. That second fact does not prohibit a
+mapping under another baseline that an administrator selects. **Keep
+unmapped.**
 
 **CM-7(5) (`cm-7.5_smt.b`) for `restrict-image-registries`.** A partial
 rationale exists only when the organization keeps nothing but authorized
 programs in the allowed registries. The check cannot show that, because it
 permits every image of an allowed registry and does not identify programs.
-**Keep unmapped.** CM-7(4) is not in Moderate.
+**Keep unmapped.** CM-7(4) is also outside the selected Moderate baseline
+(a property of the baseline, not a finding about the check).
 
 **CM-7(2) (`cm-7.2_smt`).** No supported rationale: the check gives no evidence
 that program execution follows an organization rule of software use beyond
@@ -397,9 +429,11 @@ The statement-level descriptions (`cm-6_smt.b`, `cm-7_smt.b`) and
 
 ## Discrepancies with the current rationale text
 
-These texts are content bytes or published documentation. This review does
-not change them. The owner decides whether to correct them before
-publication; a content correction changes the content digest pin.
+These texts are content bytes or published documentation. This review did
+not change them. **Applied (2026-12-20):** on the owner's decision items 1–8
+are corrected in both component definitions, docs/integration/host-isolation.md,
+docs/integration/image-sources.md and docs/policy-bundles.md; item 9 stays
+unchanged. The correction changed both content digest pins.
 
 1. **Review status claimed as complete.** `metadata.remarks` of both
    component definitions says "They follow the reviewed text of the pinned NIST
@@ -441,7 +475,7 @@ publication; a content correction changes the content digest pin.
 8. **Organization-defined parameters.** Neither component definition sets
    `cm-06_odp.01` or `cm-7_prm_2`, and no text says that the CM-7 mappings
    depend on the organization listing the restricted ports and software.
-9. **Catalog release.** The texts say "NIST SP 800-53 Rev 5"; the pinned
+9. **Catalog release.** (Unchanged by owner decision.) The texts say "NIST SP 800-53 Rev 5"; the pinned
    catalog is release 5.2.0. This is correct but not precise; no change is
    needed.
 
@@ -465,10 +499,72 @@ status of a mapping.
 | I2 | `restrict-image-registries` | `cm-7_smt.b` | Confirm; narrow text (discrepancy 5) | Restricts software by source; depends on `cm-7_prm_2` |
 | I3 | `require-image-digest` | `cm-6_smt.b` | Confirm | Implemented immutable-reference setting |
 | — | image checks | AC-6, SI-7, SI-7(1), CM-7(2), CM-7(5), SR-11, digest → CM-7 | Keep unmapped | No supported rationale from the check |
-| — | image checks | SI-7(6), SI-7(15), CM-14, CM-7(4) | Keep unmapped | No supported rationale; not in Moderate |
+| — | image checks | SI-7(6), SI-7(15), CM-14, CM-7(4) | Keep unmapped | Not supported by these checks; also outside the selected Moderate baseline (not a prohibition under another baseline) |
 | — | both bundles | `metadata.remarks` "reviewed text" | Needs owner (discrepancy 1) | True only after confirmation |
 
 The owner confirms or changes each row. A confirmed row with a text change
 (H5, I2, discrepancies 1–6) needs a content change and a new content digest
 before publication. A row with "Needs owner" stays unmapped until the owner
 decides.
+
+## Owner decisions (2026-12-20)
+
+The owner answered in three parts on 2026-12-20. The answers are binding.
+
+1. **Host network.** Add `ac-6_smt` and `cm-7_smt.b` to
+   `disallow-host-network` and keep `cm-6_smt.b`. AC-6 wording: prohibiting
+   the host network namespace reduces workload access to host networking
+   facilities; no claim of least-privilege proof, sniffing prevention or
+   network isolation. CM-7 wording: the check supports an
+   organization-defined prohibition on host-network namespace use under
+   `cm-7_prm_2`; no claim that it restricts all node-port exposure or verifies
+   the organization's parameter assignment; the condition stays visible in
+   the rationale and the docs. AC-4 and SC-7 stay unmapped. Add tests for the
+   exact catalog statement references.
+2. **Other rows.** Confirm H1–H6, I1–I3 (with the narrow H5 and I2 text), all
+   keep-unmapped rows and the partial status of every mapping, with these
+   qualifications: CM-6 b is evidence of implementing the selected setting,
+   not proof of an adequate organizational baseline; host ports → CM-7 b
+   covers the `hostPort` field only; registries → CM-7 b depends on
+   `cm-7_prm_2`, and an allowed registry does not establish that every image
+   in it is authorized; digest pinning is an immutable reference, not
+   signature verification, publisher trust or vulnerability status. Absence
+   from Moderate is a property of the selected baseline, not a global
+   prohibition (applied in the sections above).
+3. **Discrepancies.** Apply 1–8 now with the approved mappings and this
+   review date; 9 unchanged. Item 6 distinguishes admission, policy-report
+   and Konstapel assessment outcomes and states only observed results. Item
+   7 distinguishes background evidence from admission enforcement and
+   documents the namespace scope and the `resourceFilters` limits. Update
+   both candidate digests, tests, references and freeze records; no
+   publication.
+
+| # | Check | Statement | Decision |
+| --- | --- | --- | --- |
+| H1–H3 | `disallow-host-pid`, `-ipc`, `-path` | `ac-6_smt` | Confirmed, partial |
+| H4 | `disallow-host-pid`, `-ipc`, `-path`, `-ports` | `cm-6_smt.b` | Confirmed, partial |
+| H5 | `disallow-host-ports` | `cm-7_smt.b` | Confirmed, `hostPort` field only, conditional on `cm-7_prm_2` |
+| H6 | `disallow-host-network` | `cm-6_smt.b` | Confirmed, partial |
+| H7 | `disallow-host-network` | `ac-6_smt` | Added, bounded wording |
+| H8 | `disallow-host-network` | `cm-7_smt.b` | Added, conditional on `cm-7_prm_2` |
+| — | host checks | AC-4, SC-7, SC-39, SC-4, AC-3, AC-6(10) | Unmapped |
+| I1, I3 | both image checks | `cm-6_smt.b` | Confirmed, partial |
+| I2 | `restrict-image-registries` | `cm-7_smt.b` | Confirmed, conditional on `cm-7_prm_2` |
+| — | image checks | all other candidates above | Unmapped |
+| — | both bundles | `metadata.remarks` | Now states the confirmation date and Rev 5.2.0 |
+
+Applied in: `content/host-isolation/component-definition.json` and
+`content/image-sources/component-definition.json` (and their `SHA256SUMS`),
+`internal/hostisolation/catalog_test.go` and
+`internal/imagesources/catalog_test.go` (each mapped statement ID is the
+reviewed part of the pinned catalog, its control is in Moderate, and the
+mapping set equals the approved set), the mapping tables of
+`internal/hostisolation/bundle_test.go`, `internal/imagesources/bundle_test.go`
+and `internal/collector/hostisolation_export_test.go`, and the docs above.
+New candidate content digests: host-isolation
+`sha256:057ba88d46413ba0c3d3340feaa0effc032d586dd9b357acbef00f04c36d8749`
+(was `sha256:0879ce71…`), image-sources
+`sha256:6c24f23f1c8cfaf247c423351dc7a8c156a521832a99d1a56113a9eaa7fb5e31`
+(was `sha256:a5043497…`). The 2026-12-19 candidate freezes are superseded.
+The policies did not change, so the Kyverno permission-matrix evidence (whose
+inputs are the policy files) stays valid and was not rerun.

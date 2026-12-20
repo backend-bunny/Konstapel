@@ -1027,7 +1027,7 @@ the checks and the partial OSCAL mappings.
 The [release rehearsal](#release-rehearsal-konstapel-host-isolation-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:0879ce710f8eb9a8ce45e38fefd9811088aed1ee569b634114397fe51b84e67a`.
+`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:057ba88d46413ba0c3d3340feaa0effc032d586dd9b357acbef00f04c36d8749`.
 The minimum controller is `0.2.0`
 ([Release preparation](integration/host-isolation.md#release-preparation)).
 The [Audit-to-Deny walkthrough](integration/host-isolation-walkthrough.md)
@@ -1039,12 +1039,15 @@ uses the digest of a disposable build until a release exists.
 bundle. This section prepares the release for a review. It does not give the
 release authorization.
 
-**OSCAL mapping review: pending owner confirmation.** A review compares each
-OSCAL mapping of this bundle with the exact statements of the pinned NIST
-catalog. Refer to the
-[OSCAL mapping review](../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md).
-Until the owner makes a decision about each mapping, the mappings are
-candidates. Do not publish this bundle before that decision.
+**OSCAL mapping review: decided.** A review compared each OSCAL mapping of
+this bundle with the exact statements of the pinned NIST catalog. On
+2026-12-20 the owner accepted each mapping and added
+`disallow-host-network` to `ac-6_smt` and to `cm-7_smt.b`. The `cm-7_smt.b`
+mappings apply only when the organization lists the use in `cm-7_prm_2`.
+Refer to the
+[OSCAL mapping review](../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md)
+and to the [OSCAL mappings](integration/host-isolation.md#oscal-mappings).
+The changes to the component definition changed the content digest.
 
 **Release manifest.** The table gives the release inputs from the definition.
 
@@ -1064,29 +1067,38 @@ candidates. Do not publish this bundle before that decision.
 | Fixtures | 11 Kyverno test files (`kyverno test --require-tests`) |
 | Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
 
-**Candidate freeze (2026-12-19).** Task 4.2 of the
-`expand-workload-policy-bundles` change froze the candidate in a disposable
-local directory. The results are these:
+**Candidate freeze (2026-12-19), superseded.** Task 4.2 of the
+`expand-workload-policy-bundles` change froze the earlier content bytes at
+`main` `6efce05`. That freeze gave 11 passed test files and these digests:
 
-- A clean checkout of `main` at `6efce05` gave the pinned content digest.
-  `bundlerelease freeze` reported the same content digest. The 11 test files
-  passed on the frozen layer.
-- `bundlerelease verify` named the tag
-  `bundle/konstapel-host-isolation/v0.1.0`. `verify -package` accepted the
-  package.
-- At that commit, the manifest digest is
-  `sha256:bd654b8ab6bbda10696d99b9c78f00c630f585d378a30a58ff3015c7f18b72a2`
-  and the layer digest is
-  `sha256:44452908dd47793200951b0baabb627e234fe18bb17997307010d2d14bf62e4b`.
-  A second build is byte-identical. These digests are not release pins,
-  because they depend on the source commit and its time.
-- The SHA-256 of the definition is
-  `22a6cce84d2039f07b1ffd37d9be97e21e3aa2f695d9ff2578900675d95b4b04`. The
-  publication record contains this value.
-- `content/SHA256SUMS` and `content/host-isolation/SHA256SUMS` verify.
-- This page, [host isolation](integration/host-isolation.md#release-preparation)
-  and `TestReleaseRehearsalHostIsolation` use the same content digest.
-- The task changed no content file. It published nothing.
+- content `sha256:0879ce710f8eb9a8ce45e38fefd9811088aed1ee569b634114397fe51b84e67a`
+- manifest `sha256:bd654b8ab6bbda10696d99b9c78f00c630f585d378a30a58ff3015c7f18b72a2`
+- layer `sha256:44452908dd47793200951b0baabb627e234fe18bb17997307010d2d14bf62e4b`
+
+On 2026-12-20 the OSCAL review changed the component definition. Thus that
+freeze is not evidence for the current content. Do not use it as a release
+input.
+
+**Content after the OSCAL review (2026-12-20).** The results are these:
+
+- `TestReleaseRehearsalHostIsolation` built the pinned content digest from the
+  changed files. This page,
+  [host isolation](integration/host-isolation.md#release-preparation) and
+  the rehearsal use the same content digest.
+- `task bundles:package` on a branch commit of the change built the bundle. The
+  manifest digest was
+  `sha256:e915c8ed78fd37c23045e649b34040926ebd27226c2edcde890f92e0578a9650`
+  and the layer digest was
+  `sha256:614b822c1c5bcb08ee359beca014e82d7c645210030c2289479e63e5388520ba`.
+  These digests are not release pins, because they depend on the source
+  commit and its time.
+- `bundlerelease verify` and `freeze` accept only a commit on `main`. Thus
+  nobody froze the changed content. Steps 4 to 6 of the checklist freeze it
+  on the release commit.
+- The definition did not change. Its SHA-256 is
+  `22a6cce84d2039f07b1ffd37d9be97e21e3aa2f695d9ff2578900675d95b4b04`.
+- `content/SHA256SUMS` and the checksum list of the bundle verify.
+- The change published nothing.
 
 **Why the minimum controller is `0.2.0`.** No 0.1.x controller can consume
 an OCI bundle (see [Minimum controller release](#minimum-controller-release)).
@@ -1174,6 +1186,12 @@ the owner must cover them.
   for these checks. Each check keeps the eligibility `Forbidden`. The grants
   wait for upstream Kyverno (engine expiry, kyverno#18150, and namespace UID
   matching). The change `add-self-service-policy-exceptions` owns them.
+- **Upstream exception references.** The expressions keep the upstream
+  `exceptions.allowedValues` and `exceptions.allowedImages` references. Only
+  a Kyverno `PolicyException` that an administrator makes can use them.
+  Konstapel does not create or govern such a resource. No test observed its
+  effect on admission, a policy report or an assessment. Refer to
+  [Scope](integration/host-isolation.md#scope).
 - **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
   chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`,
   `kube-node-lease` and the Kyverno namespace. Thus `Deny` does not reject a
@@ -1216,7 +1234,7 @@ partial OSCAL mappings and the parameter use.
 The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:6c24f23f1c8cfaf247c423351dc7a8c156a521832a99d1a56113a9eaa7fb5e31`.
 The minimum controller is `0.7.0`
 ([Release preparation](integration/image-sources.md#release-preparation)).
 The [walkthrough](integration/image-sources-walkthrough.md) uses the digest
@@ -1228,12 +1246,14 @@ of a disposable build until a release exists.
 bundle. This section prepares the release for a review. It does not give the
 release authorization.
 
-**OSCAL mapping review: pending owner confirmation.** A review compares each
-OSCAL mapping of this bundle with the exact statements of the pinned NIST
-catalog. Refer to the
-[OSCAL mapping review](../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md).
-Until the owner makes a decision about each mapping, the mappings are
-candidates. Do not publish this bundle before that decision.
+**OSCAL mapping review: decided.** A review compared each OSCAL mapping of
+this bundle with the exact statements of the pinned NIST catalog. On
+2026-12-20 the owner accepted each mapping. The `cm-7_smt.b` mapping applies
+only when the organization lists software from other registries in
+`cm-7_prm_2`. Refer to the
+[OSCAL mapping review](../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md)
+and to the [OSCAL mappings](integration/image-sources.md#oscal-mappings).
+The changes to the component definition changed the content digest.
 
 **Release manifest.** The table gives the release inputs from the definition.
 
@@ -1253,29 +1273,38 @@ candidates. Do not publish this bundle before that decision.
 | Fixtures | 4 Kyverno test files (`kyverno test --require-tests`) |
 | Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
 
-**Candidate freeze (2026-12-19).** Task 4.2 of the
-`expand-workload-policy-bundles` change froze the candidate in a disposable
-local directory. The results are these:
+**Candidate freeze (2026-12-19), superseded.** Task 4.2 of the
+`expand-workload-policy-bundles` change froze the earlier content bytes at
+`main` `6efce05`. That freeze gave 4 passed test files and these digests:
 
-- A clean checkout of `main` at `6efce05` gave the pinned content digest.
-  `bundlerelease freeze` reported the same content digest. The 4 test files
-  passed on the frozen layer.
-- `bundlerelease verify` named the tag
-  `bundle/konstapel-image-sources/v0.1.0`. `verify -package` accepted the
-  package.
-- At that commit, the manifest digest is
-  `sha256:97c3a95d59d62cb45f623892ce45672142edf0832c82c2a1647ae1620a961252`
-  and the layer digest is
-  `sha256:c0e4fe8ead562fd12a86a750641294259d6b9863957020e953b496ff2340a53e`.
-  A second build is byte-identical. These digests are not release pins,
-  because they depend on the source commit and its time.
-- The SHA-256 of the definition is
-  `856225024b378673df286411c97f7cd0fae092d3f65d51a7a018567e9cc07cd0`. The
-  publication record contains this value.
-- `content/SHA256SUMS` and `content/image-sources/SHA256SUMS` verify.
-- This page, [image-source checks](integration/image-sources.md#release-preparation)
-  and `TestReleaseRehearsalImageSources` use the same content digest.
-- The task changed no content file. It published nothing.
+- content `sha256:a5043497350ec73887f22dfe1d57c08d28e413dd648d2f1e282539d5ae60257d`
+- manifest `sha256:97c3a95d59d62cb45f623892ce45672142edf0832c82c2a1647ae1620a961252`
+- layer `sha256:c0e4fe8ead562fd12a86a750641294259d6b9863957020e953b496ff2340a53e`
+
+On 2026-12-20 the OSCAL review changed the component definition. Thus that
+freeze is not evidence for the current content. Do not use it as a release
+input.
+
+**Content after the OSCAL review (2026-12-20).** The results are these:
+
+- `TestReleaseRehearsalImageSources` built the pinned content digest from the
+  changed files. This page,
+  [image-source checks](integration/image-sources.md#release-preparation)
+  and the rehearsal use the same content digest.
+- `task bundles:package` on a branch commit of the change built the bundle. The
+  manifest digest was
+  `sha256:1fd8704dff6e95c4e309eeb8ecf132c262477f22fb271f6d5fb03abe4853077c`
+  and the layer digest was
+  `sha256:0543d92f13a5160cd381bdf5ad7569cdb9ab505d24ed01dcef59e3cbe4700f62`.
+  These digests are not release pins, because they depend on the source
+  commit and its time.
+- `bundlerelease verify` and `freeze` accept only a commit on `main`. Thus
+  nobody froze the changed content. Steps 4 to 6 of the checklist freeze it
+  on the release commit.
+- The definition did not change. Its SHA-256 is
+  `856225024b378673df286411c97f7cd0fae092d3f65d51a7a018567e9cc07cd0`.
+- `content/SHA256SUMS` and the checksum list of the bundle verify.
+- The change published nothing.
 
 **Why the minimum controller is `0.7.0`.** The registry check needs the
 typed parameter `allowedRegistries`. The first controller release that renders
@@ -1386,8 +1415,9 @@ the owner must cover them.
   matching). The change `add-self-service-policy-exceptions` owns them.
 - **Upstream exception reference.** The expressions keep the upstream
   `exceptions.allowedImages` reference. Only a Kyverno `PolicyException` that
-  an administrator makes can use it. Konstapel does not govern such a
-  resource.
+  an administrator makes can use it. Konstapel does not create or govern such
+  a resource. No test observed its effect on admission, a policy report or an
+  assessment. Refer to [Scope](integration/image-sources.md#scope).
 - **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
   chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`,
   `kube-node-lease` and the Kyverno namespace. Thus `Deny` does not reject a
