@@ -18,17 +18,31 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
 const (
-	// FormatV1 is the only supported descriptor format.
+	// FormatV1 is the descriptor format that runtime readers accept
+	// (RuntimeFormats) and that Build writes.
 	FormatV1 = "konstapel.policy.bundle/v1"
+	// FormatV2 is the descriptor format with named baselines and the
+	// generic parameter contract (enable-independent-bundle-authoring,
+	// docs/policy-bundles.md "Format versions"). Its contract is defined
+	// and strictly parsed by ParseDescriptorV2, but runtime readers do not
+	// accept it yet: they would ignore its baselines. No release reads or
+	// writes it.
+	FormatV2 = "konstapel.policy.bundle/v2"
 	// DescriptorPath is the fixed location of the descriptor in the archive.
 	DescriptorPath = "bundle.json"
-	// ArtifactType is the OCI artifact type of a bundle manifest.
+	// ArtifactType is the OCI artifact type of a format v1 bundle manifest.
 	ArtifactType = "application/vnd.konstapel.policy.bundle.v1+json"
+	// ArtifactTypeV2 is allocated to the manifest of a format v2 bundle, so
+	// that a reader of v1 refuses it by artifact type before it reads the
+	// descriptor. No code writes it yet.
+	ArtifactTypeV2 = "application/vnd.konstapel.policy.bundle.v2+json"
 	// LayerMediaType is the single deterministic filesystem layer.
 	LayerMediaType = "application/vnd.oci.image.layer.v1.tar+gzip"
 	// EmptyConfigMediaType and EmptyConfigDigest identify the OCI empty config.
@@ -49,9 +63,40 @@ const (
 	RoleLicense             = "license"
 )
 
+// Roles that only format v2 inventories. A baseline names its source
+// profile, its build-resolved catalog and the resolution record that
+// relates them; other source catalogs and profiles of the closure keep their
+// own roles.
+const (
+	// RoleCatalog is a source OSCAL catalog (authored or locked import).
+	RoleCatalog = "catalog"
+	// RoleProfile is a source OSCAL profile (authored or locked import).
+	RoleProfile = "profile"
+	// RoleResolvedCatalog is the catalog the build resolved for a baseline.
+	RoleResolvedCatalog = "resolved-catalog"
+	// RoleResolution is a baseline's resolution record
+	// (ResolutionFormatV1): resolver identity and source-to-resolved
+	// identities.
+	RoleResolution = "resolution"
+)
+
 var roles = map[string]bool{
 	RoleComponentDefinition: true, RoleUpstream: true, RolePolicy: true, RoleSchema: true,
 	RoleProvenance: true, RoleChecksums: true, RoleTest: true, RoleLicense: true,
+}
+
+// rolesV2 are the roles of a format v2 inventory: those of v1 and the
+// baseline roles.
+var rolesV2 = map[string]bool{
+	RoleComponentDefinition: true, RoleUpstream: true, RolePolicy: true, RoleSchema: true,
+	RoleProvenance: true, RoleChecksums: true, RoleTest: true, RoleLicense: true,
+	RoleCatalog: true, RoleProfile: true, RoleResolvedCatalog: true, RoleResolution: true,
+}
+
+// oscalRolesV2 are the inventory roles of OSCAL documents in format v2.
+// Every file with one of them is listed in oscal with its OSCAL version.
+var oscalRolesV2 = map[string]bool{
+	RoleComponentDefinition: true, RoleCatalog: true, RoleProfile: true, RoleResolvedCatalog: true,
 }
 
 // Source identifies the immutable origin of the bundle contents.
@@ -105,7 +150,27 @@ type File struct {
 	SHA256 string `json:"sha256"`
 }
 
-// Descriptor is the decoded bundle.json.
+// Baseline is a named baseline of a format v2 descriptor: one OSCAL
+// profile, the catalog the build resolved from it, the record of that
+// resolution and the component definitions whose mappings apply to it. A
+// ComplianceProfile selects exactly one baseline by name. All paths are
+// inventoried; the profile's imports belong to the inventoried closure.
+type Baseline struct {
+	Name string `json:"name"`
+	// Profile is the source OSCAL profile (role profile).
+	Profile string `json:"profile"`
+	// Catalog is the build-resolved catalog (role resolved-catalog).
+	Catalog string `json:"catalog"`
+	// Resolution is the resolution record (role resolution).
+	Resolution string `json:"resolution"`
+	// Mappings are the component definitions whose control mappings apply
+	// to this baseline (role component-definition).
+	Mappings []string `json:"mappings"`
+}
+
+// Descriptor is the decoded bundle.json. ParameterContract and Baselines
+// exist only in format v2; they are omitted when empty, so a v1 descriptor
+// encodes exactly as before they existed.
 type Descriptor struct {
 	Format        string          `json:"format"`
 	Name          string          `json:"name"`
@@ -116,6 +181,12 @@ type Descriptor struct {
 	Compatibility Compatibility   `json:"compatibility"`
 	OSCAL         []OSCALDocument `json:"oscal"`
 	Files         []File          `json:"files"`
+	// ParameterContract names the contract (ParameterContractV1) that the
+	// policies' parameter schemas, defaults and effective values follow.
+	// Format v2 requires it exactly when a policy declares a schema.
+	ParameterContract string `json:"parameterContract,omitempty"`
+	// Baselines are the named baselines (format v2 only, at least one).
+	Baselines []Baseline `json:"baselines,omitempty"`
 }
 
 var (
@@ -134,11 +205,65 @@ var (
 	reservedPrefix = []string{"content/", "tests/", "licenses/"}
 )
 
-// ParseDescriptor strictly decodes bundle.json: unknown fields, trailing data
-// and unsupported formats are rejected, then the descriptor is validated.
-func ParseDescriptor(data []byte) (*Descriptor, error) {
+// RuntimeFormats are the descriptor formats that ParseDescriptor accepts:
+// the formats whose meaning the runtime implements. Format v2 joins them
+// only when profiles select baselines (enable-independent-bundle-authoring
+// task 3.2); until then a v2 bundle is refused, never read without its
+// baselines.
+var RuntimeFormats = []string{FormatV1}
+
+// ErrUnsupportedFormat is returned (wrapped) for a descriptor whose format
+// the caller does not read. The error names the format found and the
+// formats read.
+var ErrUnsupportedFormat = errors.New("unsupported format")
+
+// DescriptorFormat returns the format member of a descriptor without
+// decoding the rest, so that a reader can refuse an unsupported format by
+// name before it reports fields that it does not know. Duplicate keys and
+// a missing or non-string format are errors.
+func DescriptorFormat(data []byte) (string, error) {
 	if err := noDuplicateJSONKeys(data); err != nil {
-		return nil, fmt.Errorf("decode %s: %w", DescriptorPath, err)
+		return "", fmt.Errorf("decode %s: %w", DescriptorPath, err)
+	}
+	var head struct {
+		Format *json.RawMessage `json:"format"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
+		return "", fmt.Errorf("decode %s: %w", DescriptorPath, err)
+	}
+	if head.Format == nil {
+		return "", fmt.Errorf("decode %s: the format member is missing", DescriptorPath)
+	}
+	var f string
+	if err := json.Unmarshal(*head.Format, &f); err != nil {
+		return "", fmt.Errorf("decode %s: the format member must be a string", DescriptorPath)
+	}
+	return f, nil
+}
+
+// ParseDescriptor strictly decodes bundle.json in a runtime format
+// (RuntimeFormats): unknown fields, trailing data and other formats are
+// rejected, then the descriptor is validated. A format v2 descriptor is
+// refused by name (ErrUnsupportedFormat).
+func ParseDescriptor(data []byte) (*Descriptor, error) {
+	return parseDescriptor(data, RuntimeFormats)
+}
+
+// ParseDescriptorV2 strictly decodes and validates a format v2
+// descriptor. It is the contract of format v2 for authoring tools and
+// tests; no runtime reader uses it yet (RuntimeFormats). Any other format,
+// v1 included, is refused by name (ErrUnsupportedFormat).
+func ParseDescriptorV2(data []byte) (*Descriptor, error) {
+	return parseDescriptor(data, []string{FormatV2})
+}
+
+func parseDescriptor(data []byte, formats []string) (*Descriptor, error) {
+	format, err := DescriptorFormat(data)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(formats, format) {
+		return nil, fmt.Errorf("%s: %w %q: this reader reads %s", DescriptorPath, ErrUnsupportedFormat, format, quoteList(formats))
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -153,6 +278,18 @@ func ParseDescriptor(data []byte) (*Descriptor, error) {
 		return nil, err
 	}
 	return &d, nil
+}
+
+// quoteList renders formats for an error: "a", or "a" and "b".
+func quoteList(formats []string) string {
+	q := make([]string, len(formats))
+	for i, f := range formats {
+		q[i] = strconv.Quote(f)
+	}
+	if len(q) == 1 {
+		return q[0]
+	}
+	return strings.Join(q[:len(q)-1], ", ") + " and " + q[len(q)-1]
 }
 
 // ValidPayloadPath reports whether p is a clean relative archive path in a
@@ -184,8 +321,13 @@ func (d *Descriptor) Validate() error {
 	var errs []error
 	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 
-	if d.Format != FormatV1 {
-		fail("unsupported format %q: want %q", d.Format, FormatV1)
+	v2 := d.Format == FormatV2
+	if d.Format != FormatV1 && !v2 {
+		fail("unsupported format %q: want %q or %q", d.Format, FormatV1, FormatV2)
+	}
+	knownRoles := roles
+	if v2 {
+		knownRoles = rolesV2
 	}
 	if !namePattern.MatchString(d.Name) {
 		fail("name %q must be a DNS label", d.Name)
@@ -199,35 +341,8 @@ func (d *Descriptor) Validate() error {
 	if !revisionPat.MatchString(d.Source.Revision) {
 		fail("source.revision %q must be a full 40-character commit", d.Source.Revision)
 	}
-	if !providerPat.MatchString(d.Compatibility.Provider) {
-		fail("compatibility.provider %q must look like name/vN", d.Compatibility.Provider)
-	}
-	if !semverPattern.MatchString(d.Compatibility.Konstapel) {
-		fail("compatibility.konstapel %q must be SemVer", d.Compatibility.Konstapel)
-	}
-	if len(d.Scope.Workloads) == 0 {
-		fail("scope.workloads must not be empty")
-	}
-	for _, w := range d.Scope.Workloads {
-		if !workloadPat.MatchString(w) {
-			fail("scope.workloads entry %q must be a Kubernetes kind", w)
-		}
-	}
-	// scope.os is a non-empty list of distinct recognized names; only
-	// ["linux"] is compatible (see recognizedOS).
-	if len(d.Scope.OS) == 0 {
-		fail("scope.os must not be empty")
-	}
-	seenOS := map[string]bool{}
-	for _, o := range d.Scope.OS {
-		switch {
-		case !recognizedOS[o]:
-			fail("scope.os entry %q is not a recognized operating system; only linux workloads are supported", o)
-		case seenOS[o]:
-			fail("scope.os repeats %q", o)
-		}
-		seenOS[o] = true
-	}
+	validateCompatibility(d.Compatibility, fail)
+	validateScope(d.Scope, fail)
 
 	// File inventory: unique clean paths, a known role, a real digest.
 	byPath := map[string]File{}
@@ -241,8 +356,8 @@ func (d *Descriptor) Validate() error {
 			continue
 		}
 		byPath[f.Path] = f
-		if !roles[f.Role] {
-			fail("files[%d] %q: unknown role %q", i, f.Path, f.Role)
+		if !knownRoles[f.Role] {
+			fail("files[%d] %q: unknown role %q in format %s", i, f.Path, f.Role, d.Format)
 		}
 		if !sha256Pattern.MatchString(f.SHA256) {
 			fail("files[%d] %q: sha256 must be 64 lowercase hex characters", i, f.Path)
@@ -295,6 +410,17 @@ func (d *Descriptor) Validate() error {
 		}
 	}
 
+	if v2 {
+		d.validateV2(byPath, needRole, fail)
+	} else {
+		if d.ParameterContract != "" {
+			fail("parameterContract exists only in format %s", FormatV2)
+		}
+		if d.Baselines != nil {
+			fail("baselines exist only in format %s", FormatV2)
+		}
+	}
+
 	if len(d.OSCAL) == 0 {
 		fail("oscal must declare at least one entry point")
 	}
@@ -333,6 +459,139 @@ func (d *Descriptor) Validate() error {
 		fail("file inventory must include LICENSE with role %s", RoleLicense)
 	}
 	return errors.Join(errs...)
+}
+
+// validateCompatibility checks the compatibility claim of a descriptor or
+// a source definition.
+func validateCompatibility(c Compatibility, fail func(string, ...any)) {
+	if !providerPat.MatchString(c.Provider) {
+		fail("compatibility.provider %q must look like name/vN", c.Provider)
+	}
+	if !semverPattern.MatchString(c.Konstapel) {
+		fail("compatibility.konstapel %q must be SemVer", c.Konstapel)
+	}
+}
+
+// validateScope checks the scope of a descriptor or a source definition.
+func validateScope(sc Scope, fail func(string, ...any)) {
+	if len(sc.Workloads) == 0 {
+		fail("scope.workloads must not be empty")
+	}
+	for _, w := range sc.Workloads {
+		if !workloadPat.MatchString(w) {
+			fail("scope.workloads entry %q must be a Kubernetes kind", w)
+		}
+	}
+	// scope.os is a non-empty list of distinct recognized names; only
+	// ["linux"] is compatible (see recognizedOS).
+	if len(sc.OS) == 0 {
+		fail("scope.os must not be empty")
+	}
+	seenOS := map[string]bool{}
+	for _, o := range sc.OS {
+		switch {
+		case !recognizedOS[o]:
+			fail("scope.os entry %q is not a recognized operating system; only linux workloads are supported", o)
+		case seenOS[o]:
+			fail("scope.os repeats %q", o)
+		}
+		seenOS[o] = true
+	}
+}
+
+// validateParameterContract checks the parameterContract of a format v2
+// descriptor or a source definition: required exactly when a policy
+// declares a parameter schema (schemas), and a contract this build reads.
+func validateParameterContract(contract string, schemas bool, fail func(string, ...any)) {
+	switch {
+	case contract == "" && schemas:
+		fail("parameterContract is required when a policy declares a parameterSchema; use %q", ParameterContractV1)
+	case contract != "" && !schemas:
+		fail("parameterContract %q is declared but no policy declares a parameterSchema", contract)
+	case contract != "" && !slices.Contains(ParameterContracts, contract):
+		fail("unsupported parameterContract %q: this reader reads %s", contract, quoteList(ParameterContracts))
+	}
+}
+
+// validateV2 checks what only format v2 declares: the parameter contract,
+// one check per engine policy, and the named baselines and their OSCAL
+// closure. needRole and fail are Validate's.
+func (d *Descriptor) validateV2(byPath map[string]File, needRole func(p, role, what string), fail func(string, ...any)) {
+	schemas := false
+	for i, p := range d.Policies {
+		schemas = schemas || p.ParameterSchema != ""
+		// Each independently assessed check is its own single-validation
+		// policy, so that the engine reports it independently (#362).
+		if d.Compatibility.Provider == EngineContract && len(p.Checks) > 1 {
+			fail("policies[%d] %q: under %s a policy has exactly one check; write one policy for each check", i, p.Name, EngineContract)
+		}
+	}
+	validateParameterContract(d.ParameterContract, schemas, fail)
+
+	if len(d.Baselines) == 0 {
+		fail("baselines must declare at least one named baseline")
+	}
+	declared := map[string]bool{}
+	for _, o := range d.OSCAL {
+		declared[o.Path] = true
+	}
+	used := map[string]bool{}
+	names := map[string]bool{}
+	ref := func(p, role, what string) {
+		needRole(p, role, what)
+		if !declared[p] && role != RoleResolution {
+			fail("%s %q is not declared in oscal", what, p)
+		}
+		used[p] = true
+	}
+	for i, b := range d.Baselines {
+		at := fmt.Sprintf("baselines[%d]", i)
+		if !namePattern.MatchString(b.Name) {
+			fail("%s: name %q must be a DNS label", at, b.Name)
+		}
+		if names[b.Name] {
+			fail("%s: duplicate baseline name %q", at, b.Name)
+		}
+		names[b.Name] = true
+		ref(b.Profile, RoleProfile, at+".profile")
+		ref(b.Catalog, RoleResolvedCatalog, at+".catalog")
+		ref(b.Resolution, RoleResolution, at+".resolution")
+		if len(b.Mappings) == 0 {
+			fail("%s %q: mappings must name at least one component definition", at, b.Name)
+		}
+		seen := map[string]bool{}
+		for j, m := range b.Mappings {
+			if seen[m] {
+				fail("%s.mappings[%d]: duplicate path %q", at, j, m)
+			}
+			seen[m] = true
+			ref(m, RoleComponentDefinition, fmt.Sprintf("%s.mappings[%d]", at, j))
+		}
+	}
+	// The OSCAL list is complete, and nothing that only a baseline gives a
+	// meaning to is left without one.
+	paths := make([]string, 0, len(byPath))
+	for p := range byPath {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		f := byPath[p]
+		if oscalRolesV2[f.Role] && !declared[p] {
+			fail("%s %q (role %s) is not declared in oscal", "OSCAL document", p, f.Role)
+		}
+		switch f.Role {
+		case RoleComponentDefinition, RoleResolvedCatalog, RoleResolution:
+			if !used[p] {
+				fail("%q (role %s) is not used by a baseline", p, f.Role)
+			}
+		}
+	}
+	for i, o := range d.OSCAL {
+		if f, ok := byPath[o.Path]; ok && !oscalRolesV2[f.Role] {
+			fail("oscal[%d] %q has role %q; an OSCAL document has role component-definition, catalog, profile or resolved-catalog", i, o.Path, f.Role)
+		}
+	}
 }
 
 // VerifyPayload checks an unpacked archive against the descriptor: every

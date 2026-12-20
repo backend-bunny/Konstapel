@@ -89,8 +89,8 @@ without being treated as runtime dependencies.
 
 Bundles SHALL preserve upstream revisions, source checksums, local modifications,
 applicable licenses and notices, and relevant policy tests. Mappings SHALL use
-the existing OSCAL/C2P conventions with verified NIST Moderate references and
-explicit coverage limits. Publishing or signing content SHALL NOT imply full
+the existing OSCAL/C2P conventions with verified references to the controls of
+each declared baseline and explicit coverage limits. Publishing or signing content SHALL NOT imply full
 control or baseline compliance.
 
 #### Scenario: Package the existing privileged-container policy
