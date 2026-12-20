@@ -63,5 +63,12 @@ jobs:
           ./result/bin/konstapel version
           ./result/bin/kubectl-konstapel version
           test "$(./result/bin/konstapel version)" = "$(./result/bin/kubectl-konstapel version)"
+          # Completion assets (task 5.5): the scripts in the standard Nix
+          # locations and the adapter next to the plugin.
+          test -x result/bin/kubectl_complete-konstapel
+          test "$(./result/bin/konstapel completion bash)" = "$(cat result/share/bash-completion/completions/konstapel.bash)"
+          test "$(./result/bin/konstapel completion zsh)" = "$(cat result/share/zsh/site-functions/_konstapel)"
+          test "$(head -n 1 result/share/zsh/site-functions/_konstapel)" = "#compdef konstapel"
+          test "$(./result/bin/kubectl_complete-konstapel status --format '' 2>/dev/null | head -n 2 | tr '\n' ' ')" = "text json "
           cd result/share/konstapel/content
           sed 's# content/# #' SHA256SUMS | sha256sum --quiet -c -

@@ -39,6 +39,44 @@
         }
       }
     },
+    "bash-completion@2.18.0": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#bash-completion",
+      "source": "devbox-search",
+      "version": "2.18.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/qgmx7ng9sb9bslprxz913hikjijjpaa1-bash-completion-2.18.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/qgmx7ng9sb9bslprxz913hikjijjpaa1-bash-completion-2.18.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/p5gicax2vjmqqcvn1k871sfj81ss0wdg-bash-completion-2.18.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/p5gicax2vjmqqcvn1k871sfj81ss0wdg-bash-completion-2.18.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/a8mxq21a6bmr8angw1l9b2p9pjk41jp3-bash-completion-2.18.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/a8mxq21a6bmr8angw1l9b2p9pjk41jp3-bash-completion-2.18.0"
+        }
+      }
+    },
     "bashInteractive@5.3p20": {
       "last_modified": "2026-11-28T20:25:06Z",
       "resolved": "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#bashInteractive",
@@ -1542,6 +1580,83 @@
             }
           ],
           "store_path": "/nix/store/d85m0f9bizhgn2cp3smldfg516wdiink-yq-go-4.54.1"
+        }
+      }
+    },
+    "zsh@5.9.2": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#zsh",
+      "source": "devbox-search",
+      "version": "5.9.2",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/07dvr6lbypxyiix524jkryxizjqv2b23-zsh-5.9.2",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/s7dfhvacy878v9lwppp9q14sabv4kzw1-zsh-5.9.2-man",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/z9llvy29sf2nmh16alxkmck9g5r1njl8-zsh-5.9.2-doc"
+            },
+            {
+              "name": "info",
+              "path": "/nix/store/hv426avs6x3x4c1xh6sckjxb2hi6n160-zsh-5.9.2-info"
+            }
+          ],
+          "store_path": "/nix/store/07dvr6lbypxyiix524jkryxizjqv2b23-zsh-5.9.2"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/772s1037x45jvl7vl7fr82q4f1iigbp9-zsh-5.9.2",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/f1p0dqb2lcknrkbnsss85m2gvy356mai-zsh-5.9.2-man",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/6p797ns8acqnhx52car4kxnj4m0ikkqm-zsh-5.9.2-doc"
+            },
+            {
+              "name": "info",
+              "path": "/nix/store/pd1q4x9w30l4bxbqy4dlhhqd9x3d94fa-zsh-5.9.2-info"
+            }
+          ],
+          "store_path": "/nix/store/772s1037x45jvl7vl7fr82q4f1iigbp9-zsh-5.9.2"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/3rsn6cchwksggj0l65x0as2irx8r3n00-zsh-5.9.2",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/ir240rl0hh0h4hi1fc9qmwdsrzqdqw7n-zsh-5.9.2-man",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/pqd6bpxs2vm3jl42p836z70qxa4ix9d9-zsh-5.9.2-doc"
+            },
+            {
+              "name": "info",
+              "path": "/nix/store/fw5aswjcxaw5rrssylm1dy1ws47w25nc-zsh-5.9.2-info"
+            }
+          ],
+          "store_path": "/nix/store/3rsn6cchwksggj0l65x0as2irx8r3n00-zsh-5.9.2"
         }
       }
     }

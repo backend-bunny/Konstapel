@@ -16,7 +16,8 @@
 # The check extracts the archive to a relocated prefix (a path with a space),
 # empties PATH so that kubectl is absent, and then runs both programs by
 # absolute path: version (the two outputs must match), help, the content
-# checksums and an offline replay of the frozen package.
+# checksums, the completion files and the adapter (also through a link) and an
+# offline replay of the frozen package.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=$PWD
@@ -92,6 +93,36 @@ check() {
     done
   done
   if run "$p" bogus >/dev/null 2>&1; then fail "kubectl-konstapel accepts an unknown command"; fi
+
+  # Completion assets (task 5.5): the Bash and Zsh scripts in the standard
+  # prefix locations, and the kubectl plugin adapter next to the plugin.
+  local bashc="$root/share/bash-completion/completions/konstapel"
+  local zshc="$root/share/zsh/site-functions/_konstapel"
+  local ad="$root/bin/kubectl_complete-konstapel"
+  [ -s "$bashc" ] || fail "$name: no Bash completion script"
+  [ -s "$zshc" ] || fail "$name: no Zsh completion script"
+  [ -x "$ad" ] || fail "$name: the completion adapter is missing or not executable"
+  [ "$(head -n 1 "$zshc")" = "#compdef konstapel" ] || fail "$name: the Zsh script has no #compdef line"
+  grep -q '__start_konstapel' "$bashc" || fail "$name: the Bash script does not define __start_konstapel"
+  grep -q '__complete' "$bashc" && grep -q '__complete' "$zshc" || fail "$name: a script does not call __complete"
+  # Where the program runs (same platform): the files are what it writes.
+  [ "$(run "$k" completion bash)" = "$(cat "$bashc")" ] || fail "$name: the Bash script differs from 'konstapel completion bash'"
+  [ "$(run "$k" completion zsh)" = "$(cat "$zshc")" ] || fail "$name: the Zsh script differs from 'konstapel completion zsh'"
+  # The adapter runs the plugin next to it (empty PATH), and through a link
+  # in another directory with the plugin in PATH. Both answer as the plugin.
+  local want got
+  want=$(run "$p" __complete status --format "") || fail "kubectl-konstapel __complete failed"
+  case "$want" in *json*) ;; *) fail "the plugin completes no --format value: $want" ;; esac
+  got=$(run "$ad" status --format "") || fail "the adapter failed"
+  [ "$got" = "$want" ] || fail "the adapter answers '$got', the plugin '$want'"
+  mkdir -p "$work/links/bin" "$work/plugin-path"
+  ln -s "$ad" "$work/links/bin/kubectl_complete-konstapel"
+  ln -s "$p" "$work/plugin-path/kubectl-konstapel"
+  got=$(cd "$work/elsewhere" && env -i PATH="$work/plugin-path" HOME="$work/home" "$work/links/bin/kubectl_complete-konstapel" status --format "") \
+    || fail "the adapter fails through a link"
+  [ "$got" = "$want" ] || fail "the linked adapter answers '$got', the plugin '$want'"
+  # The Cobra completion command is not in the plugin.
+  if run "$p" completion bash >/dev/null 2>&1; then fail "kubectl-konstapel has a completion command"; fi
 
   # The packaged content is complete and unchanged.
   (cd "$root/share/konstapel/content" && sha_check) || fail "$name: packaged content does not match SHA256SUMS"

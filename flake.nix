@@ -37,6 +37,8 @@
             ];
           };
 
+          nativeBuildInputs = [ pkgs.installShellFiles ];
+
           vendorHash = "sha256-K+flKdYKkN3iFFx9vG4w5BBkYva+eJ60F9FhJkGRwao=";
 
           subPackages = [
@@ -56,6 +58,19 @@
             mkdir -p $out/share/konstapel
             cp -r content $out/share/konstapel/content
             chmod -R u+w $out/share/konstapel
+
+            # Shell completion (task 5.5). The scripts go to the standard
+            # locations: share/bash-completion/completions/konstapel.bash and
+            # share/zsh/site-functions/_konstapel. The adapter that kubectl
+            # runs for "kubectl konstapel ..." sits next to the plugin.
+            install -Dm755 cmd/kubectl-konstapel/kubectl_complete-konstapel \
+              $out/bin/kubectl_complete-konstapel
+          '' + lib.optionalString (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform) ''
+            $out/bin/konstapel completion bash > konstapel.bash
+            $out/bin/konstapel completion zsh > konstapel.zsh
+            installShellCompletion --cmd konstapel \
+              --bash konstapel.bash \
+              --zsh konstapel.zsh
           '';
 
           # Mirrors scripts/build.sh.
