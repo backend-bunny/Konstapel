@@ -343,9 +343,15 @@ The check extracts the archive to a relocated prefix with a space in its name. I
 - `kubectl-konstapel --help` lists `preview`, `evidence`, `replay`, `status` and `version`.
 - `preview`, `evidence`, `replay` and `status` print a usage text for `-h` in both programs. The check does not use the exit status of `-h`.
 - `kubectl-konstapel` rejects an unknown command.
+- `kubectl-konstapel --help` does not list `completion` or `controller`.
+- `konstapel --help` exits with status 0. It lists the user commands, `completion`, `controller` and `download-server`. `konstapel` rejects an unknown command with an error.
+- In both programs, `evidence -h` exits with status 0. `evidence` without a command, with an unknown command, or `evidence status` without a name exits with status 1.
+- `status` uses a kubeconfig with a closed local port as the API server. The overview, the binding view and the run view exit with status 1 and show `Query: INCOMPLETE`. The compact text does not show the read time, and the two programs print the same text.
+- `status --verbose` shows the read time. `status --format json` writes an incomplete `KonstapelStatusReport`. `status --limit 0` exits with status 1.
 - The packaged content in `share/konstapel/content` matches its `SHA256SUMS`.
 - The archive has the Bash and Zsh scripts in the standard locations and the executable adapter. The scripts are the output of `konstapel completion bash` and `konstapel completion zsh`. The plugin has no `completion` command.
 - The adapter and the plugin give the same completion for `status --format`. This is true when the adapter runs the plugin next to it with an empty `PATH`. It is also true when the adapter runs through a link in another directory, with the plugin in `PATH`.
+- `konstapel __complete status --format ""` gives the same completion as the plugin, without a kubeconfig.
 - `replay --package` exits with status 0 in both programs. The reports show `Recomputed` and `equivalent: true`, and the two reports are the same.
 
 The replay reads only the package. It does not read the packaged content. The content check shows that the archive has complete content at the relocated prefix. The preview commands that read the packaged content need a cluster. The Linux acceptance workflows run them (see below).

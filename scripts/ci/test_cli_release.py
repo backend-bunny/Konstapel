@@ -22,6 +22,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -282,6 +283,35 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.built.iterdir()), sorted(ARCHIVES + [CHECKSUMS]))
         lines = (self.built / CHECKSUMS).read_text().splitlines()
         self.assertEqual([line.split("  ")[1] for line in lines], ARCHIVES)
+
+    def test_real_archives_hold_the_programs_and_the_completion_assets(self):
+        """The release ships the archives of package-archives.sh unchanged,
+        so the attested archives hold the 5.5 completion assets."""
+        if not REAL_ARCHIVES:
+            self.skipTest("set KONSTAPEL_CLI_ARCHIVES to the output of scripts/package-archives.sh (the native-smoke workflow does)")
+        executables = {"bin/konstapel", "bin/kubectl-konstapel", "bin/kubectl_complete-konstapel"}
+        files = {"share/bash-completion/completions/konstapel", "share/zsh/site-functions/_konstapel",
+                 "share/konstapel/content/SHA256SUMS", "LICENSE", "NOTICE"}
+        for archive in ARCHIVES:
+            name = archive[: -len(".tar.gz")]
+            with tarfile.open(self.built / archive) as tar:
+                members = {m.name: m for m in tar.getmembers()}
+                self.assertEqual({n.split("/", 1)[0] for n in members}, {name}, archive)
+                for f in executables | files:
+                    member = members.get(f"{name}/{f}")
+                    self.assertIsNotNone(member, f"{archive}: no {f}")
+                    self.assertTrue(member.isfile(), f"{archive}: {f} is not a file")
+                    if f in executables:
+                        self.assertEqual(member.mode & 0o777, 0o755, f"{archive}: {f} mode {oct(member.mode)}")
+                self.assertEqual(tar.extractfile(f"{name}/share/zsh/site-functions/_konstapel").readline(), b"#compdef konstapel\n")
+                self.assertEqual(tar.extractfile(f"{name}/bin/kubectl_complete-konstapel").read(),
+                                 (ROOT / "cmd/kubectl-konstapel/kubectl_complete-konstapel").read_bytes(), archive)
+                extra = {n for n in members if not n.startswith(f"{name}/share/konstapel/content/")} \
+                    - {f"{name}/{f}" for f in executables | files} \
+                    - {name, f"{name}/bin", f"{name}/share", f"{name}/share/konstapel", f"{name}/share/konstapel/content",
+                       f"{name}/share/bash-completion", f"{name}/share/bash-completion/completions",
+                       f"{name}/share/zsh", f"{name}/share/zsh/site-functions"}
+                self.assertEqual(extra, set(), f"{archive}: unexpected entries")
 
     def test_source_binding_accepts_the_release_build(self):
         p = self.cli("check-source", TAG, self.archives)
