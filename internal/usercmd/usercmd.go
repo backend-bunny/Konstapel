@@ -105,11 +105,16 @@ func Lookup(name string) (Command, bool) {
 // calls the returned stop function when the command returns.
 //
 // For preview, a closed standard output must be a write error (exit 1) and
-// not a SIGPIPE death, and an interrupt or SIGTERM ends the preview with an
+// not a SIGPIPE death (the same holds for evidence, which keeps the default
+// interrupt handling), and an interrupt or SIGTERM ends the preview with an
 // incomplete report: SIGPIPE is ignored and ctx is canceled on SIGINT or
 // SIGTERM. Every other command keeps the default signal dispositions and
 // gets parent unchanged.
 func ProcessSignals(parent context.Context, command string) (context.Context, context.CancelFunc) {
+	if command == "evidence" {
+		signal.Ignore(syscall.SIGPIPE)
+		return parent, func() {}
+	}
 	if command != "preview" {
 		return parent, func() {}
 	}

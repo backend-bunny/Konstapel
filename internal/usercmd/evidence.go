@@ -364,11 +364,9 @@ func (e *evidenceCmd) register(file, docPath string, dry bool) error {
 		a.ManagedFields, a.UID, a.ResourceVersion, a.Generation = nil, "", "", 0
 		a.CreationTimestamp = metav1.Time{}
 		out, _ := yaml.Marshal(a)
-		fmt.Fprintf(e.stdout, "# server-side dry run: nothing was created\n%s", out)
-		return nil
+		return e.emit("the server-side dry run of EvidenceAttachment "+a.Name+" completed and nothing was created", fmt.Sprintf("# server-side dry run: nothing was created\n%s", out))
 	}
-	fmt.Fprintf(e.stdout, "evidenceattachment/%s created\nuid: %s\nregisteredBy: %s\n", a.Name, a.UID, registrant(a))
-	return nil
+	return e.emit("EvidenceAttachment "+a.Name+" (uid "+string(a.UID)+") was registered", fmt.Sprintf("evidenceattachment/%s created\nuid: %s\nregisteredBy: %s\n", a.Name, a.UID, registrant(a)))
 }
 
 func emptyStatus(s v1alpha1.EvidenceAttachmentStatus) bool {
@@ -493,10 +491,10 @@ func (e *evidenceCmd) upload(name, uid, path string) error {
 	if r.UID != uid || r.SHA256 != doc.SHA256 || r.Size != doc.Size {
 		return fmt.Errorf("upload: the service answered for another document (%s %s)", r.UID, r.SHA256)
 	}
-	fmt.Fprintf(e.stdout, "evidenceattachment/%s committed\nuid: %s\ndocument: %s (%d bytes)\nuploader: %s\ncommittedAt: %s\nexpiresAt: %s (source retention %s)\n",
+	summary := fmt.Sprintf("evidenceattachment/%s committed\nuid: %s\ndocument: %s (%d bytes)\nuploader: %s\ncommittedAt: %s\nexpiresAt: %s (source retention %s)\n",
 		name, r.UID, r.SHA256, r.Size, r.Uploader.Username, r.CommittedAt.UTC().Format(time.RFC3339), r.ExpiresAt.UTC().Format(time.RFC3339), r.Retention)
-	fmt.Fprintln(e.stdout, "The controller records the commitment (DocumentCommitted=True) within about a minute. This attests storage and integrity only.")
-	return nil
+	summary += "The controller records the commitment (DocumentCommitted=True) within about a minute. This attests storage and integrity only.\n"
+	return e.emit("the upload for EvidenceAttachment "+name+" was committed", summary)
 }
 
 // awaitPin waits until the controller pinned the record's destination: the
@@ -584,10 +582,9 @@ func (e *evidenceCmd) download(name, uid, out string) error {
 	if resp.Header.Get("X-Konstapel-Withdrawn") == "true" {
 		withdrawn = " (the record is withdrawn; its source is retained until expiresAt)"
 	}
-	fmt.Fprintf(e.stdout, "wrote %s\ndocument: %s (%d bytes), verified against evidenceattachment/%s\ndeclared mediaType: %s\nvalidity: %s to %s\nexpiresAt: %s%s\n",
+	return e.emit("the download for EvidenceAttachment "+name+" completed and "+out+" was written", fmt.Sprintf("wrote %s\ndocument: %s (%d bytes), verified against evidenceattachment/%s\ndeclared mediaType: %s\nvalidity: %s to %s\nexpiresAt: %s%s\n",
 		out, got.SHA256, got.Size, name, a.Spec.Document.MediaType, a.Spec.Validity.ValidFrom.UTC().Format(time.RFC3339),
-		a.Spec.Validity.ValidUntil.UTC().Format(time.RFC3339), resp.Header.Get("X-Konstapel-Expires-At"), withdrawn)
-	return nil
+		a.Spec.Validity.ValidUntil.UTC().Format(time.RFC3339), resp.Header.Get("X-Konstapel-Expires-At"), withdrawn))
 }
 
 func (e *evidenceCmd) status(name, uid, output string) error {
@@ -604,8 +601,7 @@ func (e *evidenceCmd) status(name, uid, output string) error {
 	switch output {
 	case "json":
 		b, _ := json.MarshalIndent(map[string]any{"name": a.Name, "uid": a.UID, "withdrawn": !a.DeletionTimestamp.IsZero(), "spec": a.Spec, "status": a.Status}, "", "  ")
-		fmt.Fprintln(e.stdout, string(b))
-		return nil
+		return e.emit("", string(b)+"\n")
 	case "text":
 	default:
 		return fmt.Errorf("-o %q: use text or json", output)
@@ -666,6 +662,23 @@ func (e *evidenceCmd) status(name, uid, output string) error {
 			fmt.Fprintf(&b, "%-15s%s/%s: %s\n", t+":", cond.Status, cond.Reason, cond.Message)
 		}
 	}
-	_, err = e.stdout.Write(b.Bytes())
-	return err
+	return e.emit("", b.String())
+}
+
+// emit writes the result of a command to stdout. When the write fails, the
+// returned error is reported on stderr with exit status 1. A non-empty done
+// names an operation that already completed: the error then says so and that
+// only the output is lost. The command never retries or undoes the operation.
+func (e *evidenceCmd) emit(done, text string) error {
+	n, err := io.WriteString(e.stdout, text)
+	if err == nil && n < len(text) {
+		err = io.ErrShortWrite
+	}
+	if err == nil {
+		return nil
+	}
+	if done == "" {
+		return fmt.Errorf("the output could not be written: %w", err)
+	}
+	return fmt.Errorf("%s, but its output could not be written: %w (the operation was not retried or undone)", done, err)
 }
