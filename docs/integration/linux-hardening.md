@@ -285,6 +285,20 @@ ephemeral containers are admitted. In `hz-audit`, a Pod that violates all
 four checks is admitted. The test removes its bindings and profile and waits
 until their policies are withdrawn. Its evidence goes to `<output>/live/TestLiveHardeningAdmission.json`.
 
+**Kyverno engine filters.** Kyverno does not evaluate the admission of a kind
+or a namespace that its `resourceFilters` configuration excludes. The default
+values of the Kyverno chart exclude `ReplicaSet` in all namespaces, and the
+namespaces `kube-system`, `kube-public`, `kube-node-lease` and the Kyverno
+namespace. Thus `Deny` does not reject a ReplicaSet that you create directly.
+This is a limitation, not a pass. The selector of a binding does not override
+these filters, and Konstapel does not change them.
+
+`TestLiveBundlesKyvernoResourceFilters` shows with 0.2.0 that `Deny` rejects
+each Pod of that ReplicaSet. The background results show the ReplicaSet as
+`fail`, but they do not show admission enforcement. For the risks and an
+optional, tested configuration, see
+[Kyverno resource filters](../charts.md#kyverno-resource-filters).
+
 ### User namespaces (task 4.3)
 
 `TestLiveHardeningUserNamespaces` (in `scripts/targeting-live.sh`) binds the

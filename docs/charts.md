@@ -346,6 +346,123 @@ chart's ServiceAccounts:
   the controller may create Namespace-scope runs, which
   `konstapel-assessment-run-scope` enforces through the chart's ConfigMap.
 
+### Kyverno resource filters
+
+Kyverno does not evaluate an admission request that its `resourceFilters`
+configuration excludes. The Kyverno administrator owns this configuration.
+Konstapel does not change it, and neither Konstapel chart sets it.
+
+**Default exclusions.** The default values of Kyverno chart `3.9.2` contain
+these exclusions that apply to the workloads of the official bundles:
+
+| Default value | Admission requests that Kyverno does not evaluate |
+| --- | --- |
+| `[ReplicaSet,*,*]` in `config.resourceFilters` | A ReplicaSet in all namespaces |
+| `[ReplicaSet/?*,*,*]` in `config.resourceFilters` | The subresources of a ReplicaSet, for example `status` and `scale` |
+| `[*/*,kube-system,*]`, `[*/*,kube-public,*]` and `[*/*,kube-node-lease,*]` in `config.resourceFilters` | All kinds in these namespaces |
+| `[*/*,kyverno,*]`, from `config.excludeKyvernoNamespace` | All kinds in the Kyverno namespace |
+| The namespace selector in `config.webhooks` | The webhooks of Kyverno do not receive requests from `kube-system` and the Kyverno namespace |
+
+**Namespace selection.** The namespace selector of a `ComplianceBinding`
+does not override these filters. A binding can select a namespace or a kind
+that a filter excludes. Kyverno then does not evaluate that admission request.
+An excluded admission path is a limitation. It is never a pass.
+
+**Verified behavior with the default filters.**
+`TestLiveBundlesKyvernoResourceFilters` (`bundles` acceptance group) reads the
+installed configuration and makes sure that it contains the exclusions above.
+It binds the three workload bundles in `Deny` to one namespace, with
+assessments. A case that fails one check of each bundle gave these results:
+
+| Path | Result |
+| --- | --- |
+| Admission of a Pod or a Deployment | Kyverno rejects the object. The message names exactly the failing policies. |
+| Admission of a ReplicaSet that you create directly | Kyverno does not evaluate the request. The API server stores the ReplicaSet. This is a limitation, not a pass. |
+| Admission of the Pods of that ReplicaSet | Kyverno rejects each Pod. The ReplicaSet gets the condition `ReplicaFailure` with the reason `FailedCreate` and a `FailedCreate` event. Both name exactly the failing policies. The ReplicaSet has no Pod. |
+| Background assessment | The Kyverno background report and the assessment run of each `Deny` binding show `fail` for exactly the failing checks of the ReplicaSet. A compliant ReplicaSet passes. |
+
+Thus a filter on the ReplicaSet request does not always exempt the Pods of
+the ReplicaSet. Kyverno evaluates each Pod admission request separately.
+Other Kyverno settings can also exclude Pods, for example a Pod filter or the
+`config.excludeGroups` value. The test examines only the default values.
+
+A background result is not admission enforcement. A `fail` in the background
+report shows that a stored object does not comply. It does not show that
+admission rejected that object or its Pods. The chart value
+`features.backgroundScan.skipResourceFilters` is `true` by default. Thus the
+background scan also reads the kinds that the filters exclude.
+
+The test does not change or examine `kube-system`, `kube-public`,
+`kube-node-lease` or the Kyverno namespace.
+
+**Optional admission enforcement on ReplicaSets.** Use this configuration only
+when you must reject a non-compliant ReplicaSet object at admission. Konstapel
+does not apply it. The example
+[`docs/examples/kyverno/replicaset-admission-values.yaml`](examples/kyverno/replicaset-admission-values.yaml)
+contains these values:
+
+```yaml
+config:
+  resourceFiltersExclude:
+    - '[ReplicaSet,*,*]'
+```
+
+The chart removes each entry of `config.resourceFiltersExclude` from
+`config.resourceFilters`. All other filters stay. Do these steps as the
+Kyverno administrator:
+
+1. Read the risks below.
+2. If your values set `config.resourceFiltersExclude`, add the entry to that list.
+3. Otherwise, apply the example together with your current release values:
+
+   ```sh
+   helm upgrade kyverno kyverno/kyverno --version 3.9.2 --namespace kyverno \
+     --reuse-values --values docs/examples/kyverno/replicaset-admission-values.yaml --wait
+   ```
+
+4. Make sure that `[ReplicaSet,*,*]` is not in the output and that your other filters are in it:
+
+   ```sh
+   kubectl --namespace kyverno get configmap kyverno -o jsonpath='{.data.resourceFilters}'
+   ```
+
+A second values file replaces a list. Thus step 2 is necessary when your
+values set `config.resourceFiltersExclude`. Do not set a short
+`config.resourceFilters` list. That removes the unrelated filters.
+
+The same test applies this file with the command of step 3 to the pinned
+chart. Then the test checks these results:
+- The installed filters lose exactly `[ReplicaSet,*,*]`. All other filters
+  stay in the same order, and no other configuration key changes.
+- `Deny` rejects a non-compliant ReplicaSet object that you create directly.
+  The message names exactly the failing policies. The API server does not
+  store the object.
+- `Deny` accepts a compliant ReplicaSet. A namespace that no binding selects
+  accepts the non-compliant ReplicaSet.
+- The test applies the release values again. The configuration is then equal
+  to the original, and `Deny` again accepts the non-compliant ReplicaSet.
+
+The project verified the example with Kyverno chart `3.9.2` (Kyverno
+v1.19.2) only. Examine the chart values before you use another version. To
+remove the configuration, remove the entry and apply your values again.
+
+**Risks of the optional configuration.**
+- **Admission load.** Kyverno receives each create and update request of a
+  ReplicaSet in each namespace that no other filter excludes. The Deployment
+  controller creates and updates ReplicaSets at each rollout and scale
+  operation. Thus the number of requests to Kyverno increases with the
+  activity of your Deployments. Give Kyverno sufficient replicas and resources.
+- **Updates in Deny mode.** The checks match the update of a ReplicaSet. In
+  `Deny` mode, Kyverno can reject an update of a non-compliant ReplicaSet, for
+  example an old ReplicaSet of a Deployment. The rollout of that Deployment can
+  then stop. The live test does not examine updates.
+- **System namespaces.** Do not remove the filters of `kube-system`,
+  `kube-public`, `kube-node-lease` or the Kyverno namespace. In these
+  namespaces, a rejection or an unavailable Kyverno can stop cluster
+  components or Kyverno itself. The webhook namespace selector also excludes
+  `kube-system` and the Kyverno namespace. The project does not test a change
+  of these filters.
+
 ## Runtime chart
 
 Install into `konstapel-system`, because the shipped RBAC, admission policies

@@ -129,7 +129,9 @@ class WorkloadBundleAcceptanceTests(unittest.TestCase):
     matrices and walkthroughs, the mixed-bundle bindings and the #362
     split-hardening regressions run in the bundles group, which CI requires
     for every change that is not prose-only. The group budget keeps room for
-    them: the group took about 15 minutes of its 30 on 2026-12-19."""
+    them: the group took about 15 minutes of its 30 on 2026-12-19. The
+    Kyverno resourceFilters case (default ReplicaSet admission and the
+    optional values example, restored afterwards) adds a few minutes."""
 
     REQUIRED = (
         "TestLiveBundlesHardening",
@@ -140,6 +142,7 @@ class WorkloadBundleAcceptanceTests(unittest.TestCase):
         "TestLiveBundlesImageSourcesMatrix",
         "TestLiveBundlesImageSourcesWalkthrough",
         "TestLiveBundlesMixedBindings",
+        "TestLiveBundlesKyvernoResourceFilters",
     )
 
     def test_workload_bundle_cases_are_in_the_bundles_group(self):
@@ -148,6 +151,18 @@ class WorkloadBundleAcceptanceTests(unittest.TestCase):
                 self.assertIn(test, acceptance.GROUPS["bundles"]["goTests"])
         self.assertFalse(acceptance.GROUPS["bundles"]["release"])
         self.assertGreaterEqual(acceptance.GROUPS["bundles"]["timeoutMinutes"], 30)
+
+    def test_the_resource_filter_case_applies_the_documented_example(self):
+        """The optional Kyverno values example is the file the live test
+        applies, it removes only the ReplicaSet filter, and the test restores
+        the release values."""
+        text = (HERE.parents[1] / "internal/controller/bundles_resource_filters_live_test.go").read_text()
+        for name in ('"../../docs/examples/kyverno/replicaset-admission-values.yaml"', '"--reuse-values", "--values", rfExample',
+                     "restore(l.ctx)", "ReplicaFailure", "mxCheckRun(", "v1alpha1.ModeDeny"):
+            self.assertIn(name, text)
+        example = (HERE.parents[1] / "docs/examples/kyverno/replicaset-admission-values.yaml").read_text()
+        settings = [line for line in example.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(settings, ["config:", "  resourceFiltersExclude:", "    - '[ReplicaSet,*,*]'"])
 
     def test_the_mixed_bindings_bind_all_three_bundles_together(self):
         text = (HERE.parents[1] / "internal/controller/bundles_mixed_live_test.go").read_text()

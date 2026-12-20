@@ -48,14 +48,24 @@ of `pods/ephemeralcontainers`. The engine evaluates an update of the ephemeral
 containers against the full Pod. In Deny mode, the engine therefore rejects
 that update for a Pod with a prohibited host setting.
 
-**Engine filters.** Kyverno does not evaluate the admission of a kind that
-its `resourceFilters` configuration excludes. The default values of the
-Kyverno chart exclude `ReplicaSet`. Thus `Deny` does not reject a ReplicaSet
-that you create directly. Kyverno still evaluates the admission of the Pods of
-that ReplicaSet. This is a configuration of Kyverno, not of the content.
+**Engine filters.** Kyverno does not evaluate the admission of a kind or a
+namespace that its `resourceFilters` configuration excludes. This is a
+configuration of Kyverno, not of the content.
 
-The default values also exclude the namespaces `kube-system`, `kube-public` and
-`kube-node-lease`. The live tests do not examine these namespaces.
+The default values of the Kyverno chart exclude `ReplicaSet` in all
+namespaces. Thus `Deny` does not reject a ReplicaSet that you create directly.
+This is a limitation, not a pass. Kyverno still evaluates the admission of
+each Pod of that ReplicaSet. In the live test, `Deny` rejected each Pod, and
+the ReplicaSet reported `FailedCreate`. The background results show the
+ReplicaSet as `fail`, but they do not show admission enforcement.
+
+The default values also exclude the namespaces `kube-system`, `kube-public`,
+`kube-node-lease` and the Kyverno namespace. The selector of a binding does
+not override these filters. The live tests do not examine these namespaces.
+Konstapel does not change the configuration of Kyverno. For the verified
+results, the risks and an optional, tested configuration that enables
+ReplicaSet admission, see
+[Kyverno resource filters](../charts.md#kyverno-resource-filters).
 
 **Containers.** `disallow-host-ports` reads all regular, init and ephemeral
 containers. The Kubernetes API does not accept ports on an ephemeral

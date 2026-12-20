@@ -1,0 +1,30 @@
+# Optional Kyverno chart values for administrators who need admission
+# enforcement on ReplicaSets that are created or updated directly
+# (docs/charts.md#kyverno-resource-filters). Konstapel never applies this file
+# and never changes Kyverno's configuration; the Kyverno administrator decides.
+#
+# Verified for Kyverno chart 3.9.2 (Kyverno v1.19.2) only, by
+# TestLiveBundlesKyvernoResourceFilters (bundles acceptance group), which
+# applies this exact file with:
+#
+#   helm upgrade kyverno kyverno/kyverno --version 3.9.2 --namespace kyverno \
+#     --reuse-values --values replicaset-admission-values.yaml --wait
+#
+# The chart removes each listed entry from config.resourceFilters, so every
+# other filter stays: Event, Node, APIService, the kube-system, kube-public,
+# kube-node-lease and Kyverno namespaces, ReplicaSet subresources
+# ([ReplicaSet/?*,*,*], for example status and scale), Kyverno's own
+# resources and any filter you added. The test checks that the installed
+# filters lose exactly this one entry and that no other configuration key
+# changes.
+#
+# If your values already set config.resourceFiltersExclude, add the entry to
+# that list instead: a second values file replaces the whole list.
+#
+# Kyverno then evaluates the admission of every ReplicaSet create and update in
+# every namespace that no other filter excludes, including the ReplicaSets
+# that the Deployment controller creates and scales. This adds admission load,
+# and in Deny mode a non-compliant ReplicaSet update can be rejected.
+config:
+  resourceFiltersExclude:
+    - '[ReplicaSet,*,*]'
