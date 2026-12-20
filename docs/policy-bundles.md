@@ -120,9 +120,11 @@ official one. It differs only in who publishes and signs it.
 > allocates the new versions in this table. Konstapel implements the strict
 > parsers of the descriptor format v2 and the source definition. It also
 > implements the schema subset of the parameter contract
-> ([Parameter contract v1](#parameter-contract-v1)). It reads and writes
-> Kyverno capture payload 4 in a provisional shape. No release reads or writes
-> a new format.
+> ([Parameter contract v1](#parameter-contract-v1)). No release reads or
+> writes a new format.
+
+> **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
+> in a provisional shape.
 
 > **0.7.0 blocker.** The runtime refuses a format v2 descriptor. The owner holds 0.7.0 until
 > the change passes its acceptance gates.
