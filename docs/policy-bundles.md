@@ -1037,6 +1037,13 @@ uses the digest of a disposable build until a release exists.
 bundle. This section prepares the release for a review. It does not give the
 release authorization.
 
+**OSCAL mapping review: pending owner confirmation.** A review compares each
+OSCAL mapping of this bundle with the exact statements of the pinned NIST
+catalog. Refer to the
+[OSCAL mapping review](../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md).
+Until the owner makes a decision about each mapping, the mappings are
+candidates. Do not publish this bundle before that decision.
+
 **Release manifest.** The table gives the release inputs from the definition.
 
 | Item | Value |
@@ -1216,6 +1223,13 @@ of a disposable build until a release exists.
 **Publication is pending.** The owner did not authorize a release of this
 bundle. This section prepares the release for a review. It does not give the
 release authorization.
+
+**OSCAL mapping review: pending owner confirmation.** A review compares each
+OSCAL mapping of this bundle with the exact statements of the pinned NIST
+catalog. Refer to the
+[OSCAL mapping review](../openspec/changes/expand-workload-policy-bundles/oscal-mapping-review.md).
+Until the owner makes a decision about each mapping, the mappings are
+candidates. Do not publish this bundle before that decision.
 
 **Release manifest.** The table gives the release inputs from the definition.
 
