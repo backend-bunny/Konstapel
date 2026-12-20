@@ -47,8 +47,14 @@ Views:
                        status references (latest run, current basis run)
   status run NAME      read one AssessmentRun
 
-Flags: --kubeconfig, --context, --request-timeout, --format text|json,
---verbose (text only).
+Flags: --kubeconfig, --context, --request-timeout, --query-timeout, --limit,
+--format text|json, --verbose (text only).
+
+The overview reads at most --limit bindings (default 5000, positive) within
+--query-timeout (default 2m) for all pages. Each request keeps its
+--request-timeout within the remaining budget. If the limit or the deadline
+stops the read before the last page, the report keeps the bindings read, is
+incomplete and the exit status is 1. The named views ignore both flags.
 
 Status reads recorded status with the caller's credentials. It sends only get
 and list requests for cluster-scoped resources: list compliancebindings
@@ -64,6 +70,14 @@ failed write of the report.`
 
 // statusListChunk is the page size of the overview list.
 const statusListChunk = 500
+
+const (
+	// defaultStatusLimit is the default --limit of the overview.
+	defaultStatusLimit = 5000
+	// defaultStatusQueryTimeout is the default --query-timeout: room for
+	// the default limit in ten pages with some slow responses.
+	defaultStatusQueryTimeout = 2 * time.Minute
+)
 
 // StatusView is the query a status command runs.
 type StatusView string
@@ -95,6 +109,9 @@ const (
 	ReadNotFound     ReadErrorReason = "NotFound"
 	ReadUnauthorized ReadErrorReason = "Unauthorized"
 	ReadTimeout      ReadErrorReason = "Timeout"
+	// ReadLimit: the overview stopped at --limit bindings and the API
+	// server has more.
+	ReadLimit ReadErrorReason = "LimitReached"
 	// ReadReplaced: the run name resolves to a UID other than the
 	// recorded reference (the run was deleted and created again).
 	ReadReplaced ReadErrorReason = "Replaced"
@@ -183,6 +200,8 @@ func (o *StatusObservation) Complete() bool { return len(o.Errors) == 0 }
 type statusCmd struct {
 	kubeconfig, context string
 	requestTimeout      time.Duration
+	queryTimeout        time.Duration
+	limit               int64
 	format              string
 	verbose             bool
 	now                 func() time.Time
@@ -216,6 +235,12 @@ func Status(ctx context.Context, env Env, args []string) int {
 	if err == nil && s.requestTimeout <= 0 {
 		err = errors.New("--request-timeout must be positive")
 	}
+	if err == nil && s.queryTimeout <= 0 {
+		err = errors.New("--query-timeout must be positive")
+	}
+	if err == nil && s.limit <= 0 {
+		err = errors.New("--limit must be positive")
+	}
 	if err == nil && s.format != "text" && s.format != "json" {
 		err = fmt.Errorf("--format must be text or json, not %q", s.format)
 	}
@@ -231,6 +256,8 @@ func (s *statusCmd) defineFlags(fs *flag.FlagSet) {
 	fs.StringVar(&s.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG or ~/.kube/config)")
 	fs.StringVar(&s.context, "context", "", "kubeconfig context (default: the current context)")
 	fs.DurationVar(&s.requestTimeout, "request-timeout", 30*time.Second, "timeout of each Kubernetes API request")
+	fs.DurationVar(&s.queryTimeout, "query-timeout", defaultStatusQueryTimeout, "overview only: total time limit of all list pages")
+	fs.Int64Var(&s.limit, "limit", defaultStatusLimit, "overview only: maximum number of bindings to read (positive)")
 	fs.StringVar(&s.format, "format", "text", "output format: text or json")
 	fs.BoolVar(&s.verbose, "verbose", false, "text only: show identities, generations, times and full diagnostics")
 }
@@ -354,18 +381,39 @@ func (s *statusCmd) get(ctx context.Context, r client.Reader, name string, obj c
 	return r.Get(ctx, client.ObjectKey{Name: name}, obj)
 }
 
-// listBindings lists every binding in pages of statusListChunk. A failed
-// page keeps the bindings already listed and records the error, so the
-// observation is incomplete and never a shorter healthy list.
+// listBindings lists bindings in pages of at most statusListChunk until the
+// list ends, --limit bindings are read with more available, or the total
+// --query-timeout ends. A failed or stopped read keeps the bindings already
+// listed and records the error, so the observation is incomplete and never a
+// shorter healthy list. Reading exactly --limit bindings with no continuation
+// token is complete.
 func (s *statusCmd) listBindings(ctx context.Context, r client.Reader, o *StatusObservation) {
+	limit, total := s.limit, s.queryTimeout
+	if limit <= 0 {
+		limit = defaultStatusLimit
+	}
+	if total <= 0 {
+		total = defaultStatusQueryTimeout
+	}
+	qctx, qcancel := context.WithTimeout(ctx, total)
+	defer qcancel()
 	cont := ""
 	for {
+		chunk := min(int64(statusListChunk), limit-int64(len(o.Bindings)))
 		list := &v1alpha1.ComplianceBindingList{}
-		rctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
-		err := r.List(rctx, list, client.Limit(statusListChunk), client.Continue(cont))
+		rctx, cancel := context.WithTimeout(qctx, s.requestTimeout)
+		var err error
+		if err = qctx.Err(); err == nil {
+			err = r.List(rctx, list, client.Limit(chunk), client.Continue(cont))
+		}
 		cancel()
 		if err != nil {
-			o.Errors = append(o.Errors, readError("ComplianceBinding", "", "list", nil, err))
+			e := readError("ComplianceBinding", "", "list", nil, err)
+			if qctx.Err() != nil && ctx.Err() == nil {
+				e.Reason = ReadTimeout
+				e.Message = fmt.Sprintf("the total --query-timeout of %s ended before the last page: %d bindings read, more may exist: %v", total, len(o.Bindings), err)
+			}
+			o.Errors = append(o.Errors, e)
 			break
 		}
 		for i := range list.Items {
@@ -373,6 +421,11 @@ func (s *statusCmd) listBindings(ctx context.Context, r client.Reader, o *Status
 		}
 		o.Bindings = append(o.Bindings, list.Items...)
 		if cont = list.Continue; cont == "" {
+			break
+		}
+		if int64(len(o.Bindings)) >= limit {
+			o.Errors = append(o.Errors, ReadError{Reason: ReadLimit, Kind: "ComplianceBinding", Verb: "list",
+				Message: fmt.Sprintf("stopped at --limit %d bindings and more exist: raise --limit to read them", limit)})
 			break
 		}
 	}

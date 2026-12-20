@@ -141,14 +141,14 @@ caller. They have three views:
 
 | Command | Requests |
 | --- | --- |
-| `status` | `list` of `compliancebindings`, in pages of 500 objects |
+| `status` | `list` of `compliancebindings`, in pages of at most 500 objects |
 | `status binding NAME` | `get` of the binding `NAME`, then `get` of each run that the binding status references |
 | `status run NAME` | `get` of the run `NAME` |
 
 Use `konstapel status` for the standalone program. Use `kubectl konstapel
 status` for the plugin. The two commands have the same flags, output and exit
 status. The flags are `--kubeconfig`, `--context`, `--request-timeout`,
-`--format` and `--verbose`.
+`--query-timeout`, `--limit`, `--format` and `--verbose`.
 
 The `--format` flag has the value `text` (default) or `json`. The `--verbose`
 flag shows the full diagnostic text. It controls the text only. The JSON report and the exit status are the same with and
@@ -168,6 +168,23 @@ Each request has the time limit of `--request-timeout`. The default is 30
 seconds. The command sends only `get` and `list` requests, and no discovery
 request. It does not write a resource, start an assessment or read a Secret.
 It does not send a request to a provider and does not download evidence.
+
+The `status` overview has two more limits. The `--limit` flag is the maximum
+number of bindings to read. The value must be positive. The default is 5000.
+
+The `--query-timeout` flag is the total time limit for all pages. The default
+is 2 minutes. Each request keeps its `--request-timeout`, but it cannot
+continue after the total time limit. The two limits do not apply to the named
+views.
+
+If the limit or the total time limit stops the command before the last
+page, the report keeps the bindings that the command read. The report is
+incomplete and the exit status is 1. The error is `LimitReached` or
+`Timeout`.
+
+If the command reads exactly `--limit` bindings and the API server has no next
+page, the report is complete. The command never truncates the list without an
+error.
 
 | View | Permission in the group `compliance.erenius.io` |
 | --- | --- |
@@ -194,8 +211,9 @@ permissions on runs.
 
 If a read fails, the output keeps the information that the command read. The
 output shows the error, and the command exits with status 1. The error is one
-of these: `Forbidden`, `NotFound`, `Unauthorized`, `Timeout`, `Replaced`,
-`OtherBinding`, `Unverifiable` or `Failed`. `Replaced` shows that the run name
+of these: `Forbidden`, `NotFound`, `Unauthorized`, `Timeout`, `LimitReached`, `Replaced`,
+`OtherBinding`, `Unverifiable` or `Failed`. `LimitReached` shows that the
+overview stopped at `--limit` and more bindings exist. `Replaced` shows that the run name
 now has a different UID. `OtherBinding` shows that the run is a run of a
 different binding. `Unverifiable` shows that the reference has no name or no
 UID.

@@ -109,7 +109,7 @@ var flagValues = map[string]map[string]valueSpec{
 		"format": textOrJSON, "output": file, "o": file, "timeout": free,
 	},
 	"replay":            {"package": dir},
-	"status":            merged(kubeFlags, map[string]valueSpec{"format": textOrJSON}),
+	"status":            merged(kubeFlags, map[string]valueSpec{"format": textOrJSON, "query-timeout": free, "limit": free}),
 	"evidence register": merged(kubeFlags, map[string]valueSpec{"f": file, "document": file}),
 	"evidence upload":   merged(kubeFlags, transferFlags, map[string]valueSpec{"uid": free, "file": file, "output": file, "pin-wait": free}),
 	"evidence download": merged(kubeFlags, transferFlags, map[string]valueSpec{"uid": free, "file": file, "output": file, "pin-wait": free}),

@@ -177,7 +177,7 @@ func TestStaticCompletion(t *testing.T) {
 		{false, true, []string{"controller", ""}, nil, ":0"},
 		{true, true, []string{"status", ""}, []string{"binding", "run"}, ":4"},
 		{true, true, []string{"status", "r"}, []string{"run"}, ":4"},
-		{true, true, []string{"status", "-"}, []string{"--context", "--format", "--kubeconfig", "--request-timeout", "--verbose"}, ":4"},
+		{true, true, []string{"status", "-"}, []string{"--context", "--format", "--kubeconfig", "--limit", "--query-timeout", "--request-timeout", "--verbose"}, ":4"},
 		{true, true, []string{"status", "--f"}, []string{"--format"}, ":4"},
 		{true, true, []string{"status", "-f"}, []string{"-format"}, ":4"},
 		{true, true, []string{"status", "--verbose", "--format", ""}, []string{"text", "json"}, ":4"},

@@ -327,7 +327,7 @@ func TestBashCompletion(t *testing.T) {
 		{"konstapel", []string{"konstapel", "status", "--context", "status-r"}, []string{"status-reader"}, false},
 		{"konstapel", []string{"konstapel", "status", "binding", ""}, []string{"audit-all", "deny-prod"}, true},
 		{"kubectl", []string{"kubectl", "konstapel", "st"}, []string{"status"}, false},
-		{"kubectl", []string{"kubectl", "konstapel", "status", "-"}, []string{"--context", "--format", "--kubeconfig", "--request-timeout", "--verbose"}, false},
+		{"kubectl", []string{"kubectl", "konstapel", "status", "-"}, []string{"--context", "--format", "--kubeconfig", "--limit", "--query-timeout", "--request-timeout", "--verbose"}, false},
 		{"kubectl", []string{"kubectl", "konstapel", "status", "binding", "de"}, []string{"deny-prod"}, true},
 		{"kubectl", []string{"kubectl", "konstapel", "status", "--context", "named-reader", "binding", ""}, nil, true},
 	} {
