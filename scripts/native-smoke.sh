@@ -15,7 +15,8 @@
 #
 # The check extracts the archive to a relocated prefix (a path with a space),
 # empties PATH so that kubectl is absent, and then runs both programs by
-# absolute path: version (the two outputs must match), help, the content
+# absolute path: version (the two outputs must match), help, evidence and
+# status exit status and compact status text without a cluster, the content
 # checksums, the completion files and the adapter (also through a link) and an
 # offline replay of the frozen package.
 set -euo pipefail
@@ -93,6 +94,55 @@ check() {
     done
   done
   if run "$p" bogus >/dev/null 2>&1; then fail "kubectl-konstapel accepts an unknown command"; fi
+  case "$out" in *completion*|*controller*) fail "kubectl-konstapel --help lists a standalone or service command" ;; esac
+  # The standalone root help of the command tree (task 5.2): exit 0, the user
+  # commands with completion, and the service commands. An unknown command
+  # exits 1 with an error and starts nothing.
+  out=$(run "$k" --help 2>&1) || fail "konstapel --help exit $?, want 0"
+  for cmd in preview evidence replay status version completion controller download-server; do
+    case "$out" in *"$cmd"*) ;; *) fail "konstapel --help does not list $cmd" ;; esac
+  done
+  if out=$(run "$k" bogus 2>&1); then fail "konstapel accepts an unknown command"; fi
+  case "$out" in *'unknown command "bogus"'*) ;; *) fail "konstapel bogus prints no error: $out" ;; esac
+
+  # Evidence exit status without a cluster (task 1.1): help exits 0, and a
+  # missing or unknown command or a missing name exits 1.
+  for bin in "$k" "$p"; do
+    run "$bin" evidence -h >/dev/null 2>&1 || fail "$(basename "$bin") evidence -h exit $?, want 0"
+    for args in "evidence" "evidence bogus" "evidence status"; do
+      # shellcheck disable=SC2086 # the words of args are separate arguments
+      if run "$bin" $args >/dev/null 2>&1; then fail "$(basename "$bin") $args exit 0, want 1"; fi
+    done
+  done
+
+  # Status (tasks 2.2, 5.3) against an API server that refuses connections
+  # (a closed local port, so no network). Every view is incomplete with exit
+  # 1. The compact text has no read time, so both programs print the same
+  # text. --verbose adds the read time, --format json writes the versioned
+  # report, and an invalid --limit exits 1.
+  cat >"$work/home/kubeconfig" <<'EOF'
+apiVersion: v1
+kind: Config
+clusters: [{name: closed, cluster: {server: "https://127.0.0.1:1", insecure-skip-tls-verify: true}}]
+users: [{name: smoke, user: {token: smoke}}]
+contexts: [{name: closed, context: {cluster: closed, user: smoke}}]
+current-context: closed
+EOF
+  local kc="$work/home/kubeconfig" sk sp view
+  for view in "" "binding smoke" "run smoke"; do
+    # shellcheck disable=SC2086
+    if sk=$(run "$k" status $view --kubeconfig "$kc" --request-timeout 10s 2>/dev/null); then fail "konstapel status $view exit 0, want 1"; fi
+    # shellcheck disable=SC2086
+    if sp=$(run "$p" status $view --kubeconfig "$kc" --request-timeout 10s 2>/dev/null); then fail "kubectl-konstapel status $view exit 0, want 1"; fi
+    case "$sk" in *"Query: INCOMPLETE"*) ;; *) fail "status $view is not incomplete: $sk" ;; esac
+    case "$sk" in *"Read at:"*) fail "the compact status $view shows the read time" ;; esac
+    [ "$sk" = "$sp" ] || fail "the two programs print different compact status $view"
+  done
+  if sk=$(run "$p" status --verbose --kubeconfig "$kc" --request-timeout 10s 2>/dev/null); then fail "status --verbose exit 0, want 1"; fi
+  case "$sk" in *"Read at:"*"Query: INCOMPLETE"*) ;; *) fail "status --verbose has no read time: $sk" ;; esac
+  if sk=$(run "$k" status --format json --kubeconfig "$kc" --request-timeout 10s 2>/dev/null); then fail "status --format json exit 0, want 1"; fi
+  case "$sk" in *'"kind": "KonstapelStatusReport"'*'"complete": false'*) ;; *) fail "status --format json is not an incomplete report: $sk" ;; esac
+  if run "$p" status --limit 0 --kubeconfig "$kc" >/dev/null 2>&1; then fail "status --limit 0 exit 0, want 1"; fi
 
   # Completion assets (task 5.5): the Bash and Zsh scripts in the standard
   # prefix locations, and the kubectl plugin adapter next to the plugin.
@@ -121,6 +171,10 @@ check() {
   got=$(cd "$work/elsewhere" && env -i PATH="$work/plugin-path" HOME="$work/home" "$work/links/bin/kubectl_complete-konstapel" status --format "") \
     || fail "the adapter fails through a link"
   [ "$got" = "$want" ] || fail "the linked adapter answers '$got', the plugin '$want'"
+  # Static completion of the standalone program (task 5.4): the same values,
+  # with no kubeconfig and no request.
+  got=$(run "$k" __complete status --format "") || fail "konstapel __complete failed"
+  [ "$got" = "$want" ] || fail "konstapel completes '$got', the plugin '$want'"
   # The Cobra completion command is not in the plugin.
   if run "$p" completion bash >/dev/null 2>&1; then fail "kubectl-konstapel has a completion command"; fi
 
