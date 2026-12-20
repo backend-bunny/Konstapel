@@ -50,8 +50,10 @@ jobs:
           title: 'build(nix): update flake vendorHash for go.sum'
           body: 'The Go module dependencies changed on main. This PR sets the `vendorHash` in `flake.nix` to the hash that `scripts/nix/vendor-hash.sh --write` computed.'
           delete-branch: true
-      # Fallback without the App only. Dispatched runs don't count toward the
-      # required checks; a maintainer must still approve the held PR runs.
+      # Fallback without the App only. GitHub ignores the check runs of a
+      # dispatched run for the PR, so the last job of the dispatched `test` run
+      # (bot-pr-checks) reports its `checks` and `acceptance` results to the PR
+      # head. The held PR runs stay unapproved (docs/releases.md#bot-pull-requests).
       - name: Run checks on the vendorHash PR
         if: (steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated') && vars.KONSTAPEL_AUTOMATION_APP_CLIENT_ID == ''
         env:

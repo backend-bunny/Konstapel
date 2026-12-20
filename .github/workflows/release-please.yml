@@ -40,8 +40,10 @@ jobs:
           token: ${{ steps.app.outputs.token || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      # Fallback without the App only. Dispatched runs don't count toward the
-      # required checks; a maintainer must still approve the held PR runs.
+      # Fallback without the App only. GitHub ignores the check runs of a
+      # dispatched run for the PR, so the last job of the dispatched `test` run
+      # (bot-pr-checks) reports its `checks` and `acceptance` results to the PR
+      # head. The held PR runs stay unapproved (docs/releases.md#bot-pull-requests).
       - name: Run checks on the release PR
         if: steps.rp.outputs.prs_created == 'true' && vars.KONSTAPEL_AUTOMATION_APP_CLIENT_ID == ''
         env:

@@ -226,9 +226,12 @@ container-dropshipping. It runs `task image:lock`, tests, and opens or updates
 
 The workflow opens the PR with the [automation App](releases.md#automation-app)
 token when the App is configured. The required checks of the PR then run normally.
+
 Without the App it falls back to `GITHUB_TOKEN` and dispatches both check
 workflows. The own runs of the PR then wait for maintainer approval. The
-repository must allow GitHub Actions to create PRs. If you merge the reviewed
+dispatched `test` run reports the required checks on the PR. Refer to
+[bot pull requests](releases.md#bot-pull-requests). The repository must allow
+GitHub Actions to create PRs. If you merge the reviewed
 refresh PR, the workflows publish the updated image.
 
 For a manual refresh, do these steps:

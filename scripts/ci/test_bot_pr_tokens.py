@@ -1,8 +1,8 @@
 """Bot-opened PRs use the automation App token so their required checks run.
 
 PRs that a workflow creates or updates with GITHUB_TOKEN get pull_request runs
-held at approval required, and dispatched runs don't satisfy the required
-checks. See docs/releases.md#automation-app.
+held at approval required. Without the App, the dispatched `test` run reports
+the required checks (test_bot_pr_checks.py). See docs/releases.md#automation-app.
 """
 
 from pathlib import Path

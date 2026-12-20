@@ -120,6 +120,8 @@ The classifier writes these as the job outputs `reasons`, `diagnostics` and `acc
 
 The `checks` and `acceptance` jobs always report, because required status checks cannot be path-filtered. Skipping happens inside the jobs. The `acceptance` gate also checks that the mode is consistent with the event. In shadow mode, the applied decision must equal the allowlist decision. The gate refuses enforcement outside pull requests.
 
+A bot workflow that opens a PR with `GITHUB_TOKEN` dispatches the `test` workflow on the PR branch. The `bot-pr-checks` job of that run reports the two checks on the head commit of the PR. Refer to [bot pull requests](releases.md#bot-pull-requests).
+
 Live acceptance is binary for now. It runs all groups or none. In shadow mode, the original prose allowlist stays the applied decision:
 
 | Change or event | Full acceptance in shadow mode |
