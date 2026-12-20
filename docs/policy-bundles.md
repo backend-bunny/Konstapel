@@ -114,6 +114,68 @@ paths. They are never inferred from filenames.
 An organization bundle uses the same format and the same verifier as an
 official one. It differs only in who publishes and signs it.
 
+## Format versions
+
+> **Status.** Planned. The `enable-independent-bundle-authoring` change
+> allocates the new versions in this table. Konstapel implements only the
+> strict parsers of the descriptor format v2 and the source definition. No
+> release reads or writes a new format.
+
+> **0.7.0 blocker.** The runtime refuses a format v2 descriptor. The owner holds 0.7.0 until
+> the change passes its acceptance gates.
+
+Each format has its own version. A reader names the versions that it reads.
+It refuses each other version with an error that names that version. A reader
+does not use an unknown-field error as the version boundary. A format keeps
+its meaning after a release. A change of meaning or fields gets a new version.
+
+| Format | Location | Released version | New version | Task |
+| --- | --- | --- | --- | --- |
+| Bundle descriptor | `bundle.json` `format` | `konstapel.policy.bundle/v1` | `konstapel.policy.bundle/v2` | 1.1, 3.2, 5.2 |
+| Bundle manifest | OCI `artifactType` | `application/vnd.konstapel.policy.bundle.v1+json` | `application/vnd.konstapel.policy.bundle.v2+json` | 5.2 |
+| Source definition | `bundle.yaml` `format` | none | `konstapel.policy.bundle.project/v1` | 1.1, 1.3 |
+| Parameter contract | `parameterContract` | none | `konstapel.policy.parameters/v1` | 2.1, 2.2, 2.3 |
+| Dependency lock | lock file `format` | none | `konstapel.policy.bundle.lock/v1` | 1.4 |
+| Baseline resolution record | file with role `resolution` | none | `konstapel.policy.bundle.resolution/v1` | 3.1 |
+| Fixture result | build input | none | `konstapel.policy.bundle.test-result/v1` | 5.1 |
+| Build metadata | built layout | none | `konstapel.policy.bundle.build/v1` | 5.2 |
+| Targeting contract | `contractVersion` | 1 | 2 | 3.3 |
+| Kyverno capture payload | envelope `payloadVersion` | 3 | 4 | 4.3 |
+| Capture envelope | envelope `version` | 3 | 3 (no change) | 4.3 |
+| Frozen bundle | `bundle/identity.json` `frozenVersion` | 1 | 2 | 4.3 |
+| Coverage report | `coverage.json` `schemaVersion` | `konstapel.io/coverage/v1` | `konstapel.io/coverage/v2` | 4.2 |
+
+These rules apply to the new versions:
+
+- A format v2 descriptor declares one or more named `baselines`. Each
+  baseline names its source `profile`, its build-resolved `catalog`, its
+  `resolution` record and its `mappings`. Each path has its own role in
+  `files`. Each OSCAL document is in `oscal` with its OSCAL version.
+- A format v2 descriptor declares `parameterContract` when a policy declares
+  a `parameterSchema`. Under `konstapel-kyverno/v1`, a policy has exactly one
+  check.
+- Kyverno capture payload 4 records the frozen effective parameters and the
+  selected baseline identity. Task 4.3 sets its final shape. Payload 3 never
+  records them. A reader refuses a payload 2 or 3 that records them.
+- A package that freezes a format v2 bundle records `frozenVersion` 2.
+- The owner allows the readers and the writers of these formats in the same
+  release, 0.7.0, one time only. This exception does not remove a version or
+  a validation. Releases before 0.7.0 do not read the new formats. 0.6.0
+  refuses capture payload 4 by its version. It refuses a format v2 manifest
+  by its artifact type.
+
+Some formats change only if a task changes their fields or their meaning.
+Each of them then uses the version below. It does not add a field to the
+released version.
+
+| Format | Location | Released version | Version if it changes | Task |
+| --- | --- | --- | --- | --- |
+| In-tree provider record | provider record `version` | 3 | 4 | 4.3 |
+| Package descriptor | `descriptor.json` `apiVersion` | `compliance.erenius.io/v1alpha1` | `compliance.erenius.io/v1alpha2` | 4.3 |
+| Supporting evidence context | `supporting-evidence/context.json` `version` | `konstapel.io/supporting-evidence-context/v1` | `konstapel.io/supporting-evidence-context/v2` | 4.2 |
+| OSCAL profile selection semantics | coverage baseline `semantics` | `konstapel.io/oscal-profile-selection/v1` | `konstapel.io/oscal-profile-selection/v2` | 4.2 |
+| Preview report | preview `schemaVersion` | 1 | 2 | 3.3 |
+
 ## Deterministic builds
 
 `bundle.Build` turns a definition into the archive layer and OCI manifest. A

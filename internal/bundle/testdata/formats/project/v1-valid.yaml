@@ -1,0 +1,32 @@
+# A source definition (bundle.yaml) of an independent bundle project.
+format: konstapel.policy.bundle.project/v1
+name: acme-labels
+version: 0.1.0
+source:
+  repository: https://git.example.com/acme/policy-bundles
+scope:
+  workloads: [Pod, Deployment]
+  os: [linux]
+compatibility:
+  provider: konstapel-kyverno/v1
+  konstapel: 0.7.0
+parameterContract: konstapel.policy.parameters/v1
+policies:
+  - name: require-team-label
+    path: policies/require-team-label.yaml
+    parameterSchema: schemas/require-team-label.json
+    checks:
+      - ruleID: require-team-label
+        checkID: require-team-label
+  - name: require-owner-label
+    path: policies/require-owner-label.yaml
+    checks:
+      - ruleID: require-owner-label
+        checkID: require-owner-label
+baselines:
+  - name: custom
+    profile: oscal/custom/profile.json
+    mappings: [oscal/component-definition.json]
+  - name: ccm
+    profile: oscal/ccm/profile.json
+    mappings: [oscal/component-definition.json]

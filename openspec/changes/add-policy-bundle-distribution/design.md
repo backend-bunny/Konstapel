@@ -118,6 +118,8 @@ published archive contains the complete selected set. A small definition under
 compatibility. It does not replace the policy owners' source manifests or invent
 another rule identity scheme.
 
+**Superseded in part (2026-12-20).** `enable-independent-bundle-authoring` (design §5–§7, task 1.1) replaces the NIST Moderate-only mapping assumption with named baselines in descriptor format `konstapel.policy.bundle/v2` (manifest artifact type `application/vnd.konstapel.policy.bundle.v2+json`). The requirement "Traceable policy sources and bounded mappings" now refers to each declared baseline. Format v1 and its released bundles keep their meaning and bytes; the runtime reads only v1 until that change's task 3.2. The format table is "Format versions" in `docs/policy-bundles.md`. Open tasks of this change are unaffected and stay open.
+
 ### 3. Validate declarative content against installed capabilities
 
 Reject unknown schema versions, duplicate identities or JSON/YAML keys, invalid

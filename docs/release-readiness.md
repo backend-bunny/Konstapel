@@ -58,6 +58,28 @@ folded into this page. So are the "After 0.6.0" notes of the earlier version
 of this page: the SelfService rejection (#546) ships in 0.6.0 (owner
 decision 2026-12-11).
 
+## After 0.6.0: the 0.7.0 blocker
+
+Release-please PR #559 proposes 0.7.0. Do not merge #559 and do not publish
+0.7.0 until the `enable-independent-bundle-authoring` change passes its
+acceptance gates (tasks 7.1 and 7.2). This page must then record the tested
+commit and the evidence. The owner made this decision on 2026-12-20. This
+blocker does not authorize publication, production signing or tags.
+
+The status at `main` `ba24f66`:
+
+- Task 1.1 allocates the new bundle, authoring and evidence format versions
+  ([Format versions](policy-bundles.md#format-versions)). The strict parsers
+  of descriptor format v2 and of the source definition `bundle.yaml` exist.
+  The runtime refuses a format v2 descriptor. All other tasks are open.
+- 0.7.0 will contain the readers and the writers of the new formats. The
+  owner allows this one time, for this transition only. 0.6.0 and earlier
+  cannot read the new packages and bundles. A rollback to 0.6.0 is not
+  supported while new-format configuration is active.
+- `main` writes the typed image-source parameters of #695 into Kyverno
+  capture payload 3. 0.7.0 must not ship this. The rework of #733 moves
+  them to payload 4 before 0.7.0.
+
 ## What changed since 0.5.0
 
 Every change in `git log v0.5.0..64a587c`, in summary. Documentation-only

@@ -53,6 +53,8 @@ merge/modify semantics, invalid parameters, ambiguous entry points, or unsupport
 schema versions produce `inventoryResolved: false`. Never fall back to every
 catalog control or only the successfully mapped subset.
 
+**Extended (2026-12-20).** `enable-independent-bundle-authoring` (design §5–§6, tasks 3.1 and 4.2) resolves each named baseline at build time and packages the resolved catalog. Coverage then consumes the selected baseline's build-resolved catalog instead of extending this runtime resolver; the semantics above stay the contract for v1 content. Coverage reports that carry the selected baseline identity use `konstapel.io/coverage/v2` (allocated in that change's task 1.1, "Format versions" in `docs/policy-bundles.md`). The inventory and access requirements of this change are unchanged, and its open tasks stay open.
+
 Index controls recursively under catalog groups, keeping selected enhancements
 as distinct IDs with parent references. Qualified identity includes catalog
 digest plus control/statement ID; retain profile and mapping digests alongside
