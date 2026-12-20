@@ -438,9 +438,7 @@ func TestLiveBundlesMixedBindings(t *testing.T) {
 	l.record("unbind", map[string]any{"removed": "mx-deny-host", "kept": []string{"mx-deny-hardening", "mx-deny-images"}})
 }
 
-// mxAuditRun checks one Audit binding's scheduled run: its package
-// validates, applies only its own bundle and attributes exactly its own
-// checks on every seeded subject, with the exact outcomes of that bundle.
+// mxAuditRun checks one Audit binding's scheduled run (mxCheckRun).
 func mxAuditRun(t *testing.T, l *live, pub *s3store.Publisher, binding string, b *mxBundle, caseOf map[string]mxCase, pols map[string]string, seededAt time.Time) {
 	t.Helper()
 	var run *v1alpha1.AssessmentRun
@@ -456,6 +454,14 @@ func mxAuditRun(t *testing.T, l *live, pub *s3store.Publisher, binding string, b
 		}
 		return false, toJSON(l.binding(binding).Status.Assessment)
 	})
+	mxCheckRun(t, l, pub, run, binding, b, caseOf, pols, seededAt, v1alpha1.ModeAudit)
+}
+
+// mxCheckRun checks one published run of binding (mode): its package
+// validates, applies only its own bundle and attributes exactly its own
+// checks on every subject of caseOf, with the exact outcomes of that bundle.
+func mxCheckRun(t *testing.T, l *live, pub *s3store.Publisher, run *v1alpha1.AssessmentRun, binding string, b *mxBundle, caseOf map[string]mxCase, pols map[string]string, seededAt time.Time, mode v1alpha1.EnforcementMode) {
+	t.Helper()
 	rc, _, err := pub.Open(l.ctx, publication.RunRef{ClusterID: run.Status.Scope.ClusterID, BindingUID: run.Status.Binding.UID, RunUID: string(run.UID)})
 	if err != nil {
 		t.Fatal(err)
@@ -469,7 +475,7 @@ func mxAuditRun(t *testing.T, l *live, pub *s3store.Publisher, binding string, b
 	untar(t, archive, dir)
 	for _, f := range []string{"evaluation.json", "assessment-results.json"} {
 		if raw, err := os.ReadFile(filepath.Join(dir, f)); err == nil {
-			_ = os.WriteFile(filepath.Join(l.out, "TestLiveBundlesMixedBindings-"+b.key+"-"+f), raw, 0o644)
+			_ = os.WriteFile(filepath.Join(l.out, t.Name()+"-"+b.key+"-"+f), raw, 0o644)
 		}
 	}
 	if _, err := s3store.ValidatePackage(dir); err != nil {
@@ -547,7 +553,7 @@ func mxAuditRun(t *testing.T, l *live, pub *s3store.Publisher, binding string, b
 		}
 		if e.Check.EnginePolicy != pols[check] || e.Contribution.EnginePolicy != pols[check] || e.Check.Index != 0 ||
 			e.Contribution.BindingUID != bindingUID || e.Contribution.Revision == "" || e.Contribution.Revision != revisions[check] ||
-			e.Contribution.Mode != string(v1alpha1.ModeAudit) {
+			e.Contribution.Mode != string(mode) {
 			t.Errorf("%s %s %s: not attributed to its own policy, check 0, binding and revision: %+v", binding, e.Workload.Name, check, e)
 		}
 		want := "pass"

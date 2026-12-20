@@ -767,10 +767,12 @@ the owner must cover them.
   and namespace UID matching). The change `add-self-service-policy-exceptions`
   owns them.
 - **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
-  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`
-  and `kube-node-lease`. Thus `Deny` does not reject a ReplicaSet that you
-  create directly. A change of these defaults is an open question for the
-  owner.
+  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`,
+  `kube-node-lease` and the Kyverno namespace. Thus `Deny` does not reject a
+  ReplicaSet that you create directly. With 0.2.0, it rejects the Pods of that
+  ReplicaSet. The excluded admission paths stay limitations, not passes.
+  Konstapel does not change these filters. Refer to
+  [Kyverno resource filters](charts.md#kyverno-resource-filters).
 - **Changed and removed workloads.** An update or a removal of a workload
   during collection can make an observation `Unresolved`. 0.2.0 does not
   change this behavior.
@@ -1173,10 +1175,12 @@ the owner must cover them.
   wait for upstream Kyverno (engine expiry, kyverno#18150, and namespace UID
   matching). The change `add-self-service-policy-exceptions` owns them.
 - **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
-  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`
-  and `kube-node-lease`. Thus `Deny` does not reject a ReplicaSet that you
-  create directly. A change of these defaults is an open question for the
-  owner. Refer to [Scope](integration/host-isolation.md#scope).
+  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`,
+  `kube-node-lease` and the Kyverno namespace. Thus `Deny` does not reject a
+  ReplicaSet that you create directly. It rejects the Pods of that ReplicaSet.
+  The excluded admission paths stay limitations, not passes. Konstapel does
+  not change these filters. Refer to [Scope](integration/host-isolation.md#scope) and
+  [Kyverno resource filters](charts.md#kyverno-resource-filters).
 - **Windows.** A workload with `spec.os.name: windows` is not applicable. It
   is not a pass. Windows `hostProcess` containers are not in scope.
 - **Other host settings.** Sysctls, `procMount` and volume types other than
@@ -1385,10 +1389,12 @@ the owner must cover them.
   an administrator makes can use it. Konstapel does not govern such a
   resource.
 - **Kyverno engine filters.** The default `resourceFilters` of the Kyverno
-  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`
-  and `kube-node-lease`. Thus `Deny` does not reject a ReplicaSet that you
-  create directly. A change of these defaults is an open question for the
-  owner. Refer to [Scope](integration/image-sources.md#scope).
+  chart exclude `ReplicaSet` and the namespaces `kube-system`, `kube-public`,
+  `kube-node-lease` and the Kyverno namespace. Thus `Deny` does not reject a
+  ReplicaSet that you create directly. It rejects the Pods of that ReplicaSet.
+  The excluded admission paths stay limitations, not passes. Konstapel does
+  not change these filters. Refer to [Scope](integration/image-sources.md#scope) and
+  [Kyverno resource filters](charts.md#kyverno-resource-filters).
 - **Windows.** A workload with `spec.os.name: windows` is not applicable. It
   is not a pass.
 - **Released controllers.** No released controller renders the parameter.

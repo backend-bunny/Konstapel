@@ -217,6 +217,7 @@
       "TestLiveBundlesImageSourcesMatrix",
       "TestLiveBundlesImageSourcesWalkthrough",
       "TestLiveBundlesMixedBindings",
+      "TestLiveBundlesKyvernoResourceFilters",
       "TestLivePolicyPreviewPrivateBundle",
       "TestLivePolicyPreviewCLI"
     ]
