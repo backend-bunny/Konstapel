@@ -4,6 +4,8 @@
 # that read status; the command uses their own kubeconfig credentials.
 #
 # Only get and list of the two cluster-scoped resources that status reads.
+# The default role gives get only on assessmentruns. The last two documents
+# are an OPTIONAL grant of list on assessmentruns for run-name completion.
 # No watch, no write verbs, no Secrets, no download attributes
 # (assessmentruns/download) and no AssessmentRequests. Status sends no
 # discovery request.
@@ -19,7 +21,8 @@ rules:
     resources: [compliancebindings]
     verbs: [get, list]
   # get: the runs that a binding status references, and the run view
-  # (`status run NAME`).
+  # (`status run NAME`). Without resourceNames, get permits the read of any
+  # run by name, not only the runs that a caller knows about.
   - apiGroups: [compliance.erenius.io]
     resources: [assessmentruns]
     verbs: [get]
@@ -27,6 +30,8 @@ rules:
 # Optional, narrower: the binding view of named bindings only, without the
 # overview. Replace the names with your bindings. AssessmentRun names are
 # generated, so a run get usually needs the run rule above without names.
+# A get on assessmentruns without resourceNames permits the read of any run
+# by name. Knowing a name is not an authorization boundary.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -38,3 +43,36 @@ rules:
     resources: [compliancebindings]
     resourceNames: [deny-prod]
     verbs: [get]
+---
+# OPTIONAL. Do not bind this role unless you want run-name completion. The
+# `list` verb on assessmentruns, cluster-wide, permits bulk discovery and
+# retrieval of the run objects with their specs and statuses. Without this
+# grant, completion of run names gives no candidates, and a run name that the
+# caller types by hand still works with get.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: konstapel-status-run-lister
+  labels:
+    app.kubernetes.io/part-of: konstapel
+rules:
+  - apiGroups: [compliance.erenius.io]
+    resources: [assessmentruns]
+    verbs: [list]
+---
+# OPTIONAL. Replace the group name with the administrators that accept the
+# grant above. Bind it in addition to konstapel-status-reader.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: konstapel-status-run-lister
+  labels:
+    app.kubernetes.io/part-of: konstapel
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: konstapel-status-run-lister
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: konstapel-status-run-listers

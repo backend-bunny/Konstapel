@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	authzv1 "k8s.io/api/authorization/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 )
 
@@ -60,7 +61,34 @@ func statusAuthorizer(t *testing.T) *authorizer {
 		"viewer":        {"konstapel-compliance-viewer"},
 		"operator":      {"impersonate-alice"},
 		"alice":         {"konstapel-status-reader"},
+		// The optional grant of docs/examples/status/reader-rbac.yaml.
+		"run-lister": {"konstapel-status-reader", "konstapel-status-run-lister"},
 	}}
+}
+
+// TestStatusReaderOptionalRunList: the default status reader role gives get
+// only on runs. The optional role of the same file adds only list on runs.
+func TestStatusReaderOptionalRunList(t *testing.T) {
+	a := statusAuthorizer(t)
+	can := func(user, verb, res string) bool {
+		return a.allows(user, authzv1.ResourceAttributes{Group: group, Resource: res, Verb: verb})
+	}
+	for _, tc := range []struct {
+		user, verb, res string
+		want            bool
+	}{
+		{"status-reader", "get", "assessmentruns", true},
+		{"status-reader", "list", "assessmentruns", false},
+		{"run-lister", "get", "assessmentruns", true},
+		{"run-lister", "list", "assessmentruns", true},
+		{"run-lister", "watch", "assessmentruns", false},
+		{"run-lister", "delete", "assessmentruns", false},
+		{"run-lister", "list", "compliancebindings", true},
+	} {
+		if got := can(tc.user, tc.verb, tc.res); got != tc.want {
+			t.Errorf("%s %s %s = %v, want %v", tc.user, tc.verb, tc.res, got, tc.want)
+		}
+	}
 }
 
 // withoutReadTime removes the read time, the only output that depends on

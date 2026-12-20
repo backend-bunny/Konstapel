@@ -6,8 +6,8 @@
   "complete": true,
   "bindings": [
     {
-      "name": "prod",
-      "uid": "b-prod",
+      "name": "linux-hardening-audit",
+      "uid": "b-lha",
       "generation": 3,
       "observedGeneration": 3,
       "statusStale": false,
@@ -32,11 +32,7 @@
         "evaluatedAt": "2026-12-18T09:59:00Z",
         "basis": {
           "source": "LastAssessment",
-          "state": "Usable",
-          "run": {
-            "name": "run-9",
-            "uid": "r-9"
-          }
+          "state": "Usable"
         },
         "evidence": {
           "availability": "available",
@@ -44,8 +40,8 @@
           "counts": {
             "expected": 3899,
             "attributable": 0,
-            "missing": 3899,
-            "rejected": 0,
+            "missing": 1023,
+            "rejected": 2876,
             "unresolved": 0,
             "staleScopes": 0
           },

@@ -181,7 +181,11 @@ them. The command has no namespace flag, and the namespace of the kubeconfig
 context has no effect.
 
 A named view does not need the `list` permission. A ClusterRole with
-`resourceNames` can give access to some bindings only. The
+`resourceNames` can give access to some bindings only.
+
+Unless `resourceNames`
+restricts `get` on `assessmentruns`, the permission lets the caller read any
+named run. Knowing a name is not an authorization boundary. The
 [status reader roles](../examples/status/reader-rbac.yaml) are examples of
 these permissions. The `konstapel-compliance-viewer` role gives the binding
 permissions, but not the run permission. The `konstapel-assessment-operator`
@@ -202,9 +206,15 @@ time of that read. The output is not an atomic snapshot of the cluster.
 
 Shell completion can give the `NAME` of `status binding NAME` and `status run
 NAME`. It sends one `list` request with the credentials of the command line.
-Completion of run names needs `list` on `assessmentruns`, which the status
-reader roles do not give. When the API server refuses the request, completion
-gives no names. Type the name, and the named view works with `get` only. See
+
+Completion of run names needs `list` on `assessmentruns`, cluster-wide. The
+default status reader role does not give it. An administrator can grant it
+with the optional role `konstapel-status-run-lister` in the same file. The `list` permission also lets the caller discover and read all
+run objects in bulk, with their specs and statuses.
+
+When the API server refuses the
+request, completion gives no names. Type the name, and the named view works
+with `get` only. See
 [Shell completion](../policy-preview.md#shell-completion).
 
 ### Exit status and query completeness

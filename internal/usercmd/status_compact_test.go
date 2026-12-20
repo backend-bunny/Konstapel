@@ -40,16 +40,34 @@ func okConditions(observed int64) []metav1.Condition {
 func compactScenarios() map[string]*StatusObservation {
 	sc := map[string]*StatusObservation{}
 
-	// The reported case: 3899 expected observations, none attributable. The
-	// basis is Usable and the latest run is an incomplete historical run.
-	inc := statusBinding("prod", "b-prod", &v1alpha1.BindingAssessmentStatus{LatestRun: ref("run-9", "r-9"),
-		Current: currentOf(v1alpha1.BasisUsable, evidenceOf("Incomplete", 3899, 0), v1alpha1.OutcomeCounts{})})
-	inc.Status.Assessment.Current.Basis.Run = ref("run-9", "r-9")
+	// The reported case. RECONSTRUCTED FROM OBSERVED CLI OUTPUT, NOT A
+	// CAPTURED JSON REPORT. The owner observed this text on 2026-12-18:
+	// "kubectl konstapel status binding linux-hardening-audit: Targets: 47
+	// namespaces; Resolved=True; EngineReady=True. Current evidence:
+	// Incomplete; expected 3899, attributable 0, missing 1023, rejected 2876,
+	// unresolved 0, stale scopes 0. Outcomes unavailable. Latest historical
+	// run: Completed; evidence Incomplete; expected 3899, attributable 0,
+	// missing 1001, rejected 2842, unresolved 56, stale scopes 0.
+	// Publication: Committed, Available. Query complete." The counts and the
+	// state distinctions are the observed values. The names, the UIDs and the
+	// timestamps are normalized. The current view and the latest run differ
+	// in their counts, so the basis does not name the latest run.
+	const incBinding = "linux-hardening-audit"
+	curEv := evidenceOf("Incomplete", 3899, 0)
+	curEv.Missing, curEv.Rejected = 1023, 2876
+	runEv := evidenceOf("Incomplete", 3899, 0)
+	runEv.Missing, runEv.Rejected, runEv.Unresolved = 1001, 2842, 56
+	inc := statusBinding(incBinding, "b-lha", &v1alpha1.BindingAssessmentStatus{LatestRun: ref("run-9", "r-9"),
+		Current: currentOf(v1alpha1.BasisUsable, curEv, v1alpha1.OutcomeCounts{})})
+	inc.Status.Assessment.Current.Basis.Run = nil
 	inc.Status.Assessment.Current.Limitations = []string{"the provider reported no attributable evidence", "the provider reported no attributable evidence"}
 	inc.Status.Conditions = okConditions(3)
-	incRun := compactRun("run-9", "r-9", evidenceOf("Incomplete", 3899, 0), v1alpha1.OutcomeCounts{}, "Diagnostic")
+	incRun := compactRun("run-9", "r-9", runEv, v1alpha1.OutcomeCounts{}, "Diagnostic")
+	incRun.Spec.BindingRef.Name = incBinding
+	incRun.Status.Binding = &v1alpha1.ResolvedBinding{Name: incBinding, UID: "b-lha"}
+	incRun.Status.Scope.NamespaceCount = 47
 	o := observe(inc, incRun)
-	o.Runs[0].Roles = []RunRole{RoleLatestRun, RoleCurrentBasis}
+	o.Runs[0].Roles = []RunRole{RoleLatestRun}
 	sc["incomplete-3899"] = o
 	ov := *o
 	ov.View, ov.Name, ov.Runs = StatusOverview, "", nil
@@ -88,9 +106,9 @@ func compactScenarios() map[string]*StatusObservation {
 	// Denied reads: the binding is read, the run is denied. Overview: the
 	// list failed after one page.
 	denied := observe(inc)
-	denied.Runs = []RunObservation{{Roles: []RunRole{RoleLatestRun, RoleCurrentBasis}, Ref: v1alpha1.RunReference{Name: "run-9", UID: "r-9"}}}
+	denied.Runs = []RunObservation{{Roles: []RunRole{RoleLatestRun}, Ref: v1alpha1.RunReference{Name: "run-9", UID: "r-9"}}}
 	denied.Errors = []ReadError{{Reason: ReadForbidden, Kind: "AssessmentRun", Name: "run-9", Verb: "get",
-		Roles: []RunRole{RoleLatestRun, RoleCurrentBasis}, Message: "RBAC: denied"}}
+		Roles: []RunRole{RoleLatestRun}, Message: "RBAC: denied"}}
 	sc["denied-run"] = denied
 	sc["denied-list"] = &StatusObservation{View: StatusOverview, ReadAt: statusNow,
 		Errors: []ReadError{{Reason: ReadForbidden, Kind: "ComplianceBinding", Verb: "list", Message: "RBAC: denied"}}}
@@ -177,8 +195,8 @@ func TestStatusCompactContent(t *testing.T) {
 		return b.String()
 	}
 	for name, want := range map[string][]string{
-		"incomplete-3899": {"Incomplete, 0 of 3899 attributable (missing 3899)", "Outcomes:  unavailable",
-			"INCOMPLETE, NOT A CLEAN ASSESSMENT", "RUN", "latestRun,currentBasis", "export is Diagnostic"},
+		"incomplete-3899": {"Incomplete, 0 of 3899 attributable (missing 1023, rejected 2876)", "Outcomes:  unavailable",
+			"INCOMPLETE, NOT A CLEAN ASSESSMENT", "RUN", "Incomplete, 0 of 3899 attributable (missing 1001, rejected 2842, unresolved 56)", "export is Diagnostic"},
 		"basis-states": {"Basis Expired", "Basis Changed", "WARNING: a recorded expiry", "NoAssessment", "none recorded"},
 		"stale-generations": {"STALE status: observed generation 2, current generation 3",
 			"EngineReady: False, PolicyNotReady (1 policy is not ready) [STALE: observed generation 2, current generation 3]"},
