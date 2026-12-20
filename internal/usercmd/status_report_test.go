@@ -572,4 +572,12 @@ func TestStatusExamples(t *testing.T) {
 			t.Errorf("assessment-workflows.md does not show the example %s", file)
 		}
 	}
+	// The live examples: TestLiveStatusCLI (internal/controller, acceptance
+	// group assessments) compares them with the output on a cluster.
+	for _, file := range []string{"overview.txt", "binding.txt", "run.txt", "binding-partial.txt"} {
+		want, err := os.ReadFile(filepath.Join(dir, "live", file))
+		if err != nil || !strings.Contains(string(doc), "```text\n"+string(want)+"```\n") {
+			t.Errorf("assessment-workflows.md does not show the live example %s (err %v)", file, err)
+		}
+	}
 }

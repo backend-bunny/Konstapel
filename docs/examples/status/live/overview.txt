@@ -1,0 +1,2 @@
+NAME              CONFIG  BASIS       EVIDENCE                       OUTCOMES        HISTORICAL RUN
+status-cli-audit  ready   continuous  Complete, 1 of 1 attributable  pass 1, fail 0  status-cli-manual

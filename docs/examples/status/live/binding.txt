@@ -1,0 +1,11 @@
+ComplianceBinding status-cli-audit
+  Target namespaces:  1
+  Configuration:      ready (Resolved and EngineReady, not evidence)
+  Current evidence (assessment.current, the controller view):
+    Basis:     none recorded (continuous observation)
+    Evidence:  Complete, 1 of 1 attributable
+    Outcomes:  pass 1, fail 0
+    Expires:   <time> (recorded)
+  Historical runs (each run at its own time, not the current evidence):
+    RUN                ROLE       PHASE      EVIDENCE                       OUTCOMES        SCAN           PUBLICATION
+    status-cli-manual  latestRun  Completed  Complete, 1 of 1 attributable  pass 0, fail 1  NotAuthorized  Committed, Available
