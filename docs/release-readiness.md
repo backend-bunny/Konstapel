@@ -76,9 +76,10 @@ The status at `main` `ba24f66`:
   owner allows this one time, for this transition only. 0.6.0 and earlier
   cannot read the new packages and bundles. A rollback to 0.6.0 is not
   supported while new-format configuration is active.
-- `main` writes the typed image-source parameters of #695 into Kyverno
-  capture payload 3. 0.7.0 must not ship this. The rework of #733 moves
-  them to payload 4 before 0.7.0.
+- `main` at `ba24f66` writes the typed image-source parameters of #695 into
+  Kyverno capture payload 3. After #733, `main` writes them into payload 4
+  and never into payload 3. Payload 4 has a provisional shape. Task 4.3 sets
+  its final shape and its writer condition before 0.7.0.
 
 ## What changed since 0.5.0
 

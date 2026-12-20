@@ -180,7 +180,7 @@ against `kyverno.Descriptor()`:
       "workloadExceptions": true
     }
   ],
-  "capture": {"write": 3, "read": [1, 2, 3]},
+  "capture": {"write": 3, "read": [1, 2, 3, 4]},
   "reads": [
     {
       "group": "wgpolicyk8s.io",
@@ -206,11 +206,13 @@ against `kyverno.Descriptor()`:
 
 Notes on the Kyverno entry:
 
-- `capture.read` covers the single-policy capture of the prototype (1) and
-  the CaptureV2 of the controller (2). These are exactly the versions that
-  `collector.CaptureVersion` accepts. The controller writes 3. The capture
+- `capture.read` covers the single-policy capture of the prototype (1),
+  the CaptureV2 of the controller (2), payload 3 and payload 4. Payloads 1
+  and 2 are exactly the versions that `collector.CaptureVersion` accepts.
+  The controller writes 3. It writes 4 for a capture with typed parameters
+  ([Kyverno payload 4](#kyverno-payload-4-typed-parameters)). The capture
   envelope (document version 3) is not a Kyverno payload version. It can hold
-  payload 2.
+  payloads 2, 3 and 4.
 - `reads` lists only the evidence source. The host owns namespace and
   workload listing for the expected inventory. ValidatingPolicy writes
   belong to delivery (`capability.Delivery`), not to evidence collection.
@@ -1315,6 +1317,7 @@ The Kyverno provider's payload versions:
 | 1 | The prototype's `assessment.Capture` | Version 1 only |
 | 2 | `collector.CaptureV2` | Version 2, or a version 3 envelope |
 | 3 | `collector.CaptureV3`: a CaptureV2 and the evaluation inputs frozen at the run's closure ([Kyverno payload 3](#kyverno-payload-3-frozen-evaluation-inputs)) | A version 3 envelope only |
+| 4 | The fields of payload 3. The contributions can record typed parameters ([Kyverno payload 4](#kyverno-payload-4-typed-parameters)) | A version 3 envelope only |
 
 The envelope names its provider, payload and evaluator, and carries the
 provider's payload:
@@ -1473,6 +1476,103 @@ boundaries, they report (`TestDocumentedExamples`,
 ]
 ```
 
+### Kyverno payload 4: typed parameters
+
+A delivered contribution records the canonical value of its typed parameters
+in `parameters`
+([typed parameters](integration/targeting-api.md#typed-parameters)). A capture
+freezes its contributions. Payload 4 is the payload of a capture that records
+typed parameters. It has the fields of payload 3:
+
+```json
+{
+  "version": 3,
+  "provider": "konstapel-kyverno/v1",
+  "payloadVersion": 4,
+  "evaluatorVersion": 1,
+  "payload": {
+    "version": 4,
+    "capture": {"version": 2, "contributions": [{"policy": "restrict-image-registries", "parameters": {"allowedRegistries": ["registry.example.com"]}}], "expected": ["..."]},
+    "evaluationInputs": {"maxEvidenceAge": "2h0m0s", "boundaries": []}
+  }
+}
+```
+
+> **Status.** Partial. The shape of payload 4 is provisional. Task 4.3 of
+> the `enable-independent-bundle-authoring` change sets its final shape and
+> its writer condition before 0.7.0. The final shape uses the generic
+> parameter contract and records the baseline identity
+> ([Format versions](policy-bundles.md#format-versions)).
+
+No release reads or writes the provisional shape. Release-please PR #559
+(0.7.0) stays blocked until the change passes its acceptance gates.
+
+The rules for payload 4 are these (`TestTypedParameterCaptureVersions`,
+`TestTypedParameterCaptureWriter`):
+
+- The writer uses payload 4 for each capture with typed parameters. It never
+  writes typed parameters into payload 3. Each other capture stays payload 3,
+  as before.
+- The `version` of the payload must be equal to the `payloadVersion` of the
+  envelope.
+- Payloads 1, 2 and 3 do not record typed parameters. This build refuses a
+  version 2 document, a payload 2 or a payload 3 that records them. No
+  release wrote such a capture.
+- A capture with typed parameters is never a version 2 document. Export
+  refuses such a capture without frozen evaluation inputs.
+- A namespace projection of a payload 4 stays payload 4. This is also true
+  when no contribution of the namespace records typed parameters.
+
+It is a new payload version, not an optional field. The readers of 0.4.0,
+0.5.0 and 0.6.0 decode payload 3 strictly. On 2026-12-20, the code of these
+three releases read a package that `main` at `a555fcf` wrote before this
+change. Its payload 3 recorded typed parameters.
+
+Each reader refused that package with `json: unknown field "parameters"`.
+That refusal is safe, but it does not tell the reason. A reader that meets
+payload 4 names the payload versions that it reads. On the same day, the code
+of `v0.6.0` refused a payload 4 package of this change in storage validation
+and replay. The message was
+`konstapel-kyverno/v1 reads capture versions [1 2 3], not 4`.
+
+The owner allows the readers and the writer of payload 4 in the same
+release, 0.7.0, one time only. This exception does not remove the version or
+its validation:
+
+| Release | Payload 4 |
+| --- | --- |
+| 0.3.0 and earlier | Refuse it, because they refuse each version 3 envelope |
+| 0.4.0 to 0.6.0 | Refuse it as `IncompatibleVersion`: their Kyverno `capture.read` is `[1 2 3]` |
+| 0.7.0, when task 4.3 is complete | Reads it in storage validation, replay, conversion and the plugin. Writes it for each capture with typed parameters |
+
+After 0.7.0 writes payload 4, you can roll back only to a release that
+reads it. The earlier releases refuse such a package explicitly.
+They never read its typed parameters as absent. Given the saved CaptureV2
+with typed parameters on its first contribution, the readers report
+(`TestReleasedReadersRefusePayload4`):
+
+<!-- verified: earlier-readers-of-typed-parameters -->
+```json
+[
+  {
+    "reader": "collector.CaptureVersion (0.3.0 and earlier), payload 4",
+    "error": "unsupported capture version 3"
+  },
+  {
+    "reader": "collector.ReadCapture with Kyverno capture.read [1 2 3] (0.4.0 to 0.6.0), payload 4",
+    "error": "unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 4, evaluator 1): IncompatibleVersion: konstapel-kyverno/v1 reads capture versions [1 2 3], not 4"
+  },
+  {
+    "reader": "collector.ReadCapture (this build), payload 3 with typed parameters",
+    "error": "unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 3, evaluator 1): capture: the contribution of policy \"disallow-capabilities-strict\" (revision sha256:49f9b756cd1876e8162e3fa8f8216bd23f79e703aa0a9f3935fbdd47272acc5f) records typed parameters, which only konstapel-kyverno/v1 payload 4 records, not payload 3"
+  },
+  {
+    "reader": "CaptureDocument.V2 (this build), version 2 document with typed parameters",
+    "error": "unsupported capture: capture version 2 (konstapel-kyverno/v1 payload 2, evaluator 1): the contribution of policy \"disallow-capabilities-strict\" (revision sha256:49f9b756cd1876e8162e3fa8f8216bd23f79e703aa0a9f3935fbdd47272acc5f) records typed parameters, which only konstapel-kyverno/v1 payload 4 records, not payload 2"
+  }
+]
+```
+
 ### Reading a capture
 
 `collector.ReadCapture(raw, registry)` is the boundary. It returns the
@@ -1550,12 +1650,16 @@ These are refused:
     "error": "unsupported capture: capture version 3 (konstapel-reporttest/v1 payload 1, evaluator 1): UnknownProvider: provider konstapel-reporttest/v1 is not installed (installed: konstapel-kyverno/v1)"
   },
   {
-    "capture": "envelope of Kyverno payload 4",
-    "error": "unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 4, evaluator 1): IncompatibleVersion: konstapel-kyverno/v1 reads capture versions [1 2 3], not 4"
+    "capture": "envelope of Kyverno payload 5",
+    "error": "unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 5, evaluator 1): IncompatibleVersion: konstapel-kyverno/v1 reads capture versions [1 2 3 4], not 5"
   },
   {
     "capture": "envelope of Kyverno payload 3 holding a CaptureV2",
     "error": "unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 3, evaluator 1): json: unknown field \"cluster\""
+  },
+  {
+    "capture": "envelope of Kyverno payload 4 holding a CaptureV2",
+    "error": "unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 4, evaluator 1): json: unknown field \"cluster\""
   },
   {
     "capture": "envelope of Kyverno evaluator 2",
@@ -1570,7 +1674,10 @@ The guarantees and their tests:
   boundary, the saved CaptureV2 decodes and evaluates exactly as on the
   direct path (`TestLegacyCapturesReadUnchanged`). The result is 30 expected,
   28 attributable, 2 missing, 24 pass and 4 fail. Legacy decoding is not
-  tightened (`TestLegacyDecodingIsNotTightened`), and the production
+  tightened (`TestLegacyDecodingIsNotTightened`). The one exception is a
+  version 2 document whose contributions record typed parameters. This
+  build refuses it, because earlier readers would read it without them. No
+  release wrote such a document (`TestTypedParameterCaptureVersions`). The production
   registry reads and evaluates both captures
   (`TestProductionRegistryReadsLegacyCaptures`).
 - A Kyverno envelope reads and evaluates like the document it holds
@@ -1887,6 +1994,7 @@ for signing destinations, are in
 | Capture version 2 | The controller through 0.4.0, and every package written before this release | Read with evaluator 1, unchanged | Read |
 | Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). Runs of registered providers stage one with a `registration` and publish it with the package | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
 | Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the built-in descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
+| Kyverno payload 4 (typed parameters, in an envelope) | No release yet. The controller of this build, for each capture with typed parameters. The shape is provisional until task 4.3 | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope. 0.4.0 to 0.6.0 refuse payload 4 as `IncompatibleVersion` |
 | Descriptor, file roles and content record | Unchanged since 0.3.0 | Read | 0.3.0 reads them. 0.2.0 refuses the `coverage-summary`, `coverage-summary-text` and `supporting-*` roles 0.3.0 added as unknown roles |
 | Provider record version 2 (combined package: `capture.json` and `existing-capture.json`) | No release yet: a later release writes it for a scan narrower than its run | Read: storage validation, replay and namespace validation of both sources ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Refused explicitly, as by 0.4.0 and 0.5.0: their record reader reads version 1 only |
 
@@ -1972,6 +2080,11 @@ releases would pass them too.
   explicitly ([Kyverno payload 3](#kyverno-payload-3-frozen-evaluation-inputs)).
   They never re-evaluate such packages with other inputs, and they never drop
   them. Packages written earlier are never rewritten to add inputs.
+- **This build reads and writes payload 4.** It writes payload 4 for each
+  capture with typed parameters. After a release writes payload 4, you can
+  roll back only to a release that reads it. 0.6.0 and earlier refuse such
+  packages explicitly
+  ([Kyverno payload 4](#kyverno-payload-4-typed-parameters)).
 - **The envelope is read here and written nowhere.** A later release may
   write it only after a release with these readers has shipped (readers
   before writers). A rollback from that release is supported only to a

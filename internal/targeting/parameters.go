@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"reflect"
 	"regexp"
 	"slices"
@@ -109,11 +110,14 @@ const dockerHubAlias = "docker.io"
 // the registry of an image under that authority.
 //
 //   - The entry is a host name with an optional ":port". URLs, schemes,
-//     paths, repository prefixes, wildcards, user information, IPv6
-//     literals, trailing dots and empty ports are rejected.
-//   - Letters must be lowercase. The parser does not change case, so the
-//     check compares exactly; an image written with uppercase registry
-//     letters never matches.
+//     paths, repository prefixes, wildcards, user information, trailing
+//     dots and empty ports are rejected.
+//   - IPv6 addresses ("[::1]:5000", "fd00::1") are not supported (owner
+//     decision 2026-12-20, v1): the error says to use a DNS host name.
+//   - Letters must be lowercase (owner decision 2026-12-20, v1). The parser
+//     does not change case, so the check compares exactly; an image written
+//     with uppercase registry letters never matches. The error names the
+//     lowercase entry to write instead.
 //   - A port is part of the authority: "registry.example:5000" and
 //     "registry.example" are different, and neither matches the other.
 //     A port has no leading zero.
@@ -128,8 +132,12 @@ func CanonicalRegistryAuthority(entry string) (string, error) {
 	case !utf8.ValidString(entry):
 		return "", errors.New("is not valid UTF-8")
 	}
+	if ipv6Literal(entry) {
+		return "", errors.New("is an IPv6 address; Konstapel does not support IPv6 registry addresses: use a DNS host name of the registry, with an optional port")
+	}
 	if i := strings.IndexFunc(entry, func(r rune) bool { return r >= 'A' && r <= 'Z' }); i >= 0 {
-		return "", errors.New("contains uppercase letters; write the registry host name in lowercase")
+		return "", fmt.Errorf("contains uppercase letters, which Konstapel does not accept in a registry host name: write it in lowercase, for example %s",
+			strconv.QuoteToASCII(truncateValue(strings.ToLower(entry))))
 	}
 	if strings.Contains(entry, "/") {
 		return "", errors.New("contains '/'; write only the registry host name and an optional port, not a URL or repository path")
@@ -267,7 +275,12 @@ func canonicalRegistryAuthorities(v any) ([]string, error) {
 		return nil, errors.New("must list at least one registry authority; an empty list would allow no registry")
 	}
 	if len(items) > MaxRegistryAuthorities {
-		return nil, fmt.Errorf("lists %d registry authorities; at most %d are allowed", len(items), MaxRegistryAuthorities)
+		extra, noun := len(items)-MaxRegistryAuthorities, "entries"
+		if extra == 1 {
+			noun = "entry"
+		}
+		return nil, fmt.Errorf("lists %d registry authorities; at most %d are allowed: remove %d %s (duplicates count before they are removed)",
+			len(items), MaxRegistryAuthorities, extra, noun)
 	}
 	out := make([]string, 0, len(items))
 	for i, item := range items {
@@ -505,6 +518,16 @@ func typeHint(t ParameterType) string {
 		return `set it to a nonempty list of registry host names with optional ports, for example ["registry.example.com", "registry.example.com:5000"]`
 	}
 	return ""
+}
+
+// ipv6Literal reports whether an entry is an IPv6 address: bracketed (the
+// only form with a port, "[fd00::1]:5000") or bare ("fd00::1").
+func ipv6Literal(entry string) bool {
+	if strings.ContainsAny(entry, "[]") {
+		return true
+	}
+	ip := net.ParseIP(entry)
+	return ip != nil && strings.Contains(entry, ":")
 }
 
 // truncateValue bounds an untrusted value quoted in an error message.

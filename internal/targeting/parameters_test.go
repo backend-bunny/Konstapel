@@ -643,3 +643,43 @@ func TestRenderTypedParametersGolden(t *testing.T) {
 		t.Errorf("name %s", obj.GetName())
 	}
 }
+
+// The v1 limits of RegistryAuthorities (owner decision 2026-12-20): an
+// uppercase entry, an IPv6 address and more than 64 entries are rejected,
+// and each error says what to write instead.
+func TestRegistryAuthorityLimitErrors(t *testing.T) {
+	for entry, want := range map[string]string{
+		"Registry.Example.com:5000": `contains uppercase letters, which Konstapel does not accept in a registry host name: write it in lowercase, for example "registry.example.com:5000"`,
+		"GHCR.IO":                   `for example "ghcr.io"`,
+		"[fd00::1]:5000":            "is an IPv6 address; Konstapel does not support IPv6 registry addresses: use a DNS host name of the registry, with an optional port",
+		"[::1]":                     "is an IPv6 address",
+		"::1":                       "is an IPv6 address",
+		"fd00::1":                   "is an IPv6 address",
+		"[FD00::1]:5000":            "is an IPv6 address",
+		"ghcr.io:5000:1":            "is not a registry authority",
+		"https://ghcr.io:5000":      "contains '/'",
+	} {
+		if _, err := CanonicalRegistryAuthority(entry); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", entry, err, want)
+		}
+	}
+	list := func(n int) []byte {
+		entries := make([]string, n)
+		for i := range entries {
+			entries[i] = `"r` + strings.Repeat("x", i%3) + string(rune('a'+i%26)) + `.example"`
+		}
+		return params(`{"allowedRegistries":[` + strings.Join(entries, ",") + `]}`)
+	}
+	registries := []TypedParameter{{Name: "allowedRegistries", Type: ParameterRegistryAuthorities}}
+	if _, err := CanonicalTypedParameters("p", registries, list(MaxRegistryAuthorities)); err != nil {
+		t.Errorf("%d entries: %v", MaxRegistryAuthorities, err)
+	}
+	for n, want := range map[int]string{
+		MaxRegistryAuthorities + 1: "lists 65 registry authorities; at most 64 are allowed: remove 1 entry (duplicates count before they are removed)",
+		MaxRegistryAuthorities + 3: "remove 3 entries",
+	} {
+		if _, err := CanonicalTypedParameters("p", registries, list(n)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%d entries: %v, want %q", n, err, want)
+		}
+	}
+}

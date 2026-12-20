@@ -106,11 +106,12 @@ func TestKyvernoCaptureVersionsMatchCollector(t *testing.T) {
 			accepted = append(accepted, v)
 		}
 	}
-	// The legacy documents carry payloads 1 and 2; payload 3 exists only
-	// in an envelope, so the version dispatch of the earlier releases
-	// never accepts it.
-	if want := append(slices.Clone(accepted), collector.CaptureV3Version); !slices.Equal(want, d.Capture.Read) || d.Capture.Write != collector.CaptureV3Version {
-		t.Fatalf("collector reads documents %v and payload %d, writes %d; descriptor %+v", accepted, collector.CaptureV3Version, collector.CaptureV3Version, d.Capture)
+	// The legacy documents carry payloads 1 and 2; payloads 3 and 4 exist
+	// only in an envelope, so the version dispatch of the earlier releases
+	// never accepts them. The controller writes payload 3, and payload 4
+	// instead for a capture whose contributions record parameters.
+	if want := append(slices.Clone(accepted), collector.CaptureV3Version, collector.CaptureV4Version); !slices.Equal(want, d.Capture.Read) || d.Capture.Write != collector.CaptureV3Version {
+		t.Fatalf("collector reads documents %v and payloads %d and %d, writes %d; descriptor %+v", accepted, collector.CaptureV3Version, collector.CaptureV4Version, collector.CaptureV3Version, d.Capture)
 	}
 	r := installed.Registry()
 	for _, v := range accepted {
@@ -118,11 +119,13 @@ func TestKyvernoCaptureVersionsMatchCollector(t *testing.T) {
 			t.Errorf("default provider cannot read capture %d: %v", v, err)
 		}
 	}
-	if err := r.CheckCapture("", collector.CaptureV3Version); err != nil {
-		t.Errorf("default provider cannot read payload 3: %v", err)
+	for _, v := range []int{collector.CaptureV3Version, collector.CaptureV4Version} {
+		if err := r.CheckCapture("", v); err != nil {
+			t.Errorf("default provider cannot read payload %d: %v", v, err)
+		}
 	}
-	if err := r.CheckCapture("", 4); err == nil {
-		t.Error("capture 4 accepted")
+	if err := r.CheckCapture("", 5); err == nil {
+		t.Error("capture 5 accepted")
 	}
 }
 

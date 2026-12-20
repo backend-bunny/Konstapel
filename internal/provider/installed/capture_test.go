@@ -79,7 +79,7 @@ func TestProductionRegistryRejectsUnsupportedCaptures(t *testing.T) {
 		"test-only provider":        {env("konstapel-reporttest/v1", 1, 1), provider.ReasonUnknownProvider},
 		"unknown provider":          {env("example-scanner/v1", 1, 1), provider.ReasonUnknownProvider},
 		"another Kyverno contract":  {env("konstapel-kyverno/v2", 2, 1), provider.ReasonIncompatibleVersion},
-		"unknown Kyverno payload":   {env(kyverno.Contract, 4, 1), provider.ReasonIncompatibleVersion},
+		"unknown Kyverno payload":   {env(kyverno.Contract, 5, 1), provider.ReasonIncompatibleVersion},
 		"malformed contract":        {env("./konstapel-provider", 2, 1), provider.ReasonInvalidSelection},
 		"no provider, not defaults": {env("", 2, 1), ""},
 	} {
@@ -171,8 +171,9 @@ func captureExamples(t *testing.T) (read, rejected []documentedCapture) {
 		readAll("version 4", []byte(`{"version":4}`)),
 		readAll("version 2 with an evaluatorVersion", append(raw[:len(raw)-2:len(raw)-2], []byte(`,"evaluatorVersion":2}`)...)),
 		readAll("envelope of konstapel-reporttest/v1", env("konstapel-reporttest/v1", 1, 1)),
-		readAll("envelope of Kyverno payload 4", env(kyverno.Contract, 4, 1)),
+		readAll("envelope of Kyverno payload 5", env(kyverno.Contract, 5, 1)),
 		readAll("envelope of Kyverno payload 3 holding a CaptureV2", env(kyverno.Contract, 3, 1)),
+		readAll("envelope of Kyverno payload 4 holding a CaptureV2", env(kyverno.Contract, 4, 1)),
 		readAll("envelope of Kyverno evaluator 2", env(kyverno.Contract, 2, 2)),
 	}
 	return read, rejected

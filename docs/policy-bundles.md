@@ -117,8 +117,9 @@ official one. It differs only in who publishes and signs it.
 ## Format versions
 
 > **Status.** Planned. The `enable-independent-bundle-authoring` change
-> allocates the new versions in this table. Konstapel implements only the
-> strict parsers of the descriptor format v2 and the source definition. No
+> allocates the new versions in this table. Konstapel implements the strict
+> parsers of the descriptor format v2 and the source definition. It also
+> reads and writes Kyverno capture payload 4 in a provisional shape. No
 > release reads or writes a new format.
 
 > **0.7.0 blocker.** The runtime refuses a format v2 descriptor. The owner holds 0.7.0 until
@@ -157,6 +158,13 @@ These rules apply to the new versions:
 - Kyverno capture payload 4 records the frozen effective parameters and the
   selected baseline identity. Task 4.3 sets its final shape. Payload 3 never
   records them. A reader refuses a payload 2 or 3 that records them.
+- At `main`, payload 4 has a provisional shape: the fields of payload 3, and
+  the typed parameters of #695 in each contribution
+  ([Kyverno payload 4](assessment-providers.md#kyverno-payload-4-typed-parameters)).
+  The controller writes payload 4 for each capture with typed parameters. It
+  writes payload 3 for each other capture. Task 4.3 changes the shape and the
+  writer condition to the generic parameter contract and adds the baseline
+  identity before 0.7.0. No release contains the provisional shape.
 - A package that freezes a format v2 bundle records `frozenVersion` 2.
 - The owner allows the readers and the writers of these formats in the same
   release, 0.7.0, one time only. This exception does not remove a version or
