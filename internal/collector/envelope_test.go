@@ -51,9 +51,9 @@ func (r readers) CheckEvaluator(contract string, v int) error {
 
 const posture = "example-posture/v1"
 
-// installedReaders mirrors this build: Kyverno reads its payloads 1, 2
-// and 3 with evaluator 1, and another provider reads its own payload 1.
-var installedReaders = readers{LegacyProvider: {[]int{1, 2, 3}, 1}, posture: {[]int{1}, 1}}
+// installedReaders mirrors this build: Kyverno reads its payloads 1, 2, 3
+// and 4 with evaluator 1, and another provider reads its own payload 1.
+var installedReaders = readers{LegacyProvider: {[]int{1, 2, 3, 4}, 1}, posture: {[]int{1}, 1}}
 
 // The saved legacy captures, pinned by digest: a retained capture is never
 // rewritten to suit a reader.

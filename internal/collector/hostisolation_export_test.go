@@ -69,7 +69,7 @@ func newHostFixture(t *testing.T) splitFixture {
 // exactly the stored evaluation.
 func hostExport(t *testing.T, x splitFixture, c CaptureV2, bs []Boundary) (Evaluation, ExportRequest, publication.Descriptor) {
 	t.Helper()
-	p := CaptureV3{Version: CaptureV3Version, Capture: c, EvaluationInputs: FreezeEvaluationInputs(maxAge, bs)}
+	p := CaptureV3{Version: FrozenPayloadVersion(c), Capture: c, EvaluationInputs: FreezeEvaluationInputs(maxAge, bs)}
 	ev, err := p.Reevaluate()
 	if err != nil {
 		t.Fatal(err)
@@ -99,8 +99,8 @@ func hostExport(t *testing.T, x splitFixture, c CaptureV2, bs []Boundary) (Evalu
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Header.PayloadVersion != CaptureV3Version {
-		t.Fatalf("capture %s, want payload %d", doc.Header, CaptureV3Version)
+	if want := FrozenPayloadVersion(c); doc.Header.PayloadVersion != want {
+		t.Fatalf("capture %s, want payload %d", doc.Header, want)
 	}
 	s, err := ReadSnapshot(doc, installedReaders, mustRead(t, filepath.Join(req.Out, EvaluationFile)))
 	if err != nil {

@@ -40,10 +40,10 @@ type NamespaceExtractors map[PayloadRef]projection.Extractor
 // header. The extract is checked by projection.Check before it is
 // returned.
 //
-// A Kyverno payload 2 or 3 capture is projected by Project and checked by
-// ValidateProjection. Its extract keeps the header, and KyvernoCapture
-// returns the projected capture; a payload 3 keeps the boundaries of the
-// projected workloads only. Any other payload is projected by its extractor in
+// A Kyverno payload 2, 3 or 4 capture is projected by Project and checked
+// by ValidateProjection. Its extract keeps the header, and KyvernoCapture
+// returns the projected capture; a payload 3 or 4 keeps the boundaries of
+// the projected workloads only. Any other payload is projected by its extractor in
 // others. A payload without one is refused (ErrNamespaceProjection), and so
 // is a Kyverno version 1 capture, which predates namespace projection.
 func (d CaptureDocument) ProjectNamespace(ns projection.Scope, others NamespaceExtractors) (CaptureDocument, error) {
@@ -65,7 +65,8 @@ func (d CaptureDocument) ProjectNamespace(ns projection.Scope, others NamespaceE
 		if d.v3 != nil {
 			// The frozen inputs follow the projection: only the boundaries
 			// of the namespace's own frozen workloads are kept.
-			v3 := CaptureV3{Version: CaptureV3Version, Capture: p, EvaluationInputs: d.v3.EvaluationInputs.project(p)}
+			// A projection keeps the payload version (3 or 4) and header.
+			v3 := CaptureV3{Version: d.v3.Version, Capture: p, EvaluationInputs: d.v3.EvaluationInputs.project(p)}
 			if err := v3.Validate(); err != nil {
 				return CaptureDocument{}, fmt.Errorf("%w: %s: %w", ErrNamespaceProjection, d.Header, err)
 			}
@@ -122,7 +123,7 @@ func (d CaptureDocument) ValidateNamespace(ns projection.Scope, others Namespace
 }
 
 // kyverno reports whether the capture is the collector's own Kyverno
-// payload 2 or 3.
+// payload 2, 3 or 4.
 func (d CaptureDocument) kyverno() bool {
 	return d.Continuous()
 }

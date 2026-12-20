@@ -375,14 +375,29 @@ agree with the image reference parser of the pinned Kyverno release
 | `docker.io` | Changed to `index.docker.io`. This is the only alias that the parser applies. |
 | `index.docker.io` | Accepted. An unqualified reference such as `nginx` or `library/nginx` has this registry. |
 | `registry-1.docker.io` | Accepted as a different authority. It is not an alias. |
-| An entry with uppercase letters | Rejected. The parser does not change case, so the check compares exactly. An image with uppercase registry letters does not match. |
+| An entry with uppercase letters | Rejected. The parser does not change case, so the check compares exactly. An image with uppercase registry letters does not match. The error gives the entry in lowercase. |
 | Port `0`, a port above `65535`, a leading zero or an empty port | Rejected. |
-| A scheme, a path, `*`, user information, an IPv6 literal, a trailing dot or a space | Rejected. |
+| An IPv6 address, such as `[fd00::1]:5000` or `fd00::1` | Rejected. Use a DNS host name of the registry. |
+| A scheme, a path, `*`, user information, a trailing dot or a space | Rejected. |
 | A host name of more than 253 characters or a label of more than 63 characters | Rejected. |
 | An entry of more than 259 characters | Rejected. |
 
 Konstapel sorts the entries of the canonical value and removes duplicate entries.
 Therefore `docker.io` and `index.docker.io` give one entry.
+
+#### Limits
+
+The owner decided three limits for Konstapel v1 on 2026-12-20. Each error
+tells you what to change (`TestRegistryAuthorityLimitErrors`):
+
+| Limit | Example error |
+|---|---|
+| No uppercase letters | `entry 0 "Registry.Example.com:5000" contains uppercase letters, which Konstapel does not accept in a registry host name: write it in lowercase, for example "registry.example.com:5000"` |
+| At most 64 entries in a list. Konstapel counts the entries before it removes duplicate entries | `lists 65 registry authorities; at most 64 are allowed: remove 1 entry (duplicates count before they are removed)` |
+| No IPv6 registry addresses | `entry 0 "[fd00::1]:5000" is an IPv6 address; Konstapel does not support IPv6 registry addresses: use a DNS host name of the registry, with an optional port` |
+
+Each message starts with the policy and the parameter, for example
+`policy "restrict-image-registries" parameter "allowedRegistries": `.
 
 #### Revisions and replay
 
@@ -406,8 +421,11 @@ validation stays the authority.
 
 Controllers before this change do not render typed parameters. A bundle with
 typed parameters must state a minimum controller release that renders them.
-Capture readers before this change reject a capture with contribution
-`parameters`.
+A capture that records typed parameters is Kyverno payload 4
+([Kyverno payload 4](../assessment-providers.md#kyverno-payload-4-typed-parameters)).
+Capture readers up to 0.6.0 refuse it explicitly. Task 4.3 of the
+`enable-independent-bundle-authoring` change sets the final shape of payload
+4 before 0.7.0.
 
 ### Ownership, readiness and transitions
 

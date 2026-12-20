@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,5 +194,130 @@ func TestVersion030ReadersRefusePayload3(t *testing.T) {
 	}
 	if got := kyverno.Descriptor().Capture; got.Write != collector.CaptureV3Version {
 		t.Fatalf("installed writes %d", got.Write)
+	}
+}
+
+// payload4 is the version 3 envelope of a Kyverno payload 4: payload3's
+// capture with typed parameters recorded on its first contribution, as a
+// writer of this build writes it (collector.FrozenPayloadVersion). It is
+// encoded here directly, so that it does not depend on the export path.
+func payload4(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata/assessments/kyverno-1.19.2-background/capture.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c collector.CaptureV2
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	c.Contributions[0].Parameters = json.RawMessage(`{"allowedRegistries":["registry.example.com"]}`)
+	p := collector.CaptureV3{Version: collector.CaptureV4Version, Capture: c,
+		EvaluationInputs: collector.FreezeEvaluationInputs(retainedMaxEvidenceAge, []collector.Boundary{})}
+	payload, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := collector.EncodeEnvelope(collector.CaptureHeader{Provider: kyverno.Contract, PayloadVersion: collector.CaptureV4Version,
+		EvaluatorVersion: kyverno.EvaluatorVersion}, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// releasedEnvelopeReaders is the Kyverno read list of the released
+// controllers that read envelopes, 0.4.0 to 0.6.0: payloads 1, 2 and 3.
+// Their envelope reader is this build's boundary with that read list.
+var releasedEnvelopeReaders = []int{1, collector.CaptureV2Version, collector.CaptureV3Version}
+
+// earlierReadersOfTypedParameters is what the readers before payload 4 do
+// with captures that record typed parameters (owner decision 2026-12-20):
+// 0.3.0 and earlier refuse the envelope, 0.4.0 to 0.6.0 refuse payload 4 as
+// a payload version they do not read, and this build refuses a payload 3 or
+// a version 2 document with typed parameters, which no release wrote. None
+// reads typed parameters as absent.
+func earlierReadersOfTypedParameters(t *testing.T) []earlierReader {
+	t.Helper()
+	refused := func(reader string, err error, unsupported bool) earlierReader {
+		if err == nil {
+			t.Errorf("%s accepts a capture with typed parameters", reader)
+			return earlierReader{Reader: reader}
+		}
+		if unsupported && !errors.Is(err, collector.ErrUnsupportedCapture) {
+			t.Errorf("%s: %v, want an unsupported capture", reader, err)
+		}
+		return earlierReader{Reader: reader, Error: err.Error()}
+	}
+	var out []earlierReader
+	// 0.3.0 and earlier dispatch on the document version.
+	_, err := collector.CaptureVersion(payload4(t))
+	out = append(out, refused("collector.CaptureVersion (0.3.0 and earlier), payload 4", err, false))
+	d := kyverno.Descriptor()
+	d.Capture = provider.CaptureCompatibility{Write: collector.CaptureV3Version, Read: releasedEnvelopeReaders}
+	reg, err := provider.New(kyverno.Contract, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = collector.ReadCapture(payload4(t), reg)
+	out = append(out, refused(fmt.Sprintf("collector.ReadCapture with Kyverno capture.read %v (0.4.0 to 0.6.0), payload 4", releasedEnvelopeReaders), err, true))
+	// The same capture as a payload 3 and as a version 2 document, through
+	// this build's readers.
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata/assessments/kyverno-1.19.2-background/capture.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c collector.CaptureV2
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	c.Contributions[0].Parameters = json.RawMessage(`{"allowedRegistries":["registry.example.com"]}`)
+	p3, err := json.Marshal(collector.CaptureV3{Version: collector.CaptureV3Version, Capture: c,
+		EvaluationInputs: collector.FreezeEvaluationInputs(retainedMaxEvidenceAge, []collector.Boundary{})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := collector.EncodeEnvelope(collector.CaptureHeader{Provider: kyverno.Contract, PayloadVersion: collector.CaptureV3Version,
+		EvaluatorVersion: kyverno.EvaluatorVersion}, p3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = collector.ReadCapture(env, installed.Registry())
+	out = append(out, refused("collector.ReadCapture (this build), payload 3 with typed parameters", err, true))
+	v2, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := collector.ReadCapture(v2, installed.Registry())
+	if err == nil {
+		_, err = doc.V2()
+	}
+	out = append(out, refused("CaptureDocument.V2 (this build), version 2 document with typed parameters", err, true))
+	return out
+}
+
+// Every released reader refuses a payload 4 as a payload version it does
+// not read, and the production registry of this build reads it (owner
+// decision 2026-12-20: explicit versions; readers and writer ship together
+// in 0.7.0 under a one-time exception).
+func TestReleasedReadersRefusePayload4(t *testing.T) {
+	readers := earlierReadersOfTypedParameters(t)
+	if r := readers[0]; r.Error != "unsupported capture version 3" {
+		t.Errorf("%s: %s, want a refusal of the envelope by version", r.Reader, r.Error)
+	}
+	if r := readers[1]; !strings.Contains(r.Error, "reads capture versions [1 2 3], not 4") {
+		t.Errorf("%s: %s, want a refusal of payload 4 by version", r.Reader, r.Error)
+	}
+	reg := installed.Registry()
+	doc, err := collector.ReadCapture(payload4(t), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.CheckEvaluator(reg); err != nil {
+		t.Fatal(err)
+	}
+	c, err := doc.KyvernoCapture()
+	if err != nil || !c.HasTypedParameters() || doc.Header.PayloadVersion != collector.CaptureV4Version {
+		t.Fatalf("payload 4: %s %v", doc.Header, err)
 	}
 }

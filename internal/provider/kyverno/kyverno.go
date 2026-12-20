@@ -48,11 +48,17 @@ func Descriptor() provider.Descriptor {
 			WorkloadExceptions: true,
 		}},
 		// The prototype's single-policy capture (1), the controller's
-		// CaptureV2 (2) and CaptureV3 (3, a CaptureV2 with its frozen
-		// evaluation inputs, in an envelope only) are read; the controller
-		// writes 3 (readers shipped in 0.4.0, so 0.3.0 and earlier cannot read
-		// new packages).
-		Capture: provider.CaptureCompatibility{Write: collector.CaptureV3Version, Read: []int{1, collector.CaptureV2Version, collector.CaptureV3Version}},
+		// CaptureV2 (2), CaptureV3 (3, a CaptureV2 with its frozen
+		// evaluation inputs, in an envelope only) and payload 4 (a payload
+		// 3 whose contributions record typed parameters) are read. The
+		// controller writes 3 (readers shipped in 0.4.0, so 0.3.0 and
+		// earlier cannot read new packages), and 4 instead for a capture
+		// whose contributions record parameters (collector.FrozenPayloadVersion;
+		// readers and writer together in 0.7.0 under the owner's one-time
+		// exception; task 4.3 of enable-independent-bundle-authoring
+		// finalizes the payload 4 shape and writer condition).
+		Capture: provider.CaptureCompatibility{Write: collector.CaptureV3Version,
+			Read: []int{1, collector.CaptureV2Version, collector.CaptureV3Version, collector.CaptureV4Version}},
 		// The collector reads namespaced PolicyReports only. Workload and
 		// namespace listing is host-owned; ValidatingPolicy writes belong to
 		// delivery (capability.Delivery), not to evidence collection.

@@ -103,20 +103,26 @@ func (in EvaluationInputs) validate(c CaptureV2) error {
 }
 
 // CaptureV3 is Kyverno payload 3: a closed CaptureV2 document, unchanged,
-// and the evaluation inputs its closure evaluation used.
+// and the evaluation inputs its closure evaluation used. It is also payload
+// 4 (Version 4), which has the same fields and whose contributions may
+// record typed parameters (typed_payload.go).
 type CaptureV3 struct {
 	Version          int              `json:"version"`
 	Capture          CaptureV2        `json:"capture"`
 	EvaluationInputs EvaluationInputs `json:"evaluationInputs"`
 }
 
-// Validate checks the payload version, that the capture is a valid, closed
-// CaptureV2, and that the inputs belong to it.
+// Validate checks the payload version (3 or 4), that the capture is a
+// valid, closed CaptureV2 that records typed parameters only in payload 4,
+// and that the inputs belong to it.
 func (p CaptureV3) Validate() error {
-	if p.Version != CaptureV3Version {
-		return fmt.Errorf("payload version %d is not %d", p.Version, CaptureV3Version)
+	if !frozenInputsPayload(p.Version) {
+		return fmt.Errorf("payload version %d is not %d or %d", p.Version, CaptureV3Version, CaptureV4Version)
 	}
 	if err := p.Capture.Validate(); err != nil {
+		return fmt.Errorf("capture: %w", err)
+	}
+	if err := checkTypedParameters(p.Capture, p.Version); err != nil {
 		return fmt.Errorf("capture: %w", err)
 	}
 	if p.Capture.Window.Closed.IsZero() {
@@ -144,28 +150,34 @@ func (p CaptureV3) Reevaluate() (Evaluation, error) {
 	return p.Capture.EvaluateAt(p.Capture.Window.Closed, p.EvaluationInputs.Boundaries, age)
 }
 
-// EncodeCaptureV3 writes the version 3 envelope of a Kyverno payload 3 for
-// the given evaluator version. The payload is validated first; it reads back
-// through ReadCapture only with readers of payload 3.
+// EncodeCaptureV3 writes the version 3 envelope of a Kyverno payload 3 or 4
+// (p.Version) for the given evaluator version. The payload is validated
+// first, and its version must be FrozenPayloadVersion of its capture: 4
+// exactly when it records typed parameters, never payload 3 (typed_payload.go).
+// The result reads back through ReadCapture only with readers of its payload.
 func EncodeCaptureV3(p CaptureV3, evaluatorVersion int) ([]byte, error) {
 	if err := p.Validate(); err != nil {
-		return nil, fmt.Errorf("capture payload %d: %w", CaptureV3Version, err)
+		return nil, fmt.Errorf("capture payload %d: %w", p.Version, err)
+	}
+	if want := FrozenPayloadVersion(p.Capture); p.Version != want {
+		return nil, fmt.Errorf("capture payload %d: a capture is written as payload %d (typed parameters recorded: %t)",
+			p.Version, want, p.Capture.HasTypedParameters())
 	}
 	payload, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
-	return EncodeEnvelope(CaptureHeader{Provider: LegacyProvider, PayloadVersion: CaptureV3Version, EvaluatorVersion: evaluatorVersion}, payload)
+	return EncodeEnvelope(CaptureHeader{Provider: LegacyProvider, PayloadVersion: p.Version, EvaluatorVersion: evaluatorVersion}, payload)
 }
 
 // KyvernoCapture returns the CaptureV2 of a controller capture: a Kyverno
-// payload 2 (legacy document or envelope) or the capture a payload 3
+// payload 2 (legacy document or envelope) or the capture a payload 3 or 4
 // records. It is for structural readers (package verification, content
 // use, namespace projection, snapshot validation). Evaluating it with
 // inputs from elsewhere would ignore what a payload 3 records: evaluate a
 // payload 3 through Frozen and CaptureV3.Reevaluate.
 func (d CaptureDocument) KyvernoCapture() (CaptureV2, error) {
-	if d.Header.Provider == LegacyProvider && d.Header.PayloadVersion == CaptureV3Version {
+	if d.Header.Provider == LegacyProvider && frozenInputsPayload(d.Header.PayloadVersion) {
 		if d.v3 == nil {
 			return CaptureV2{}, fmt.Errorf("%w: %s was not read through ReadCapture", ErrUnsupportedCapture, d.Header)
 		}
@@ -175,9 +187,15 @@ func (d CaptureDocument) KyvernoCapture() (CaptureV2, error) {
 }
 
 // Continuous reports whether the capture is a controller capture: Kyverno
-// payload 2 or 3.
+// payload 2, 3 or 4.
 func (d CaptureDocument) Continuous() bool {
-	return d.Header.Provider == LegacyProvider && (d.Header.PayloadVersion == CaptureV2Version || d.Header.PayloadVersion == CaptureV3Version)
+	return d.Header.Provider == LegacyProvider && (d.Header.PayloadVersion == CaptureV2Version || frozenInputsPayload(d.Header.PayloadVersion))
+}
+
+// RecordsFrozenInputs reports whether the capture is a Kyverno payload 3 or
+// 4, which records the evaluation inputs of its closure evaluation.
+func (d CaptureDocument) RecordsFrozenInputs() bool {
+	return d.Header.Provider == LegacyProvider && frozenInputsPayload(d.Header.PayloadVersion)
 }
 
 // Frozen returns the capture's frozen evaluation inputs with the capture
@@ -189,9 +207,9 @@ func (d CaptureDocument) Frozen() (CaptureV3, error) {
 	switch {
 	case h.Provider != LegacyProvider:
 		return CaptureV3{}, fmt.Errorf("%w: %s has no package re-evaluation in this build", ErrUnsupportedCapture, h)
-	case h.PayloadVersion == CaptureV3Version && d.v3 != nil:
+	case frozenInputsPayload(h.PayloadVersion) && d.v3 != nil:
 		return *d.v3, nil
-	case h.PayloadVersion == CaptureV3Version:
+	case frozenInputsPayload(h.PayloadVersion):
 		return CaptureV3{}, fmt.Errorf("%w: %s was not read through ReadCapture", ErrUnsupportedCapture, h)
 	default:
 		return CaptureV3{}, fmt.Errorf("%w: %s records no frozen evaluation inputs (continuity boundaries and maxEvidenceAge); "+
@@ -211,7 +229,7 @@ func (d CaptureDocument) Reevaluate(readers CaptureReaders) (Evaluation, error) 
 		return Evaluation{}, err
 	}
 	if d.Header.EvaluatorVersion != LegacyEvaluatorVersion {
-		return Evaluation{}, fmt.Errorf("%w: %s: only evaluator %d re-evaluates a payload %d", ErrUnsupportedCapture, d.Header, LegacyEvaluatorVersion, CaptureV3Version)
+		return Evaluation{}, fmt.Errorf("%w: %s: only evaluator %d re-evaluates a payload %d", ErrUnsupportedCapture, d.Header, LegacyEvaluatorVersion, d.Header.PayloadVersion)
 	}
 	return p.Reevaluate()
 }

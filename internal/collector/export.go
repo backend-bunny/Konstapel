@@ -57,11 +57,13 @@ type ExportRequest struct {
 	Evaluation           Evaluation
 	// Inputs, when set, are the evaluation inputs frozen at the run's
 	// closure: the capture is then written as a Kyverno payload 3 envelope
-	// that records them, and Evaluation must be exactly their
-	// re-evaluation at the closure (CaptureV3.Reevaluate). Without them
-	// the capture is the version 2 document, exactly as before. No
-	// production writer sets them until a release that reads payload 3
-	// has shipped (readers before writers).
+	// that records them, or payload 4 when its contributions record typed
+	// parameters, and Evaluation must be exactly their re-evaluation at the
+	// closure (CaptureV3.Reevaluate). Without them the capture is the
+	// version 2 document, exactly as before, and must record no typed
+	// parameters. Production sets them since 0.5.0 (the payload 3 readers
+	// shipped in 0.4.0). Payload 4 is provisional until task 4.3 of
+	// enable-independent-bundle-authoring (typed_payload.go).
 	Inputs *EvaluationInputs
 	// Coverage, when set, produces the package's control coverage summary
 	// (coverage.json and coverage.txt) once its kind and content are
@@ -212,9 +214,12 @@ func subjectResourceID(key string) string {
 }
 
 // writeSnapshot writes the package's capture and evaluation. With frozen
-// inputs the capture is a payload 3 envelope, written only when the inputs
+// inputs the capture is a payload 3 envelope, or payload 4 when it records
+// typed parameters (FrozenPayloadVersion), written only when the inputs
 // reproduce the evaluation: a package never records inputs its stored
-// evaluation was not made with.
+// evaluation was not made with. A capture with typed parameters needs its
+// frozen inputs: it is never written as a version 2 document, which readers
+// before payload 4 would read without the parameters.
 func writeSnapshot(req ExportRequest) error {
 	if err := assessment.Write(filepath.Join(req.Out, EvaluationFile), req.Evaluation); err != nil {
 		return err
@@ -241,9 +246,13 @@ func writeSnapshot(req ExportRequest) error {
 		return os.WriteFile(filepath.Join(req.Out, RegisteredRecordFile), r.Record, 0o644)
 	}
 	if req.Inputs == nil {
+		if req.Capture.HasTypedParameters() {
+			return fmt.Errorf("the capture records typed parameters, which only %s payload %d records, with the frozen evaluation inputs; the run froze none",
+				LegacyProvider, CaptureV4Version)
+		}
 		return assessment.Write(filepath.Join(req.Out, CaptureFile), req.Capture)
 	}
-	p := CaptureV3{Version: CaptureV3Version, Capture: req.Capture, EvaluationInputs: *req.Inputs}
+	p := CaptureV3{Version: FrozenPayloadVersion(req.Capture), Capture: req.Capture, EvaluationInputs: *req.Inputs}
 	again, err := p.Reevaluate()
 	if err != nil {
 		return fmt.Errorf("evaluation inputs: %w", err)

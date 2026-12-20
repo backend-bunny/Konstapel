@@ -653,7 +653,7 @@ func ValidatePackageWith(dir string, reg *provider.Registry) (publication.Descri
 		}
 		v2 = capture.Continuous()
 	}
-	if v2 && capture.Header.PayloadVersion == collector.CaptureV3Version {
+	if v2 && capture.RecordsFrozenInputs() {
 		// A package that records its evaluation inputs must re-evaluate,
 		// from them alone, to its stored evaluation. Earlier packages
 		// record none and are validated exactly as before.
