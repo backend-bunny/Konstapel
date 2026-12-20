@@ -419,7 +419,11 @@ The completion of `status` names uses the credentials of the `status` command. I
 
 If the kubeconfig or the context is not valid, completion gives no names. It also gives no names when the API server refuses the request or when the time limit stops the request. Completion does not show the error, and it does not try other credentials. Completion does not write a resource, start an assessment or show credentials. A context candidate is only the name of the context.
 
-The completion of run names needs `list` on `assessmentruns`. The [status reader roles](examples/status/reader-rbac.yaml) give only `get` on runs, so completion gives no run names to these users. The `konstapel-assessment-operator` role gives `list` on runs. Without the `list` permission, type the name. The `status binding NAME` and `status run NAME` commands need only `get`. See [Status from the command line](integration/assessment-workflows.md#status-from-the-command-line).
+The completion of run names needs `list` on `assessmentruns`, cluster-wide. The default [status reader roles](examples/status/reader-rbac.yaml) give only `get` on runs, so completion gives no run names to these users. Manually entered names still work. The `status binding NAME` and `status run NAME` commands need only `get`. The `konstapel-assessment-operator` role gives `list` on runs.
+
+An administrator can also grant `list` with the optional role `konstapel-status-run-lister` in the same file. Grant it only when the users can see all runs.
+
+Unless `resourceNames` restricts `get`, it permits the read of any named run. A name is not an authorization boundary. The `list` verb also permits bulk discovery and reading of run objects, with their specs and statuses. See [Status from the command line](integration/assessment-workflows.md#status-from-the-command-line).
 
 ## Rendered-input model
 

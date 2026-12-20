@@ -1,13 +1,13 @@
-ComplianceBinding prod
+ComplianceBinding linux-hardening-audit
   Configuration:      ready (Resolved and EngineReady, not evidence)
   Current evidence (assessment.current, the controller view):
-    Basis:     Usable (source LastAssessment, run run-9)
-    Evidence:  Incomplete, 0 of 3899 attributable (missing 3899)
+    Basis:     Usable (source LastAssessment)
+    Evidence:  Incomplete, 0 of 3899 attributable (missing 1023, rejected 2876)
     Outcomes:  unavailable
   Notes:
     - INCOMPLETE, NOT A CLEAN ASSESSMENT: no attributable evidence, so the outcomes are unavailable
     - Limitation: the provider reported no attributable evidence
   Historical runs (each run at its own time, not the current evidence):
-    RUN    ROLE                    PHASE      EVIDENCE                                           OUTCOMES     SCAN           PUBLICATION
-    run-9  latestRun,currentBasis  Completed  Incomplete, 0 of 3899 attributable (missing 3899)  unavailable  NotAuthorized  Committed, Available
+    RUN    ROLE       PHASE      EVIDENCE                                                                         OUTCOMES     SCAN           PUBLICATION
+    run-9  latestRun  Completed  Incomplete, 0 of 3899 attributable (missing 1001, rejected 2842, unresolved 56)  unavailable  NotAuthorized  Committed, Available
     run-9: export is Diagnostic, not an assessment, so the outcomes are unavailable

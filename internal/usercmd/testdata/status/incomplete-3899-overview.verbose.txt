@@ -1,11 +1,11 @@
 Read at: 2026-12-18T10:00:00Z (recorded status, not an atomic snapshot)
-ComplianceBinding prod (uid b-prod, generation 3)
+ComplianceBinding linux-hardening-audit (uid b-lha, generation 3)
   Recorded configuration (readiness of the setup, not evidence):
     Resolved: True, Resolved
     EngineReady: True, AllReady
   Current evidence (assessment.current, the current view of the controller):
-    Basis: Usable (source LastAssessment, run run-9)
-    Evidence: Incomplete. Expected 3899, attributable 0, missing 3899, rejected 0, unresolved 0, stale scopes 0
+    Basis: Usable (source LastAssessment)
+    Evidence: Incomplete. Expected 3899, attributable 0, missing 1023, rejected 2876, unresolved 0, stale scopes 0
     Outcomes: UNAVAILABLE (no attributable evidence: the zero counts are not a pass)
     Evidence state: INCOMPLETE, NOT A CLEAN ASSESSMENT (no attributable evidence)
   Latest run: run-9 (historical)
