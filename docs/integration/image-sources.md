@@ -239,7 +239,7 @@ the shared fixture of the host-isolation rehearsal. See
 
 The manifest digest depends on the release commit. Thus the release input
 is the content digest:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:6c24f23f1c8cfaf247c423351dc7a8c156a521832a99d1a56113a9eaa7fb5e31`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
 

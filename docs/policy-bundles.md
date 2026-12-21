@@ -3249,7 +3249,7 @@ partial OSCAL mappings and the parameter use.
 The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:6c24f23f1c8cfaf247c423351dc7a8c156a521832a99d1a56113a9eaa7fb5e31`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
 The minimum controller is `0.7.0`
 ([Release preparation](integration/image-sources.md#release-preparation)).
 The [walkthrough](integration/image-sources-walkthrough.md) uses the digest
