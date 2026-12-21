@@ -863,8 +863,9 @@ The tests in `internal/bundle/projectbuild` and `internal/authorcmd` use
 Git, the pinned resolver and the Kyverno CLI. They check these items:
 
 - Two builds of one commit give the same bytes. A clone in a different
-  directory gives the same bytes, also with ignored files in the project,
-  untracked files outside the project and a different working directory.
+  directory also gives the same bytes. The clone has ignored files in the
+  project and untracked files outside the project. Its build uses a
+  different working directory.
 - The complete inventory with the roles, and the descriptor. Also the
   artifact type in the manifest and in the index, the archive entries, the
   build record and `SHA256SUMS`.
