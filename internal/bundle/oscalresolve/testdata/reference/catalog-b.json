@@ -1,0 +1,40 @@
+{
+  "catalog": {
+    "uuid": "5f0d6b8e-3c1a-4c55-9a3e-0a1b2c3d4e02",
+    "metadata": {
+      "title": "Example Cloud Controls Catalog B",
+      "last-modified": "2026-01-02T00:00:00Z",
+      "version": "4.0.0",
+      "oscal-version": "1.1.3"
+    },
+    "groups": [
+      {
+        "id": "iam",
+        "title": "Identity and Access Management",
+        "controls": [
+          {
+            "id": "iam-01",
+            "title": "Access Policy",
+            "parts": [ { "id": "iam-01_smt", "name": "statement", "prose": "Define an access policy." } ]
+          },
+          {
+            "id": "iam-02",
+            "title": "Least Privilege",
+            "parts": [ { "id": "iam-02_smt", "name": "statement", "prose": "Grant least privilege." } ]
+          }
+        ]
+      },
+      {
+        "id": "ivs",
+        "title": "Infrastructure Security",
+        "controls": [
+          {
+            "id": "ivs-01",
+            "title": "Network Isolation",
+            "parts": [ { "id": "ivs-01_smt", "name": "statement", "prose": "Isolate workloads." } ]
+          }
+        ]
+      }
+    ]
+  }
+}

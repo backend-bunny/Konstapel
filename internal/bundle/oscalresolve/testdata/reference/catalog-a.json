@@ -1,0 +1,63 @@
+{
+  "catalog": {
+    "uuid": "5f0d6b8e-3c1a-4c55-9a3e-0a1b2c3d4e01",
+    "metadata": {
+      "title": "Example Organization Catalog A",
+      "last-modified": "2026-01-01T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.3"
+    },
+    "groups": [
+      {
+        "id": "org",
+        "class": "family",
+        "title": "Organization Controls",
+        "controls": [
+          {
+            "id": "org-1",
+            "class": "technical",
+            "title": "Workload Labels",
+            "params": [
+              { "id": "org-1_prm_1", "label": "required label keys" }
+            ],
+            "parts": [
+              {
+                "id": "org-1_smt",
+                "name": "statement",
+                "prose": "Workloads carry the labels {{ insert: param, org-1_prm_1 }}.",
+                "parts": [
+                  { "id": "org-1_smt.a", "name": "item", "prose": "Labels are present at admission." },
+                  { "id": "org-1_smt.b", "name": "item", "prose": "Labels are reviewed." }
+                ]
+              },
+              { "id": "org-1_gdn", "name": "guidance", "prose": "Use namespaced policies." }
+            ],
+            "controls": [
+              {
+                "id": "org-1.1",
+                "class": "technical",
+                "title": "Label Values",
+                "parts": [ { "id": "org-1.1_smt", "name": "statement", "prose": "Label values match an approved pattern." } ]
+              }
+            ]
+          },
+          {
+            "id": "org-2",
+            "class": "administrative",
+            "title": "Policy Review",
+            "params": [
+              { "id": "org-2_prm_1", "label": "review frequency", "values": [ "annually" ] }
+            ],
+            "parts": [ { "id": "org-2_smt", "name": "statement", "prose": "Review the policy {{ insert: param, org-2_prm_1 }}." } ]
+          },
+          {
+            "id": "org-3",
+            "class": "technical",
+            "title": "Image Sources",
+            "parts": [ { "id": "org-3_smt", "name": "statement", "prose": "Images come from approved registries." } ]
+          }
+        ]
+      }
+    ]
+  }
+}

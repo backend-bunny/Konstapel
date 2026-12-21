@@ -8,6 +8,10 @@ To run Claude Code and Codex loops, see [agent task routing](agent-task-routing.
 
 Install [Devbox](https://www.jetify.com/docs/devbox/installing_devbox/) and, optionally, [direnv](https://direnv.net/docs/installation.html) with its shell hook. CI uses Devbox 0.19.0 at this time. The `devbox.json` and the generated `devbox.lock` of the repository select the tools. The tools include Go, Task, Kyverno CLI, Chainsaw, kind, kubectl, Helm, shell utilities, and the Renovate configuration validator. The image tools include melange, apko, cosign, Syft, go-licenses and bubblewrap. See the [image guide](images.md) for the build and attestation commands.
 
+Devbox also installs the OSCAL profile resolver `oscal-cli` 3.2.0 from the repository flake `nix/oscal-cli`. The flake pins the release archive by its hash and uses OpenJDK 21 from a pinned nixpkgs revision. Devbox does not write this package into `devbox.lock`. The `flake.lock` of the flake pins its nixpkgs input, and `task deps:check` checks it.
+
+The Devbox environment sets `KONSTAPEL_REQUIRE_OSCAL_RESOLVER`. With that variable, a missing resolver fails the resolver tests. Without it, the tests stop without a result. Refer to [OSCAL profile resolver](policy-bundles.md#oscal-profile-resolver).
+
 To write a provider that runs as its own service, follow the [external provider authoring guide](integration/external-provider-authoring.md). `task test` runs its build and run steps from an independent directory.
 
 ```sh

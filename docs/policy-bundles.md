@@ -205,6 +205,160 @@ file count and size limits before the descriptor and inventory are verified.
 `bundles:package` (below) drives this. The release workflow freezes and
 publishes the result (see [Release a bundle](#release-a-bundle)).
 
+## OSCAL profile resolver
+
+> **Status.** Partial. Konstapel implements the resolver adapter and its
+> version check in `internal/bundle/oscalresolve` (task 1.2 of
+> `enable-independent-bundle-authoring`). Planned: the bundle build and
+> `bundle validate` use the adapter for each named baseline (task 3.1). No
+> release command runs the resolver.
+
+A bundle build resolves each OSCAL profile into a catalog. An external tool
+does the resolution. You install the tool. Konstapel does not download it.
+The controller does not run the resolver. It uses only the resolved catalog
+in the verified bundle.
+
+### Supported toolchain
+
+| Item | Version | Source |
+| --- | --- | --- |
+| OSCAL CLI (`oscal-cli`) | 3.2.0, exactly | Maven Central `dev.metaschema.oscal:oscal-cli-enhanced:3.2.0`, file `oscal-cli-enhanced-3.2.0-oscal-cli.zip` |
+| Archive SHA-256 | `e001b353ee245da6f4ff0ad930c4dfaa88083c63243ca004bd5f5bcef44e8ec8` | |
+| liboscal-java | 7.2.0, in the archive | |
+| Java runtime | Tested: OpenJDK 21.0.13 (headless) | Your operating system or Nix |
+
+The OSCAL CLI comes from the metaschema-framework project. The maintainers
+of the NIST OSCAL CLI continue the tool in that project. The tool is in the
+public domain (CC0 1.0). Its archive includes `LICENSE-THIRD-PARTY.txt` for
+the bundled libraries.
+
+The NIST repository (`usnistgov/oscal-cli`) has no
+release after 1.0.3. That release reads the OSCAL 1.1.2 model and writes
+absolute file paths into the resolved catalog. Konstapel does not accept it.
+
+Konstapel accepts only the versions in the table. A different version is not
+a supported toolchain, also when it is newer. Konstapel runs
+`oscal-cli --version` before it resolves a profile. It stops with an error in
+these conditions:
+
+- `oscal-cli` is not in `PATH`. The error names the version, the Maven
+  Central file and this section.
+- `oscal-cli --version` fails, for example without a Java runtime. The error
+  includes the output of the tool.
+- The tool or its liboscal-java library has a different version. The error
+  names the installed version and the required version.
+
+### Install the resolver
+
+In this repository, Devbox installs the resolver. The `nix/oscal-cli` flake
+pins the archive by its hash and adds the Java runtime. Refer to
+[Development](development.md).
+
+In an independent repository, install the resolver manually:
+
+1. Install a Java runtime. The tested runtime is OpenJDK 21.
+2. Download the archive and check its SHA-256:
+
+   ```sh
+   curl -fLO https://repo1.maven.org/maven2/dev/metaschema/oscal/oscal-cli-enhanced/3.2.0/oscal-cli-enhanced-3.2.0-oscal-cli.zip
+   echo 'e001b353ee245da6f4ff0ad930c4dfaa88083c63243ca004bd5f5bcef44e8ec8  oscal-cli-enhanced-3.2.0-oscal-cli.zip' | sha256sum -c -
+   ```
+
+3. Extract the archive into a new directory, for example `/opt/oscal-cli`.
+4. Add `/opt/oscal-cli/bin` to `PATH`.
+5. Run `oscal-cli --version`. The first line must show `oscal-cli 3.2.0`.
+
+In CI, do the same steps or use a Nix package that pins the same archive.
+Download the archive in a separate setup step. The resolution step does not
+need network access.
+
+### What the adapter resolves
+
+The adapter reads a local closure. The closure is a directory with the entry
+profile and every document that it imports. These rules apply:
+
+- Each document is an OSCAL JSON profile or catalog. XML and YAML documents
+  fail. Each document has a maximum size of 64 MiB. A closure has a maximum
+  of 256 documents. A repeated JSON member name fails.
+- A relative import must point to a file below the closure directory. A path
+  or a symbolic link that goes out of the directory fails.
+- An import with a back-matter reference (`#uuid`) uses the first `rlinks`
+  entry that has a local copy. For example, the NIST Moderate profile names
+  an XML catalog first. The adapter then uses the JSON catalog.
+- A remote or absolute reference needs a local copy. The import lock
+  (task 1.4) gives the adapter a map from each reference to its local copy.
+  Without a local copy, the import fails before the resolver starts.
+- An import cycle, a missing document and embedded back-matter content fail.
+
+The adapter supports these OSCAL resolution steps:
+
+| Step | Supported |
+| --- | --- |
+| Import of catalogs and profiles, also through back-matter | Yes |
+| More than one source catalog | Yes |
+| `include-all`, `include-controls` (`with-ids`, `matching`), `exclude-controls` | Yes |
+| `merge` `as-is` and `flat` | Yes |
+| `modify` `set-parameters` and `alters` (`adds`, `removes`) | Yes |
+| `merge` `custom` | No. The profile fails. |
+| `merge` `combine` | No. The profile fails. The resolver ignores it. |
+
+The adapter also refuses some results that the resolver accepts:
+
+- A profile selects a control by `with-ids`, and its source does not contain
+  that control. The adapter resolves each profile of the closure separately,
+  so it also finds this error in an imported profile.
+- The resolved catalog contains one group, control, parameter or part
+  identifier more than one time. Two source catalogs with the same control
+  identifier cause this error. Give each control a distinct identifier.
+- The resolved catalog contains a local working path.
+
+### Offline and deterministic output
+
+The adapter starts a network sentinel on the loopback interface. It sets the
+sentinel as the HTTP, HTTPS, FTP and SOCKS proxy of the Java runtime. It
+removes `JAVA_OPTS`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`
+and `CLASSPATH` from the environment of the tool. Each connection to the
+sentinel makes the resolution fail. Each invocation of the tool stops after
+five minutes. A resolved catalog has a maximum size of 128 MiB.
+
+The resolver writes the time of resolution and a random UUID into each
+catalog. The adapter replaces them:
+
+- `metadata.last-modified` is the `last-modified` value of the profile.
+- `uuid` is a UUID version 5 of the SHA-256 of the remaining catalog.
+
+References to source documents are relative to the closure directory. The
+adapter writes the catalog as JSON with sorted member names, an indent of
+two spaces and a final newline. The same closure gives the same bytes in each
+directory and at each time.
+
+### Verification
+
+The tests in `internal/bundle/oscalresolve` run the pinned resolver. They
+compare the results of the reference profiles in `testdata/reference` with
+reviewed expected catalogs. The references include profile import through
+back-matter, two catalogs, selection by identifier and by pattern, exclusion,
+`as-is` and `flat` merge, `set-parameters`, and `alters`.
+
+A test resolves the pinned NIST SP 800-53 Rev. 5 Moderate profile in
+`content/upstream/nist`. It checks the 287 selected controls and the SHA-256
+of the catalog. Two runs give the same bytes. Other tests check the version
+errors and each refusal above. One test points the Java resolver at a remote
+import and checks that the sentinel stops it.
+
+The resolver tests also passed in a separate network namespace without
+network access. Not verified: other Java runtimes, macOS, real CCM v4
+content (task 7.1) and XML or YAML documents.
+
+### Update the pin
+
+1. Change `version` and `hash` in `nix/oscal-cli/flake.nix`.
+2. Change `SupportedVersion` and `SupportedLibraryVersion` in
+   `internal/bundle/oscalresolve`.
+3. Run the package tests with `-update`, then examine each changed
+   expected catalog.
+4. Update the table in this section.
+
 ## Bundle definitions
 
 A bundle is defined by a small JSON file at `bundles/<name>/definition.json`.
