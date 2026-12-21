@@ -23,11 +23,60 @@ type Request struct {
 	Root string
 	// Profile is the slash-separated path of the entry profile below Root.
 	Profile string
-	// Links maps an absolute import reference (for example an https URL), as
-	// written in a document, to the slash-separated path of its local copy
-	// below Root. The import lock supplies it. Konstapel never fetches a
-	// reference during resolution.
+	// Links maps an absolute import reference (for example an https URL) to
+	// the slash-separated path of its local copy below Root. The import lock
+	// (package importlock) supplies it. Konstapel never fetches a reference
+	// during resolution.
+	//
+	// A key is the reference as a local document writes it. In a local copy,
+	// each reference is relative to the URL of that copy, so the key is the
+	// resolved absolute URL (url.URL.ResolveReference). Each local copy
+	// belongs to exactly one key.
 	Links map[string]string
+	// Digests maps the path of a local copy to the hex SHA-256 that the
+	// import lock records for it. A document with other bytes fails.
+	Digests map[string]string
+}
+
+// Closure is a loaded local document closure.
+type Closure struct {
+	// Documents lists every document of the closure with its source digest.
+	Documents []Document
+	// Links are the entries of Request.Links that the closure uses, and
+	// the references that a Fetch obtained.
+	Links map[string]string
+}
+
+// Fetch obtains a remote reference that has no entry in Request.Links. It
+// returns the path below Request.Root for the local copy and its bytes. It
+// does not write the copy: the closure reads the bytes from memory. Only
+// the import lock passes a Fetch; resolution never does.
+type Fetch func(ref string) (local string, raw []byte, err error)
+
+// fetchError marks a Fetch failure. A back-matter import does not try its
+// next rlink after it: the closure fails.
+type fetchError struct{ err error }
+
+func (e fetchError) Error() string { return e.err.Error() }
+func (e fetchError) Unwrap() error { return e.err }
+
+// LoadClosure loads and checks the local closure of req.Profile, as
+// Resolve does, but does not run the resolver. It never uses the network.
+func LoadClosure(req Request) (Closure, error) {
+	return CollectClosure(req, nil)
+}
+
+// CollectClosure is LoadClosure, but it calls fetch for each remote
+// reference that has no entry in req.Links. A back-matter import offers
+// fetch only rlinks that can be OSCAL JSON (see jsonRlink), in their order.
+// With a nil fetch it is LoadClosure.
+func CollectClosure(req Request, fetch Fetch) (Closure, error) {
+	cl, err := loadClosure(req, fetch)
+	if err != nil {
+		return Closure{}, err
+	}
+	defer cl.Close()
+	return Closure{Documents: cl.documents(), Links: cl.used}, nil
 }
 
 // Document is one source document of a resolved closure.
@@ -38,6 +87,8 @@ type Document struct {
 	Model string `json:"model"`
 	// SHA256 is the hex digest of the unchanged source bytes.
 	SHA256 string `json:"sha256"`
+	// Size is the number of source bytes.
+	Size int64 `json:"size"`
 }
 
 // selection is one import of a profile: what it selects by identifier.
@@ -62,8 +113,13 @@ type document struct {
 type closure struct {
 	root     *os.Root
 	links    map[string]string
+	digests  map[string]string
+	sources  map[string]*url.URL // local copy path -> source URL
 	docs     map[string]*document
-	profiles []string // post-order: imported profiles first, the entry last
+	profiles []string          // post-order: imported profiles first, the entry last
+	used     map[string]string // links that the closure uses
+	fetch    Fetch
+	fetched  map[string][]byte // fetched copies, not on disk
 }
 
 func closureError(format string, args ...any) error {
@@ -85,7 +141,7 @@ func cleanClosurePath(p string) (string, error) {
 	return c, nil
 }
 
-func loadClosure(req Request) (*closure, error) {
+func loadClosure(req Request, fetch Fetch) (*closure, error) {
 	if req.Root == "" {
 		return nil, closureError("no root directory")
 	}
@@ -94,22 +150,43 @@ func loadClosure(req Request) (*closure, error) {
 		return nil, closureError("profile %v", err)
 	}
 	links := map[string]string{}
-	for ref, local := range req.Links {
+	sources := map[string]*url.URL{}
+	refs := make([]string, 0, len(req.Links))
+	for ref := range req.Links {
+		refs = append(refs, ref)
+	}
+	sort.Strings(refs)
+	for _, ref := range refs {
 		u, err := url.Parse(ref)
 		if err != nil || u.Scheme == "" {
 			return nil, closureError("link %q is not an absolute reference", ref)
 		}
-		c, err := cleanClosurePath(local)
+		c, err := cleanClosurePath(req.Links[ref])
 		if err != nil {
 			return nil, closureError("link %q: local copy %v", ref, err)
 		}
-		links[ref] = c
+		if prev, dup := sources[c]; dup {
+			return nil, closureError("links %q and %q have the same local copy %s", prev, ref, c)
+		}
+		links[ref], sources[c] = c, u
+	}
+	digests := map[string]string{}
+	for local, sum := range req.Digests {
+		c, err := cleanClosurePath(local)
+		if err != nil {
+			return nil, closureError("digest of %v", err)
+		}
+		digests[c] = sum
 	}
 	root, err := os.OpenRoot(req.Root)
 	if err != nil {
 		return nil, closureError("open root: %v", err)
 	}
-	cl := &closure{root: root, links: links, docs: map[string]*document{}}
+	cl := &closure{
+		root: root, links: links, digests: digests, sources: sources,
+		docs: map[string]*document{}, used: map[string]string{},
+		fetch: fetch, fetched: map[string][]byte{},
+	}
 	if err := cl.visit(entry, nil); err != nil {
 		root.Close()
 		return nil, err
@@ -158,24 +235,25 @@ func (cl *closure) visit(p string, stack []string) error {
 }
 
 func (cl *closure) read(p string) (*document, error) {
-	f, err := cl.root.Open(filepath.FromSlash(p))
-	if err != nil {
-		return nil, closureError("%s: %v", p, err)
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, closureError("%s: %v", p, err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, closureError("%s is not a regular file", p)
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, MaxDocumentBytes+1))
-	if err != nil {
-		return nil, closureError("%s: %v", p, err)
+	raw, ok := cl.fetched[p]
+	if !ok {
+		var err error
+		if raw, err = cl.readFile(p); err != nil {
+			return nil, err
+		}
 	}
 	if len(raw) > MaxDocumentBytes {
 		return nil, closureError("%s is larger than %d bytes", p, MaxDocumentBytes)
+	}
+	if want, ok := cl.digests[p]; ok {
+		sum := sha256.Sum256(raw)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			src := "its source"
+			if u := cl.sources[p]; u != nil {
+				src = u.String()
+			}
+			return nil, closureError("%s has SHA-256 %s, but the import lock pins %s for %s: restore the locked copy, or refresh the lock explicitly", p, got, want, src)
+		}
 	}
 	if err := noDuplicateKeys(raw); err != nil {
 		return nil, closureError("%s: %v", p, err)
@@ -206,6 +284,26 @@ func (cl *closure) read(p string) (*document, error) {
 		return nil, closureError("%s is not an OSCAL profile or catalog", p)
 	}
 	return doc, nil
+}
+
+func (cl *closure) readFile(p string) ([]byte, error) {
+	f, err := cl.root.Open(filepath.FromSlash(p))
+	if err != nil {
+		return nil, closureError("%s: %v", p, err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, closureError("%s: %v", p, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, closureError("%s is not a regular file", p)
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, MaxDocumentBytes+1))
+	if err != nil {
+		return nil, closureError("%s: %v", p, err)
+	}
+	return raw, nil
 }
 
 // prepareProfile refuses unsupported constructs, finds the local target of
@@ -241,7 +339,7 @@ func (cl *closure) prepareProfile(doc *document) error {
 		}
 		target, err := cl.importTarget(doc, imp, href)
 		if err != nil {
-			return closureError("%s: import %d %q: %v", doc.path, i+1, href, err)
+			return closureError("%s: import %d %q: %v", doc.path, i+1, redact(href), err)
 		}
 		sel := selection{href: href, target: target}
 		sel.include = withIDs(imp["include-controls"])
@@ -269,9 +367,13 @@ func (cl *closure) importTarget(doc *document, imp map[string]any, href string) 
 		for _, raw := range rlinks {
 			rl, _ := raw.(map[string]any)
 			rhref, _ := rl["href"].(string)
-			target, err := cl.locate(doc.path, rhref)
+			mediaType, _ := rl["media-type"].(string)
+			target, err := cl.locateRlink(doc.path, rhref, mediaType)
+			if errors.As(err, new(fetchError)) {
+				return "", err
+			}
 			if err != nil {
-				reasons = append(reasons, fmt.Sprintf("%q: %v", rhref, err))
+				reasons = append(reasons, fmt.Sprintf("%q: %v", redact(rhref), err))
 				continue
 			}
 			local := relativeRef(doc.path, target)
@@ -298,19 +400,71 @@ func (cl *closure) importTarget(doc *document, imp map[string]any, href string) 
 	return target, nil
 }
 
+// locateRlink is locate for a back-matter rlink. With a Fetch, a remote
+// rlink that cannot be OSCAL JSON is not fetched.
+func (cl *closure) locateRlink(from, ref, mediaType string) (string, error) {
+	if cl.fetch != nil {
+		if key, remote, err := cl.remoteKey(from, ref); err == nil && remote {
+			if _, linked := cl.links[key]; !linked && !jsonRlink(key, mediaType) {
+				return "", fmt.Errorf("media type %q or name is not OSCAL JSON", mediaType)
+			}
+		}
+	}
+	return cl.locate(from, ref)
+}
+
+// jsonRlink reports whether a remote rlink can be an OSCAL JSON document: a
+// JSON media type, or no media type and a name that is not .xml, .yaml or
+// .yml.
+func jsonRlink(ref, mediaType string) bool {
+	if mediaType != "" {
+		mt := strings.ToLower(strings.TrimSpace(strings.Split(mediaType, ";")[0]))
+		return mt == "application/json" || strings.HasSuffix(mt, "+json")
+	}
+	u, err := url.Parse(ref)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(path.Ext(u.Path)) {
+	case ".xml", ".yaml", ".yml":
+		return false
+	}
+	return true
+}
+
+// remoteKey returns the Links key of a reference in the document at from.
+// remote is false for a relative reference in a local document. In a local
+// copy, every reference is relative to the source URL of the copy.
+func (cl *closure) remoteKey(from, ref string) (key string, remote bool, err error) {
+	u, err := url.Parse(ref)
+	if err != nil {
+		return "", false, fmt.Errorf("invalid reference: %v", err)
+	}
+	if base, ok := cl.sources[from]; ok {
+		if u.Fragment != "" {
+			return "", false, errors.New("an import of a locked copy must not have a fragment")
+		}
+		return base.ResolveReference(u).String(), true, nil
+	}
+	if u.Scheme != "" || u.Host != "" || strings.HasPrefix(ref, "/") {
+		return ref, true, nil
+	}
+	return "", false, nil
+}
+
 // locate maps a reference in the document at from to an existing closure
-// path. It never fetches anything.
+// path. Without a Fetch, it never fetches anything.
 func (cl *closure) locate(from, ref string) (string, error) {
+	key, remote, err := cl.remoteKey(from, ref)
+	if err != nil {
+		return "", err
+	}
+	if remote {
+		return cl.link(key)
+	}
 	u, err := url.Parse(ref)
 	if err != nil {
 		return "", fmt.Errorf("invalid reference: %v", err)
-	}
-	if u.Scheme != "" || u.Host != "" || strings.HasPrefix(ref, "/") {
-		local, ok := cl.links[ref]
-		if !ok {
-			return "", errors.New("remote or absolute reference without a local copy: Konstapel does not download imports during resolution; lock the import")
-		}
-		return local, cl.exists(local)
 	}
 	if u.Fragment != "" || u.RawQuery != "" {
 		return "", errors.New("a relative import must not have a query or fragment")
@@ -322,7 +476,53 @@ func (cl *closure) locate(from, ref string) (string, error) {
 	return p, cl.exists(p)
 }
 
+// redact hides the password of a reference in an error.
+func redact(ref string) string {
+	if u, err := url.Parse(ref); err == nil && u.User != nil {
+		return u.Redacted()
+	}
+	return ref
+}
+
+// link returns the local copy of a remote reference. With a Fetch, a
+// reference without a link is fetched into memory.
+func (cl *closure) link(key string) (string, error) {
+	if local, ok := cl.links[key]; ok {
+		if err := cl.exists(local); err != nil {
+			return "", fmt.Errorf("the local copy of %s: %v; restore it, or lock the imports again", key, err)
+		}
+		cl.used[key] = local
+		return local, nil
+	}
+	if cl.fetch == nil {
+		return "", errors.New("remote or absolute reference without a local copy: Konstapel does not download imports during resolution; lock the import")
+	}
+	local, raw, err := cl.fetch(key)
+	if err != nil {
+		return "", fetchError{fmt.Errorf("lock %s: %w", redact(key), err)}
+	}
+	c, err := cleanClosurePath(local)
+	if err != nil {
+		return "", fetchError{fmt.Errorf("lock %s: local copy %v", key, err)}
+	}
+	if prev, dup := cl.sources[c]; dup {
+		return "", fetchError{fmt.Errorf("lock %s: local copy %s already belongs to %s", key, c, prev)}
+	}
+	if _, dup := cl.docs[c]; dup {
+		return "", fetchError{fmt.Errorf("lock %s: local copy %s is already a document of the closure", key, c)}
+	}
+	u, err := url.Parse(key)
+	if err != nil {
+		return "", fetchError{fmt.Errorf("lock %s: %v", key, err)}
+	}
+	cl.links[key], cl.sources[c], cl.fetched[c], cl.used[key] = c, u, raw, c
+	return c, nil
+}
+
 func (cl *closure) exists(p string) error {
+	if _, ok := cl.fetched[p]; ok {
+		return nil
+	}
 	info, err := cl.root.Stat(filepath.FromSlash(p))
 	if err != nil {
 		return fmt.Errorf("%s is not in the closure: %v", p, err)
@@ -421,7 +621,7 @@ func (cl *closure) documents() []Document {
 	out := make([]Document, 0, len(cl.docs))
 	for p, doc := range cl.docs {
 		sum := sha256.Sum256(doc.raw)
-		out = append(out, Document{Path: p, Model: doc.model, SHA256: hex.EncodeToString(sum[:])})
+		out = append(out, Document{Path: p, Model: doc.model, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(doc.raw))})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out

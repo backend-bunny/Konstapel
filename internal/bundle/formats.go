@@ -27,8 +27,9 @@ const (
 	// ProjectFormatV1 is the source definition (bundle.yaml) of an
 	// independent bundle project (internal/bundle/project).
 	ProjectFormatV1 = "konstapel.policy.bundle.project/v1"
-	// LockFormatV1 is allocated to the dependency lock of remote OSCAL
-	// imports. Task 1.4 defines its shape.
+	// LockFormatV1 is the dependency lock of remote OSCAL imports
+	// (bundle.lock). Package internal/bundle/importlock defines its shape
+	// (task 1.4).
 	LockFormatV1 = "konstapel.policy.bundle.lock/v1"
 	// ResolutionFormatV1 is allocated to a baseline's resolution record
 	// (role resolution): resolver identity and source-to-resolved

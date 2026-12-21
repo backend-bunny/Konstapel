@@ -120,8 +120,9 @@ official one. It differs only in who publishes and signs it.
 > allocates the new versions in this table. Konstapel implements the strict
 > parsers of the descriptor format v2 and the source definition. It also
 > implements the schema subset of the parameter contract
-> ([Parameter contract v1](#parameter-contract-v1)). No release reads or
-> writes a new format.
+> ([Parameter contract v1](#parameter-contract-v1)) and the dependency lock
+> ([OSCAL import lock](#oscal-import-lock)). No release reads or writes a new
+> format.
 
 > **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
 > in a provisional shape.
@@ -603,8 +604,12 @@ profile and every document that it imports. These rules apply:
   entry that has a local copy. For example, the NIST Moderate profile names
   an XML catalog first. The adapter then uses the JSON catalog.
 - A remote or absolute reference needs a local copy. The import lock
-  (task 1.4) gives the adapter a map from each reference to its local copy.
-  Without a local copy, the import fails before the resolver starts.
+  gives the adapter a map from each reference to its local copy (refer to
+  [OSCAL import lock](#oscal-import-lock)). Without a local copy, the import
+  fails before the resolver starts.
+- A reference in a locked copy is relative to the URL of that copy. The
+  adapter finds the local copy of the resulting URL in the lock. It does not
+  use a local file with the same relative name.
 - An import cycle, a missing document and embedded back-matter content fail.
 
 The adapter supports these OSCAL resolution steps:
@@ -675,6 +680,236 @@ content (task 7.1) and XML or YAML documents.
 3. Run the package tests with `-update`, then examine each changed
    expected catalog.
 4. Update the table in this section.
+
+## OSCAL import lock
+
+> **Status.** Partial. Konstapel implements the lock operation, the lock file
+> and the offline closure load in `internal/bundle/importlock` (task 1.4 of
+> `enable-independent-bundle-authoring`). Planned: the `konstapel bundle lock`
+> command and its `--refresh` option. The command uses this package. No
+> release contains the lock operation.
+
+An OSCAL profile can import a catalog or a profile from an https URL. A
+build does not download such an import. You lock the import first. The lock
+operation downloads the remote documents and stores their bytes in the
+project. It records each source URL and SHA-256 in the lock file.
+
+After the lock operation, validation, tests and builds use only the local
+copies. They do not use the network.
+
+### Lock file and local copies
+
+The lock file is `bundle.lock`, next to `bundle.yaml`. It is JSON with the
+format `konstapel.policy.bundle.lock/v1`. Example:
+
+```json
+{
+  "format": "konstapel.policy.bundle.lock/v1",
+  "imports": [
+    {
+      "url": "https://oscal.example.com/catalogs/v1.2.0/catalog.json",
+      "path": "oscal/imports/oscal.example.com/catalog-0ac87c07c2e4b451.json",
+      "model": "catalog",
+      "size": 1048576,
+      "sha256": "<SHA-256 of the copy, 64 hexadecimal digits>"
+    }
+  ]
+}
+```
+
+These rules apply to the lock file:
+
+- `url` is the absolute https URL that a project document imports. It is
+  the source of the copy. The lock does not record a redirect target.
+- `path` is the local copy. The name comes only from the URL:
+  `oscal/imports/<host>/<name>-<hash>.json`. `<hash>` is the first 16
+  hexadecimal digits of the SHA-256 of the URL.
+- `model` is `profile` or `catalog`. `size` and `sha256` identify the
+  unchanged bytes of the copy.
+- The entries are in the order of their URL. Each URL occurs one time. The
+  file has no time stamp. The same imports give the same bytes.
+- A reader refuses another format by its name. It also refuses unknown
+  members, repeated JSON keys, a file of more than 1 MiB and each incorrect
+  entry.
+
+The local copy contains the unchanged source bytes. Thus its SHA-256 is the
+SHA-256 of the source. A locked profile can import other documents with
+references relative to its own URL. The lock operation locks these
+documents too. The adapter uses the lock to find them. It does not change
+the copy.
+
+The lock operation owns `oscal/imports/`. Do not put your own documents in
+this directory. Commit `bundle.lock` and `oscal/imports/` with the project.
+Without the local copies, a build in a clean checkout fails.
+
+A project without remote imports needs no lock file. The lock operation
+then does not write one.
+
+### Lock and refresh
+
+The lock operation reads the source profile of each baseline and every
+document that it imports. It downloads only the remote documents that the
+lock does not contain:
+
+| Condition | Result without `--refresh` | Result with `--refresh` |
+| --- | --- | --- |
+| A new remote import | Konstapel downloads and locks the document. | Konstapel downloads and locks the document. |
+| A locked import, and the local copy has the locked bytes | Konstapel keeps the copy. It does not download the document. | Konstapel downloads the document again and locks the new bytes. |
+| A locked import, and the local copy is missing | Konstapel downloads the document. The bytes must have the locked SHA-256. Other bytes stop the operation. | Konstapel downloads the document and locks the new bytes. |
+| A locked import, and the local copy has other bytes | The operation stops. | Konstapel downloads the document and replaces the copy. |
+| No profile imports a locked document | Konstapel removes the entry and the copy. | Konstapel removes the entry and the copy. |
+
+Thus a change of an upstream document has no effect until you refresh the
+lock. The report of the operation names each added, updated, restored,
+unchanged and removed import. For an updated import, it shows the old and
+the new SHA-256.
+
+To update a locked import, do these steps:
+
+1. Run the lock operation with `--refresh`.
+2. Examine the report and the changes of `bundle.lock` and `oscal/imports/`.
+3. Examine the changes of the upstream documents. Compare the old and the
+   new copy.
+4. Run the validation and the tests of the bundle.
+5. Commit `bundle.lock` and `oscal/imports/` together.
+
+The lock operation does not write anything when it finds an error before
+the writes. It writes the copies first, then the lock file, then it removes
+unused copies. If the operation stops during the writes, the offline check
+reports the difference. Run the lock operation again.
+
+### Offline use of the lock
+
+A validation, a test or a build checks the lock before it resolves a
+profile. It does not use the network. The check fails in these conditions:
+
+- The lock file has an error.
+- A local copy is missing or has other bytes than the lock records.
+- A document imports a remote URL that the lock does not contain.
+- The lock contains a URL that no profile imports.
+- A document of a closure is not in `oscal/`.
+- A file in `oscal/imports/` is not the locked copy of an imported URL.
+- A relative import goes out of the project. Also a symbolic link that goes
+  out of the project fails.
+
+A remote URL without a lock entry and a lock entry without an import show
+that the lock is out of date. Run the lock operation again.
+
+### Download limits
+
+The lock operation downloads only these documents:
+
+- The URL must use https. Konstapel does not lock `http`, `file` or other
+  references, or an absolute path.
+- The URL must not contain user information or a fragment. It has a maximum
+  length of 2048 bytes.
+- A back-matter import uses its `rlinks` in their order. Konstapel downloads
+  only an rlink with a JSON media type. An rlink without a media type must
+  not end in `.xml`, `.yaml` or `.yml`. Thus Konstapel does not download the
+  XML catalog of the NIST profiles.
+- A document must be an OSCAL JSON profile or catalog.
+
+The operation has these limits. Each limit stops the operation with an
+error. Konstapel does not truncate a document.
+
+| Limit | Default |
+| --- | --- |
+| One document, after content decoding | 64 MiB |
+| All downloaded documents of one operation | 256 MiB |
+| Downloaded documents of one operation | 256 |
+| Redirects of one document | 5 |
+| One document, with its redirects and its body | 1 minute |
+| One operation | 10 minutes |
+
+Konstapel examines the declared size before it reads a body. It stops to
+read one byte after the limit. The closure of one profile has a maximum of
+256 documents, as in the resolver adapter.
+
+### Redirects and credentials
+
+Konstapel follows only https redirects. A redirect to `http` or to a URL
+with user information stops the operation. Konstapel also follows a
+redirect to another origin. The origin is the scheme, the host and the port. The lock records
+the imported URL and the SHA-256 of the bytes, not the redirect target.
+
+A credential is an `Authorization` value for one origin. Konstapel sends a
+credential only in these conditions:
+
+- The credential is for the origin of the imported URL.
+- The request goes to that origin.
+- No earlier redirect of the same document went to another origin.
+
+Thus a redirect to another origin gets no credential. This is also true if
+you configure a credential for that origin. A redirect back to the first
+origin also gets no credential.
+
+Do not put a credential in a URL. The lock file and the documents record
+the URLs. Konstapel refuses a URL with user information. A credential does
+not occur in an error message or in the lock file.
+
+Konstapel does not use cookies. It uses the system TLS roots and the proxy
+settings of the environment. It refuses a transport without TLS certificate
+checks.
+
+### Source provenance
+
+The lock records the source URL and the SHA-256 of each remote document.
+The local copy keeps the source bytes. The bundle build includes the copies
+in the bundle (task 5.2). The SHA-256 shows that the bundle contains the
+locked bytes.
+
+The SHA-256 does not show that the server of the URL is the author of the
+document. It also does not show that the statements of the document are
+true. You are responsible for the selection of a trusted source. Examine the
+documents before you lock or refresh them.
+
+If the source supplies a URL for a fixed version, use that URL. A release
+tag or a commit can identify a fixed version.
+
+### Licenses of imported documents
+
+The lock operation copies third-party documents into your project. A
+distributable bundle then contains these copies. You are responsible for
+the licenses:
+
+- Make sure that the license of each document permits the copy and the
+  distribution of the bundle. Do not assume that each catalog permits
+  public distribution.
+- Put the license and the notices of each third-party document in the
+  `LICENSE`, `NOTICE` or `licenses/` files of the project.
+- If the license does not permit distribution, do not publish the bundle.
+  Use the document only in a private registry, if the license permits that.
+
+Konstapel does not examine licenses. The lock file does not record a
+license.
+
+### Verification of the lock
+
+The tests in `internal/bundle/importlock` use local https test servers.
+They do not use the internet. The tests check these items:
+
+- The lock of a remote profile with a relative back-matter catalog. The
+  operation does not download XML or YAML rlinks.
+- A second operation without a download, and the offline check after the
+  test server stops.
+- A changed upstream document: the pin stays, the restore of a missing copy
+  fails, and only a refresh adopts the change.
+- A changed local copy, import cycles, and missing local and remote
+  documents.
+- Path and symbolic link escapes, a symbolic link of `oscal/imports/` and
+  references that are not https.
+- The size, count, redirect and time limits.
+- Credentials on the same origin, after a redirect to another origin and
+  after a redirect back to the first origin. Also a credential for each of
+  two origins, a credential in an error and the lock file.
+- The strict reader of the lock file.
+
+A test locks the NIST SP 800-53 Moderate profile from a test server with the
+layout of `usnistgov/oscal-content`. It resolves the locked closure two
+times with the pinned resolver after the server stops. The two catalogs are
+the same. Not verified: real internet servers, proxies, HTTP
+authentication schemes other than an `Authorization` value, and the command
+line.
 
 ## Bundle definitions
 
