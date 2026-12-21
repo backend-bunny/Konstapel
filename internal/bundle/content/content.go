@@ -220,12 +220,27 @@ func (o *OCIContent) Freeze(ctx context.Context, ref v1alpha1.BundleReference, d
 
 // read builds the targeting view from the verified entry.
 func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*targeting.Content, error) {
-	d := entry.Descriptor
+	return readPayload(ref, entry.Descriptor, entry.FS(), o.cfg.Scope, o.verifiedBaselines)
+}
+
+// ReadPayload reads the targeting content of a verified bundle payload
+// outside the cache, exactly as OCIContent reads a cache entry: the same
+// policy sources, scopes (targeting.StandardWorkloadScopes), parameter
+// schemas and verified named baselines. The caller verifies the payload
+// first (bundle.OpenLayout and bundle.ValidateContent); ref.Digest is its
+// OCI manifest digest. The standalone profile generation (task 3.4 of
+// enable-independent-bundle-authoring) uses it, so a generated profile is
+// checked against the same content that the controller resolves.
+func ReadPayload(ref v1alpha1.BundleReference, d *bundle.Descriptor, payload fs.FS) (*targeting.Content, error) {
+	return readPayload(ref, d, payload, targeting.StandardWorkloadScopes, checkBaselines)
+}
+
+func readPayload(ref v1alpha1.BundleReference, d *bundle.Descriptor, payload fs.FS, scopeOf targeting.ScopeFunc,
+	baselines func(v1alpha1.BundleReference, *bundle.Descriptor, fs.FS) ([]targeting.BundleBaseline, error)) (*targeting.Content, error) {
 	files := make(map[string]bundle.File, len(d.Files))
 	for _, f := range d.Files {
 		files[f.Path] = f
 	}
-	payload := entry.FS()
 	// readFile reads one inventoried file with the given role and checks
 	// its bytes against the inventory again: the cache verified the tree
 	// when it returned the entry, and this closes the window after that.
@@ -248,7 +263,7 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 		Policies: make(map[string]targeting.PolicySource, len(d.Policies)),
 	}
 	if d.Format == bundle.FormatV2 {
-		bls, err := o.verifiedBaselines(ref, d, payload)
+		bls, err := baselines(ref, d, payload)
 		if err != nil {
 			return nil, err
 		}
@@ -274,7 +289,7 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 		var scope targeting.PolicyScope
 		var typed []targeting.TypedParameter
 		if d.Compatibility.Provider == bundle.EngineContract {
-			if scope, err = targeting.PolicyScopeOf(m, o.cfg.Scope); err != nil {
+			if scope, err = targeting.PolicyScopeOf(m, scopeOf); err != nil {
 				// Reported per policy: profiles that do not use it still resolve.
 				scope = targeting.ScopeUnsupported
 			}
@@ -302,7 +317,7 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 			for _, r := range def.Spec.Resources {
 				src.Resources = append(src.Resources, schema.GroupVersionResource{Group: r.Group, Version: r.Version, Resource: r.Resource})
 			}
-			scope = targeting.CheckScopeOf(src.Resources, o.cfg.Scope)
+			scope = targeting.CheckScopeOf(src.Resources, scopeOf)
 		}
 		if p.ParameterSchema != "" {
 			schema, _, err := readFile(p.ParameterSchema, bundle.RoleSchema)
@@ -341,13 +356,9 @@ func (o *OCIContent) verifiedBaselines(ref v1alpha1.BundleReference, d *bundle.D
 	memo, ok := o.baselines[ref.Digest]
 	o.mu.Unlock()
 	if !ok {
-		mapped, err := baselinecheck.CheckContent(d, payload)
-		if err != nil {
-			return nil, contentError(targeting.ContentErrorMalformed, nil,
-				fmt.Sprintf("%s@%s: baselines: %v", ref.Name, ref.Digest, err))
-		}
-		for _, b := range d.Baselines {
-			memo = append(memo, targeting.BundleBaseline{Name: b.Name, Policies: mapped[b.Name]})
+		var err error
+		if memo, err = checkBaselines(ref, d, payload); err != nil {
+			return nil, err
 		}
 		o.mu.Lock()
 		if o.baselines == nil || len(o.baselines) >= maxMemoBaselines {
@@ -358,6 +369,22 @@ func (o *OCIContent) verifiedBaselines(ref v1alpha1.BundleReference, d *bundle.D
 	}
 	b := targeting.Bundle{Baselines: memo}
 	return b.Clone().Baselines, nil
+}
+
+// checkBaselines verifies the named baselines of format v2 content
+// (baselinecheck.CheckContent) and returns each with the policies it maps,
+// in descriptor order.
+func checkBaselines(ref v1alpha1.BundleReference, d *bundle.Descriptor, payload fs.FS) ([]targeting.BundleBaseline, error) {
+	mapped, err := baselinecheck.CheckContent(d, payload)
+	if err != nil {
+		return nil, contentError(targeting.ContentErrorMalformed, nil,
+			fmt.Sprintf("%s@%s: baselines: %v", ref.Name, ref.Digest, err))
+	}
+	out := make([]targeting.BundleBaseline, 0, len(d.Baselines))
+	for _, b := range d.Baselines {
+		out = append(out, targeting.BundleBaseline{Name: b.Name, Policies: mapped[b.Name]})
+	}
+	return out, nil
 }
 
 // Pin keeps a resolved bundle in the cache for a long-lived holder
