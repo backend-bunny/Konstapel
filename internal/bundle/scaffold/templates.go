@@ -7,10 +7,12 @@ import (
 	"strings"
 )
 
-// template holds the example policy, its parameter schema and the example
-// test inputs. Their paths below template/ are their project paths. The
-// fixture manifest that binds the inputs to their expected results is
-// task 5.1; until then the comments of the inputs state the result.
+// template holds the example policy, its parameter schema and its
+// fixtures: the fixture manifest tests/<policy>/tests.yaml
+// (bundle.TestsFormatV1, package internal/bundle/fixtures) with one
+// parameter configuration, a pass and a fail resource and an
+// invalid-parameter fixture. Their paths below template/ are their project
+// paths.
 //
 //go:embed template
 var template embed.FS

@@ -395,7 +395,8 @@ func TestServiceCommandsReachTheirStartup(t *testing.T) {
 
 // authoringPackages are the bundle authoring packages of the standalone
 // program (enable-independent-bundle-authoring task 1.3).
-var authoringPackages = []string{module + "/internal/authorcmd", module + "/internal/bundle/scaffold", module + "/internal/bundle/importlock"}
+var authoringPackages = []string{module + "/internal/authorcmd", module + "/internal/bundle/scaffold", module + "/internal/bundle/importlock", module + "/internal/bundle/fixtures",
+	module + "/internal/bundle/baseline", module + "/internal/bundle/oscalresolve"}
 
 // TestServiceBuildHasNoAuthoring: the image build links no bundle
 // authoring package, and the executable built as the image builds it
@@ -427,9 +428,10 @@ func TestServiceBuildHasNoAuthoring(t *testing.T) {
 	if strings.Contains(out+errOut, "create and maintain a policy bundle project") {
 		t.Error("the image lists the authoring command")
 	}
-	for _, args := range [][]string{{"bundle", "lock"}, {"bundle", "lock", "--refresh", "."}, {"bundle", "lock", "-h"}} {
+	for _, args := range [][]string{{"bundle", "lock"}, {"bundle", "lock", "--refresh", "."}, {"bundle", "lock", "-h"},
+		{"bundle", "validate"}, {"bundle", "validate", "-h"}, {"bundle", "test"}, {"bundle", "test", "-h"}} {
 		code, out, errOut := invoke(args...)
-		if code != 1 || strings.Contains(out+errOut, "konstapel bundle lock") || strings.Contains(out+errOut, "bundle.lock") {
+		if code != 1 || strings.Contains(out+errOut, "konstapel bundle ") || strings.Contains(out+errOut, "bundle.lock") || strings.Contains(out+errOut, "test-result.json") {
 			t.Errorf("%q: exit %d stdout %q stderr %q", args, code, out, errOut)
 		}
 	}

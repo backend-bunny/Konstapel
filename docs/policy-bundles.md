@@ -121,7 +121,10 @@ official one. It differs only in who publishes and signs it.
 > parsers of the descriptor format v2 and the source definition. It also
 > implements the schema subset, the defaults and the rendering of the
 > parameter contract ([Parameter contract v1](#parameter-contract-v1)) and
-> the dependency lock ([OSCAL import lock](#oscal-import-lock)). No release
+> the dependency lock ([OSCAL import lock](#oscal-import-lock)).
+
+> **Fixtures.** Konstapel also implements the fixture manifest and the fixture result
+> ([Examine and test a project](#examine-and-test-a-project)). No release
 > reads or writes a new format.
 
 > **Resolution record.** Konstapel implements the baseline resolution record
@@ -146,7 +149,8 @@ its meaning after a release. A change of meaning or fields gets a new version.
 | Parameter contract | `parameterContract` | none | `konstapel.policy.parameters/v1` | 2.1, 2.2, 2.3 |
 | Dependency lock | lock file `format` | none | `konstapel.policy.bundle.lock/v1` | 1.4 |
 | Baseline resolution record | file with role `resolution` | none | `konstapel.policy.bundle.resolution/v1` | 3.1 |
-| Fixture result | build input | none | `konstapel.policy.bundle.test-result/v1` | 5.1 |
+| Fixture manifest | `tests/<policy>/tests.yaml` `format` | none | `konstapel.policy.bundle.tests/v1` | 5.1 |
+| Fixture result | `test-result.json` `format` (build input) | none | `konstapel.policy.bundle.test-result/v1` | 5.1 |
 | Build metadata | built layout | none | `konstapel.policy.bundle.build/v1` | 5.2 |
 | Targeting contract | `contractVersion` | 1 | 2 | 3.3 |
 | Kyverno capture payload | envelope `payloadVersion` | 3 | 4 | 4.3 |
@@ -162,7 +166,8 @@ These rules apply to the new versions:
   `files`. Each OSCAL document is in `oscal` with its OSCAL version.
 - A format v2 descriptor declares `parameterContract` when a policy declares
   a `parameterSchema`. Under `konstapel-kyverno/v1`, a policy has exactly one
-  check.
+  check. Each policy of format v2 content has exactly one entry in
+  `spec.validations`.
 - Kyverno capture payload 4 records the frozen effective parameters and the
   selected baseline identity. Task 4.3 sets its final shape. Payload 3 never
   records them. A reader refuses a payload 2 or 3 that records them.
@@ -194,12 +199,14 @@ released version.
 
 ## Bundle projects
 
-> **Status.** Partial. Task 1.3 of `enable-independent-bundle-authoring`
-> adds the commands `konstapel bundle init` and `konstapel bundle lock` (see
-> [OSCAL import lock](#oscal-import-lock)) to the standalone `konstapel`
-> program. It also adds the load of a bundle project from a directory
-> (`bundle.LoadProject`). Planned: the other `bundle` commands (`validate`, `test`, `build`, `push`
-> and `profile`). No release contains a `bundle` command.
+> **Status.** Partial. Tasks 1.3 and 5.1 of
+> `enable-independent-bundle-authoring` add the commands
+> `konstapel bundle init`, `konstapel bundle lock` (see
+> [OSCAL import lock](#oscal-import-lock)), `konstapel bundle validate` and
+> `konstapel bundle test` to the standalone `konstapel` program. They also
+> add the load of a bundle project from a directory (`bundle.LoadProject`).
+> Planned: the other `bundle` commands (`build`, `push` and `profile`). No
+> release contains a `bundle` command.
 
 A bundle project is a directory in your own repository. It holds the source
 of one bundle. You do not need the Konstapel source, a cluster or the
@@ -242,9 +249,12 @@ acme-labels/
   bundle.yaml                            source definition (konstapel.policy.bundle.project/v1)
   policies/require-labels.yaml           example check: one ValidatingPolicy with one validation
   schemas/require-labels.json            parameter schema (konstapel.policy.parameters/v1)
-  tests/require-labels/parameters.json   example parameter values
-  tests/require-labels/pass.yaml         example resource: expected result pass
-  tests/require-labels/fail.yaml         example resource: expected result fail
+  tests/require-labels/tests.yaml        fixture manifest (konstapel.policy.bundle.tests/v1)
+  tests/require-labels/parameters.json   parameter values of the configuration team-and-owner
+  tests/require-labels/pass.yaml         resource that must pass the check
+  tests/require-labels/fail.yaml         resource that must fail the check
+  tests/require-labels/invalid-undeclared-member.json
+                                         parameter values that the schema must refuse
   oscal/catalog.json                     example catalog with one example control
   oscal/profile.json                     profile of the baseline: all controls of the catalog
   oscal/component-definition.json        mappings, with an unresolved mapping placeholder
@@ -258,8 +268,8 @@ example check:
 - The policy reads its parameters from `variables.params`. Konstapel replaces
   the expression of the `params` variable with the effective parameter values
   (task 2.3). Do not declare another variable for parameters.
-- Task 5.1 defines how tests use the files in `tests/`. Until then, a comment
-  in each example resource gives its expected result.
+- The fixtures of the check are in `tests/require-labels/`. Refer to
+  [Examine and test a project](#examine-and-test-a-project).
 
 The command writes no license, signing key or publisher identity. Add a
 `LICENSE` file before a distributable build.
@@ -357,6 +367,268 @@ these conditions:
 
 The load does not resolve a profile, read the import lock or compile a
 parameter schema. The operations that need these steps do them.
+
+## Examine and test a project
+
+> **Status.** Partial. Task 5.1 of `enable-independent-bundle-authoring`
+> adds `konstapel bundle validate` and `konstapel bundle test`. Planned: the
+> build (task 5.2) uses the fixture result as its fixture gate. No release
+> contains these commands.
+
+Use two commands while you write the checks of a project:
+
+```sh
+konstapel bundle validate acme-labels
+konstapel bundle test acme-labels
+```
+
+Without a directory, each command uses the current directory. The
+commands use no cluster and no network. They work on files that you did
+not commit.
+
+### Command `bundle validate`
+
+`konstapel bundle validate` loads the project and examines it. It does
+not run Kyverno. It refuses the project for these conditions:
+
+- A problem that `bundle.LoadProject` finds (refer to
+  [Load a project](#load-a-project)).
+- A `compatibility.provider` other than `konstapel-kyverno/v1`.
+- A policy file that is not one `policies.kyverno.io/v1`
+  `ValidatingPolicy` YAML document, or that has a repeated key.
+- A `metadata.name` that is not the policy name in `bundle.yaml`.
+- A policy with more or less than one entry in `spec.validations`.
+- A `checkID` that is not equal to its `ruleID`.
+- A reserved `params` variable that does not obey
+  [Rendering in a policy](#rendering-in-a-policy).
+- A policy that matches a resource that is not a namespaced workload
+  resource, or that sets `spec.matchConstraints.namespaceSelector`.
+  Konstapel sets the namespace scope.
+- A parameter schema that does not compile.
+- A missing or incorrect fixture manifest, or a fixture problem (refer to
+  [Fixture manifest](#fixture-manifest)).
+- An unresolved mapping placeholder (refer to
+  [Unresolved mapping placeholders](#unresolved-mapping-placeholders)).
+- An import lock that does not agree with the baseline profiles and the
+  local copies (refer to [Offline use of the lock](#offline-use-of-the-lock)).
+- A baseline profile that the pinned resolver cannot resolve offline, or a
+  mapping that the resolved catalog does not support (refer to
+  [Named baselines](#named-baselines)). Install the resolver (refer to
+  [Install the resolver](#install-the-resolver)).
+
+The command also shows the state of `test-result.json`. This state does
+not change the exit status.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The project is valid. |
+| 1 | A flag is incorrect, or the project is not valid. |
+
+### One check in each policy
+
+Each policy is one check that Konstapel assesses independently. Kyverno
+reports all validations of one `ValidatingPolicy` as one result. When one
+validation fails, Kyverno does not report the other validations of the
+same policy. Thus a project does not use sibling validations. Write one
+policy with one validation for each check. Give each policy its own
+`ruleID` and `checkID`.
+
+This error shows a policy with two validations:
+
+```text
+policy is not a single-validation check: spec.validations has 2 entries; Kyverno reports the validations of one policy as one result, so a failing validation hides the results of the others. Write one policy with one validation for each independently assessed check, each with its own ruleID and checkID
+```
+
+Move the second validation into a new policy, and add the policy to
+`bundle.yaml`. A format v2 descriptor has the same rule.
+
+### Fixture manifest
+
+Each policy has a fixture manifest, `tests/<policy>/tests.yaml`. The
+policy name is the directory name. This is the manifest of the example
+check:
+
+```yaml
+format: konstapel.policy.bundle.tests/v1
+configurations:
+  - name: team-and-owner
+    parameters: parameters.json
+    pass: [pass.yaml]
+    fail: [fail.yaml]
+invalidParameters:
+  - name: undeclared-member
+    parameters: invalid-undeclared-member.json
+    error: property "values" is not declared
+```
+
+| Field | Meaning |
+| --- | --- |
+| `format` | `konstapel.policy.bundle.tests/v1` |
+| `configurations` | One or more named configurations. Each name is a DNS label. |
+| `configurations[].parameters` | A JSON file with the parameter values of a profile. A policy with a parameter schema must have it. A policy without a schema must not have it. |
+| `configurations[].pass` | YAML files of resources that must pass the check |
+| `configurations[].fail` | YAML files of resources that must fail the check |
+| `invalidParameters` | Parameter values that Konstapel must refuse. Only a policy with a parameter schema has them. |
+| `invalidParameters[].error` | Optional. Text that the error must contain. |
+
+These rules apply:
+
+- The manifest is one plain YAML document. Konstapel refuses anchors,
+  aliases, merge keys, explicit tags, repeated keys and unknown fields.
+- A file name is a clean relative path below the directory of the manifest.
+- Each check has at least one resource that must pass and one resource that
+  must fail. Each configuration has at least one resource.
+- A policy with a parameter schema has at least one `invalidParameters`
+  entry. Konstapel calculates the effective parameters of the entry and
+  renders the policy. One of these steps must fail. If the entry has an
+  `error` text, the error must contain it.
+- Each file below `tests/` is a file of a manifest. Konstapel refuses each
+  other file. It also refuses symbolic links.
+- A resource file contains one or more YAML documents. Each document is one
+  resource with `apiVersion`, `kind` and `metadata.name`. A list kind is
+  not allowed. Kyverno uses the namespace `default` for a resource without
+  a namespace, and Konstapel does the same.
+- In one configuration, each resource has a different kind, namespace and
+  name.
+
+| Limit | Value |
+| --- | --- |
+| Manifest | 65536 bytes |
+| Policy file or resource file | 1 MiB |
+| Files below `policies/`, `schemas/` and `tests/` | 1024 files and 64 MiB |
+| Configurations of one policy | 32 |
+| `invalidParameters` of one policy | 32 |
+| Resources of one configuration | 256 |
+| `error` text | 512 bytes |
+
+### Command `bundle test`
+
+`konstapel bundle test` makes the checks of `validate` for the policies and
+the fixtures. Then it does these steps for each configuration:
+
+1. It calculates the effective parameters from the parameter file and the
+   schema (refer to [Defaults](#defaults)).
+2. It renders the policy with the renderer of the controller. The policy
+   gets the effective parameters in `variables.params` and the fields that
+   Konstapel owns. The test rendering uses the mode `Audit`, all namespaces
+   and a fixed test identity.
+3. It gives the rendered policy and the resources to `kyverno test`. A
+   resource passes the test only when Kyverno reports its expected result.
+
+The command shows the result of each resource. It writes `test-result.json`
+in the project directory. It also writes the file when a resource does not
+have its expected result.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Each resource has its expected result. The result passed. |
+| 1 | A flag is incorrect, or the project is not valid. Or the Kyverno CLI is missing, not supported or failed. Or a resource does not have its expected result. |
+
+When the project is not valid, or Kyverno is missing or fails, the command
+writes no result. The message then shows `test-result.json was not
+changed.`.
+
+Kyverno reports these results for a resource:
+
+| Result | Meaning |
+| --- | --- |
+| `pass` or `fail` | Kyverno evaluated the resource with the policy. |
+| `excluded` | The policy does not apply to the resource. This result is never an expected result. |
+| `error` | The evaluation failed, for example with a CEL error. |
+
+### Test toolchain
+
+The test command needs the Kyverno CLI 1.19.2. This is the CLI of the
+Kyverno release v1.19.2. Install it in `PATH`. Konstapel does not download
+it.
+
+Before a test, the command runs `kyverno version`. It refuses each other
+version. This error shows a missing tool:
+
+```text
+Kyverno CLI toolchain: kyverno not found: install exactly the Kyverno CLI 1.19.2 (the kyverno program of the Kyverno release v1.19.2) in PATH; see docs/policy-bundles.md#test-toolchain. Konstapel does not download it
+```
+
+In the Konstapel repository, Devbox installs this version. The Devbox
+environment also sets `KONSTAPEL_REQUIRE_KYVERNO`. With this variable, a
+missing Kyverno CLI fails the Go tests that run it.
+
+The command runs Kyverno with these limits:
+
+- Kyverno gets a new empty `HOME`. Konstapel removes `KUBECONFIG`,
+  `DOCKER_CONFIG` and the proxy variables of your environment.
+- Konstapel sets each proxy variable to a local address that refuses each
+  request. A policy that sends an HTTP request makes the test fail with a
+  network error. Kyverno can look up a host name before it refuses the
+  request. To prevent all network access, run the test in an environment
+  without a network.
+- Each `kyverno test` run must stop in 5 minutes.
+
+### Fixture result
+
+`test-result.json` has the format `konstapel.policy.bundle.test-result/v1`.
+Konstapel writes it as JSON with indentation and a fixed member order. It contains no time, no
+duration, no host name and no absolute path. Thus the same inputs and the
+same results give the same bytes. Do not edit the file. Konstapel refuses a
+result that is not in this form.
+
+| Member | Meaning |
+| --- | --- |
+| `bundle` | The name and the version of the bundle |
+| `parameterContract` | The parameter contract of the rendering, `konstapel.policy.parameters/v1` |
+| `kyverno` | The Kyverno CLI version, `1.19.2` |
+| `inputs` | The path and the SHA-256 of `bundle.yaml` and of each file below `policies/`, `schemas/` and `tests/`, in path order |
+| `policies[].source` | The SHA-256 of the policy file |
+| `policies[].configurations[].effective` | The SHA-256 of the canonical JSON of the effective parameters |
+| `policies[].configurations[].policy` and `rendered` | The name of the rendered policy, and the SHA-256 of its JSON |
+| `policies[].configurations[].cases` | The file, the document index, the resource, the expected result and the result of each resource. `reason` gives the Kyverno report when the result is not the expected result. |
+| `policies[].invalidParameters` | The error with which Konstapel refused each invalid-parameter fixture |
+| `passed` | `true` when each resource has its expected result |
+
+The OSCAL documents, `bundle.lock` and the license files are not inputs.
+They do not change a fixture result. `validate` and the build examine them.
+
+### Stale and failed results
+
+A distributable build accepts only a current result that passed. The
+build (task 5.2) does not run Kyverno for this check. It prepares the
+project again and compares the result with these items:
+
+- The SHA-256 of each input file, and the list of the input files
+- The effective parameters and the rendered policy of each configuration,
+  and the refusal of each invalid-parameter fixture
+- The parameter contract and the supported Kyverno CLI version
+
+A difference makes the result stale. Thus a changed policy, schema,
+fixture, effective configuration or renderer makes the result stale. A
+new Konstapel build that renders a policy in a different way also makes
+the result stale. Run `konstapel bundle test` again.
+
+This error shows a stale result:
+
+```text
+stale fixture result: test-result.json is not for the current project; run konstapel bundle test again:
+  tests/require-labels/parameters.json changed
+```
+
+A result that records a resource without its expected result is a failed
+result. The build refuses it. A missing result also stops the build.
+
+### Local tests and the live engine
+
+A local test shows how the pinned Kyverno CLI evaluates the rendered
+policies with your resources. It does not show these items:
+
+- The admission behavior of a Kyverno installation in a cluster, for
+  example `Deny`
+- The permissions of Kyverno, for example the permissions of its reports
+  controller (refer to
+  [Kyverno permissions for official bundles](integration/kyverno-rbac.md))
+- The background reports and the policy reports of Kyverno
+- The namespace selection of a binding
+- The evidence that Konstapel collects from the reports
+
+The release acceptance of a bundle examines these items in a cluster.
 
 ## Parameter contract v1
 
@@ -794,8 +1066,10 @@ publishes the result (see [Release a bundle](#release-a-bundle)).
 > version check in `internal/bundle/oscalresolve` (task 1.2 of
 > `enable-independent-bundle-authoring`). It also implements the resolution
 > of each named baseline in `internal/bundle/baseline` (task 3.1, refer to
-> [Named baselines](#named-baselines)). Planned: the `bundle validate` and
-> `bundle build` commands use it (tasks 5.1 and 5.2). No release command
+> [Named baselines](#named-baselines)).
+
+> **Commands.** The `bundle validate` command uses the resolver (task 5.1).
+> Planned: the `bundle build` command uses it (task 5.2). No release command
 > runs the resolver.
 
 A bundle build resolves each OSCAL profile into a catalog. An external tool
@@ -1237,9 +1511,12 @@ credentials in the command.
 > **Status.** Partial. Konstapel implements the resolution of each named
 > baseline, the resolution record and the validation of the mappings in
 > `internal/bundle/baseline` (task 3.1 of
-> `enable-independent-bundle-authoring`). Planned: the `bundle validate` and
-> `bundle build` commands (tasks 5.1 and 5.2) and the selection of a baseline
-> in a ComplianceProfile (task 3.2). Also planned: coverage (task 4.2) and
+> `enable-independent-bundle-authoring`).
+
+> **Commands.** The `bundle validate` command (task 5.1) resolves each
+> baseline and examines its mappings. Planned: the
+> `bundle build` command (task 5.2) and the selection of a baseline in a
+> ComplianceProfile (task 3.2). Also planned: coverage (task 4.2) and
 > the C2P export (task 4.1). No release contains this function.
 
 A bundle can have more than one named baseline. A baseline is a set of

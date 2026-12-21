@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -249,5 +250,39 @@ func TestParameterSchemaMustBeSelfContained(t *testing.T) {
 				t.Fatal("accepted an unsafe or invalid parameter schema")
 			}
 		})
+	}
+}
+
+// TestContentSingleValidation: format v2 content gives each check its own
+// single-validation policy (task 5.1); format v1 content keeps its
+// meaning.
+func TestContentSingleValidation(t *testing.T) {
+	for name, tc := range map[string]struct {
+		format string
+		want   string
+	}{
+		"v2 sibling validations": {FormatV2, "spec.validations has 2 entries"},
+		"v1 sibling validations": {FormatV1, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, files := officialPayload(t)
+			d.Format = tc.format
+			edit(files, d.Policies[0].Path, "  validations:\n", "  validations:\n    - expression: \"true\"\n      message: second\n")
+			err := ValidateContent(d, files)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrSiblingValidations) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+	d, files := officialPayload(t)
+	d.Format = FormatV2
+	if err := ValidateContent(d, files); err != nil {
+		t.Fatalf("the single-validation official policy as format v2: %v", err)
 	}
 }

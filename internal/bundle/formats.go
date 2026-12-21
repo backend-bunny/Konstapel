@@ -35,8 +35,15 @@ const (
 	// (role resolution): resolver identity and source-to-resolved
 	// identities. Task 3.1 defines its shape.
 	ResolutionFormatV1 = "konstapel.policy.bundle.resolution/v1"
-	// TestResultFormatV1 is allocated to the fixture result that binds a
-	// passed test run to its inputs. Task 5.1 defines its shape.
+	// TestsFormatV1 is the fixture manifest (tests/<policy>/tests.yaml) of
+	// one policy of a bundle project: its named parameter configurations,
+	// their expected pass and fail resources and its invalid-parameter
+	// fixtures. Package internal/bundle/fixtures defines it (task 5.1).
+	TestsFormatV1 = "konstapel.policy.bundle.tests/v1"
+	// TestResultFormatV1 is the fixture result (test-result.json) that
+	// binds a test run to its inputs, its rendered policies and the
+	// Kyverno CLI version. Package internal/bundle/fixtures defines it
+	// (task 5.1).
 	TestResultFormatV1 = "konstapel.policy.bundle.test-result/v1"
 	// BuildFormatV1 is allocated to the build metadata of a built layout.
 	// Task 5.2 defines its shape.

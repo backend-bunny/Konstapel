@@ -26,7 +26,7 @@ func TestBundleUsage(t *testing.T) {
 		out, err string
 	}{
 		{nil, 1, "", "Usage: konstapel bundle <command>"},
-		{[]string{"-h"}, 0, "init  create a bundle project", ""},
+		{[]string{"-h"}, 0, "init      create a bundle project", ""},
 		{[]string{"help"}, 0, "Usage: konstapel bundle <command>", ""},
 		{[]string{"build"}, 1, "", `konstapel bundle: unknown command "build"`},
 		{[]string{"init", "-h"}, 0, "-repository", ""},

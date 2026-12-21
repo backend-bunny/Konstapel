@@ -321,6 +321,13 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 					fail("%s: %v", p.Path, err)
 				}
 			}
+			// Format v2 content gives each check its own single-validation
+			// policy (task 5.1): no check depends on sibling reports.
+			if d.Format == FormatV2 {
+				if err := CheckSingleValidation(obj); err != nil {
+					fail("%s: %w", p.Path, err)
+				}
+			}
 		} else {
 			if av, _ := obj["apiVersion"].(string); av == policyAPIVersion || strings.HasPrefix(av, engineGroup+"/") {
 				fail("%s: %v %v is engine policy content; under %s each policy must be a reporting-only check definition", p.Path, obj["apiVersion"], obj["kind"], d.Compatibility.Provider)

@@ -218,7 +218,7 @@ func TestRootHelpAndUnknownCommandsStartNothing(t *testing.T) {
 		// enable-independent-bundle-authoring task 1.3: the authoring
 		// commands are in the standalone tree.
 		{[]string{"-h"}, 0, "Bundle authoring commands:\n  bundle", ""},
-		{[]string{"bundle", "-h"}, 0, "init  create a bundle project", ""},
+		{[]string{"bundle", "-h"}, 0, "init      create a bundle project", ""},
 		{[]string{"bundle", "bogus"}, 1, "", `konstapel bundle: unknown command "bogus"`},
 	} {
 		noOtherStartup(t)
