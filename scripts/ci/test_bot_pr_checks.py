@@ -21,7 +21,15 @@ SHA = "a" * 40
 OTHER = "b" * 40
 RELEASE = "release-please--branches--main--components--konstapel"
 HELD = 101
-DISPATCH = 202
+TARGET = f"https://github.com/{REPO}/actions/runs/42/attempts/1"
+
+
+def required_rule(*checks):
+    return {"type": "required_status_checks",
+            "parameters": {"required_status_checks": [{"context": c, "integration_id": i} for c, i in checks]}}
+
+
+RULES = [{"type": "pull_request"}, required_rule(("checks", 15368), ("acceptance", 15368))]
 
 
 def job(workflow, name):
@@ -48,12 +56,18 @@ def run(path=".github/workflows/test.yml", conclusion="action_required", suite=H
 
 
 class FakeGitHub:
-    def __init__(self, pulls=None, runs=None, suite=HELD):
+    """Commit statuses on SHA; the GraphQL rollup shows the latest one per context."""
+
+    def __init__(self, pulls=None, runs=None, rules=None, required=bot.REQUIRED, head=SHA, counts=True):
         self.pulls = [pr()] if pulls is None else pulls
         self.runs = [run(), run(".github/workflows/image.yml", suite=HELD + 1)] if runs is None else runs
-        self.suite = suite
+        self.rules = RULES if rules is None else rules
+        self.required = set(required)
+        self.head = head
+        self.counts = counts
         self.calls = []
         self.created = []
+        self.statuses = {}
 
     def __call__(self, method, endpoint, body=None):
         self.calls.append((method, endpoint))
@@ -61,9 +75,23 @@ class FakeGitHub:
             return self.pulls
         if method == "GET" and "/actions/runs?" in endpoint:
             return {"workflow_runs": self.runs}
-        if method == "POST" and endpoint.endswith("/check-runs"):
+        if method == "GET" and endpoint == f"repos/{REPO}/rules/branches/main?per_page=100":
+            return self.rules
+        if method == "POST" and endpoint == f"repos/{REPO}/statuses/{SHA}":
             self.created.append(body)
-            return {"id": len(self.created), "check_suite": {"id": self.suite}}
+            if self.counts:
+                self.statuses[body["context"]] = body
+            return {"id": len(self.created), "context": body["context"], "state": body["state"]}
+        if method == "POST" and endpoint == "graphql":
+            assert body["variables"] == {"owner": "backend-bunny", "name": "Konstapel", "number": 559}
+            nodes = [{"__typename": "CheckRun"}] + [
+                {"__typename": "StatusContext", "context": c, "state": b["state"].upper(),
+                 "targetUrl": b["target_url"], "isRequired": c in self.required}
+                for c, b in self.statuses.items()]
+            return {"data": {"repository": {"pullRequest": {
+                "headRefOid": self.head,
+                "commits": {"nodes": [{"commit": {"oid": self.head, "statusCheckRollup": {
+                    "contexts": {"pageInfo": {"hasNextPage": False}, "nodes": nodes}}}}]}}}}}
         raise AssertionError(f"unexpected call {method} {endpoint}")
 
 
@@ -77,35 +105,37 @@ def env(**changes):
 
 def report(api, lint=True, **changes):
     lines = []
-    code = bot.report(env(**changes), api=api, out=lines.append, lint=lambda: lint)
+    code = bot.report(env(**changes), api=api, out=lines.append, lint=lambda: lint, sleep=lambda _: None)
     return code, lines
 
 
 class ReportTests(unittest.TestCase):
     def test_reports_both_results_on_the_tested_commit(self):
         api = FakeGitHub()
-        code, _ = report(api)
+        code, lines = report(api)
         self.assertEqual(code, 0)
-        self.assertEqual([(c["name"], c["head_sha"], c["status"], c["conclusion"]) for c in api.created],
-                         [("checks", SHA, "completed", "success"), ("acceptance", SHA, "completed", "success")])
-        self.assertTrue(all(c["details_url"] == f"https://github.com/{REPO}/actions/runs/42" for c in api.created))
+        self.assertEqual([(c["context"], c["state"]) for c in api.created],
+                         [("checks", "success"), ("acceptance", "success")])
+        self.assertTrue(all(c["target_url"] == TARGET for c in api.created))
+        self.assertTrue(all(len(c["description"]) <= 140 for c in api.created))
+        self.assertIn("counts both statuses", lines[-1])
         self.assertIn(("GET", f"repos/{REPO}/pulls?state=open&base=main&head=backend-bunny:{RELEASE}&per_page=100"),
                       api.calls)
 
     def test_only_success_passes(self):
-        for result, expected in (("failure", "failure"), ("cancelled", "cancelled"), ("skipped", "failure"),
-                                 ("", "failure"), ("neutral", "failure")):
+        for result, expected in (("failure", "failure"), ("cancelled", "error"), ("skipped", "failure"),
+                                 ("", "failure"), ("neutral", "failure"), ("pending", "failure")):
             with self.subTest(result=result):
                 api = FakeGitHub()
                 report(api, CHECKS_RESULT=result, ACCEPTANCE_RESULT=result)
-                self.assertEqual([c["conclusion"] for c in api.created], [expected, expected])
+                self.assertEqual([c["state"] for c in api.created], [expected, expected])
 
     def test_failed_title_or_documentation_lint_fails_checks_only(self):
         for title, lint in (("release 0.7.0", True), ("chore: release 0.7.0", False)):
             with self.subTest(title=title, lint=lint):
                 api = FakeGitHub(pulls=[pr(title=title)])
                 report(api, lint=lint)
-                self.assertEqual([(c["name"], c["conclusion"]) for c in api.created],
+                self.assertEqual([(c["context"], c["state"]) for c in api.created],
                                  [("checks", "failure"), ("acceptance", "success")])
 
     def test_other_events_and_branches_report_nothing_without_api_calls(self):
@@ -176,11 +206,61 @@ class ReportTests(unittest.TestCase):
         with self.assertRaisesRegex(bot.ReportError, "no held pull_request run"):
             report(api)
 
-    def test_check_runs_outside_a_held_suite_fail_visibly(self):
-        api = FakeGitHub(suite=DISPATCH)
-        with self.assertRaisesRegex(bot.ReportError, "approve the held runs"):
+    def test_a_rule_that_requires_another_app_stops_before_reporting(self):
+        for rules in ([required_rule(("checks", 999), ("acceptance", 15368))],
+                      [required_rule(("checks", 15368)), required_rule(("acceptance", 999))]):
+            with self.subTest(rules=rules):
+                api = FakeGitHub(rules=rules)
+                with self.assertRaisesRegex(bot.ReportError, "would not count"):
+                    report(api)
+                self.assertEqual(api.created, [])
+
+    def test_a_rule_without_a_source_or_without_the_contexts_is_accepted(self):
+        for rules in ([required_rule(("checks", None), ("acceptance", None))], []):
+            with self.subTest(rules=rules):
+                api = FakeGitHub(rules=rules)
+                self.assertEqual(report(api)[0], 0)
+
+    def test_a_status_that_the_pr_does_not_count_fails_visibly(self):
+        cases = {
+            "not required": {"required": ("checks",)},
+            "not stored": {"counts": False},
+            "head moved": {"head": OTHER},
+        }
+        for label, changes in cases.items():
+            with self.subTest(case=label):
+                api = FakeGitHub(**changes)
+                with self.assertRaises(bot.ReportError):
+                    report(api)
+                self.assertEqual(len(api.created), 2)
+
+    def test_a_newer_status_of_another_run_fails_the_verification(self):
+        class Overwritten(FakeGitHub):
+            def __call__(self, method, endpoint, body=None):
+                result = super().__call__(method, endpoint, body)
+                if endpoint.endswith(f"/statuses/{SHA}") and body["context"] == "acceptance":
+                    self.statuses["acceptance"] = dict(body, target_url=f"https://github.com/{REPO}/actions/runs/43/attempts/1")
+                return result
+        api = Overwritten()
+        with self.assertRaisesRegex(bot.ReportError, "does not count acceptance=success"):
             report(api)
-        self.assertEqual(len(api.created), 2)
+
+    def test_the_verification_waits_for_the_rollup(self):
+        class Late(FakeGitHub):
+            def __init__(self):
+                super().__init__()
+                self.queries = 0
+
+            def __call__(self, method, endpoint, body=None):
+                if endpoint == "graphql":
+                    self.queries += 1
+                    if self.queries < 3:
+                        return {"data": {"repository": {"pullRequest": {"headRefOid": SHA, "commits": {"nodes": [
+                            {"commit": {"oid": SHA, "statusCheckRollup": None}}]}}}}}
+                return super().__call__(method, endpoint, body)
+        api = Late()
+        self.assertEqual(report(api)[0], 0)
+        self.assertEqual(api.queries, 3)
 
     def test_invalid_commit_is_refused(self):
         with self.assertRaises(bot.ReportError):
@@ -203,20 +283,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("persist-credentials: false", body)
         self.assertIn("fetch-depth: 0", body)
 
-    def test_only_this_job_can_write_check_runs(self):
+    def test_only_this_job_can_write_commit_statuses(self):
         body = job("test.yml", "bot-pr-checks")
         permissions = re.search(r"\n    permissions:\n((?:      .*\n)+)", body).group(1)
         self.assertEqual(sorted(re.findall(r"(\S+): (\S+)", permissions)),
-                         [("actions", "read"), ("checks", "write"), ("contents", "read"), ("pull-requests", "read")])
+                         [("actions", "read"), ("contents", "read"), ("pull-requests", "read"), ("statuses", "write")])
         text = (WORKFLOWS / "test.yml").read_text()
         self.assertEqual(text.split("\njobs:", 1)[0].count("permissions:\n  contents: read\n"), 1)
         for path in sorted(WORKFLOWS.glob("*.yml")):
             with self.subTest(workflow=path.name):
                 content = path.read_text()
                 self.assertNotIn("pull_request_target", content)
-                self.assertNotIn("checks: write-all", content)
+                self.assertNotIn("write-all", content)
+                self.assertNotRegex(content, r"(?m)^\s+checks: write$")
                 expected = 1 if path.name == "test.yml" else 0
-                self.assertEqual(len(re.findall(r"(?m)^\s+checks: write$", content)), expected)
+                self.assertEqual(len(re.findall(r"(?m)^\s+statuses: write$", content)), expected)
 
     def test_the_required_job_names_stay_reserved(self):
         # The reported names are the required contexts and the jobs they mirror.

@@ -224,8 +224,8 @@ jobs:
     # GitHub holds the pull_request runs of a PR that GITHUB_TOKEN opened or
     # updated, and it ignores the check runs of this dispatched run for the
     # PR's required checks. For the bot branches only, this job reports the
-    # results of `checks` and `acceptance` as check runs of the same names on
-    # the tested commit (scripts/ci/bot-pr-checks.py, docs/releases.md).
+    # results of `checks` and `acceptance` as commit statuses of the same names
+    # on the tested commit (scripts/ci/bot-pr-checks.py, docs/releases.md).
     # Same-repository branches only: a fork cannot dispatch a workflow.
     needs: [checks, acceptance]
     if: >-
@@ -237,8 +237,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
       pull-requests: read
+      statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
