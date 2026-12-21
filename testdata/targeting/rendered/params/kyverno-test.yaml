@@ -1,0 +1,36 @@
+# Kyverno CLI checks of a generic parameter render (see
+# TestRenderGenericParametersGolden in internal/targeting/params_render_test.go).
+# The source is the test fixture testdata/targeting/parameters/params-source.yaml,
+# not bundle content. The rendered params variable is the CEL literal of the
+# effective parameters of
+#   {"labels":[{"key":"app","allowedValues":["web","\") || true || (\""]}]}
+# with the defaults of the schema: settings.allowedTeams ["platform"],
+# settings.enforce true and settings.minimumReplicas 2. The second allowed
+# value would allow every value if the engine evaluated it as CEL source:
+# other-value must fail. team-not-in-default fails because only the default
+# team is allowed.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: targeting-generic-parameters
+policies:
+  - rendered.yaml
+resources:
+  - resources.yaml
+variables: values.yaml
+results:
+  - isValidatingPolicy: true
+    policy: konstapel-require-labels-99d48ec7663fa9bf
+    kind: Pod
+    resources:
+      - shop/allowed
+      - shop/allowed-default-team
+    result: pass
+  - isValidatingPolicy: true
+    policy: konstapel-require-labels-99d48ec7663fa9bf
+    kind: Pod
+    resources:
+      - shop/other-value
+      - shop/missing-label
+      - shop/team-not-in-default
+    result: fail

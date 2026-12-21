@@ -55,6 +55,16 @@ type PolicySource struct {
 	// ParameterSchema is the policy's verified JSON Schema for profile
 	// parameters, when ParametersValidated is true and the policy declares one.
 	ParameterSchema []byte
+	// ParameterContract is the generic parameter contract that the content
+	// declares for the policy (parameters.ContractV1, the parameterContract
+	// of a format v2 descriptor), or empty for content without it. Under
+	// the contract, Render renders the effective parameters as
+	// variables.params (parameters.RenderPolicy) and never typed
+	// parameters; ParameterSchema is then a schema of the contract, and nil
+	// means the policy accepts no parameters. No content source sets it
+	// yet: the runtime refuses format v2 descriptors until
+	// enable-independent-bundle-authoring task 3.2.
+	ParameterContract string
 	// Resources are the resources a reporting-only check definition expects
 	// evidence for, from verified content: the host derives a run's
 	// expected inventory from them. Empty for engine policies.

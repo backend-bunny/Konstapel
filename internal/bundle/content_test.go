@@ -126,19 +126,46 @@ func TestContentRejections(t *testing.T) {
 // typed-parameter compiler would accept oneOf.
 func TestContentParameterContractV1(t *testing.T) {
 	const schema = "content/schemas/parameters.json"
+	const subset = `{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","minimum":1}}}`
+	const params = "  variables:\n    - name: params\n      expression: \"{}\"\n"
 	for name, tc := range map[string]struct {
-		contract, doc, want string
+		contract, doc, variables, annotation, want string
+		format                                     string
 	}{
-		"subset":          {ParameterContractV1, `{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","minimum":1}}}`, ""},
-		"outside subset":  {ParameterContractV1, `{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","oneOf":[]}}}`, `parameter schema /properties/n/oneOf: keyword "oneOf" is not supported`},
-		"open object":     {ParameterContractV1, `{"type":"object","properties":{}}`, `"additionalProperties": false`},
-		"v1 typed schema": {"", `{"type":"object","properties":{"n":{"type":"integer","oneOf":[{"minimum":1}]}}}`, ""},
+		"subset":          {contract: ParameterContractV1, doc: subset, variables: params},
+		"outside subset":  {contract: ParameterContractV1, doc: `{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","oneOf":[]}}}`, variables: params, want: `parameter schema /properties/n/oneOf: keyword "oneOf" is not supported`},
+		"open object":     {contract: ParameterContractV1, doc: `{"type":"object","properties":{}}`, variables: params, want: `"additionalProperties": false`},
+		"v1 typed schema": {doc: `{"type":"object","properties":{"n":{"type":"integer","oneOf":[{"minimum":1}]}}}`},
+		// Task 2.3: the single-object convention of the reserved variable.
+		"no params variable": {contract: ParameterContractV1, doc: subset,
+			want: `reserved variable: the policy declares a parameter schema but no spec.variables entry named "params"`},
+		"repeated params variable": {contract: ParameterContractV1, doc: subset, variables: params + "    - name: params\n      expression: \"{}\"\n",
+			want: `reserved variable: spec.variables[1] repeats the variable "params"`},
+		"params variable without a schema": {format: FormatV2, variables: params,
+			want: `reserved variable: spec.variables[0] is named "params", which is reserved for parameters, but the policy declares no parameter schema`},
+		"typed annotation under the contract": {contract: ParameterContractV1, doc: subset, variables: params,
+			annotation: `compliance.erenius.io/parameter-types: '{"params":"RegistryAuthorities"}'`,
+			want:       `reserved variable: the policy sets the annotation compliance.erenius.io/parameter-types of typed parameters`},
+		// Format v1 content keeps its meaning: params is an ordinary name.
+		"params variable in format v1": {variables: params},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, files := officialPayload(t)
 			d.ParameterContract = tc.contract
-			d.Policies[0].ParameterSchema = schema
-			files[schema] = &fstest.MapFile{Data: []byte(tc.doc)}
+			if tc.format != "" {
+				d.Format = tc.format
+			}
+			if tc.doc != "" {
+				d.Policies[0].ParameterSchema = schema
+				files[schema] = &fstest.MapFile{Data: []byte(tc.doc)}
+			}
+			policy := d.Policies[0].Path
+			if tc.variables != "" {
+				edit(files, policy, "  variables:\n", tc.variables)
+			}
+			if tc.annotation != "" {
+				edit(files, policy, "  annotations:\n", "  annotations:\n    "+tc.annotation+"\n")
+			}
 			err := ValidateContent(d, files)
 			if tc.want == "" {
 				if err != nil {

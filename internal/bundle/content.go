@@ -314,6 +314,13 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 			if name, _ := assessment.At(obj, "metadata", "name").(string); name != p.Name {
 				fail("%s: descriptor names the policy %q but metadata.name is %q", p.Path, p.Name, name)
 			}
+			// The generic contract renders parameters only through the
+			// reserved variable params (single-object convention).
+			if d.Format == FormatV2 || d.ParameterContract == ParameterContractV1 {
+				if err := parameters.CheckPolicy(obj, p.ParameterSchema != ""); err != nil {
+					fail("%s: %v", p.Path, err)
+				}
+			}
 		} else {
 			if av, _ := obj["apiVersion"].(string); av == policyAPIVersion || strings.HasPrefix(av, engineGroup+"/") {
 				fail("%s: %v %v is engine policy content; under %s each policy must be a reporting-only check definition", p.Path, obj["apiVersion"], obj["kind"], d.Compatibility.Provider)

@@ -22,8 +22,8 @@ import (
 // out); it is not proof that the policy matches its content. Callers verify
 // that by rendering the result again from the content the policy names
 // (collector.VerifyEnginePolicy). Engine policies do not record the binding
-// generation or the exception settings, so they are zero. Typed parameters
-// come from AnnotationParameters.
+// generation or the exception settings, so they are zero. Parameters (typed,
+// or effective under the generic contract) come from AnnotationParameters.
 func AppliedContribution(obj map[string]any) (Contribution, error) {
 	meta, _ := obj["metadata"].(map[string]any)
 	ann := stringMap(meta["annotations"])

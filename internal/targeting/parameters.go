@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 )
 
 // Typed profile parameters (expand-workload-policy-bundles 3.1).
@@ -363,12 +365,14 @@ func renderTypedParameters(obj map[string]any, declared []TypedParameter, canoni
 		var literal string
 		switch d.Type {
 		case ParameterRegistryAuthorities:
+			// The shared bounded literal encoder of the generic
+			// contract: a list of canonical authorities is a CEL list
+			// of string literals, ["a", "b"].
 			items, _ := values[d.Name].([]any)
-			strs := make([]string, len(items))
-			for i, it := range items {
-				strs[i], _ = it.(string)
+			var err error
+			if literal, err = parameters.Literal(items); err != nil {
+				return fmt.Errorf("parameter %q: %w", d.Name, err)
 			}
-			literal = celStringList(strs)
 		default:
 			return fmt.Errorf("parameter %q has unsupported type %q", d.Name, d.Type)
 		}
@@ -384,41 +388,6 @@ func renderTypedParameters(obj map[string]any, declared []TypedParameter, canoni
 		}
 	}
 	return nil
-}
-
-// celStringList is a CEL list literal of string literals.
-func celStringList(values []string) string {
-	parts := make([]string, len(values))
-	for i, v := range values {
-		parts[i] = celStringLiteral(v)
-	}
-	return "[" + strings.Join(parts, ", ") + "]"
-}
-
-// celStringLiteral encodes s as a double-quoted CEL string literal. Only
-// printable ASCII other than '"' and '\' is written as is; '"' and '\' are
-// escaped and every other rune is a \u or \U escape. Validated values never
-// need an escape; the encoding is what keeps any string data.
-func celStringLiteral(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range s {
-		switch {
-		case r == '"' || r == '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case r >= 0x20 && r < 0x7f:
-			b.WriteRune(r)
-		case r == utf8.RuneError || r >= 0xd800 && r <= 0xdfff:
-			b.WriteString(`�`)
-		case r <= 0xffff:
-			fmt.Fprintf(&b, `\u%04x`, r)
-		default:
-			fmt.Fprintf(&b, `\U%08x`, r)
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
 }
 
 // decodeObject decodes one JSON object, rejecting duplicate keys at any

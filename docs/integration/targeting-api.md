@@ -311,6 +311,8 @@ Konstapel owns:
   profile name, UID and generation, bundle name and digest, configuration
   digest, source file digest, cluster and mode. For a source with typed
   parameters, `compliance.erenius.io/parameters` records the canonical value.
+  For a source with a schema under the generic parameter contract, it records
+  the canonical effective parameters.
   The own annotations of the source stay. There is no binding generation. Reporting-only edits such as
   `spec.assessment` advance it, and they must not write to engine policies.
 - A controller owner reference to the ComplianceBinding.
@@ -325,7 +327,10 @@ Konstapel owns:
 
 Render rejects a source that sets its own `namespaceSelector`. It does not
 overwrite it. It never changes rules and validations. It changes only the
-variables that a source declares as typed parameters.
+variables that a source declares as typed parameters. Under the generic
+parameter contract, it changes only the expression of the reserved variable
+`params`. Refer to
+[Rendering in a policy](../policy-bundles.md#rendering-in-a-policy).
 
 The golden output for the Audit-all and Deny-production example is in
 `testdata/targeting/rendered/`. `task policies:test` runs the Kyverno CLI
