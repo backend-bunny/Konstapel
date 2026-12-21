@@ -230,13 +230,24 @@ func TestFrameworkNeutralMappingErrors(t *testing.T) {
 func TestConversionRefusesImplementationsC2PWouldDrop(t *testing.T) {
 	const cd = "content/ccm/component-definition.json"
 	root, set := frameworkTree(t, "ccm")
-	editTree(t, root, cd, `"value": "ccm_shaped_synthetic"`, `"value": ""`)
+	var doc map[string]any
+	if err := Read(filepath.Join(root, cd), &doc); err != nil {
+		t.Fatal(err)
+	}
+	impl := Map(Map(At(doc, "component-definition", "components").([]any)[0])["control-implementations"].([]any)[0])
+	delete(impl, "props")
+	if err := Write(filepath.Join(root, cd), doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MappingsOf(root, set); err != nil {
+		t.Fatalf("the edited mapping is not valid: %v", err)
+	}
 	if _, _, err := InputFromSet(root, set, nil); err == nil || !strings.Contains(err.Error(), "has no Framework_Short_Name") {
 		t.Fatalf("an implementation without a framework converted: %v", err)
 	}
 
 	root, set = frameworkTree(t, "ccm")
-	var doc map[string]any
+	doc = nil
 	if err := Read(filepath.Join(root, cd), &doc); err != nil {
 		t.Fatal(err)
 	}
