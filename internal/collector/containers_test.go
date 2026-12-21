@@ -424,7 +424,10 @@ func indexOf(inv *ContainerInventory, workload string) int {
 // FreezeScope bytes for host state with containers, statuses and owners are
 // pinned: the container inventory is additive and leaves the workload-level
 // frozen scope (Kyverno captures, digests, packages) unchanged. The digest
-// was recorded on main before task 3.1.
+// was recorded on main before task 3.1, and recorded again when targeting
+// contract version 2 (enable-independent-bundle-authoring task 3.3) changed
+// the revisions and engine policy names of the pinned targeting fixtures
+// that this test reads; FreezeScope itself did not change.
 func TestFreezeScopeBytesUnchangedByContainerInventory(t *testing.T) {
 	subjects, stale := contractSubjects(t)
 	var rendered []assessment.Object
@@ -456,7 +459,7 @@ func TestFreezeScopeBytesUnchangedByContainerInventory(t *testing.T) {
 	}
 }
 
-const frozenScopeGolden = "540d6690a53a61eaece1ce0b20954bc366e227c510da2b3481e127fdb0951882"
+const frozenScopeGolden = "fb0fcd6670c4a03ba5b2715d5ef826e7dc406208e0e8d3b482cf7b891aa25979"
 
 // A Pod runs its own spec, not the controller's current template: mid
 // rollout, a Pod of the previous revision keeps its requested image and is
