@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/importlock"
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve"
+	"github.com/backend-bunny/Konstapel/internal/bundle/scaffold"
 )
 
 // requireResolver returns a Resolver for the installed oscal-cli. The pinned
@@ -330,4 +332,60 @@ func TestBuildRefusals(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
+}
+
+// TestBuildScaffoldedProject builds the project of "konstapel bundle init":
+// the generated mapping placeholder fails, and the project builds after the
+// author names a control of the baseline.
+func TestBuildScaffoldedProject(t *testing.T) {
+	resolver := requireResolver(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	files, err := scaffold.Plan(scaffold.Options{Name: "acme-labels", Repository: "https://git.example.com/acme/policies", Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := scaffold.Write(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	p, err := bundle.LoadProject(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Build(ctx, dir, p.Definition, resolver)
+	if err == nil || !strings.Contains(err.Error(), `"`+scaffold.PlaceholderControl+`" is not a control of the resolved baseline catalog`) {
+		t.Fatalf("placeholder: %v", err)
+	}
+
+	// Resolve the placeholder as the generated guide says.
+	cdPath := filepath.Join(dir, "oscal", "component-definition.json")
+	raw, err := os.ReadFile(cdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	comp := doc["component-definition"].(map[string]any)["components"].([]any)[0].(map[string]any)
+	ir := comp["control-implementations"].([]any)[0].(map[string]any)["implemented-requirements"].([]any)[0].(map[string]any)
+	ir["control-id"] = "example-1"
+	ir["description"] = "Partial: the check covers the labels of workloads only."
+	ir["props"] = ir["props"].([]any)[:1]
+	if raw, err = json.Marshal(doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cdPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = bundle.LoadProject(dir); err != nil || len(p.Placeholders) != 0 {
+		t.Fatalf("load %+v %v", p, err)
+	}
+	results, err := Build(ctx, dir, p.Definition, resolver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || len(results[0].Mappings) != 1 || results[0].Mappings[0].ControlID != "example-1" || results[0].Mappings[0].Rule != scaffold.ExamplePolicy {
+		t.Fatalf("results %+v", results)
+	}
 }
