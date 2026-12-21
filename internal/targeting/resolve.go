@@ -48,6 +48,13 @@ type BundlePolicy struct {
 	// when the content source states it; empty for a source that does not
 	// (LocalContent), whose policies are engine policies.
 	Kind string `json:"kind,omitempty"`
+	// GenericParameters is true when the policy declares a parameter
+	// schema under the generic parameter contract
+	// (PolicySource.ParameterContract). The resolver does not compute
+	// effective parameters for such a policy yet
+	// (enable-independent-bundle-authoring task 3.3), so it rejects the
+	// policy instead of delivering it without them.
+	GenericParameters bool `json:"genericParameters,omitempty"`
 }
 
 // Bundle is the metadata of one available, pinned bundle.
@@ -59,6 +66,11 @@ type Bundle struct {
 	// states it (verified OCI content). Provider selection runs only for
 	// such content.
 	Provider string `json:"provider,omitempty"`
+	// Baselines are the named baselines of content that declares them
+	// (bundle format v2), each with the policies it maps. Empty for content
+	// without named baselines (format v1, LocalContent). SelectBaseline
+	// applies a profile's spec.baseline to them.
+	Baselines []BundleBaseline `json:"baselines,omitempty"`
 }
 
 // Ref is the bundle's resolution identity: its name and digest together.
@@ -227,6 +239,13 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 		fail(ReasonContentUnavailable, p.Name, "", "bundle %s@%s is not available", p.Spec.Bundle.Name, p.Spec.Bundle.Digest)
 		return br
 	}
+	// The profile's baseline selection: an invalid selection resolves no
+	// policy, and under a valid one only mapped policies are selectable.
+	baseline := ProfileBaseline(p, bundle)
+	if baseline.Problem != "" {
+		fail(ReasonInvalidConfiguration, p.Name, "", "%s", baseline.Problem)
+		return br
+	}
 	meta := make(map[string]BundlePolicy, len(bundle.Policies))
 	for _, bp := range bundle.Policies {
 		meta[bp.Name] = bp
@@ -247,7 +266,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 	if selecting {
 		req := SelectionRequest{Provider: bundle.Provider, Mode: b.Spec.Mode}
 		for _, pol := range p.Spec.Policies {
-			if bp, known := meta[pol.Name]; known && bp.Scope == ScopeNamespaced {
+			if bp, known := meta[pol.Name]; known && bp.Scope == ScopeNamespaced && baseline.Unmapped(pol.Name) == "" {
 				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.Parameters,
 					Exceptions: pol.Exceptions.Eligibility})
 			}
@@ -280,6 +299,12 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			continue
 		case scope != ScopeNamespaced:
 			fail(ReasonUnsupportedScope, p.Name, pol.Name, "policy %q has %s scope; namespace targeting supports only namespaced workload resources", pol.Name, scope)
+			continue
+		case baseline.Unmapped(pol.Name) != "":
+			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%s", baseline.Unmapped(pol.Name))
+			continue
+		case bp.GenericParameters:
+			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%s", GenericParametersUnresolved(pol.Name))
 			continue
 		case selecting && len(checkErrs[pol.Name]) > 0:
 			for _, e := range checkErrs[pol.Name] {

@@ -76,6 +76,16 @@ The status at `main` `ba24f66`:
   owner allows this one time, for this transition only. 0.6.0 and earlier
   cannot read the new packages and bundles. A rollback to 0.6.0 is not
   supported while new-format configuration is active.
+- Task 3.2 (interim part) makes the runtime read format v2 content and adds
+  `ComplianceProfile.spec.baseline` in `compliance.erenius.io/v1alpha1`. Format
+  v2 content needs an explicit, valid baseline. Format v1 content refuses a
+  baseline and resolves a profile without one as before. During this
+  transition, the CRD schema does not make `spec.baseline` necessary. No
+  release may contain this interim contract. Task 6.1 must make the schema
+  strict, migrate the official and vendored content, the examples and the
+  tests, and remove the targeting of format v1 content. Keep #559 blocked
+  until this transition and its acceptance checks are complete. The reading
+  and the replay of historical packages are a separate subject.
 - `main` at `ba24f66` writes the typed image-source parameters of #695 into
   Kyverno capture payload 3. After #733, `main` writes them into payload 4
   and never into payload 3. Payload 4 has a provisional shape. Task 4.3 sets

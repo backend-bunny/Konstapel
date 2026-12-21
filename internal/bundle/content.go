@@ -170,6 +170,10 @@ func requiredLocal(v any, key string, out *[]string) {
 }
 
 // ValidateContent checks that the unpacked payload's declarative content is
+// internally consistent and agrees with the descriptor (format v2: see the
+// end of this comment).
+//
+// For format v1 content, it checks that the payload's declarative content is
 // internally consistent and agrees with the descriptor. It reads only the
 // payload: no network or registry access. It does not re-verify file digests
 // (VerifyPayload does) and never applies or runs any packaged content.
@@ -188,6 +192,14 @@ func requiredLocal(v any, key string, out *[]string) {
 // prototype validation, under the validation component titled with the
 // contract's provider name); the descriptor's logical checks equal the mapped
 // rules; and every policy document is named as the descriptor says.
+//
+// For format v2 content the policy checks are the same (plus the reserved
+// params variable and single-validation policies). Each OSCAL document has
+// unique keys and states its declared version; the packaged OSCAL schemas,
+// the archive-local import rule and the fixed NIST closure do not apply.
+// Instead the named baselines are verified (resolution records, resolved
+// catalogs, closure bytes and mappings) by the verifier that
+// internal/bundle/baselinecheck registers; without it, v2 content is refused.
 func ValidateContent(d *Descriptor, payload fs.FS) error {
 	return validateContent(d, payload, "")
 }
@@ -221,9 +233,16 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 	var errs []error
 	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 
+	v2 := d.Format == FormatV2
+
 	// Schemas: pinned, self-contained, and one per declared OSCAL version.
+	// Format v2 content proves its OSCAL closure through its baselines
+	// instead (verifyBaselines).
 	checkedSchema := map[string]bool{}
 	for _, o := range d.OSCAL {
+		if v2 {
+			break
+		}
 		sp := schemaPath(o.Version)
 		if !exists(sp) {
 			fail("oscal %s declares version %s but %s is not in the archive", o.Path, o.Version, sp)
@@ -268,6 +287,12 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 			if got != o.Version {
 				fail("%s: document says oscal-version %q but the descriptor declares %q", o.Path, got, o.Version)
 			}
+			if v2 {
+				// Imports and sources of a v2 closure (locked https
+				// imports included) are checked against the resolution
+				// records by verifyBaselines.
+				continue
+			}
 			if root == "component-definition" {
 				componentDefs = append(componentDefs, o.Path)
 				if o.Version != authoredOSCAL {
@@ -290,7 +315,7 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 			}
 		}
 	}
-	if len(componentDefs) == 0 {
+	if len(componentDefs) == 0 && !v2 {
 		fail("oscal must declare a component definition")
 	}
 
@@ -364,6 +389,12 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 		return errors.Join(errs...)
 	}
 
+	if v2 {
+		// The named baselines replace the fixed NIST closure: resolution
+		// records, resolved catalogs and mappings.
+		return verifyBaselines(d, payload)
+	}
+
 	// Reference closure and Moderate membership through the existing validation.
 	if root == "" {
 		dir, cleanup, err := materialize(payload)
@@ -390,6 +421,26 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// baselineVerifier verifies the named baselines of format v2 content. The
+// package internal/bundle/baselinecheck registers it (SetBaselineVerifier);
+// it cannot be called from here directly because that package imports this
+// one.
+var baselineVerifier func(d *Descriptor, payload fs.FS) error
+
+// SetBaselineVerifier registers the verifier of format v2 baselines. Only
+// internal/bundle/baselinecheck calls it, from its init function.
+func SetBaselineVerifier(f func(d *Descriptor, payload fs.FS) error) { baselineVerifier = f }
+
+// verifyBaselines verifies the baselines of format v2 content. It fails
+// closed: a program that does not link the verifier refuses v2 content
+// instead of accepting it without its baselines.
+func verifyBaselines(d *Descriptor, payload fs.FS) error {
+	if baselineVerifier == nil {
+		return fmt.Errorf("format %s content needs the baseline verifier (internal/bundle/baselinecheck), which this program does not link", FormatV2)
+	}
+	return baselineVerifier(d, payload)
 }
 
 // denyLoader refuses every external load: parameter schemas must be

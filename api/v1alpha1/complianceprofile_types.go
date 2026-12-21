@@ -75,6 +75,23 @@ type ComplianceProfileSpec struct {
 	// +required
 	Bundle BundleReference `json:"bundle"`
 
+	// baseline names one named baseline of the pinned bundle, for example
+	// "ccm-v4". Content with named baselines (bundle format v2) requires it:
+	// the profile then assesses only that baseline, and each selected policy
+	// must have a mapping in it. Konstapel never chooses a baseline. Content
+	// without named baselines (bundle format v1 and the built-in vendored
+	// content) refuses it.
+	//
+	// The field is optional in the schema only during the 0.7.0 transition
+	// (enable-independent-bundle-authoring): it becomes required when
+	// official and vendored content declare baselines. No release ships the
+	// optional form.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`
+	Baseline string `json:"baseline,omitempty"`
+
 	// policies lists the selected logical policies.
 	// +required
 	// +listType=map
@@ -103,6 +120,7 @@ type ComplianceProfileStatus struct {
 // +kubebuilder:resource:scope=Cluster,shortName=cprofile
 // +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Bundle",type=string,JSONPath=`.spec.bundle.name`
+// +kubebuilder:printcolumn:name="Baseline",type=string,JSONPath=`.spec.baseline`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 type ComplianceProfile struct {
 	metav1.TypeMeta   `json:",inline"`

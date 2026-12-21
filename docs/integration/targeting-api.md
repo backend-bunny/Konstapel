@@ -119,6 +119,37 @@ change the profile
 controller checks that policy names exist in that content after the content
 resolves.
 
+**A profile selects one baseline.** `spec.baseline` names one named baseline of
+the pinned content, for example `ccm-v4`. Content in bundle format v2 declares
+named baselines ([Named baselines](../policy-bundles.md#named-baselines)). For
+this content, `spec.baseline` is necessary. Konstapel does not select a baseline
+for the profile.
+
+A missing or unknown baseline gives `InvalidConfiguration` for the profile and
+for each binding, and the binding applies no policy. Each selected policy must
+have a mapping in the selected baseline. A policy without a mapping gives
+`InvalidConfiguration` for that policy. Konstapel does not remove the policy,
+and it does not use a different baseline. To assess a different baseline, use a
+second ComplianceProfile.
+
+The selection of a baseline does not change the namespaces of a binding, and it
+does not give exception eligibility. A change of `spec.baseline` is a change of
+the profile. Thus each contribution gets a new revision, and the engine policies
+get new names.
+
+> **Status.** Partial. During the 0.7.0 transition, `spec.baseline` is optional
+> in the CRD schema. Content in bundle format v1 and the vendored content have
+> no named baselines. A profile of this content must not set `spec.baseline`,
+> and it resolves as before. No release contains the optional form.
+
+> **Planned.** Task 6.1 of `enable-independent-bundle-authoring` makes
+> `spec.baseline` necessary in the schema. It gives named baselines to the
+> official and vendored content, and it stops the targeting of format v1
+> content. The controller cannot assess format v2 content yet (task 4.3). It
+> does not calculate the effective parameters of a format v2 policy with a
+> parameter schema yet (task 3.3), and it reports `InvalidConfiguration` for
+> this policy.
+
 ## Who controls scope
 
 Bindings select namespaces by label. Therefore, whoever can change the labels of

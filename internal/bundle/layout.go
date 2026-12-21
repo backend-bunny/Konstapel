@@ -115,6 +115,9 @@ func VerifyLayout(dir string) (*Descriptor, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if err := CheckManifestFormat(manifest, d); err != nil {
+		return nil, "", err
+	}
 	if err := d.VerifyPayload(payload); err != nil {
 		return nil, "", err
 	}

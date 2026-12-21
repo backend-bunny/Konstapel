@@ -61,9 +61,8 @@ type PolicySource struct {
 	// the contract, Render renders the effective parameters as
 	// variables.params (parameters.RenderPolicy) and never typed
 	// parameters; ParameterSchema is then a schema of the contract, and nil
-	// means the policy accepts no parameters. No content source sets it
-	// yet: the runtime refuses format v2 descriptors until
-	// enable-independent-bundle-authoring task 3.2.
+	// means the policy accepts no parameters. OCIContent sets it for
+	// format v2 content; LocalContent never does.
 	ParameterContract string
 	// Resources are the resources a reporting-only check definition expects
 	// evidence for, from verified content: the host derives a run's

@@ -140,7 +140,9 @@ func requireSpecScenario(t *testing.T, file, scenario string) {
 	t.Helper()
 	for _, spec := range []string{
 		"../../openspec/specs/compliance-targeting/spec.md",
-		"../../openspec/specs/compliance-targeting/spec.md",
+		// Scenarios of an active change's delta, until its archive moves
+		// them into the main spec.
+		"../../openspec/changes/enable-independent-bundle-authoring/specs/compliance-targeting/spec.md",
 	} {
 		raw, err := os.ReadFile(spec)
 		if err == nil && bytes.Contains(raw, []byte("#### Scenario: "+scenario+"\n")) {

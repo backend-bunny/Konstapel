@@ -1,0 +1,14 @@
+# Scenario: An administrator configures a binding (the profile selects one named baseline)
+# Content with named baselines (bundle format v2) requires spec.baseline.
+# Content without them (format v1) refuses it.
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata:
+  name: labels-ccm
+spec:
+  bundle:
+    name: acme-labels
+    digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+  baseline: ccm-v4
+  policies:
+    - name: require-team-label

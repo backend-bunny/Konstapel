@@ -79,7 +79,7 @@ func TestDescriptorRejections(t *testing.T) {
 		mutate func(*Descriptor)
 		want   string
 	}{
-		"unsupported format":     {func(d *Descriptor) { d.Format = "konstapel.policy.bundle/v2" }, "unsupported format"},
+		"unsupported format":     {func(d *Descriptor) { d.Format = "konstapel.policy.bundle/v3" }, "unsupported format"},
 		"bad name":               {func(d *Descriptor) { d.Name = "Not_A_Label" }, "DNS label"},
 		"bad version":            {func(d *Descriptor) { d.Version = "1.2" }, "SemVer"},
 		"short revision":         {func(d *Descriptor) { d.Source.Revision = "main" }, "40-character"},

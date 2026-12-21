@@ -23,9 +23,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/importlock"
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve"
 )
@@ -51,13 +51,6 @@ type Built struct {
 	Name    string
 	Catalog []byte
 	Record  []byte
-}
-
-// ProviderName is the title of the validation component of a contract:
-// the part of compatibility.provider before "/".
-func ProviderName(contract string) string {
-	name, _, _ := strings.Cut(contract, "/")
-	return name
 }
 
 // Build resolves every baseline of the project at dir offline and
@@ -96,7 +89,11 @@ func Build(ctx context.Context, dir string, def *bundle.ProjectDefinition, resol
 		if err != nil {
 			return nil, fmt.Errorf("baseline %s: %w", b.Name, err)
 		}
-		record, ix, err := newRecord(b.Name, b.Profile, res, urls, read)
+		record, err := newRecord(b.Name, b.Profile, res, urls, read)
+		if err != nil {
+			return nil, err
+		}
+		mb, err := baselinecheck.NewMappedBaseline(record, res.Catalog, read, b.Mappings)
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +102,7 @@ func Build(ctx context.Context, dir string, def *bundle.ProjectDefinition, resol
 			return nil, fmt.Errorf("baseline %s: %w", b.Name, err)
 		}
 		results = append(results, Result{Name: b.Name, Profile: b.Profile, MappingPaths: b.Mappings, Catalog: res.Catalog, Record: enc})
-		mapped = append(mapped, MappedBaseline{Record: record, catalog: ix, Mappings: b.Mappings})
+		mapped = append(mapped, mb)
 	}
 
 	in := MappingInput{
@@ -141,45 +138,15 @@ func Build(ctx context.Context, dir string, def *bundle.ProjectDefinition, resol
 	return results, nil
 }
 
-// newRecord builds the resolution record of one resolved profile and
-// checks it against the source bytes, as a reader does.
-func newRecord(name, profile string, res oscalresolve.Result, urls map[string]string, read ReadFunc) (*Record, *catalogIndex, error) {
-	resolved, err := parseCatalog(res.Catalog)
-	if err != nil {
-		return nil, nil, fmt.Errorf("baseline %s: resolved catalog: %w", name, err)
-	}
-	r := &Record{
-		Format:   bundle.ResolutionFormatV1,
-		Baseline: name,
-		Profile:  profile,
-		Resolver: Resolver{Name: res.Toolchain.Name, Version: res.Toolchain.Version, Library: res.Toolchain.Library},
-		Catalog:  Catalog{UUID: resolved.uuid, Size: int64(len(res.Catalog)), SHA256: digest(res.Catalog)},
-	}
-	catalogs := map[string]*catalogIndex{}
+// newRecord builds the resolution record of one resolved profile
+// (baselinecheck.NewRecord).
+func newRecord(name, profile string, res oscalresolve.Result, urls map[string]string, read ReadFunc) (*Record, error) {
+	sources := make([]baselinecheck.Source, 0, len(res.Documents))
 	for _, d := range res.Documents {
-		r.Sources = append(r.Sources, Source{Path: d.Path, Model: d.Model, Size: d.Size, SHA256: d.SHA256, URL: urls[d.Path]})
-		if d.Model != "catalog" {
-			continue
-		}
-		raw, err := read(d.Path)
-		if err != nil {
-			return nil, nil, fmt.Errorf("baseline %s: source %s: %w", name, d.Path, err)
-		}
-		if digest(raw) != d.SHA256 {
-			return nil, nil, fmt.Errorf("baseline %s: source %s changed during the build", name, d.Path)
-		}
-		if catalogs[d.Path], err = parseCatalog(raw); err != nil {
-			return nil, nil, fmt.Errorf("baseline %s: source catalog %s: %w", name, d.Path, err)
-		}
+		sources = append(sources, baselinecheck.Source{Path: d.Path, Model: d.Model, Size: d.Size, SHA256: d.SHA256, URL: urls[d.Path]})
 	}
-	if r.Controls, err = attribute(name, resolved, r.Sources, catalogs); err != nil {
-		return nil, nil, err
-	}
-	ix, err := r.Check(res.Catalog, read)
-	if err != nil {
-		return nil, nil, err
-	}
-	return r, ix, nil
+	resolver := baselinecheck.Resolver{Name: res.Toolchain.Name, Version: res.Toolchain.Version, Library: res.Toolchain.Library}
+	return baselinecheck.NewRecord(name, profile, res.Catalog, resolver, sources, read)
 }
 
 // Verify is the native validator of built baselines: it checks each

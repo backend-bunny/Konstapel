@@ -1,4 +1,4 @@
-package baseline
+package baselinecheck
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
-	"github.com/backend-bunny/Konstapel/internal/bundle/importlock"
+	"github.com/backend-bunny/Konstapel/internal/bundle/importref"
 )
 
 // MaxRecordBytes bounds a resolution record before it is decoded.
@@ -98,8 +98,8 @@ func closurePath(p string) error {
 	if p == "" || path.IsAbs(p) || path.Clean(p) != p || strings.Contains(p, `\`) || p == ".." || strings.HasPrefix(p, "../") {
 		return fmt.Errorf("path %q must be a clean relative path", p)
 	}
-	if !strings.HasPrefix(p, importlock.OSCALDir) || path.Ext(p) != ".json" {
-		return fmt.Errorf("path %q must be a .json document under %s", p, importlock.OSCALDir)
+	if !strings.HasPrefix(p, importref.OSCALDir) || path.Ext(p) != ".json" {
+		return fmt.Errorf("path %q must be a .json document under %s", p, importref.OSCALDir)
 	}
 	return nil
 }
@@ -183,16 +183,16 @@ func (r *Record) Validate() error {
 		if !hex64.MatchString(s.SHA256) {
 			fail("%s: sha256 must be 64 lowercase hex characters", at)
 		}
-		imported := strings.HasPrefix(s.Path, importlock.ImportsDir)
+		imported := strings.HasPrefix(s.Path, importref.ImportsDir)
 		switch {
 		case imported && s.URL == "":
 			fail("%s: %s is a locked copy and needs its url", at, s.Path)
 		case !imported && s.URL != "":
 			fail("%s: %s is an authored document and has no url", at, s.Path)
 		case s.URL != "":
-			if u, err := importlock.CheckURL(s.URL); err != nil {
+			if u, err := importref.CheckURL(s.URL); err != nil {
 				fail("%s: %v", at, err)
-			} else if importlock.LocalPath(u) != s.Path {
+			} else if importref.LocalPath(u) != s.Path {
 				fail("%s: %s is not the local copy of %s", at, s.Path, s.URL)
 			}
 		}
@@ -305,6 +305,57 @@ func (r *Record) Check(catalog []byte, read ReadFunc) (*catalogIndex, error) {
 		return nil, fmt.Errorf("baseline %s: the recorded controls and their sources are not those of the resolved catalog", r.Baseline)
 	}
 	return resolved, nil
+}
+
+// NewRecord builds the resolution record of one resolved profile from the
+// resolved catalog, the resolver identity and the closure documents of
+// the resolution (path, model, size, SHA-256 and, for a locked copy, its
+// URL). It attributes each resolved control to the source catalog that
+// defines it and then checks the record against the source bytes, as a
+// reader does (Record.Check).
+func NewRecord(name, profile string, catalog []byte, resolver Resolver, sources []Source, read ReadFunc) (*Record, error) {
+	resolved, err := parseCatalog(catalog)
+	if err != nil {
+		return nil, fmt.Errorf("baseline %s: resolved catalog: %w", name, err)
+	}
+	r := &Record{
+		Format:   bundle.ResolutionFormatV1,
+		Baseline: name,
+		Profile:  profile,
+		Resolver: resolver,
+		Sources:  sources,
+		Catalog:  Catalog{UUID: resolved.uuid, Size: int64(len(catalog)), SHA256: digest(catalog)},
+	}
+	catalogs := map[string]*catalogIndex{}
+	for _, s := range sources {
+		if s.Model != "catalog" {
+			continue
+		}
+		raw, err := read(s.Path)
+		if err != nil {
+			return nil, fmt.Errorf("baseline %s: source %s: %w", name, s.Path, err)
+		}
+		if digest(raw) != s.SHA256 {
+			return nil, fmt.Errorf("baseline %s: source %s changed during the build", name, s.Path)
+		}
+		if catalogs[s.Path], err = parseCatalog(raw); err != nil {
+			return nil, fmt.Errorf("baseline %s: source catalog %s: %w", name, s.Path, err)
+		}
+	}
+	if r.Controls, err = attribute(name, resolved, r.Sources, catalogs); err != nil {
+		return nil, err
+	}
+	if _, err := r.Check(catalog, read); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// ProviderName is the title of the validation component of a contract:
+// the part of compatibility.provider before "/".
+func ProviderName(contract string) string {
+	name, _, _ := strings.Cut(contract, "/")
+	return name
 }
 
 // parseCatalog decodes and indexes a catalog document.

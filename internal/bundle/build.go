@@ -225,6 +225,9 @@ func (a *Archive) verify() error {
 	if err != nil {
 		return err
 	}
+	if err := CheckManifestFormat(a.Manifest, got); err != nil {
+		return err
+	}
 	return got.VerifyPayload(payload)
 }
 

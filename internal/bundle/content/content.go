@@ -33,6 +33,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/cache"
 	"github.com/backend-bunny/Konstapel/internal/bundle/resolve"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
@@ -74,7 +75,16 @@ type OCIContent struct {
 	cfg  Config
 	seq  atomic.Uint64
 	hook func(point string) // test hook
+
+	// baselines memoizes the verified baselines of format v2 content by
+	// OCI digest: they are a function of the immutable bytes, and their
+	// verification reads every closure document.
+	mu        sync.Mutex
+	baselines map[string][]targeting.BundleBaseline
 }
+
+// maxMemoBaselines bounds the baseline memo; it is cleared when full.
+const maxMemoBaselines = 64
 
 var _ targeting.ContentSource = (*OCIContent)(nil)
 
@@ -181,6 +191,12 @@ func (o *OCIContent) Freeze(ctx context.Context, ref v1alpha1.BundleReference, d
 		return nil, unavailable("the cached layer is not intact", err)
 	}
 	d := entry.Descriptor
+	if d.Format != bundle.FormatV1 {
+		// A frozen copy of format v2 content needs frozenVersion 2 with its
+		// baseline closure (enable-independent-bundle-authoring task 4.3).
+		return nil, contentError(targeting.ContentErrorIncompatible, nil,
+			fmt.Sprintf("%s@%s: this controller cannot assess format %s content yet; only targeting reads it", ref.Name, ref.Digest, d.Format))
+	}
 	id := bundle.FrozenIdentity{
 		FrozenVersion: bundle.FrozenVersion, Name: d.Name, Version: d.Version, Source: d.Source,
 		Digests:       bundle.Digests{Revision: d.Source.Revision, Content: d.ContentDigest(), Archive: entry.LayerDigest, OCI: entry.Digest},
@@ -231,6 +247,13 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 		Bundle:   targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Policies: []targeting.BundlePolicy{}, Provider: d.Compatibility.Provider},
 		Policies: make(map[string]targeting.PolicySource, len(d.Policies)),
 	}
+	if d.Format == bundle.FormatV2 {
+		bls, err := o.verifiedBaselines(ref, d, payload)
+		if err != nil {
+			return nil, err
+		}
+		c.Bundle.Baselines = bls
+	}
 	for _, p := range d.Policies {
 		raw, f, err := readFile(p.Path, bundle.RolePolicy)
 		if err != nil {
@@ -247,7 +270,7 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 		if apiVersion != "" && kindName != "" {
 			kind = apiVersion + "/" + kindName
 		}
-		src := targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + f.SHA256, ParametersValidated: true}
+		src := targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + f.SHA256, ParametersValidated: true, ParameterContract: d.ParameterContract}
 		var scope targeting.PolicyScope
 		var typed []targeting.TypedParameter
 		if d.Compatibility.Provider == bundle.EngineContract {
@@ -258,8 +281,12 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 			// Typed parameters the renderer implements. A malformed
 			// declaration, or one whose policy does not carry exactly the
 			// matching parameter schema, makes the content unreadable: the
-			// schema and the typed validation must never disagree.
-			if typed, err = targeting.PolicyParameterTypes(m); err != nil {
+			// schema and the typed validation must never disagree. Content
+			// under the generic parameter contract has none (content
+			// validation refuses the typed annotations there).
+			if d.ParameterContract != "" {
+				typed = nil
+			} else if typed, err = targeting.PolicyParameterTypes(m); err != nil {
 				return nil, contentError(targeting.ContentErrorMalformed, nil,
 					fmt.Sprintf("%s@%s: policy %s at %s: %v", ref.Name, ref.Digest, p.Name, p.Path, err))
 			}
@@ -291,10 +318,40 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 		// Parameters is true only for typed parameters, which the renderer
 		// renders; parameters of any other policy are rejected, never
 		// dropped (see ValidateParameters).
-		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope, Kind: kind, Parameters: len(typed) > 0, ParameterTypes: typed})
+		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope, Kind: kind, Parameters: len(typed) > 0, ParameterTypes: typed,
+			GenericParameters: d.ParameterContract != "" && len(src.ParameterSchema) > 0})
 		c.Policies[p.Name] = src
 	}
 	return c, nil
+}
+
+// verifiedBaselines returns the named baselines of format v2 content with
+// the policies each maps (baselinecheck.CheckContent), in descriptor order. The
+// cache verified them when it admitted the content; this verifies them
+// again from the same bytes once per digest, so targeting never selects a
+// baseline that does not verify.
+func (o *OCIContent) verifiedBaselines(ref v1alpha1.BundleReference, d *bundle.Descriptor, payload fs.FS) ([]targeting.BundleBaseline, error) {
+	o.mu.Lock()
+	memo, ok := o.baselines[ref.Digest]
+	o.mu.Unlock()
+	if !ok {
+		mapped, err := baselinecheck.CheckContent(d, payload)
+		if err != nil {
+			return nil, contentError(targeting.ContentErrorMalformed, nil,
+				fmt.Sprintf("%s@%s: baselines: %v", ref.Name, ref.Digest, err))
+		}
+		for _, b := range d.Baselines {
+			memo = append(memo, targeting.BundleBaseline{Name: b.Name, Policies: mapped[b.Name]})
+		}
+		o.mu.Lock()
+		if o.baselines == nil || len(o.baselines) >= maxMemoBaselines {
+			o.baselines = map[string][]targeting.BundleBaseline{}
+		}
+		o.baselines[ref.Digest] = memo
+		o.mu.Unlock()
+	}
+	b := targeting.Bundle{Baselines: memo}
+	return b.Clone().Baselines, nil
 }
 
 // Pin keeps a resolved bundle in the cache for a long-lived holder

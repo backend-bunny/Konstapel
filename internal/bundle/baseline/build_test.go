@@ -137,8 +137,7 @@ func TestBuildNamedBaselines(t *testing.T) {
 
 	// The org catalog is the reviewed catalog of the adapter, with the
 	// source-profile link at the project path.
-	f := newFixture(t)
-	if want := expectedResult(t, "profile-org.json", f.files).Catalog; !bytes.Equal(normalizeUUID(t, results[0].Catalog), normalizeUUID(t, want)) {
+	if want := expectedCatalog(t, "profile-org.json"); !bytes.Equal(normalizeUUID(t, results[0].Catalog), normalizeUUID(t, want)) {
 		t.Fatalf("org catalog differs from the expected catalog:\n%s", results[0].Catalog)
 	}
 	org, err := ParseRecord(results[0].Record)
