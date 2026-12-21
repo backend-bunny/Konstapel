@@ -711,3 +711,66 @@ func TestDevboxPinsTheSupportedVersion(t *testing.T) {
 		t.Fatal("devbox.json must install nix/oscal-cli and require it in tests")
 	}
 }
+
+// TestLoadClosureLockSeams checks the seams of the import lock (package
+// importlock): references in a locked copy are relative to its source URL,
+// pinned digests are checked, a local copy belongs to one link, and a Fetch
+// failure stops a back-matter import.
+func TestLoadClosureLockSeams(t *testing.T) {
+	const base = "https://oscal.example/content/main/json/"
+	root := writeClosure(t, map[string]string{
+		"p.json": profileJSON(`[{"href":"`+base+`profile.json","include-all":{}}]`, ""),
+		// The locked profile names its catalog relative to its own URL.
+		"imports/profile.json": profileJSON(`[{"href":"../json/catalog.json","include-all":{}}]`, ""),
+		"imports/catalog.json": tinyCatalog,
+		"json/catalog.json":    `{"catalog":{}}`, // a local file with the relative name is not used
+	})
+	links := map[string]string{base + "profile.json": "imports/profile.json", base + "catalog.json": "imports/catalog.json"}
+	cl, err := LoadClosure(Request{Root: root, Profile: "p.json", Links: links})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cl.Documents) != 3 || cl.Documents[0].Path != "imports/catalog.json" || len(cl.Links) != 2 {
+		t.Fatalf("closure %+v", cl)
+	}
+	sum := cl.Documents[0].SHA256
+	if cl.Documents[0].Size != int64(len(tinyCatalog)) {
+		t.Fatalf("size %d", cl.Documents[0].Size)
+	}
+
+	_, err = LoadClosure(Request{Root: root, Profile: "p.json", Links: links, Digests: map[string]string{"imports/catalog.json": strings.Repeat("0", 64)}})
+	if err == nil || !strings.Contains(err.Error(), "the import lock pins") {
+		t.Fatalf("digest mismatch: %v", err)
+	}
+	if _, err := LoadClosure(Request{Root: root, Profile: "p.json", Links: links, Digests: map[string]string{"imports/catalog.json": sum}}); err != nil {
+		t.Fatal(err)
+	}
+	shared := map[string]string{base + "profile.json": "imports/profile.json", base + "catalog.json": "imports/profile.json"}
+	if _, err := LoadClosure(Request{Root: root, Profile: "p.json", Links: shared}); err == nil || !strings.Contains(err.Error(), "have the same local copy") {
+		t.Fatalf("shared copy: %v", err)
+	}
+
+	// CollectClosure offers only JSON rlinks and stops at a Fetch error.
+	bm := writeClosure(t, map[string]string{"p.json": profileJSON(`[{"href":"#5f0d6b8e-3c1a-4c55-9a3e-0a1b2c3d4e97","include-all":{}}]`,
+		`,"back-matter":{"resources":[{"uuid":"5f0d6b8e-3c1a-4c55-9a3e-0a1b2c3d4e97","rlinks":[`+
+			`{"href":"https://oscal.example/c.xml","media-type":"application/oscal.catalog+xml"},`+
+			`{"href":"https://oscal.example/c.yaml"},`+
+			`{"href":"https://oscal.example/c.json","media-type":"application/oscal.catalog+json"},`+
+			`{"href":"https://oscal.example/d.json"}]}]}`)})
+	var asked []string
+	cl, err = CollectClosure(Request{Root: bm, Profile: "p.json"}, func(ref string) (string, []byte, error) {
+		asked = append(asked, ref)
+		return "imports/c.json", []byte(tinyCatalog), nil
+	})
+	if err != nil || !slices.Equal(asked, []string{"https://oscal.example/c.json"}) || cl.Links["https://oscal.example/c.json"] != "imports/c.json" {
+		t.Fatalf("asked %v, closure %+v, %v", asked, cl, err)
+	}
+	asked = nil
+	_, err = CollectClosure(Request{Root: bm, Profile: "p.json"}, func(ref string) (string, []byte, error) {
+		asked = append(asked, ref)
+		return "", nil, errors.New("HTTP 500")
+	})
+	if err == nil || !strings.Contains(err.Error(), "HTTP 500") || len(asked) != 1 {
+		t.Fatalf("asked %v, %v", asked, err)
+	}
+}

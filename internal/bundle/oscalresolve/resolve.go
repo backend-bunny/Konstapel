@@ -49,7 +49,7 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	cl, err := loadClosure(req)
+	cl, err := loadClosure(req, nil)
 	if err != nil {
 		return Result{}, err
 	}

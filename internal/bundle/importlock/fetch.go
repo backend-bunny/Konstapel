@@ -1,0 +1,243 @@
+package importlock
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve"
+)
+
+// Limits bound the lock operation. A zero field uses its DefaultLimits
+// value. Exceeding a limit is an error, never a truncation.
+type Limits struct {
+	// DocumentBytes bounds one fetched document, after content decoding.
+	DocumentBytes int64
+	// TotalBytes bounds all documents that one Update fetches.
+	TotalBytes int64
+	// Documents bounds the number of documents that one Update fetches.
+	Documents int
+	// Redirects bounds the redirects of one document.
+	Redirects int
+	// RequestTimeout bounds one document: every redirect and the body.
+	RequestTimeout time.Duration
+	// Timeout bounds one Update.
+	Timeout time.Duration
+}
+
+// DefaultLimits are the limits of the lock operation.
+func DefaultLimits() Limits {
+	return Limits{
+		DocumentBytes:  oscalresolve.MaxDocumentBytes,
+		TotalBytes:     256 << 20,
+		Documents:      oscalresolve.MaxDocuments,
+		Redirects:      5,
+		RequestTimeout: time.Minute,
+		Timeout:        10 * time.Minute,
+	}
+}
+
+func (l Limits) withDefaults() Limits {
+	d := DefaultLimits()
+	if l.DocumentBytes <= 0 || l.DocumentBytes > d.DocumentBytes {
+		l.DocumentBytes = d.DocumentBytes
+	}
+	if l.TotalBytes <= 0 {
+		l.TotalBytes = d.TotalBytes
+	}
+	if l.Documents <= 0 || l.Documents > d.Documents {
+		l.Documents = d.Documents
+	}
+	if l.Redirects <= 0 {
+		l.Redirects = d.Redirects
+	}
+	if l.RequestTimeout <= 0 {
+		l.RequestTimeout = d.RequestTimeout
+	}
+	if l.Timeout <= 0 {
+		l.Timeout = d.Timeout
+	}
+	return l
+}
+
+// Credential is an Authorization header value for one origin. It formats
+// as [REDACTED], so it does not appear in an error or a log.
+type Credential struct{ header string }
+
+// BearerToken is a credential that sends "Bearer <token>".
+func BearerToken(token string) Credential { return Credential{header: "Bearer " + token} }
+
+// AuthorizationHeader is a credential that sends value unchanged.
+func AuthorizationHeader(value string) Credential { return Credential{header: value} }
+
+func (Credential) String() string   { return "[REDACTED]" }
+func (Credential) GoString() string { return "[REDACTED]" }
+
+// Errors of a fetch. Each fetch error wraps one of them.
+var (
+	// ErrInsecure: a reference or a redirect is not https, or carries
+	// user information.
+	ErrInsecure = errors.New("insecure import reference")
+	// ErrLimit: a size, count, redirect or time limit was exceeded.
+	ErrLimit = errors.New("import limit exceeded")
+	// ErrStatus: the server did not return the document.
+	ErrStatus = errors.New("import not available")
+)
+
+// Fetcher fetches remote OSCAL documents for Update. It sends a credential
+// only to its own origin, and only on requests that stay on the origin of
+// the reference: after a redirect leaves that origin, no request of the
+// chain carries a credential, also when it returns. It follows only https
+// redirects. It uses no cookies.
+type Fetcher struct {
+	// Transport carries the TLS trust. Nil is a clone of
+	// http.DefaultTransport (system roots and the proxy environment). A
+	// transport that skips TLS verification is refused.
+	Transport http.RoundTripper
+	// Credentials maps an origin, "https://host" or "https://host:port",
+	// to its credential.
+	Credentials map[string]Credential
+	// Limits bound the operation. Zero fields use DefaultLimits.
+	Limits Limits
+}
+
+// origin is the scheme, the lowercase host and a port other than 443.
+func origin(u *url.URL) string {
+	o := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Hostname())
+	if p := u.Port(); p != "" && !(p == "443" && strings.EqualFold(u.Scheme, "https")) {
+		o += ":" + p
+	}
+	return o
+}
+
+func (f *Fetcher) credential(o string) (Credential, bool, error) {
+	for key, c := range f.Credentials {
+		u, err := url.Parse(key)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+			return Credential{}, false, fmt.Errorf("credential origin %q must be https://host or https://host:port", key)
+		}
+		if origin(u) == o {
+			return c, c.header != "", nil
+		}
+	}
+	return Credential{}, false, nil
+}
+
+func (f *Fetcher) client() (*http.Client, error) {
+	t := f.Transport
+	if t == nil {
+		t = http.DefaultTransport.(*http.Transport).Clone()
+	}
+	if ht, ok := t.(*http.Transport); ok && ht.TLSClientConfig != nil && ht.TLSClientConfig.InsecureSkipVerify {
+		return nil, errors.New("the import transport skips TLS verification")
+	}
+	return &http.Client{
+		Transport: t,
+		// Fetch follows each redirect itself, so that it decides the
+		// credential of every request.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
+}
+
+// Fetch returns the bytes of an https reference within the document limits.
+func (f *Fetcher) Fetch(ctx context.Context, ref string) ([]byte, error) {
+	limits := f.Limits.withDefaults()
+	u, err := CheckURL(ref)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInsecure, err)
+	}
+	client, err := f.client()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, limits.RequestTimeout)
+	defer cancel()
+	start := origin(u)
+	left := false
+	for hop := 0; ; hop++ {
+		if origin(u) != start {
+			left = true
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json")
+		if !left {
+			c, ok, err := f.credential(start)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				req.Header.Set("Authorization", c.header)
+			}
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			if ctx.Err() == context.DeadlineExceeded {
+				return nil, fmt.Errorf("%w: %s did not finish within %s", ErrLimit, u.Redacted(), limits.RequestTimeout)
+			}
+			return nil, fmt.Errorf("get %s: %w", u.Redacted(), unwrapURLError(err))
+		}
+		switch resp.StatusCode {
+		case http.StatusOK:
+			defer resp.Body.Close()
+			return readBody(ctx, resp, u, limits)
+		case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+			loc := resp.Header.Get("Location")
+			_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
+			resp.Body.Close()
+			if hop >= limits.Redirects {
+				return nil, fmt.Errorf("%w: %s: more than %d redirects", ErrLimit, ref, limits.Redirects)
+			}
+			if loc == "" {
+				return nil, fmt.Errorf("%w: %s: HTTP %d without a Location", ErrStatus, u.Redacted(), resp.StatusCode)
+			}
+			next, err := u.Parse(loc)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %s: invalid redirect: %v", ErrStatus, u.Redacted(), err)
+			}
+			next.Fragment, next.RawFragment = "", ""
+			if next.Scheme != "https" || next.User != nil || next.Hostname() == "" {
+				return nil, fmt.Errorf("%w: %s redirects to %s: only https redirects without user information are followed", ErrInsecure, u.Redacted(), next.Redacted())
+			}
+			u = next
+		default:
+			_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
+			resp.Body.Close()
+			return nil, fmt.Errorf("%w: %s: HTTP %d", ErrStatus, u.Redacted(), resp.StatusCode)
+		}
+	}
+}
+
+func readBody(ctx context.Context, resp *http.Response, u *url.URL, limits Limits) ([]byte, error) {
+	if resp.ContentLength > limits.DocumentBytes {
+		return nil, fmt.Errorf("%w: %s declares %d bytes, more than %d", ErrLimit, u.Redacted(), resp.ContentLength, limits.DocumentBytes)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limits.DocumentBytes+1))
+	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("%w: %s did not finish within %s", ErrLimit, u.Redacted(), limits.RequestTimeout)
+		}
+		return nil, fmt.Errorf("read %s: %w", u.Redacted(), err)
+	}
+	if int64(len(raw)) > limits.DocumentBytes {
+		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrLimit, u.Redacted(), limits.DocumentBytes)
+	}
+	return raw, nil
+}
+
+// unwrapURLError drops the *url.Error wrapper, whose message repeats the
+// URL that the caller already names.
+func unwrapURLError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
