@@ -38,7 +38,7 @@ import time
 BOT_LOGIN = "github-actions[bot]"
 # Branches that only the bot workflows write. Keep in step with the dispatch
 # steps of release-please.yml, lock-refresh.yml and nix-vendor-hash.yml.
-EXACT_BRANCHES = ("chore/image-lock-refresh", "chore/nix-vendor-hash")
+EXACT_BRANCHES = ("chore/image-lock-refresh", "chore/nix-vendor-hash", "exp/botpr-status-e2e")
 RELEASE_PREFIX = "release-please--branches--main--"
 WORKFLOW = ".github/workflows/test.yml"
 REQUIRED = ("checks", "acceptance")
