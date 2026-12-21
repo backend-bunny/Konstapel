@@ -30,8 +30,23 @@ if [[ $expected_go != "$module_go" || $actual_go != "go$expected_go" ]]; then
   echo "Go versions differ: Devbox=$expected_go go.mod=$module_go running=$actual_go" >&2
   exit 1
 fi
+# Devbox does not lock a repository flake (path:./nix/<name>#<attr>). Its own
+# flake.lock pins it: every input must be locked to a revision and a narHash.
+for pkg in $(jq -r '.packages[] | select(startswith("path:"))' devbox.json); do
+  if [[ ! $pkg =~ ^path:\./nix/([a-z0-9-]+)#[a-z0-9-]+$ ]]; then
+    echo "Devbox flake package must be path:./nix/<name>#<attr>: $pkg" >&2
+    exit 1
+  fi
+  flake_lock="nix/${BASH_REMATCH[1]}/flake.lock"
+  if ! jq -e '[.nodes | to_entries[] | select(.key != "root") | .value.locked]
+      | length > 0 and all(.[]; (.rev | test("^[0-9a-f]{40}$")) and (.narHash | startswith("sha256-")))' \
+      "$flake_lock" >/dev/null 2>&1; then
+    echo "$flake_lock must lock every input of $pkg to a revision and narHash" >&2
+    exit 1
+  fi
+done
 jq -e --slurpfile config devbox.json '
-  . as $lock | all($config[0].packages[];
+  . as $lock | all($config[0].packages[] | select(startswith("path:") | not);
     . as $pkg | (if ($pkg | startswith("github:"))
       then ($pkg | test("^github:[^/]+/[^/]+/[0-9a-f]{40}#[^#]+$"))
         and $lock.packages[$pkg].resolved == $pkg

@@ -33,10 +33,12 @@
     "nodejs@26.15.0",
     "yq-go@4.54.1",
     "bash-completion@2.18.0",
-    "zsh@5.9.2"
+    "zsh@5.9.2",
+    "path:./nix/oscal-cli#oscal-cli"
   ],
   "env": {
     "GOTOOLCHAIN": "local",
-    "KONSTAPEL_REQUIRE_SHELL_COMPLETION": "1"
+    "KONSTAPEL_REQUIRE_SHELL_COMPLETION": "1",
+    "KONSTAPEL_REQUIRE_OSCAL_RESOLVER": "1"
   }
 }
