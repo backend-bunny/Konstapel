@@ -1,0 +1,12 @@
+# Expected result with tests/require-labels/parameters.json: pass.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: labelled
+  labels:
+    team: platform
+    owner: alice
+spec:
+  containers:
+    - name: app
+      image: registry.example.com/app@sha256:0000000000000000000000000000000000000000000000000000000000000000

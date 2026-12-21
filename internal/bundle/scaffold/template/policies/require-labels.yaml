@@ -1,0 +1,50 @@
+# An example check. Replace it with your own check. Each policy is one
+# independently reported check: keep exactly one entry in spec.validations,
+# and write one policy for each check.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-labels
+  annotations:
+    policies.kyverno.io/title: Require workload labels
+    policies.kyverno.io/description: >-
+      Example check. Each workload has every label key of the parameter
+      "labels". When an entry lists allowedValues, the label has one of
+      these values.
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "replicationcontrollers"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+  variables:
+    # params holds the parameter values. Konstapel replaces this expression
+    # with the effective values of the profile, which the schema
+    # schemas/require-labels.json validates. Use variables.params in the
+    # expressions. Do not declare another variable for parameters.
+    - name: params
+      expression: "{}"
+    - name: labels
+      expression: "object.metadata.?labels.orValue({})"
+  validations:
+    - expression: >-
+        variables.params.labels.all(required,
+        required.key in variables.labels &&
+        (size(required.allowedValues) == 0 ||
+        variables.labels[required.key] in required.allowedValues))
+      message: >-
+        The workload does not have a required label, or a label has a value
+        that is not allowed.

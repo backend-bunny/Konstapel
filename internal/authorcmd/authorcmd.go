@@ -1,0 +1,181 @@
+// Package authorcmd holds the bundle authoring commands of the standalone
+// native CLI: "konstapel bundle ..." (enable-independent-bundle-authoring).
+//
+// Only cmd/konstapel links this package. The kubectl plugin
+// (cmd/kubectl-konstapel) and the runtime image (cmd/konstapel-service) do
+// not expose or contain the authoring commands; tests of both entry points
+// check their dependency closures and their command trees.
+//
+// The commands work in an independent project directory. They read no
+// Konstapel source file, start no service and use no cluster.
+package authorcmd
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+
+	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/scaffold"
+	"github.com/backend-bunny/Konstapel/internal/usercmd"
+)
+
+// Command is the name of the authoring command of the root tree.
+const Command = "bundle"
+
+// Short is its one-line description in the root help.
+const Short = "create and maintain a policy bundle project (standalone only)"
+
+const bundleUsage = `Usage: konstapel bundle <command> [flags]
+
+Create and maintain a policy bundle project in a directory of your own
+repository. These commands are only in the standalone konstapel program.
+
+Commands:
+  init  create a bundle project with example content
+
+Run "konstapel bundle <command> -h" for the flags of a command.
+`
+
+const initUsage = `Usage: konstapel bundle init --repository URL [flags] DIR
+
+Create a bundle project in DIR. DIR can exist. Init does not replace a file:
+when one of its files exists, it writes nothing and names the file.
+
+The project holds bundle.yaml, an example single-validation policy and its
+parameter schema, example test inputs and OSCAL documents. Supply your own
+OSCAL documents with --catalog, --profile and --component-definition. Init
+copies them unchanged into oscal/ and generates only the missing documents.
+
+A generated component definition maps the example check to no control. Its
+mapping is an unresolved placeholder. Supply the control, the statements and
+the rationale, then remove the placeholder. A distributable build refuses a
+project with an unresolved placeholder.
+
+Exit status:
+  0  the project was created
+  1  invalid flags, or the project was not created
+
+Flags:
+`
+
+// Bundle runs "konstapel bundle" with args, the arguments after "bundle",
+// and returns the exit status.
+func Bundle(_ context.Context, env usercmd.Env, args []string) int {
+	if len(args) == 0 {
+		fmt.Fprint(env.Stderr, bundleUsage)
+		return 1
+	}
+	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Fprint(env.Stdout, bundleUsage)
+		return 0
+	case "init":
+		return initCmd(env, args[1:])
+	}
+	fmt.Fprintf(env.Stderr, "konstapel bundle: unknown command %q\n\n%s", args[0], bundleUsage)
+	return 1
+}
+
+// files is a repeatable flag.
+type files []string
+
+func (f *files) String() string     { return strings.Join(*f, ",") }
+func (f *files) Set(v string) error { *f = append(*f, v); return nil }
+
+func initCmd(env usercmd.Env, args []string) int {
+	fs := flag.NewFlagSet("konstapel bundle init", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	name := fs.String("name", "", "bundle name, a DNS label (default: the base name of DIR)")
+	repo := fs.String("repository", "", "https URL of the source repository of the project (required)")
+	version := fs.String("version", scaffold.DefaultVersion, "SemVer of the first bundle version")
+	baseline := fs.String("baseline", scaffold.DefaultBaseline, "name of the baseline, a DNS label")
+	var catalogs, components files
+	fs.Var(&catalogs, "catalog", "existing OSCAL catalog JSON file to copy into oscal/ (repeatable)")
+	profile := fs.String("profile", "", "existing OSCAL profile JSON file to copy into oscal/; it becomes the baseline profile")
+	fs.Var(&components, "component-definition", "existing OSCAL component definition JSON file with your mappings to copy into oscal/ (repeatable)")
+	usage := func(w io.Writer) {
+		fmt.Fprint(w, initUsage)
+		fs.SetOutput(w)
+		fs.PrintDefaults()
+		fs.SetOutput(io.Discard)
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			usage(env.Stdout)
+			return 0
+		}
+		fmt.Fprintf(env.Stderr, "konstapel bundle init: %v\n\n", err)
+		usage(env.Stderr)
+		return 1
+	}
+	fail := func(format string, a ...any) int {
+		fmt.Fprintf(env.Stderr, "konstapel bundle init: "+format+"\n", a...)
+		return 1
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintf(env.Stderr, "konstapel bundle init: name exactly one project directory\n\n")
+		usage(env.Stderr)
+		return 1
+	}
+	dir := fs.Arg(0)
+	if *repo == "" {
+		return fail("--repository is required: the https URL of the repository of the project")
+	}
+	if *name == "" {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return fail("%v", err)
+		}
+		*name = filepath.Base(abs)
+	}
+	o := scaffold.Options{Name: *name, Repository: *repo, Version: *version, Baseline: *baseline}
+	for _, c := range catalogs {
+		d, err := scaffold.LocalDocument(c)
+		if err != nil {
+			return fail("--catalog: %v", err)
+		}
+		o.Catalogs = append(o.Catalogs, d)
+	}
+	if *profile != "" {
+		d, err := scaffold.LocalDocument(*profile)
+		if err != nil {
+			return fail("--profile: %v", err)
+		}
+		o.Profile = &d
+	}
+	for _, c := range components {
+		d, err := scaffold.LocalDocument(c)
+		if err != nil {
+			return fail("--component-definition: %v", err)
+		}
+		o.ComponentDefinitions = append(o.ComponentDefinitions, d)
+	}
+	plan, err := scaffold.Plan(o)
+	if err != nil {
+		return fail("%v", err)
+	}
+	if err := scaffold.Write(dir, plan); err != nil {
+		return fail("%v", err)
+	}
+	p, err := bundle.LoadProject(dir)
+	if err != nil {
+		return fail("the created project does not load: %v", err)
+	}
+	fmt.Fprintf(env.Stdout, "Created bundle project %s %s in %s:\n", o.Name, p.Definition.Version, dir)
+	for _, f := range plan {
+		note := ""
+		if f.Supplied {
+			note = " (copy of a supplied document)"
+		}
+		fmt.Fprintf(env.Stdout, "  %s%s\n", f.Path, note)
+	}
+	if err := p.CheckDistributable(); err != nil {
+		fmt.Fprintf(env.Stdout, "\nTo do before a distributable build: %v\n", err)
+	}
+	return 0
+}

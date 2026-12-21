@@ -215,6 +215,11 @@ func TestRootHelpAndUnknownCommandsStartNothing(t *testing.T) {
 		// nothing either.
 		{[]string{"completion", "bash"}, 0, "__start_konstapel", ""},
 		{[]string{"completion", "fish"}, 1, "", "konstapel completion: name one shell"},
+		// enable-independent-bundle-authoring task 1.3: the authoring
+		// commands are in the standalone tree.
+		{[]string{"-h"}, 0, "Bundle authoring commands:\n  bundle", ""},
+		{[]string{"bundle", "-h"}, 0, "init  create a bundle project", ""},
+		{[]string{"bundle", "bogus"}, 1, "", `konstapel bundle: unknown command "bogus"`},
 	} {
 		noOtherStartup(t)
 		var out, errOut bytes.Buffer

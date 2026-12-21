@@ -14,7 +14,7 @@ prototype and user commands.
 
 The controller excludes interactive CLI functionality. The image has no
 command tree, completion files, completion adapter, native CLI or kubectl
-plugin. Kubernetes libraries link Cobra into the controller through one
+plugin. It has no bundle authoring commands. Kubernetes libraries link Cobra into the controller through one
 reviewed path. The image test accepts Cobra only through that path. See the
 [service build boundary](development.md#service-build-boundary).
 

@@ -206,6 +206,7 @@ func TestCommandTree(t *testing.T) {
 	}{
 		{Options{}, []string{"evidence", "help", "preview", "replay", "status", "version"}},
 		{Options{Service: f.service()}, []string{"completion", "controller", "evidence", "generate", "help", "preview", "replay", "status", "version"}},
+		{Options{Service: f.service(), Authoring: (&fakeService{}).authoring()}, []string{"bundle", "completion", "controller", "evidence", "generate", "help", "preview", "replay", "status", "version"}},
 	} {
 		r := newRoot(usercmd.Env{}, tc.opts)
 		r.cmd.InitDefaultHelpCmd()
@@ -230,8 +231,8 @@ func TestCommandTree(t *testing.T) {
 }
 
 // TestPackageLinksNoServiceCode: the tree, which the plugin links, does not
-// depend on the service and prototype commands, the controller or the
-// manager startup.
+// depend on the service and prototype commands, the bundle authoring
+// commands, the controller or the manager startup.
 func TestPackageLinksNoServiceCode(t *testing.T) {
 	out, err := exec.Command("go", "list", "-deps", ".").Output()
 	if err != nil {
@@ -240,11 +241,82 @@ func TestPackageLinksNoServiceCode(t *testing.T) {
 	for _, dep := range strings.Fields(string(out)) {
 		for _, banned := range []string{
 			"/internal/servicecmd", "/internal/controller", "/internal/observability",
+			"/internal/authorcmd", "/internal/bundle/scaffold",
 			"controller-runtime/pkg/manager", "controller-runtime/pkg/leaderelection", "controller-runtime/pkg/metrics/server",
 		} {
 			if strings.HasSuffix(dep, banned) || strings.Contains(dep, banned+"/") {
 				t.Errorf("internal/cli depends on %s", dep)
 			}
 		}
+	}
+}
+
+func (f *fakeService) authoring() *Authoring {
+	return &Authoring{
+		Commands: []Command{{"bundle", "create and maintain a policy bundle project (standalone only)"}},
+		Run: func(_ context.Context, env usercmd.Env, args []string) int {
+			f.ran = append(f.ran, append([]string{}, args...))
+			return 7
+		},
+	}
+}
+
+// authoringHelp is the root help of the standalone program with the
+// authoring commands (enable-independent-bundle-authoring task 1.3).
+const authoringHelp = `Usage: konstapel <command> [flags]
+
+Commands:
+  preview     preview a change of a compliance configuration against a cluster
+  evidence    register, upload, download and show supporting evidence
+  replay      re-evaluate a retained package offline
+  status      show recorded binding and run status (read-only)
+  version     print the version
+  completion  print the Bash or Zsh completion script
+
+Bundle authoring commands:
+  bundle  create and maintain a policy bundle project (standalone only)
+
+Service and prototype commands:
+  controller  run the controller manager
+  generate    prototype: render the policy
+
+Run "konstapel <command> -h" for the flags of a command.
+`
+
+// TestAuthoringCommands: the standalone tree lists the authoring commands
+// in their own section and passes their arguments unchanged; without
+// Options.Authoring (the kubectl plugin) they are unknown commands and
+// never run.
+func TestAuthoringCommands(t *testing.T) {
+	svc, auth := &fakeService{}, &fakeService{}
+	opts := Options{Service: svc.service(), Authoring: auth.authoring()}
+	if got := execute("", opts, "-h"); got != (result{0, authoringHelp, ""}) {
+		t.Errorf("help %+v", got)
+	}
+	if got := execute("", opts, "bundle", "init", "--repository=https://x", "-h", "dir"); got.code != 7 || got.stdout != "" || got.stderr != "" {
+		t.Errorf("bundle: %+v", got)
+	}
+	if len(auth.ran) != 1 || !slices.Equal(auth.ran[0], []string{"bundle", "init", "--repository=https://x", "-h", "dir"}) || len(svc.ran) != 0 {
+		t.Errorf("ran authoring %q service %q", auth.ran, svc.ran)
+	}
+	for _, o := range []Options{{}, {Service: svc.service()}} {
+		name, help := "kubectl konstapel", pluginHelp
+		if o.Service != nil {
+			name, help = "", standaloneHelp
+		}
+		got := execute(name, o, "bundle", "init", "dir")
+		invocation := name
+		if invocation == "" {
+			invocation = "konstapel"
+		}
+		if got != (result{1, "", invocation + ": unknown command \"bundle\"\n\n" + help}) {
+			t.Errorf("without authoring: %+v", got)
+		}
+		if strings.Contains(help, "bundle") {
+			t.Error("the help without authoring lists bundle")
+		}
+	}
+	if len(auth.ran) != 1 || len(svc.ran) != 0 {
+		t.Errorf("an unknown bundle command ran %q %q", auth.ran, svc.ran)
 	}
 }

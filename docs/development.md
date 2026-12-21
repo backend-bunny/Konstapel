@@ -262,8 +262,11 @@ The first argument selects the command:
 | `version` or `--version` | The version on standard output, exit status 0 |
 | `preview`, `evidence`, `replay` or `status` | The user command. Its help flag `-h` keeps its output stream and exit status. For example, `replay -h` exits with status 1. |
 | A service or prototype command | Only `konstapel`. The command of `internal/servicecmd`. |
+| `bundle` | Only `konstapel`. The bundle authoring commands of `internal/authorcmd`. See [Bundle projects](policy-bundles.md#bundle-projects). |
 | `completion bash` or `completion zsh` | Only `konstapel`. The completion script on standard output, exit status 0. See [Shell completion](policy-preview.md#shell-completion). |
 | Other argument | The text `unknown command` and the root help on standard error, exit status 1 |
+
+The bundle authoring commands are only in `konstapel`. The entry point gives them to the command tree in `cli.Options.Authoring`, so `internal/cli` does not import them. The tests in `cmd/kubectl-konstapel/authoring_test.go` make sure that the plugin does not list, run or contain them.
 
 A flag before the command name is an unknown command. For example, `konstapel --context lab preview` fails. Write the flags after the command name. An unknown command does not start a service or the C2P provider. The root help of `konstapel` also lists the service and prototype commands.
 
@@ -304,6 +307,7 @@ These checks enforce the boundary:
 - `TestServiceBuildCobraPaths` lists the closure of the image build with `go list -deps` for linux/amd64. It fails on each edge to Cobra that the file does not record. It also fails on each recorded edge that the build does not have.
 - `TestServiceBuildHasNoUserCLI` fails when the image build links a user CLI package or a completion package.
 - `TestServiceExecutableMetadata` builds the image entry point as the image does. It reads the build information with `go version -m`. The main package must be `cmd/konstapel-service`, and Cobra must have the `go.mod` version.
+- `TestServiceBuildHasNoAuthoring` and `TestServiceExecutableHasNoAuthoring` fail when the image build or the image executable contains a bundle authoring package (`internal/authorcmd` or `internal/bundle/scaffold`). As a control, the tests find these packages in the native CLI.
 - `TestChartInvocationsKeepTheirFlags` makes sure that the image build defines each flag that the chart gives to `controller` and `download-server`.
 - `task image:test` runs the two closure tests. It reads the build information of each Go executable in the image. It also checks the entrypoint, the `/usr/bin/konstapel` link, the version, the help of each command and the absence of completion files.
 

@@ -189,6 +189,172 @@ released version.
 | OSCAL profile selection semantics | coverage baseline `semantics` | `konstapel.io/oscal-profile-selection/v1` | `konstapel.io/oscal-profile-selection/v2` | 4.2 |
 | Preview report | preview `schemaVersion` | 1 | 2 | 3.3 |
 
+## Bundle projects
+
+> **Status.** Partial. Task 1.3 of `enable-independent-bundle-authoring`
+> adds the command `konstapel bundle init` to the standalone `konstapel`
+> program. It also adds the load of a bundle project from a directory
+> (`bundle.LoadProject`). Planned: the other `bundle` commands (`lock`,
+> `validate`, `test`, `build`, `push` and `profile`). No release contains a
+> `bundle` command.
+
+A bundle project is a directory in your own repository. It holds the source
+of one bundle. You do not need the Konstapel source, a cluster or the
+controller to create it. The `bundle` commands are only in the standalone
+`konstapel` program. The kubectl plugin and the runtime image do not have
+them.
+
+### Create a project
+
+Run `konstapel bundle init` with the URL of your repository and a directory:
+
+```sh
+konstapel bundle init --repository https://git.example.com/acme/policies acme-labels
+```
+
+The directory can exist and can contain other files. The bundle name is the
+base name of the directory. Use `--name` to set a different name. The other
+flags are these:
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--repository URL` | none (required) | The https URL of the repository of the project. It becomes `source.repository`. |
+| `--name NAME` | The base name of the directory | The bundle name, a DNS label |
+| `--version VERSION` | `0.1.0` | The SemVer of the first bundle version |
+| `--baseline NAME` | `custom` | The name of the baseline, a DNS label |
+| `--catalog FILE` | none | An OSCAL catalog to copy into `oscal/`. You can use the flag more than one time. |
+| `--profile FILE` | none | An OSCAL profile to copy into `oscal/`. It becomes the profile of the baseline. |
+| `--component-definition FILE` | none | An OSCAL component definition with your mappings to copy into `oscal/`. You can use the flag more than one time. |
+
+The command does not replace a file. If one of its files exists, the command
+writes no file. It names each file that exists and exits with status 1. A
+symbolic link, also a link to a missing file, is a file that exists.
+
+### Generated tree
+
+Without the OSCAL flags, `konstapel bundle init` writes this tree:
+
+```text
+acme-labels/
+  bundle.yaml                            source definition (konstapel.policy.bundle.project/v1)
+  policies/require-labels.yaml           example check: one ValidatingPolicy with one validation
+  schemas/require-labels.json            parameter schema (konstapel.policy.parameters/v1)
+  tests/require-labels/parameters.json   example parameter values
+  tests/require-labels/pass.yaml         example resource: expected result pass
+  tests/require-labels/fail.yaml         example resource: expected result fail
+  oscal/catalog.json                     example catalog with one example control
+  oscal/profile.json                     profile of the baseline: all controls of the catalog
+  oscal/component-definition.json        mappings, with an unresolved mapping placeholder
+```
+
+All files are examples. Edit them or replace them. These rules apply to the
+example check:
+
+- Each policy is one check that Kyverno reports independently. A policy has
+  exactly one entry in `spec.validations`. Write one policy for each check.
+- The policy reads its parameters from `variables.params`. Konstapel replaces
+  the expression of the `params` variable with the effective parameter values
+  (task 2.3). Do not declare another variable for parameters.
+- Task 5.1 defines how tests use the files in `tests/`. Until then, a comment
+  in each example resource gives its expected result.
+
+The command writes no license, signing key or publisher identity. Add a
+`LICENSE` file before a distributable build.
+
+### Supplied OSCAL documents
+
+You can use your existing OSCAL documents. The command copies each supplied
+document into `oscal/` with its file name. It does not change the bytes. Each
+document must be OSCAL JSON of the applicable model, and its file name must end
+in `.json`. A document with a repeated JSON key fails. Two documents with the
+same file name fail.
+
+The command generates only the documents that you do not supply:
+
+| You supply | The command generates |
+| --- | --- |
+| No OSCAL document | `oscal/catalog.json`, `oscal/profile.json` and `oscal/component-definition.json` |
+| `--catalog` only | `oscal/profile.json`, which imports all controls of each supplied catalog, and `oscal/component-definition.json` |
+| `--profile` | No catalog and no profile. The supplied profile is the profile of the baseline. |
+| `--component-definition` | No component definition. The supplied documents are the mappings of the baseline. |
+
+The command copies a supplied profile without its imports. Supply each
+imported local document with `--catalog`. A relative reference in the profile
+must then name the file name of the copy. Lock a remote import with the
+import lock (refer to [OSCAL import lock](#oscal-import-lock)).
+
+### Identities
+
+The author writes some identities. The command generates others one time and
+writes them into the files. Later operations read them from the files and do
+not generate them again.
+
+| Identity | Who sets it | Where |
+| --- | --- | --- |
+| Bundle name, version and source repository | The author (`init` flags give the first values) | `bundle.yaml` |
+| Policy names, `ruleID` and `checkID` | The author | `bundle.yaml` and the policies |
+| Baseline names | The author | `bundle.yaml` |
+| Control IDs and statement IDs | The author of the catalog | The catalogs |
+| UUIDs of supplied documents | The author of the document | The supplied documents (copied unchanged) |
+| UUIDs of generated documents | `konstapel bundle init` | The generated OSCAL documents |
+
+A generated UUID is a UUID version 5. Its namespace is
+`5c0f3d7e-8a52-4d0b-9a8e-2f6b1e4c7d31`. Its name is the text
+`konstapel.policy.bundle.project/v1`, the source repository, the bundle name
+and a role, with a NUL byte between them. The roles are `catalog`, `profile`,
+`component-definition`, `component/software`, `component/validation`,
+`control-implementation` and `implemented-requirement/require-labels`.
+
+Thus the same repository and name give the same UUIDs. Konstapel does not
+use a random value. A different repository or name gives different UUIDs.
+
+The `last-modified` time of a generated document is the time of `init`. It
+is not part of an identity. OSCAL recommends a new document UUID for a
+changed document. When you change a generated document, you can change its
+UUID. Konstapel does not change it for you.
+
+### Unresolved mapping placeholders
+
+A generated component definition maps the example check to no control. Its
+implemented requirement has the control ID `replace-with-a-control-id` and
+this property:
+
+```json
+{"name": "mapping-placeholder", "ns": "https://konstapel.dev/ns", "value": "unresolved"}
+```
+
+The property is an unresolved mapping placeholder. Konstapel does not make a
+compliance claim for you. To resolve the placeholder, do these steps:
+
+1. Set the control ID and the statements that the check supports.
+2. Write the rationale in the description. State if the coverage is partial.
+3. Remove the `mapping-placeholder` property.
+
+Konstapel finds each property with this name and this namespace in the
+mappings of each baseline. The value of the property has no effect.
+`konstapel bundle init` lists the placeholders.
+A project with a placeholder can load for development. A distributable build
+refuses it with an `unresolved mapping placeholder` error. The error gives the
+file and the JSON pointer of each placeholder.
+
+### Load a project
+
+`bundle.LoadProject` reads a project from its directory. The working directory
+has no effect. It reads only files below the project directory. It refuses
+these conditions:
+
+- A missing or not valid `bundle.yaml`
+  ([Format versions](#format-versions) gives its rules)
+- A missing policy, parameter schema, profile or mapping
+- A symbolic link in the path of one of these files, or a file that is not a
+  regular file
+- An OSCAL document of more than 64 MiB, JSON that is not valid or a repeated JSON key
+- A baseline profile that is not an OSCAL profile, or a mapping that is not an
+  OSCAL component definition
+
+The load does not resolve a profile, read the import lock or compile a
+parameter schema. The operations that need these steps do them.
+
 ## Parameter contract v1
 
 > **Status.** Partial. Konstapel implements the schema subset, the limits,
