@@ -395,41 +395,54 @@ func (p *publisher) recover(ctx context.Context, cur string, manifest []byte) (*
 
 // pushBlob uploads a blob unless the registry already has it.
 func (p *publisher) pushBlob(ctx context.Context, piece string, desc ocispec.Descriptor, b []byte) error {
-	ok, err := p.w.Repository.Blobs().Exists(ctx, desc)
-	if err != nil {
-		return incomplete("check "+piece, p.w.Err("check "+piece, err))
-	}
-	if ok {
-		p.act(piece, desc.Digest.String(), StateExisting)
-		return nil
-	}
-	if err := p.w.Repository.Blobs().Push(ctx, desc, bytes.NewReader(b)); err != nil {
-		return incomplete("push "+piece, p.w.Err("push "+piece, err))
-	}
-	p.act(piece, desc.Digest.String(), StatePushed)
-	return nil
+	return pushBlob(ctx, p.w, p.act, piece, desc, b)
 }
 
 // pushManifest pushes a manifest by digest unless it exists; relist pushes
 // an existing one again (identical bytes) to repair a referrers listing.
 func (p *publisher) pushManifest(ctx context.Context, piece string, b []byte, relist bool) error {
-	desc := manifestDesc(b)
-	ok, err := p.w.Repository.Manifests().Exists(ctx, desc)
+	return pushManifest(ctx, p.w, p.act, piece, b, relist)
+}
+
+// pushBlob uploads a blob through s unless the registry already has it,
+// and reports what it did through act. Publish and Push share it.
+func pushBlob(ctx context.Context, s *registry.Session, act func(piece, d, state string), piece string, desc ocispec.Descriptor, b []byte) error {
+	ok, err := s.Repository.Blobs().Exists(ctx, desc)
 	if err != nil {
-		return incomplete("check "+piece, p.w.Err("check "+piece, err))
+		return incomplete("check "+piece, s.Err("check "+piece, err))
+	}
+	if ok {
+		act(piece, desc.Digest.String(), StateExisting)
+		return nil
+	}
+	if err := s.Repository.Blobs().Push(ctx, desc, bytes.NewReader(b)); err != nil {
+		return incomplete("push "+piece, s.Err("push "+piece, err))
+	}
+	act(piece, desc.Digest.String(), StatePushed)
+	return nil
+}
+
+// pushManifest pushes a manifest by digest through s unless it exists;
+// relist pushes an existing one again (identical bytes). Publish and Push
+// share it.
+func pushManifest(ctx context.Context, s *registry.Session, act func(piece, d, state string), piece string, b []byte, relist bool) error {
+	desc := manifestDesc(b)
+	ok, err := s.Repository.Manifests().Exists(ctx, desc)
+	if err != nil {
+		return incomplete("check "+piece, s.Err("check "+piece, err))
 	}
 	state := StatePushed
 	if ok {
 		if !relist {
-			p.act(piece, desc.Digest.String(), StateExisting)
+			act(piece, desc.Digest.String(), StateExisting)
 			return nil
 		}
 		state = StateRelisted
 	}
-	if err := p.w.Repository.Manifests().Push(ctx, desc, bytes.NewReader(b)); err != nil {
-		return incomplete("push "+piece, p.w.Err("push "+piece, err))
+	if err := s.Repository.Manifests().Push(ctx, desc, bytes.NewReader(b)); err != nil {
+		return incomplete("push "+piece, s.Err("push "+piece, err))
 	}
-	p.act(piece, desc.Digest.String(), state)
+	act(piece, desc.Digest.String(), state)
 	return nil
 }
 

@@ -138,6 +138,10 @@ official one. It differs only in who publishes and signs it.
 > bundles with the v2 artifact type and the build metadata
 > ([Build a bundle](#build-a-bundle)). No release writes them.
 
+> **Push.** The standalone `konstapel bundle push` command sends a built
+> bundle to a registry ([Push a bundle](#push-a-bundle)). No release contains
+> this command.
+
 > **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
 > in a provisional shape.
 
@@ -213,14 +217,15 @@ released version.
 
 ## Bundle projects
 
-> **Status.** Partial. Tasks 1.3, 5.1 and 5.2 of
+> **Status.** Partial. Tasks 1.3, 5.1, 5.2 and 5.3 of
 > `enable-independent-bundle-authoring` add the commands
 > `konstapel bundle init`, `konstapel bundle lock` (see
 > [OSCAL import lock](#oscal-import-lock)), `konstapel bundle validate`,
-> `konstapel bundle test` and `konstapel bundle build` to the standalone
-> `konstapel` program. They also add the load of a bundle project from a
-> directory (`bundle.LoadProject`). Planned: the other `bundle` commands
-> (`push` and `profile`). No release contains a `bundle` command.
+> `konstapel bundle test`, `konstapel bundle build` and
+> `konstapel bundle push` to the standalone `konstapel` program. They also
+> add the load of a bundle project from a directory (`bundle.LoadProject`).
+> Planned: the other `bundle` command (`profile`). No release contains a
+> `bundle` command.
 
 A bundle project is a directory in your own repository. It holds the source
 of one bundle. You do not need the Konstapel source, a cluster or the
@@ -649,8 +654,8 @@ The release acceptance of a bundle examines these items in a cluster.
 
 > **Status.** Partial. Task 5.2 of `enable-independent-bundle-authoring`
 > adds `konstapel bundle build` to the standalone `konstapel` program.
-> Planned: the push of a built bundle (task 5.3). No release contains this
-> command.
+> Task 5.3 adds the push of a built bundle (see
+> [Push a bundle](#push-a-bundle)). No release contains these commands.
 
 `konstapel bundle build` makes the distributable bundle of a project. The
 result is a format v2 bundle in an OCI image layout. The command uses no
@@ -895,8 +900,219 @@ The tests of the kubectl plugin and of the runtime image make sure that
 they do not have the `bundle build` command or
 `internal/bundle/projectbuild`.
 
-Not done here: the push of the layout (task 5.3) and the signature. Not
+[Push a bundle](#push-a-bundle) describes the push of the layout. Not
 verified: a real organization repository and real CCM content (task 7.1).
+
+## Push a bundle
+
+> **Status.** Partial. Task 5.3 of `enable-independent-bundle-authoring`
+> adds `konstapel bundle push` to the standalone `konstapel` program. No
+> release contains this command. A cluster cannot yet accept a pushed format
+> v2 bundle, because its provenance is not defined (refer to
+> [Provenance of a format v2 bundle](#provenance-of-a-format-v2-bundle)).
+
+`konstapel bundle push` sends a built bundle to an OCI registry. It does not
+sign the bundle. It does not configure trust in a cluster. It does not apply
+a profile. These are separate steps.
+
+Do these steps:
+
+1. Build the bundle (refer to [Build a bundle](#build-a-bundle)).
+2. Put the registry credential in the environment:
+
+   ```sh
+   export BUNDLE_REGISTRY_USERNAME=...
+   export BUNDLE_REGISTRY_PASSWORD=...
+   ```
+
+3. Push the layout:
+
+   ```sh
+   konstapel bundle push --repository registry.example.org/acme/labels /tmp/acme-labels-0.1.0
+   ```
+
+4. Record the manifest digest that the command shows. Sign this digest, not
+   the tag (refer to [Sign a pushed bundle](#sign-a-pushed-bundle)).
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The tag names the bundle, and the bundle reads back with the same bytes. |
+| 1 | A flag is incorrect, the push failed, or the command or the registry refused the push. |
+
+### Order of the push
+
+The tag is the version of the bundle. The command does these steps in this
+order:
+
+1. It verifies the layout with the checks of the build (`projectbuild.Verify`).
+   It keeps the bytes that it verified and sends only these bytes. It does not
+   build the bundle again and it does not change a byte.
+2. It reads the version tag. If the tag names a different manifest, the
+   command stops. It writes nothing.
+3. It pushes the empty config blob and the layer blob. It pushes each blob
+   only if the registry does not have it.
+4. It pushes the manifest by digest, only if the registry does not have it.
+5. It pushes the version tag last. It reads the tag again immediately before
+   this push.
+6. It reads the tag again. The tag must name the manifest digest.
+7. It reads the bundle back by digest through `registry.Client.Fetch`, the
+   adapter that the controller also uses. The manifest and the layer must be
+   equal to the bytes that it verified.
+
+The command does not push a publication record, a signature, an attestation
+or another referrer. It does not remove a tag or move a tag. `publish.Push`
+holds this function. It uses the registry session and the helper functions
+of the official publication (refer to
+[Write-once publication](#write-once-publication)).
+
+| Registry state | Result |
+| --- | --- |
+| The tag does not exist | The command pushes all missing parts and then the tag. It shows `Pushed bundle NAME VERSION to REPOSITORY:VERSION.` |
+| The tag names the same manifest | The command pushes only missing parts. It shows `was already pushed` or `The missing parts were pushed.` A new run after a failure is therefore safe. |
+| The tag names a different manifest | The command refuses the push and writes nothing. It shows both digests. Build the change as a new version. |
+| A different client writes the tag at the same time | The command refuses the push. It does not move the tag back. Examine the repository manually. |
+
+### Retries
+
+The command runs the full sequence again after a temporary failure. A
+temporary failure is a server error, a rate limit, a network error, or a
+bundle that the registry does not show yet. The command makes at most three
+attempts. It waits 2 seconds before the second attempt, and two times as
+long before the next one. Each attempt pushes only the missing parts.
+
+These failures stop the command immediately:
+
+- A different manifest under the tag
+- A credential that the registry refuses, or a missing credential
+- A TLS trust error or a credential scope error
+- Different bytes at the read back
+
+After a failure, run the command again with the same layout.
+
+### Credential and TLS
+
+The command reads the registry credential only from the environment
+variables `BUNDLE_REGISTRY_USERNAME` and `BUNDLE_REGISTRY_PASSWORD`. The
+official publication and `bundlerelease` use the same variables. These rules
+apply:
+
+- Both variables must be set. The command does not push without a
+  credential.
+- No flag holds the credential.
+- The command removes the two variables from its environment after it reads
+  them.
+- The command sends the credential only to the registry host of
+  `--repository`. It refuses a token service on a different origin
+  (`ErrCredentialScope`).
+- The command removes the credential from each error message. This also
+  applies to a message that the registry sends back.
+- The read back uses the same credential, because a private registry can
+  refuse an anonymous read. The command does not examine anonymous access.
+
+The command uses TLS with the system trust store. To trust a private CA for
+one run, set `SSL_CERT_DIR` to a directory that holds the CA certificate.
+Plain HTTP and TLS without verification are not possible.
+
+The command does not read a kubeconfig file. It does not send a request to a
+Kubernetes API server.
+
+### Sign a pushed bundle
+
+Signing is a separate step. `konstapel bundle push` never signs. Sign the
+reference that the command shows. This reference holds the digest. Never
+sign the tag. Use the pinned Cosign (refer to
+[The two signing methods](#the-two-signing-methods)):
+
+```sh
+ref=registry.example.org/acme/labels@sha256:<manifest digest>
+# Public key
+cosign sign --key cosign.key --tlog-upload=false --use-signing-config=false "$ref"
+# Keyless, with your own OIDC identity
+cosign sign --yes "$ref"
+```
+
+Cosign stores the signature as a Sigstore bundle v0.3 referrer of the
+digest. The registry must support the OCI referrers API or the referrers
+tag schema (refer to [What the registry must provide](#what-the-registry-must-provide)).
+Do not use the identity of the official release workflow or its
+credentials.
+
+### Provenance of a format v2 bundle
+
+The verifier in the cluster requires an SLSA provenance attestation for each
+publisher (refer to [Bundle provenance v1](#bundle-provenance-v1)). The
+`bundle-definition` material of this contract names
+`bundles/<name>/definition.json` at the source commit. A format v2 bundle
+has `bundle.yaml` in its project directory. The project did not define the
+provenance material of a format v2 bundle.
+
+No command writes this predicate. `bundlerelease provenance` accepts only a frozen package of the official
+layout. Therefore a cluster cannot yet accept a bundle from
+`konstapel bundle build`. Do not write a predicate that names a file that
+does not exist.
+
+### Trust a pushed bundle in a cluster
+
+A platform administrator configures the cluster. `konstapel bundle push`
+does not change the cluster. Use the steps of
+[Private registry setup](#private-registry-setup) with these values:
+
+- `name` is the bundle name from `bundle.yaml`.
+- `repository` is the value of `--repository`.
+- `credentialSecret` holds a read-only pull credential. Do not use the push
+  credential.
+- `ca` holds the private CA of the registry, if necessary.
+- `publisher` names your public key and its fingerprint, or your keyless
+  issuer and identity.
+- `publisher.provenance.sourceRepository` is `source.repository` of
+  `bundle.yaml`.
+
+A profile then pins the manifest digest that the push showed. The
+limitation of the previous section applies.
+
+### Verification of the push function
+
+The tests in `internal/bundle/publish` (`push_test.go`) use an in-process
+fault registry. They check these items:
+
+- The order of the writes and the tag as the last write. The command writes
+  only the config, the layer, the manifest and the tag. There is no referrer
+  and no other tag. The returned digest is the SHA-256 of the manifest bytes.
+- A second push of the same bytes writes nothing. A push after a partial
+  push writes only the missing parts.
+- The command refuses a different manifest under the tag before a write. It
+  also refuses a tag that a different client creates or moves during the
+  push. It never pushes the tag over this tag.
+- The command tries again after one temporary failure, and the second
+  attempt finds the parts of the first attempt. The number of attempts has a
+  limit. The command tries again when the registry does not show the bundle
+  yet. It does not try again after a refused credential or different bytes
+  at the read back.
+- A missing credential sends no request. The error does not show a
+  credential that the registry sends back. The command refuses tampered
+  bytes before a request.
+
+The tests in `internal/authorcmd` (`push_test.go`) build a bundle with the
+pinned tools and push it to an in-process go-containerregistry registry
+over TLS with Basic credentials. They check these items:
+
+- The output: the digest, the reference and the read back. The tag serves
+  the manifest bytes of the layout, and their SHA-256 is the shown digest.
+  The layer blob is the layer of the layout.
+- The tag list has only the version. The referrers list is empty.
+- The layout does not change.
+- The second push, a conflict with a different manifest, a refused
+  credential, a missing credential and a tampered layout. A missing
+  credential and a tampered layout send no request.
+- The output never holds the credential. The variables are not in the
+  environment after the push.
+- A kubeconfig that points to a test API server receives no request.
+
+The tests of the kubectl plugin and of the runtime image make sure that
+they do not have the `bundle push` command or `internal/bundle/publish`.
+
+Not verified: a real registry product, a signature of a pushed format v2
+bundle, and the acceptance of this bundle in a cluster (task 7.1).
 
 ## Parameter contract v1
 

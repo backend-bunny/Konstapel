@@ -290,13 +290,13 @@ func publishRelease(ctx context.Context, g release.Git, req release.Request, o o
 	if err != nil {
 		return err
 	}
-	cred, err := envCredential()
+	cred, err := publish.EnvCredential()
 	if err != nil {
 		return err
 	}
 	repository := strings.TrimSuffix(o.registryPrefix, "/") + "/" + rel.Name
-	host, _, _ := strings.Cut(repository, "/")
-	writer, err := registry.NewClient(registry.Options{Credentials: hostCredential{host: host, cred: cred}})
+	host := publish.RepositoryHost(repository)
+	writer, err := registry.NewClient(registry.Options{Credentials: publish.HostCredential(host, cred)})
 	if err != nil {
 		return err
 	}
@@ -614,31 +614,6 @@ func checkReleaseRecord(rec publish.Record, set *reportfixture.Set) error {
 	return nil
 }
 
-// envCredential reads the registry credential from the environment and
-// removes it, so no child process inherits it.
-func envCredential() (registry.Credential, error) {
-	c := registry.Credential{Username: os.Getenv("BUNDLE_REGISTRY_USERNAME"), Password: os.Getenv("BUNDLE_REGISTRY_PASSWORD")}
-	os.Unsetenv("BUNDLE_REGISTRY_PASSWORD")
-	os.Unsetenv("BUNDLE_REGISTRY_USERNAME")
-	if c.Username == "" || c.Password == "" {
-		return registry.Credential{}, fmt.Errorf("BUNDLE_REGISTRY_USERNAME and BUNDLE_REGISTRY_PASSWORD must be set")
-	}
-	return c, nil
-}
-
-// hostCredential answers only for the publishing registry's host.
-type hostCredential struct {
-	host string
-	cred registry.Credential
-}
-
-func (h hostCredential) Credential(_ context.Context, _ bundle.BundleSource, host string) (registry.Credential, error) {
-	if host != h.host {
-		return registry.Credential{}, fmt.Errorf("no credential for %s", host)
-	}
-	return h.cred, nil
-}
-
 // publication is the bounded record of one run: the result plus the
 // workflow run that produced it, recorded separately from the source.
 type publication struct {
@@ -770,12 +745,11 @@ func mirrorBundle(ctx context.Context, o options, stdout io.Writer) error {
 	if o.from == "" || o.to == "" || o.digest == "" {
 		return errors.New("mirror requires -from, -to and -digest")
 	}
-	cred, err := envCredential()
+	cred, err := publish.EnvCredential()
 	if err != nil {
 		return err
 	}
-	host, _, _ := strings.Cut(o.to, "/")
-	dst, err := registry.NewClient(registry.Options{Credentials: hostCredential{host: host, cred: cred}})
+	dst, err := registry.NewClient(registry.Options{Credentials: publish.HostCredential(publish.RepositoryHost(o.to), cred)})
 	if err != nil {
 		return err
 	}

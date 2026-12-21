@@ -77,8 +77,11 @@ func WriteLayout(dir string, a *Archive) error {
 // its descriptor. It is the check run before anything is signed or pushed.
 // It reads the runtime descriptor formats (RuntimeFormats).
 func VerifyLayout(dir string) (*Descriptor, string, error) {
-	d, _, digest, err := verifyLayout(dir, RuntimeFormats)
-	return d, digest, err
+	a, _, err := verifyLayout(dir, RuntimeFormats)
+	if err != nil {
+		return nil, "", err
+	}
+	return a.Descriptor, a.ManifestDigest, nil
 }
 
 // OpenLayout verifies a layout as VerifyLayout does, for the descriptor
@@ -86,30 +89,42 @@ func VerifyLayout(dir string) (*Descriptor, string, error) {
 // have the artifact type of the descriptor's format. The standalone bundle
 // build uses it for the format v2 layouts that it writes.
 func OpenLayout(dir string, formats ...string) (*Descriptor, fs.FS, string, error) {
-	d, payload, digest, err := verifyLayout(dir, formats)
+	a, payload, err := verifyLayout(dir, formats)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	return d, payload, digest, nil
+	return a.Descriptor, payload, a.ManifestDigest, nil
 }
 
-func verifyLayout(dir string, formats []string) (*Descriptor, fstest.MapFS, string, error) {
+// ReadLayout verifies a layout as OpenLayout does and also returns the
+// exact manifest and layer bytes that it verified. A push sends these
+// bytes, so that it sends what was verified and not a later state of the
+// files.
+func ReadLayout(dir string, formats ...string) (*Archive, fs.FS, error) {
+	a, payload, err := verifyLayout(dir, formats)
+	if err != nil {
+		return nil, nil, err
+	}
+	return a, payload, nil
+}
+
+func verifyLayout(dir string, formats []string) (*Archive, fstest.MapFS, error) {
 	read := func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, p)) }
 	if v, err := read("oci-layout"); err != nil || string(v) != layoutVersion {
-		return nil, nil, "", errors.New("oci-layout is missing or has an unsupported version")
+		return nil, nil, errors.New("oci-layout is missing or has an unsupported version")
 	}
 	raw, err := read("index.json")
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
 	var index struct {
 		Manifests []ociDescriptor `json:"manifests"`
 	}
 	if err := json.Unmarshal(raw, &index); err != nil {
-		return nil, nil, "", fmt.Errorf("index.json: %w", err)
+		return nil, nil, fmt.Errorf("index.json: %w", err)
 	}
 	if len(index.Manifests) != 1 {
-		return nil, nil, "", fmt.Errorf("index.json must name exactly one manifest, found %d", len(index.Manifests))
+		return nil, nil, fmt.Errorf("index.json must name exactly one manifest, found %d", len(index.Manifests))
 	}
 	blob := func(want ociDescriptor) ([]byte, error) {
 		data, err := os.ReadFile(blobPath(dir, want.Digest))
@@ -123,11 +138,11 @@ func verifyLayout(dir string, formats []string) (*Descriptor, fstest.MapFS, stri
 	}
 	manifest, err := blob(index.Manifests[0])
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
 	layerDigest, layerSize, err := ValidateManifest(manifest)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
 	// The manifest names a format that this caller reads, before the
 	// descriptor is read; then the descriptor must have that format.
@@ -135,35 +150,35 @@ func verifyLayout(dir string, formats []string) (*Descriptor, fstest.MapFS, stri
 		ArtifactType string `json:"artifactType"`
 	}
 	if err := json.Unmarshal(manifest, &m); err != nil {
-		return nil, nil, "", fmt.Errorf("decode manifest: %w", err)
+		return nil, nil, fmt.Errorf("decode manifest: %w", err)
 	}
 	var accepted []string
 	for _, f := range formats {
 		t, err := ArtifactTypeOf(f)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, err
 		}
 		accepted = append(accepted, t)
 	}
 	if !slices.Contains(accepted, m.ArtifactType) {
-		return nil, nil, "", fmt.Errorf("artifactType %q: want %s", m.ArtifactType, quoteList(accepted))
+		return nil, nil, fmt.Errorf("artifactType %q: want %s", m.ArtifactType, quoteList(accepted))
 	}
 	layer, err := blob(ociDescriptor{Digest: layerDigest, Size: layerSize})
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
 	if _, err := blob(ociDescriptor{Digest: EmptyConfigDigest, Size: 2}); err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
 	d, payload, err := unpack(layer, formats)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
 	if err := CheckManifestFormat(manifest, d); err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
 	if err := d.VerifyPayload(payload); err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
-	return d, payload, index.Manifests[0].Digest, nil
+	return &Archive{Descriptor: d, Layer: layer, LayerDigest: layerDigest, Manifest: manifest, ManifestDigest: index.Manifests[0].Digest}, payload, nil
 }
