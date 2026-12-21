@@ -53,6 +53,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -483,7 +484,15 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		Now: func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }}
 	stepAt := func(what, name string) *v1alpha1.AssessmentRun {
 		t.Helper()
-		if _, err := clocked.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); err != nil {
+		// A conflict means another writer changed the object first; the
+		// pass persisted nothing, so run it again as a requeue would.
+		var err error
+		for i := 0; i < 5; i++ {
+			if _, err = clocked.Reconcile(l.ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); !apierrors.IsConflict(err) {
+				break
+			}
+		}
+		if err != nil {
 			t.Fatalf("%s: %v\n%s", what, err, l.podDiagnostics(scanNS))
 		}
 		r := &v1alpha1.AssessmentRun{}
