@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
 )
@@ -332,7 +333,15 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 			rules[c.RuleID] = p.Path
 		}
 		if engine && p.ParameterSchema != "" {
-			if _, err := compileParameterSchema(p, payload); err != nil {
+			if d.ParameterContract == ParameterContractV1 {
+				// A format v2 descriptor: the closed subset and limits of
+				// the generic contract, not the v1 typed-parameter schema.
+				if raw, err := read(p.ParameterSchema); err != nil {
+					fail("policy %q parameter schema: %v", p.Name, err)
+				} else if _, err := parameters.CompileSchema(raw); err != nil {
+					fail("policy %q parameter schema %s:\n%v", p.Name, p.ParameterSchema, err)
+				}
+			} else if _, err := compileParameterSchema(p, payload); err != nil {
 				fail("%v", err)
 			}
 		}
