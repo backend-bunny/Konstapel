@@ -242,7 +242,7 @@ func TestPackageLinksNoServiceCode(t *testing.T) {
 		for _, banned := range []string{
 			"/internal/servicecmd", "/internal/controller", "/internal/observability",
 			"/internal/authorcmd", "/internal/bundle/scaffold", "/internal/bundle/importlock", "/internal/bundle/fixtures",
-			"/internal/bundle/baseline", "/internal/bundle/oscalresolve",
+			"/internal/bundle/baseline", "/internal/bundle/oscalresolve", "/internal/bundle/projectbuild",
 			"controller-runtime/pkg/manager", "controller-runtime/pkg/leaderelection", "controller-runtime/pkg/metrics/server",
 		} {
 			if strings.HasSuffix(dep, banned) || strings.Contains(dep, banned+"/") {

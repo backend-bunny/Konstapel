@@ -101,10 +101,36 @@ func digestOf(b []byte) string {
 // no name or time. The descriptor never contains the OCI digest. The result is
 // re-read and verified before it is returned.
 func Build(def Definition, root fs.FS, sourceTime time.Time) (*Archive, error) {
+	d := &Descriptor{
+		Format: FormatV1, Name: def.Name, Version: def.Version, Source: def.Source,
+		Policies: def.Policies, Scope: def.Scope, Compatibility: def.Compatibility, OSCAL: def.OSCAL,
+	}
+	return buildArchive(d, def.Include, root, sourceTime)
+}
+
+// BuildDescriptor is Build for a descriptor that the caller derived
+// itself, in format v1 or v2: the standalone bundle build (task 5.2)
+// derives a format v2 descriptor from a bundle project. d must have no
+// file inventory; the builder computes it from include, as Build does. The
+// archive, the manifest (with the artifact type of the format) and their
+// verification are those of Build.
+func BuildDescriptor(d Descriptor, include []Include, root fs.FS, sourceTime time.Time) (*Archive, error) {
+	if d.Files != nil {
+		return nil, errors.New("the descriptor must have no file inventory: the builder computes it")
+	}
+	return buildArchive(&d, include, root, sourceTime)
+}
+
+// buildArchive adds the inventory of include to d and packs the archive.
+func buildArchive(d *Descriptor, include []Include, root fs.FS, sourceTime time.Time) (*Archive, error) {
 	if sourceTime.IsZero() {
 		return nil, errors.New("source time is required for a reproducible build")
 	}
 	sourceTime = sourceTime.UTC().Truncate(time.Second)
+	artifactType, err := ArtifactTypeOf(d.Format)
+	if err != nil {
+		return nil, err
+	}
 
 	seen := map[string]bool{}
 	type entry struct {
@@ -112,12 +138,8 @@ func Build(def Definition, root fs.FS, sourceTime time.Time) (*Archive, error) {
 		data []byte
 	}
 	var entries []entry
-	d := &Descriptor{
-		Format: FormatV1, Name: def.Name, Version: def.Version, Source: def.Source,
-		Policies: def.Policies, Scope: def.Scope, Compatibility: def.Compatibility, OSCAL: def.OSCAL,
-	}
 	var generated []Include
-	for _, inc := range def.Include {
+	for _, inc := range include {
 		if seen[inc.To] {
 			return nil, fmt.Errorf("duplicate archive path %q", inc.To)
 		}
@@ -198,7 +220,7 @@ func Build(def Definition, root fs.FS, sourceTime time.Time) (*Archive, error) {
 	manifest := map[string]any{
 		"schemaVersion": 2,
 		"mediaType":     manifestMediaType,
-		"artifactType":  ArtifactType,
+		"artifactType":  artifactType,
 		"config":        map[string]any{"mediaType": EmptyConfigMediaType, "digest": EmptyConfigDigest, "size": 2},
 		"layers":        []any{map[string]any{"mediaType": LayerMediaType, "digest": a.LayerDigest, "size": len(a.Layer)}},
 	}
@@ -221,7 +243,7 @@ func (a *Archive) verify() error {
 	if digest != a.LayerDigest || size != int64(len(a.Layer)) {
 		return errors.New("manifest layer does not describe the archive")
 	}
-	got, payload, err := Unpack(a.Layer)
+	got, payload, err := unpack(a.Layer, []string{a.Descriptor.Format})
 	if err != nil {
 		return err
 	}
@@ -237,6 +259,18 @@ func (a *Archive) verify() error {
 // file-count or size limits, so untrusted bytes cannot write or exhaust
 // anything outside the returned filesystem.
 func Unpack(layer []byte) (*Descriptor, fstest.MapFS, error) {
+	return unpack(layer, RuntimeFormats)
+}
+
+// UnpackFormat is Unpack for the descriptor formats named instead of
+// RuntimeFormats. Authoring tools use it to read the format v2 bundles
+// that they build before the runtime reads format v2 (task 3.2).
+func UnpackFormat(layer []byte, formats ...string) (*Descriptor, fstest.MapFS, error) {
+	return unpack(layer, formats)
+}
+
+// unpack is Unpack with the descriptor formats that it accepts.
+func unpack(layer []byte, formats []string) (*Descriptor, fstest.MapFS, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(layer))
 	if err != nil {
 		return nil, nil, fmt.Errorf("gzip: %w", err)
@@ -284,7 +318,7 @@ func Unpack(layer []byte) (*Descriptor, fstest.MapFS, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("archive has no %s", DescriptorPath)
 	}
-	d, err := ParseDescriptor(raw.Data)
+	d, err := parseDescriptor(raw.Data, formats)
 	if err != nil {
 		return nil, nil, err
 	}

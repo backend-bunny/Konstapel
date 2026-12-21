@@ -42,6 +42,7 @@ Commands:
   lock      download the remote OSCAL imports and write bundle.lock
   validate  validate the project and its fixtures (no Kyverno run)
   test      render the checks and test them with the Kyverno CLI
+  build     build the bundle from the clean Git commit as an OCI layout
 
 Run "konstapel bundle <command> -h" for the flags of a command.
 `
@@ -119,6 +120,8 @@ func Bundle(ctx context.Context, env usercmd.Env, args []string) int {
 		return validateCmd(ctx, env, args[1:])
 	case "test":
 		return testCmd(ctx, env, args[1:])
+	case "build":
+		return buildCmd(ctx, env, args[1:])
 	}
 	fmt.Fprintf(env.Stderr, "konstapel bundle: unknown command %q\n\n%s", args[0], bundleUsage)
 	return 1
