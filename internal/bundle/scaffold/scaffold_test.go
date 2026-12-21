@@ -252,7 +252,7 @@ func TestGeneratedContentIsValid(t *testing.T) {
 	}
 	ir := cd.CD.Components[0].CI[0].IR
 	if len(ir) != 1 || ir[0].ControlID != PlaceholderControl || ir[0].Statements != nil || cd.CD.Components[0].CI[0].Source != "profile.json" ||
-		cd.CD.Components[1].Type != "validation" || cd.CD.Components[1].Title != bundle.EngineContract {
+		cd.CD.Components[1].Type != "validation" || cd.CD.Components[1].Title != assessment.ProviderID {
 		t.Errorf("component definition %+v", cd)
 	}
 	p, err := bundle.LoadProject(dir)

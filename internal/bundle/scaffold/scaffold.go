@@ -41,6 +41,7 @@ import (
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 
+	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 )
 
@@ -432,9 +433,11 @@ func (g generator) componentDefinition(profile string) []byte {
 				}},
 			},
 			map[string]any{
-				"uuid":        g.id("component/validation"),
-				"type":        "validation",
-				"title":       bundle.EngineContract,
+				"uuid": g.id("component/validation"),
+				"type": "validation",
+				// The provider name, not the contract: content validation
+				// and C2P match the validation component by this title.
+				"title":       assessment.ProviderID,
 				"description": "The Kyverno checks of this bundle.",
 				"props": []any{
 					rule("Rule_Id", ExamplePolicy),

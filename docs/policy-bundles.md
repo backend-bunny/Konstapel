@@ -124,6 +124,9 @@ official one. It differs only in who publishes and signs it.
 > the dependency lock ([OSCAL import lock](#oscal-import-lock)). No release
 > reads or writes a new format.
 
+> **Resolution record.** Konstapel implements the baseline resolution record
+> ([Named baselines](#named-baselines)). No release writes it.
+
 > **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
 > in a provisional shape.
 
@@ -789,9 +792,11 @@ publishes the result (see [Release a bundle](#release-a-bundle)).
 
 > **Status.** Partial. Konstapel implements the resolver adapter and its
 > version check in `internal/bundle/oscalresolve` (task 1.2 of
-> `enable-independent-bundle-authoring`). Planned: the bundle build and
-> `bundle validate` use the adapter for each named baseline (task 3.1). No
-> release command runs the resolver.
+> `enable-independent-bundle-authoring`). It also implements the resolution
+> of each named baseline in `internal/bundle/baseline` (task 3.1, refer to
+> [Named baselines](#named-baselines)). Planned: the `bundle validate` and
+> `bundle build` commands use it (tasks 5.1 and 5.2). No release command
+> runs the resolver.
 
 A bundle build resolves each OSCAL profile into a catalog. An external tool
 does the resolution. You install the tool. Konstapel does not download it.
@@ -1226,6 +1231,240 @@ times with the pinned resolver after the server stops. The two catalogs are
 the same. Not verified: real internet servers, proxies, HTTP
 authentication schemes other than an `Authorization` value, and
 credentials in the command.
+
+## Named baselines
+
+> **Status.** Partial. Konstapel implements the resolution of each named
+> baseline, the resolution record and the validation of the mappings in
+> `internal/bundle/baseline` (task 3.1 of
+> `enable-independent-bundle-authoring`). Planned: the `bundle validate` and
+> `bundle build` commands (tasks 5.1 and 5.2) and the selection of a baseline
+> in a ComplianceProfile (task 3.2). Also planned: coverage (task 4.2) and
+> the C2P export (task 4.1). No release contains this function.
+
+A bundle can have more than one named baseline. A baseline is a set of
+controls from one OSCAL profile. Each baseline in `bundle.yaml` has a name,
+the source profile and the component definitions with its mappings. The
+policies are the same for all baselines. For example, one bundle can have a
+custom baseline and a CCM v4 baseline:
+
+```yaml
+baselines:
+  - name: custom
+    profile: oscal/custom/profile.json
+    mappings: [oscal/custom/component-definition.json]
+  - name: ccm
+    profile: oscal/ccm/profile.json
+    mappings: [oscal/ccm/component-definition.json]
+```
+
+Konstapel has no built-in framework. A NIST, CCM or custom catalog is
+ordinary OSCAL input. A ComplianceProfile selects exactly one baseline
+(task 3.2). To assess a second baseline, use a second ComplianceProfile.
+
+### Resolution at build time
+
+For each baseline, the build does these steps:
+
+1. It checks the import lock offline (refer to
+   [OSCAL import lock](#oscal-import-lock)).
+2. It resolves the profile with the pinned resolver (refer to
+   [OSCAL profile resolver](#oscal-profile-resolver)).
+3. It finds the source catalog of each control of the resolved catalog.
+4. It writes the resolution record.
+5. It checks the mappings of the baseline against the resolved catalog.
+
+The result is two files for each baseline: the resolved catalog (role
+`resolved-catalog`) and the resolution record (role `resolution`). The bundle
+descriptor names them in `baselines[].catalog` and
+`baselines[].resolution`. The bundle build (task 5.2) sets their location
+in the bundle. The controller does not resolve a profile. It uses only the
+resolved catalog in the verified bundle.
+
+### Resolution record
+
+The resolution record has the format
+`konstapel.policy.bundle.resolution/v1`. Example:
+
+```json
+{
+  "format": "konstapel.policy.bundle.resolution/v1",
+  "baseline": "org",
+  "profile": "oscal/profile-org.json",
+  "resolver": {"name": "oscal-cli", "version": "3.2.0", "library": "7.2.0"},
+  "sources": [
+    {"path": "oscal/catalog-a.json", "model": "catalog", "size": 2157, "sha256": "<hex>"},
+    {"path": "oscal/imports/oscal.example.com/catalog-b-0ac87c07c2e4b451.json", "model": "catalog", "size": 1234, "sha256": "<hex>",
+     "url": "https://oscal.example.com/catalog-b.json"},
+    {"path": "oscal/profile-org.json", "model": "profile", "size": 1820, "sha256": "<hex>"}
+  ],
+  "catalog": {"uuid": "<uuid>", "size": 2950, "sha256": "<hex>"},
+  "controls": [
+    {"id": "org-1", "source": "<sha256 of oscal/catalog-a.json>"},
+    {"id": "iam-01", "source": "<sha256 of the catalog-b copy>"}
+  ]
+}
+```
+
+These rules apply to the record:
+
+- The paths are relative to the project root. The resolved catalog uses the
+  same paths in its `source-profile` link.
+- `resolver` identifies the resolver that made the catalog.
+- `sources` lists each document of the profile closure in the order of its
+  path, with its model, size and SHA-256. A locked copy in `oscal/imports/`
+  also has its `url` from the lock file. An authored document has no `url`.
+- `catalog` gives the `uuid`, the size and the SHA-256 of the resolved
+  catalog.
+- `controls` lists each control of the resolved catalog in the order of the
+  catalog, also the controls in other controls. `source` is the SHA-256 of
+  the source catalog that has a control with this identifier. This is the
+  original source identity of the control.
+- The record is JSON with the members in the order of the example, an
+  indent of two spaces and a final newline. It has no time stamp. The same
+  sources give the same bytes.
+- A reader refuses another format by its name. It also refuses unknown
+  members, repeated JSON keys, a record of more than 16 MiB and each
+  incorrect value.
+
+The resolved catalog digest and the control or statement identifier
+identify the target of a mapping in the baseline.
+
+### Catalog identifier conflicts
+
+A control identifier must identify one control in a baseline. The build
+stops with an error in these conditions:
+
+- The resolver adds two controls with the same identifier to the resolved
+  catalog. For example, a profile selects `ac-1` from two catalogs.
+- Two source catalogs with different bytes have a control with the same
+  identifier as a control of the resolved catalog. This is also an error
+  when the profile selects the control from one catalog only. Konstapel does
+  not know which control the identifier means.
+
+Konstapel does not merge or equate two controls because their identifiers
+are the same. To remove the conflict, give each control a distinct
+identifier, or remove one catalog from the closure. Two copies with the same
+bytes are one source identity. They do not cause a conflict.
+
+### Mappings
+
+A component definition of a baseline maps checks to controls or statements.
+It uses the C2P conventions of the existing bundles:
+
+- A `software` component declares each rule with a `Rule_Id` property and a
+  `Rule_Description` property. Both have the same `remarks` value, the rule
+  set. The description must not be empty.
+- A `validation` component gives each rule its `Check_Id`, also by rule set.
+  Its title is the provider name of `compatibility.provider`, for example
+  `konstapel-kyverno` for `konstapel-kyverno/v1`.
+- A `Rule_Id` property on an implemented requirement maps the check to the
+  control. A `Rule_Id` property on a statement maps the check to the
+  statement.
+- The description of the statement, or else of the implemented requirement,
+  is the rationale. Write what the check covers and its limits. State if the
+  coverage is partial. The rationale must not be empty.
+
+The `source` of a control implementation selects the baseline. It is one of
+these documents:
+
+- The source profile of the baseline. The mappings can then use each control
+  of the resolved catalog.
+- A source catalog of the baseline closure. The mappings can then use only
+  the controls of the resolved catalog that come from this catalog.
+
+Write `source` as a path relative to the component definition, or as the
+locked https URL of an import. A control implementation applies to each
+baseline that lists its component definition and has this source. Thus one
+component definition can have control implementations for more than one
+baseline.
+
+The validation fails in these conditions:
+
+- A mapped control is not a control of the resolved catalog of the baseline.
+  For example, the profile excludes the control, or only another baseline
+  has it.
+- A control implementation with a catalog source maps a control from another
+  catalog.
+- A mapped statement is not a statement part of the control in the resolved
+  catalog, or a part in a statement part. Thus tailoring applies: a mapping
+  to a part that an `alters` step removed fails. A part that an `alters` step
+  added to the statement is valid. A guidance part and a part of a nested
+  control are not statements of the control.
+- An implemented requirement or a statement maps no rule, or a mapping has
+  no rationale.
+- The software component does not declare a mapped rule. A rule has no
+  `Rule_Description`, or it has no `Check_Id` or more than one.
+- A rule is not a check of the bundle with the same `checkID`. A declared
+  rule has no mapping.
+- A control implementation applies to no baseline that lists its component
+  definition. A component definition of a baseline has no control
+  implementation for that baseline. No baseline lists a component
+  definition.
+- In one baseline, two component definitions map the same rule, or a rule
+  maps the same control or statement two times.
+- A check of the bundle has no mapping in any baseline.
+- The `source` is not a relative path in the project or an https URL, or it
+  has a query or a fragment.
+
+The mapping placeholder of `konstapel bundle init` names a control that does
+not exist. Thus the validation also fails for it.
+
+### No crosswalk inference
+
+A mapping applies only to the baseline of its source. Konstapel does not
+transfer a mapping or a result from one catalog to another catalog. It does
+not use a crosswalk between frameworks. A NIST mapping does not give a CCM
+result. A control with the same identifier in a different catalog is a
+different control. To assess the same check for two frameworks, write a
+mapping for each baseline.
+
+OSCAL control parameters, for example `set-parameters`, are part of the
+resolved catalog. They do not set policy parameters.
+
+### Verification of a built baseline
+
+A reader of a built bundle checks the record without the resolver. The check
+fails in these conditions:
+
+- The resolved catalog has a different size, SHA-256 or `uuid` than the
+  record.
+- The `source-profile` link of the catalog is not the profile of the record.
+- A source document has different bytes or a different model.
+- The controls of the catalog, or their source identities, are not the
+  controls of the record.
+
+This check does not show that the resolver made the catalog from the
+sources. A changed catalog with a changed record passes it. Thus the native
+validator also resolves the profile again and compares the bytes. A different catalog or record fails
+with the name of the baseline. A different resolver version also gives
+different bytes.
+
+The SHA-256 values prove the identity of the bytes. They do not prove the
+statements of a mapping. The review of the build and the trust in the publisher
+are responsible for the mappings.
+
+### Verification of the baseline function
+
+The tests in `internal/bundle/baseline` use the pinned resolver and the
+reference documents of the resolver adapter. They check these items:
+
+- A project with three named baselines. The first profile has two source
+  catalogs, an imported profile, `set-parameters` and `alters`. The second
+  is a custom profile of one catalog. The third has a locked remote import.
+- The records, the source identities and the URL of the locked copy.
+- Two builds in different directories give the same bytes.
+- Mappings to controls and statements, a statement that an `alters` step
+  added or removed, excluded controls, controls of another baseline, nested
+  controls and catalog sources.
+- Catalog identifier conflicts with and without the selection of both
+  controls, and identical copies.
+- A changed resolved catalog, a changed record with a matching digest, a
+  changed source and a missing baseline.
+- The strict reader of the record and each mapping error above.
+
+Not verified: real CCM v4 content (task 7.1), the commands, and the runtime
+use of a baseline.
 
 ## Bundle definitions
 
