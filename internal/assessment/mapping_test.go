@@ -97,7 +97,7 @@ func TestInvalidMappingsAreRejected(t *testing.T) {
 		"unknown statement":          {`"statement-id": "cm-7_smt.b"`, `"statement-id": "cm-7_smt.z"`, "invalid statement"},
 		"statement of other control": {`"statement-id": "cm-7_smt.b"`, `"statement-id": "cm-6_smt.b"`, "invalid statement"},
 		"unknown control":            {`"control-id": "cm-7"`, `"control-id": "cm-999"`, "unsupported control"},
-		"control outside Moderate":   {`"control-id": "cm-7"`, `"control-id": "cm-7.6"`, "not in the Moderate baseline"},
+		"control outside Moderate":   {`"control-id": "cm-7"`, `"control-id": "cm-7.6"`, "not in the baseline of the profile"},
 		"undeclared rule":            {"\"value\": \"restrict-seccomp-strict\"\n                      }", "\"value\": \"restrict-seccomp-strictx\"\n                      }", "undeclared rule"},
 		"no provider check": {`"name": "Check_Id",
             "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kyverno",

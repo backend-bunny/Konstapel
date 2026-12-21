@@ -142,7 +142,8 @@ func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 		policies[p.Checks[0].RuleID] = p.Path
 	}
 	got, err := assessment.MappingsOf(root, assessment.ContentSet{
-		Definitions: []string{"content/component-definition.json"}, Policies: policies, Provider: trivy.Name})
+		Definitions: []string{"content/component-definition.json"}, Policies: policies, Provider: trivy.Name,
+		Catalog: assessment.V1Catalog, Profile: assessment.V1Profile})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -35,16 +35,25 @@ import (
 // dropped, so the plan and results never mention or "satisfy" a control
 // through a check that was not assessed.
 func InputFrom(root string, defs, rules []string) (*actions.InputContext, *oscal.AssessmentPlan, error) {
-	return InputFromSet(root, ContentSet{Definitions: defs, Policies: ShippedPolicies}, rules)
+	set := Shipped
+	set.Definitions = defs
+	return InputFromSet(root, set, rules)
 }
 
 // InputFromSet is InputFrom for the content set of any content tree (the
-// vendored Shipped set or a frozen bundle's).
+// vendored Shipped set or a frozen bundle's). Every definition is
+// validated against the set's own catalog and profile. The C2P framework
+// is the one Framework_Short_Name of the assessed control implementations
+// (Framework); the plan's control source links to the set's catalog.
 func InputFromSet(root string, set ContentSet, rules []string) (*actions.InputContext, *oscal.AssessmentPlan, error) {
+	b, err := loadBaseline(root, set)
+	if err != nil {
+		return nil, nil, err
+	}
 	var merged *oscal.ComponentDefinition
 	byKey := map[string]int{}
 	for i, rel := range set.Definitions {
-		def, _, err := ValidateDefinitionFor(root, rel, set.Policies, set.ProviderName())
+		def, _, err := validateDefinition(root, rel, set.Policies, b, set.ProviderName())
 		if err != nil {
 			return nil, nil, err
 		}
@@ -97,43 +106,38 @@ func InputFromSet(root string, set ContentSet, rules []string) (*actions.InputCo
 	if merged == nil {
 		return nil, nil, fmt.Errorf("no component definitions")
 	}
-	plan, err := transformers.ComponentDefinitionsToAssessmentPlan(context.Background(), []oscal.ComponentDefinition{*merged}, "nist_800_53")
-	if err != nil {
-		return nil, nil, err
-	}
-	var comps []components.Component
-	var implementations []oscal.ControlImplementationSet
-	for _, c := range *merged.Components {
-		comps = append(comps, components.NewDefinedComponentAdapter(c))
-		if c.ControlImplementations != nil {
-			implementations = append(implementations, (*c.ControlImplementations)...)
-		}
-	}
-	input, err := actions.NewContextFromComponents(comps)
-	if err != nil {
-		return nil, nil, err
-	}
-	selected, _, err := settings.ByFramework("nist_800_53", implementations)
-	if err != nil {
-		return nil, nil, err
-	}
-	input.Settings = selected.AllSettings()
-	if _, err = input.ProviderTitle(plugin.ID(set.ProviderName())); err != nil {
-		return nil, nil, fmt.Errorf("required validation provider absent: %w", err)
-	}
-	plan.ImportSsp.Href = "system-security-plan.json"
-	return input, plan, nil
+	return c2pInput(*merged, set.ProviderName(), set.Catalog)
 }
 
-func Input(root string) (*actions.InputContext, *oscal.AssessmentPlan, error) {
-	def, err := ValidateMapping(root)
-	if err != nil {
-		return nil, nil, err
+// Framework returns the C2P framework of control implementations: the
+// one Framework_Short_Name (as C2P reads it) that every one of them
+// states. C2P converts only the control implementations of the selected
+// framework, so an implementation without it, or of another framework,
+// would be dropped silently; it is refused instead. The framework is C2P
+// metadata of the content: it never selects a provider or plugin.
+func Framework(implementations []oscal.ControlImplementationSet) (string, error) {
+	framework := ""
+	for i, ci := range implementations {
+		name, ok := settings.GetFrameworkShortName(ci)
+		switch {
+		case !ok || strings.TrimSpace(name) == "":
+			return "", fmt.Errorf("control implementation %d (source %s) has no Framework_Short_Name: the C2P conversion would drop it", i, ci.Source)
+		case framework != "" && name != framework:
+			return "", fmt.Errorf("control implementations state the frameworks %q and %q: one export converts one framework, and C2P would drop the other", framework, name)
+		}
+		framework = name
 	}
-	plan, err := transformers.ComponentDefinitionsToAssessmentPlan(context.Background(), []oscal.ComponentDefinition{*def}, "nist_800_53")
-	if err != nil {
-		return nil, nil, err
+	if framework == "" {
+		return "", fmt.Errorf("no control implementation to convert")
 	}
+	return framework, nil
+}
+
+// c2pInput converts a validated, scoped component definition into the C2P
+// input context and assessment plan of provider. The control source of
+// the plan links to catalog (root-relative; an exporter rebases it to its
+// package path).
+func c2pInput(def oscal.ComponentDefinition, provider, catalog string) (*actions.InputContext, *oscal.AssessmentPlan, error) {
 	var comps []components.Component
 	var implementations []oscal.ControlImplementationSet
 	for _, c := range *def.Components {
@@ -142,20 +146,53 @@ func Input(root string) (*actions.InputContext, *oscal.AssessmentPlan, error) {
 			implementations = append(implementations, (*c.ControlImplementations)...)
 		}
 	}
+	framework, err := Framework(implementations)
+	if err != nil {
+		return nil, nil, err
+	}
+	plan, err := transformers.ComponentDefinitionsToAssessmentPlan(context.Background(), []oscal.ComponentDefinition{def}, framework)
+	if err != nil {
+		return nil, nil, err
+	}
 	input, err := actions.NewContextFromComponents(comps)
 	if err != nil {
 		return nil, nil, err
 	}
-	selected, _, err := settings.ByFramework("nist_800_53", implementations)
+	selected, _, err := settings.ByFramework(framework, implementations)
 	if err != nil {
 		return nil, nil, err
 	}
 	input.Settings = selected.AllSettings()
-	if _, err = input.ProviderTitle(plugin.ID(ProviderID)); err != nil {
+	if _, err = input.ProviderTitle(plugin.ID(provider)); err != nil {
 		return nil, nil, fmt.Errorf("required validation provider absent: %w", err)
 	}
+	LinkControlSource(plan, catalog)
 	plan.ImportSsp.Href = "system-security-plan.json"
 	return input, plan, nil
+}
+
+// LinkControlSource points every link of the plan's control source (the
+// back-matter resource C2P derives from the control implementations) to
+// href: the catalog of the content set at its path in the package.
+func LinkControlSource(plan *oscal.AssessmentPlan, href string) {
+	if plan.BackMatter == nil || plan.BackMatter.Resources == nil {
+		return
+	}
+	for i := range *plan.BackMatter.Resources {
+		if r := &(*plan.BackMatter.Resources)[i]; r.Rlinks != nil {
+			for j := range *r.Rlinks {
+				(*r.Rlinks)[j].Href = href
+			}
+		}
+	}
+}
+
+func Input(root string) (*actions.InputContext, *oscal.AssessmentPlan, error) {
+	def, err := ValidateMapping(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	return c2pInput(*def, ProviderID, Shipped.Catalog)
 }
 func StartProvider(manifestPath string, config map[string]string) (policy.Provider, error) {
 	var m plugin.Manifest
@@ -216,16 +253,7 @@ func Export(ctx context.Context, root, out string, input *actions.InputContext, 
 		return err
 	}
 	// The source is packaged at its original relative path under content.
-	if plan.BackMatter != nil && plan.BackMatter.Resources != nil {
-		for i := range *plan.BackMatter.Resources {
-			r := &(*plan.BackMatter.Resources)[i]
-			if r.Rlinks != nil {
-				for j := range *r.Rlinks {
-					(*r.Rlinks)[j].Href = "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json"
-				}
-			}
-		}
-	}
+	LinkControlSource(plan, Shipped.Catalog)
 	plan.Metadata.Title = "Bounded AC-6 privileged-container assessment plan"
 	plan.Metadata.OscalVersion = "1.1.3"
 	if err = Write(filepath.Join(out, "assessment-plan.json"), Object{"assessment-plan": plan}); err != nil {
@@ -315,7 +343,7 @@ func FileHash(p string) string {
 }
 func SupportSSP(cluster string, now time.Time) Object {
 	id := func() string { return uuid.NewString() }
-	return Object{"system-security-plan": Object{"uuid": id(), "metadata": Object{"title": "Disposable assessment target context; not a production SSP", "last-modified": now, "version": "1.0.0", "oscal-version": "1.1.3"}, "import-profile": Object{"href": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"}, "system-characteristics": Object{"system-ids": []any{Object{"id": cluster}}, "system-name": "Konstapel disposable assessment target", "description": Coverage, "system-information": Object{"information-types": []any{Object{"uuid": id(), "title": "Synthetic test workloads", "description": "No production data; controlled policy evaluation fixtures."}}}, "status": Object{"state": "under-development"}, "authorization-boundary": Object{"description": "Explicitly selected disposable cluster " + cluster}}, "system-implementation": Object{"users": []any{Object{"uuid": id(), "title": "Acceptance operator", "description": "Operator of disposable fixtures."}}, "components": []any{Object{"uuid": id(), "type": "this-system", "title": "Assessment target", "description": cluster, "status": Object{"state": "operational"}}}}, "control-implementation": Object{"description": Coverage, "implemented-requirements": []any{Object{"uuid": id(), "control-id": "ac-6", "remarks": Coverage}}}}}
+	return Object{"system-security-plan": Object{"uuid": id(), "metadata": Object{"title": "Disposable assessment target context; not a production SSP", "last-modified": now, "version": "1.0.0", "oscal-version": "1.1.3"}, "import-profile": Object{"href": Shipped.Profile}, "system-characteristics": Object{"system-ids": []any{Object{"id": cluster}}, "system-name": "Konstapel disposable assessment target", "description": Coverage, "system-information": Object{"information-types": []any{Object{"uuid": id(), "title": "Synthetic test workloads", "description": "No production data; controlled policy evaluation fixtures."}}}, "status": Object{"state": "under-development"}, "authorization-boundary": Object{"description": "Explicitly selected disposable cluster " + cluster}}, "system-implementation": Object{"users": []any{Object{"uuid": id(), "title": "Acceptance operator", "description": "Operator of disposable fixtures."}}, "components": []any{Object{"uuid": id(), "type": "this-system", "title": "Assessment target", "description": cluster, "status": Object{"state": "operational"}}}}, "control-implementation": Object{"description": Coverage, "implemented-requirements": []any{Object{"uuid": id(), "control-id": "ac-6", "remarks": Coverage}}}}}
 }
 func ValidatePackage(root, out string) error {
 	for _, name := range []string{"assessment-plan", "assessment-results", "system-security-plan"} {

@@ -1,0 +1,61 @@
+{
+  "component-definition": {
+    "uuid": "6a1c0f4e-2b7d-4e8a-9c31-0d5e6f7a8b10",
+    "metadata": {
+      "title": "Example Org privileged-container mapping",
+      "last-modified": "2026-12-01T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.3"
+    },
+    "components": [
+      {
+        "uuid": "6a1c0f4e-2b7d-4e8a-9c31-0d5e6f7a8b11",
+        "type": "software",
+        "title": "Kubernetes workloads",
+        "description": "Namespaced workloads of the assessed cluster.",
+        "props": [
+          {"name": "Rule_Id", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal", "value": "disallow-privileged-containers", "remarks": "rule_set_0"},
+          {"name": "Rule_Description", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal", "value": "Partial KSC-1 item b evidence: the check observes privileged containers in selected namespaces only; it does not assess the approval process of item a or full KSC-1 satisfaction.", "remarks": "rule_set_0"}
+        ],
+        "control-implementations": [
+          {
+            "uuid": "6a1c0f4e-2b7d-4e8a-9c31-0d5e6f7a8b12",
+            "source": "catalog.json",
+            "description": "Example Org Kubernetes Controls",
+            "props": [
+              {"name": "Framework_Short_Name", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal", "value": "example_org_kubernetes"}
+            ],
+            "implemented-requirements": [
+              {
+                "uuid": "6a1c0f4e-2b7d-4e8a-9c31-0d5e6f7a8b13",
+                "control-id": "KSC-1",
+                "description": "Partial technical evidence for KSC-1.",
+                "statements": [
+                  {
+                    "statement-id": "KSC-1.stmt.b",
+                    "uuid": "6a1c0f4e-2b7d-4e8a-9c31-0d5e6f7a8b14",
+                    "description": "Privileged containers are denied or reported.",
+                    "props": [
+                      {"name": "Rule_Id", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal", "value": "disallow-privileged-containers"}
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "6a1c0f4e-2b7d-4e8a-9c31-0d5e6f7a8b15",
+        "type": "validation",
+        "title": "konstapel-kyverno",
+        "description": "Kyverno policy checks.",
+        "props": [
+          {"name": "Rule_Id", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal", "value": "disallow-privileged-containers", "remarks": "rule_set_0"},
+          {"name": "Check_Id", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal", "value": "disallow-privileged-containers", "remarks": "rule_set_0"},
+          {"name": "Check_Description", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal", "value": "disallow-privileged-containers", "remarks": "rule_set_0"}
+        ]
+      }
+    ]
+  }
+}

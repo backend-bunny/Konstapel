@@ -1,0 +1,125 @@
+{
+  "component-definition": {
+    "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a10",
+    "metadata": {
+      "title": "CCM-shaped synthetic mapping",
+      "last-modified": "2026-12-01T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.3"
+    },
+    "components": [
+      {
+        "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a11",
+        "type": "software",
+        "title": "Kubernetes workloads",
+        "description": "Namespaced workloads of the assessed cluster.",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+            "value": "disallow-privileged-containers",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+            "value": "Partial XWS-01 and XWS-02 evidence: the check observes privileged containers in selected namespaces only; it does not assess the invented governance requirements or full control satisfaction.",
+            "remarks": "rule_set_0"
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a12",
+            "source": "catalog.json",
+            "description": "CCM-shaped synthetic catalog",
+            "props": [
+              {
+                "name": "Framework_Short_Name",
+                "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                "value": "ccm_shaped_synthetic"
+              }
+            ],
+            "implemented-requirements": [
+              {
+                "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a13",
+                "control-id": "XWS-01",
+                "description": "Partial technical evidence for XWS-01.",
+                "statements": [
+                  {
+                    "statement-id": "XWS-01_stm.1",
+                    "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a14",
+                    "description": "Item one: privileged containers.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                        "value": "disallow-privileged-containers"
+                      }
+                    ]
+                  },
+                  {
+                    "statement-id": "XWS-01_stm.2",
+                    "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a15",
+                    "description": "Item two: privileged containers.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                        "value": "disallow-privileged-containers"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a16",
+                "control-id": "XWS-02",
+                "description": "Partial technical evidence for XWS-02.",
+                "statements": [
+                  {
+                    "statement-id": "XWS-02_stm",
+                    "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a17",
+                    "description": "Privileged containers.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+                        "value": "disallow-privileged-containers"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a18",
+        "type": "validation",
+        "title": "konstapel-kyverno",
+        "description": "Kyverno policy checks.",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+            "value": "disallow-privileged-containers",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+            "value": "disallow-privileged-containers",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
+            "value": "disallow-privileged-containers",
+            "remarks": "rule_set_0"
+          }
+        ]
+      }
+    ]
+  }
+}

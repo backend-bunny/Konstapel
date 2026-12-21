@@ -85,7 +85,7 @@ func TestContentRejections(t *testing.T) {
 		"control outside Moderate": {func(d *Descriptor, f fstest.MapFS) {
 			edit(f, cdPath, `"control-id": "ac-6"`, `"control-id": "pm-1"`)
 			edit(f, cdPath, `"statement-id": "ac-6_smt"`, `"statement-id": "pm-1_smt"`)
-		}, "Moderate baseline"},
+		}, "not in the baseline of the profile"},
 		"statement not in control": {func(d *Descriptor, f fstest.MapFS) {
 			edit(f, cdPath, `"statement-id": "ac-6_smt"`, `"statement-id": "ac-2_smt"`)
 		}, "invalid statement"},

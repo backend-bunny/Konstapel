@@ -1,0 +1,24 @@
+{
+  "profile": {
+    "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a02",
+    "metadata": {
+      "title": "CCM-shaped synthetic baseline",
+      "last-modified": "2026-12-01T00:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.2.3"
+    },
+    "imports": [
+      {
+        "href": "catalog.json",
+        "include-all": {},
+        "exclude-controls": [
+          {
+            "with-ids": [
+              "XID-01"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -133,11 +133,19 @@ func memberContent(m ContentMember, trustedRoot string) (assessment.ContentSet, 
 }
 
 // FrozenContentSet is a frozen bundle's content set: the component
-// definitions it declares as OSCAL entry points, in declaration order, and
-// each declared check's policy manifest.
+// definitions it declares as OSCAL entry points, in declaration order,
+// each declared check's policy manifest, and the catalog and profile of
+// its format (V1Catalog and V1Profile for format v1, the only format a
+// frozen copy holds).
 func FrozenContentSet(f *bundle.Frozen) (assessment.ContentSet, error) {
 	d := f.Descriptor
-	set := assessment.ContentSet{Policies: map[string]string{}}
+	if d.Format == bundle.FormatV2 {
+		// Named baselines replace the fixed closure; their export needs
+		// the selected baseline, which a frozen copy does not record yet.
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: format v2 content cannot be exported from a frozen copy yet", d.Name, d.Version)
+	}
+	// Format v1 content has the fixed OSCAL closure of that format.
+	set := assessment.ContentSet{Policies: map[string]string{}, Catalog: assessment.V1Catalog, Profile: assessment.V1Profile}
 	// The validation provider is the contract's provider: the engine's for
 	// engine content, the registered provider's for reporting-only checks.
 	set.Provider, _, _ = strings.Cut(d.Compatibility.Provider, "/")

@@ -1,0 +1,56 @@
+{
+  "catalog": {
+    "uuid": "0b6e3f6c-71a4-4d1e-8f0a-3c2d1e0f9a01",
+    "metadata": {
+      "title": "CCM-shaped synthetic catalog (invented identifiers and text)",
+      "last-modified": "2026-12-01T00:00:00Z",
+      "version": "4.0.0-synthetic",
+      "oscal-version": "1.2.3"
+    },
+    "groups": [
+      {
+        "id": "XWS",
+        "title": "Example Workload Security",
+        "controls": [
+          {
+            "id": "XWS-01",
+            "title": "Invented workload isolation control",
+            "parts": [
+              {
+                "id": "XWS-01_stm",
+                "name": "statement",
+                "prose": "Invented requirement text:",
+                "parts": [
+                  {"id": "XWS-01_stm.1", "name": "item", "prose": "invented item one;"},
+                  {"id": "XWS-01_stm.2", "name": "item", "prose": "invented item two."}
+                ]
+              },
+              {"id": "XWS-01_ig", "name": "implementation-guidelines", "prose": "Invented guidelines."}
+            ]
+          },
+          {
+            "id": "XWS-02",
+            "title": "Invented container privilege control",
+            "parts": [{"id": "XWS-02_stm", "name": "statement", "prose": "Invented requirement text."}]
+          },
+          {
+            "id": "XWS-03",
+            "title": "Invented governance control",
+            "parts": [{"id": "XWS-03_stm", "name": "statement", "prose": "Invented administrative requirement. No technical check applies."}]
+          }
+        ]
+      },
+      {
+        "id": "XID",
+        "title": "Example Identity",
+        "controls": [
+          {
+            "id": "XID-01",
+            "title": "Invented excluded control",
+            "parts": [{"id": "XID-01_stm", "name": "statement", "prose": "The profile excludes this control."}]
+          }
+        ]
+      }
+    ]
+  }
+}
