@@ -281,7 +281,7 @@ The command generates only the documents that you do not supply:
 The command copies a supplied profile without its imports. Supply each
 imported local document with `--catalog`. A relative reference in the profile
 must then name the file name of the copy. Lock a remote import with the
-import lock.
+import lock (refer to [OSCAL import lock](#oscal-import-lock)).
 
 ### Identities
 
