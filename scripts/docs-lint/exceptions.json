@@ -1183,7 +1183,7 @@
   {
    "file": "docs/policy-preview.md",
    "rule": "paragraph-long",
-   "line_starts_with": "> **Status: the `konstapel preview` command, its JSON report v1 and it",
+   "line_starts_with": "> **Status: the `konstapel preview` command, its JSON report v2 and it",
    "count": 1,
    "reason": "prose-docs/policy-preview.md-159"
   },

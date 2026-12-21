@@ -2,7 +2,7 @@
   "complete": true,
   "cluster": "kube-system:ks-uid",
   "contracts": {
-    "targeting": 1
+    "targeting": 2
   },
   "impactCount": 6,
   "objects": [
@@ -60,7 +60,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:e25569d92b9912edc1b6cbb338e5e8e488f8b9a0ef37d9a4f24156a731ba723a",
+        "desiredRevision": "sha256:70915d234957d0f2b44d423155801ca2c6f53038a64f320d3cc24aa17977538d",
         "targets": [
           {
             "name": "dev",
@@ -153,7 +153,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:9c3816088e71e277a14d7a1449fdf3574ad231ca84e4b2932b0de030422af7b5",
+        "desiredRevision": "sha256:820cc69b3024dc1fc611078e863e8d71dcdd02f91489ae6faf20ec57b8785512",
         "targets": [
           {
             "name": "dev",
@@ -250,7 +250,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:ae8c413f7371c443cf92d68e653b08244048f70c0477691ab05ccfa01f88b4ee",
+        "desiredRevision": "sha256:c39f545bfac827ff303f14f547fbbf701eac4c3adf5b4b9b8ae05e6d50eb35a9",
         "targets": [],
         "targetCount": 0
       },
@@ -325,7 +325,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:a49ca0997c1a348ff268c546ac9d72d7f2a18e1c71faea71971209c3c1ff61f9",
+        "desiredRevision": "sha256:87e19946f96fdb5ba59143e7010e2b0e53393acb166e4c1a1f416bed32d2fecb",
         "targets": [],
         "targetCount": 0
       },
@@ -400,7 +400,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:e3a996eb2ae5d8b58d04925320811dbccd83a07c31e11996d44578a052535ade",
+        "desiredRevision": "sha256:199427173e5d7615435eb48fc9bdcdd88815ca92b66db838cd0f754c3ebbfbea",
         "targets": [
           {
             "name": "prod",
@@ -485,7 +485,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:2e13528de5fa765423be1b90f11a52cc873dbb27ce4e914a4372a50265179f0d",
+        "desiredRevision": "sha256:6a51d6049a365837587cb325f5357ce9e73630c4ab6d36c589bb5647071e6e27",
         "targets": [
           {
             "name": "prod",

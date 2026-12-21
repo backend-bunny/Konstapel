@@ -55,6 +55,10 @@ const (
 	// parameters of a policy with a schema. It is absent when the policy
 	// has none.
 	AnnotationParameters = annotationPrefix + "parameters"
+	// AnnotationBaseline records, on a rendered policy, the named baseline
+	// of its contribution (Contribution.Baseline). It is absent for content
+	// without named baselines.
+	AnnotationBaseline = annotationPrefix + "baseline"
 )
 
 var nameUnsafe = regexp.MustCompile(`[^a-z0-9-]+`)
@@ -170,6 +174,10 @@ func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error
 	delete(annotations, AnnotationParameters)
 	if recordParameters {
 		annotations[AnnotationParameters] = string(c.Parameters)
+	}
+	delete(annotations, AnnotationBaseline)
+	if c.Baseline != "" {
+		annotations[AnnotationBaseline] = c.Baseline
 	}
 	obj.SetAnnotations(annotations)
 	controller := true

@@ -22,7 +22,15 @@ import (
 // policy name and exception acceptance. Contribution.Check is an optional
 // field that no delivered contribution carries; it and CheckRevision are
 // versioned by CheckRevisionVersion instead.
-const ContractVersion = 1
+//
+// Version 2 (enable-independent-bundle-authoring task 3.3, allocated by
+// task 1.1) adds the selected named baseline (Contribution.Baseline,
+// EnforcementInput.Baseline) and the effective parameters of the generic
+// parameter contract (Contribution.Parameters, EffectiveConfigurationDigest).
+// The bump renames every delivered engine policy once and ends every
+// exception acceptance of a version 1 revision; the owner accepted this for
+// the 0.7.0 transition.
+const ContractVersion = 2
 
 // ObjectRevision identifies one observed revision of a Kubernetes object.
 type ObjectRevision struct {
@@ -49,17 +57,31 @@ type Contribution struct {
 	Policy       string `json:"policy"`
 	BundleName   string `json:"bundleName"`
 	BundleDigest string `json:"bundleDigest"`
-	// ConfigurationDigest covers the policy parameters and exception settings.
+	// Baseline is the named baseline that the profile selects
+	// (spec.baseline) for content that declares named baselines (bundle
+	// format v2); empty for content without them. The bundle digest pins
+	// what the name identifies: the baseline's profile, resolved catalog,
+	// resolution record and mappings. EnforcementRevision covers it.
+	Baseline string `json:"baseline,omitempty"`
+	// ConfigurationDigest covers the policy parameters and exception
+	// settings: ConfigurationDigest of the profile policy, or for a policy
+	// with a schema under the generic parameter contract
+	// EffectiveConfigurationDigest of the contract and the effective
+	// parameters.
 	ConfigurationDigest string                     `json:"configurationDigest"`
 	Mode                v1alpha1.EnforcementMode   `json:"mode"`
 	NamespaceSelector   v1alpha1.NamespaceSelector `json:"namespaceSelector"`
 	Exceptions          v1alpha1.ExceptionSettings `json:"exceptions"`
-	// Parameters are the canonical typed parameters
-	// (CanonicalTypedParameters) of a delivered contribution whose source
-	// policy declares typed parameters; Render renders exactly these, and
-	// the rendered policy records them (AnnotationParameters). Absent for
-	// every other contribution. ConfigurationDigest, and through it
-	// Revision, covers the profile parameters they were derived from.
+	// Parameters are what a delivered contribution renders: the canonical
+	// typed parameters (CanonicalTypedParameters) when its source policy
+	// declares typed parameters, or the canonical effective parameters
+	// (EffectiveParameters: profile values with the schema defaults) when
+	// its policy declares a schema under the generic parameter contract.
+	// Render renders exactly these, and the rendered policy records them
+	// (AnnotationParameters). Absent for every other contribution.
+	// ConfigurationDigest, and through it Revision, covers them: through
+	// the profile parameters they were derived from for typed parameters,
+	// and directly for effective parameters.
 	Parameters json.RawMessage `json:"parameters,omitempty"`
 	// Revision identifies this contribution's configuration. It is the
 	// EnforcementRevision of a delivered contribution, to which engine

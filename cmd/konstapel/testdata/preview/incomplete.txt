@@ -1,4 +1,4 @@
-Konstapel policy change preview (PolicyChangePreview v1)
+Konstapel policy change preview (PolicyChangePreview v2)
 Result: INCOMPLETE (1 error); 2 policy impacts determined so far; no statement about the absence of impacts
   2 contribution rows with impacts, 0 namespace rows with impacts; 1 object, 0 reporting-only objects
   impact categories: namespace-added 2, namespace-removed 2, revision-replaced 2, selector-changed 2
@@ -8,7 +8,7 @@ Observation
   complete observation of cluster kube-system:ks-0001 (context staging, server apiserver.test)
   controller namespace konstapel-system, bundle sources not selected (vendored bundle only)
   window 2026-11-20T09:30:00Z to 2026-11-20T09:30:00Z, 2 captures, 8 objects, 4 namespaces
-  contracts: acceptanceSnapshot v1, revocationRecord v1, targeting v1
+  contracts: acceptanceSnapshot v1, revocationRecord v1, targeting v2
 
 Inputs
   proposed ../../testdata/preview/cli/proposed.yaml sha256:6c4dd662dbde3f3535a5b1b489629d4a11e0f1b2d878cc1a5b852d1f6592b986 (204 bytes)
@@ -75,9 +75,9 @@ Evidence (context, never an impact)
   analysis available: the assessment owner's current evidence (status.assessment.current) of each observed binding the proposal involves, judged at the end of the observation, for the subjects targeting.ExpectedEvidence derives from the observed configuration; evidence is context, never an impact, and a proposed revision is never shown as evaluated
   binding deny-prod (uid b-deny-prod, generation 1, observed generation 0): missing, 2 expected subjects: no current evidence is recorded: continuous assessment is not installed or has not evaluated this binding yet
   subjects (state of the observed revision; proposed)
-    binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace prod (ns-prod): missing, observed revision sha256:05626e4c251a58a25b51cab8a17fb4ba2e00f9837cd5d57e9e5993b85925f1bc; proposed withdrawn
+    binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace prod (ns-prod): missing, observed revision sha256:e2a33af4cc1e9862ce8524d93069446c344a5550aaa72f81ca698a6fd8af30e4; proposed withdrawn
     binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace staging (ns-staging): not-observed, no observed revision; proposed not-evaluated
-    binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace prod (ns-prod): missing, observed revision sha256:408965c4eb917c025ba9c737a0532403d396a0ccc7d517234a21379d8f2b94e8; proposed withdrawn
+    binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace prod (ns-prod): missing, observed revision sha256:87272023cd52493e9732a05d654f4c21f4cb02f9a8ea754ee7099e154c66bc6c; proposed withdrawn
     binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace staging (ns-staging): not-observed, no observed revision; proposed not-evaluated
 
 Limitations (informational)

@@ -23,7 +23,8 @@ import (
 // that by rendering the result again from the content the policy names
 // (collector.VerifyEnginePolicy). Engine policies do not record the binding
 // generation or the exception settings, so they are zero. Parameters (typed,
-// or effective under the generic contract) come from AnnotationParameters.
+// or effective under the generic contract) come from AnnotationParameters,
+// and the named baseline from AnnotationBaseline.
 func AppliedContribution(obj map[string]any) (Contribution, error) {
 	meta, _ := obj["metadata"].(map[string]any)
 	ann := stringMap(meta["annotations"])
@@ -36,6 +37,7 @@ func AppliedContribution(obj map[string]any) (Contribution, error) {
 		Policy:              ann[AnnotationPolicy],
 		BundleName:          ann[AnnotationBundle],
 		BundleDigest:        ann[AnnotationBundleDigest],
+		Baseline:            ann[AnnotationBaseline],
 		ConfigurationDigest: ann[AnnotationConfiguration],
 		Mode:                v1alpha1.EnforcementMode(ann[AnnotationMode]),
 		Revision:            ann[AnnotationRevision],

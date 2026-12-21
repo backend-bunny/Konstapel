@@ -61,6 +61,7 @@ const (
 	CategoryContributionRemoved Category = "contribution-removed"
 	CategoryProfile             Category = "profile-changed"
 	CategoryBundlePin           Category = "bundle-pin-changed"
+	CategoryBaseline            Category = "baseline-changed"
 	CategoryParameters          Category = "parameters-changed"
 	CategorySelector            Category = "selector-changed"
 	CategoryNamespaceAdded      Category = "namespace-added"
@@ -130,8 +131,19 @@ type ContributionSide struct {
 	// ConfigurationDigest is targeting.ConfigurationDigest of the policy's
 	// parameters and exception settings: a function of the configuration,
 	// not a server-assigned value.
-	ConfigurationDigest string                     `json:"configurationDigest"`
-	Parameters          any                        `json:"parameters,omitempty"`
+	ConfigurationDigest string `json:"configurationDigest"`
+	// Baseline is the named baseline that the profile selects
+	// (targeting.Contribution.Baseline); empty for content without named
+	// baselines.
+	Baseline string `json:"baseline,omitempty"`
+	// Parameters are the profile's parameters as written.
+	Parameters any `json:"parameters,omitempty"`
+	// EffectiveParameters are the parameters the policy is rendered with
+	// (targeting.Contribution.Parameters): the canonical effective
+	// parameters under the generic parameter contract (profile values with
+	// the pinned schema's defaults), or the canonical typed parameters.
+	// Absent when the policy renders none.
+	EffectiveParameters any                        `json:"effectiveParameters,omitempty"`
 	Mode                v1alpha1.EnforcementMode   `json:"mode"`
 	NamespaceSelector   v1alpha1.NamespaceSelector `json:"namespaceSelector"`
 	Exceptions          v1alpha1.ExceptionSettings `json:"exceptions"`
@@ -767,12 +779,35 @@ func parametersOf(p *v1alpha1.ComplianceProfile, policy string) any {
 func (s *side) sideOf(c *targeting.Contribution, observed bool) *ContributionSide {
 	br := s.results[c.Binding.Name]
 	out := &ContributionSide{Profile: c.Profile.Name, BundleName: c.BundleName, BundleDigest: c.BundleDigest, ConfigurationDigest: c.ConfigurationDigest,
-		Parameters: parametersOf(s.profiles[c.Profile.Name], c.Policy), Mode: c.Mode, NamespaceSelector: c.NamespaceSelector, Exceptions: c.Exceptions,
+		Baseline: c.Baseline, Parameters: parametersOf(s.profiles[c.Profile.Name], c.Policy), Mode: c.Mode, NamespaceSelector: c.NamespaceSelector, Exceptions: c.Exceptions,
 		Targets: slices.Clone(br.Targets), TargetCount: br.TargetCount}
+	if len(c.Parameters) > 0 {
+		var v any
+		if json.Unmarshal(c.Parameters, &v) == nil {
+			out.EffectiveParameters = v
+		}
+	}
 	if observed {
 		out.ProfileUID, out.ProfileGeneration, out.DesiredRevision = c.Profile.UID, c.Profile.Generation, c.Revision
 	}
 	return out
+}
+
+// genericParameters reports whether a contribution's policy declares a
+// parameter schema under the generic parameter contract in its resolved
+// content: its effective parameters, not their spelling, are then its
+// parameter configuration (targeting.EffectiveConfigurationDigest).
+func (a *adapter) genericParameters(c *targeting.Contribution) bool {
+	ct := a.resolved[v1alpha1.BundleReference{Name: c.BundleName, Digest: c.BundleDigest}]
+	if ct == nil {
+		return false
+	}
+	for _, bp := range ct.Bundle.Policies {
+		if bp.Name == c.Policy {
+			return bp.GenericParameters
+		}
+	}
+	return false
 }
 
 func selectorString(s v1alpha1.NamespaceSelector) string {
@@ -883,7 +918,22 @@ func (a *adapter) contributionChanges() []ContributionChange {
 				impact(CategoryBundlePin, b.BundleName+"@"+b.BundleDigest, n.BundleName+"@"+n.BundleDigest,
 					"the pinned content changes; this is a change even if the rendered rules look identical")
 			}
-			if !reflect.DeepEqual(row.Before.Parameters, row.After.Parameters) {
+			if b.Baseline != n.Baseline {
+				semantic = true
+				impact(CategoryBaseline, b.Baseline, n.Baseline,
+					"the profile selects another named baseline; the policy is assessed for the controls of that baseline, and the mappings of the earlier baseline no longer apply")
+			}
+			rawChanged := !reflect.DeepEqual(row.Before.Parameters, row.After.Parameters)
+			switch {
+			case !reflect.DeepEqual(row.Before.EffectiveParameters, row.After.EffectiveParameters) && !rawChanged:
+				semantic = true
+				impact(CategoryParameters, "", "", "the effective policy parameters change although the profile values do not: the pinned content gives other defaults or another schema; see the before and after values")
+			case !reflect.DeepEqual(row.Before.EffectiveParameters, row.After.EffectiveParameters):
+				semantic = true
+				impact(CategoryParameters, "", "", "policy parameters change; see the before and after values")
+			case rawChanged && !(a.genericParameters(b) && a.genericParameters(n)):
+				// Under the generic parameter contract the effective value
+				// is the configuration: a written-out default is no change.
 				semantic = true
 				impact(CategoryParameters, "", "", "policy parameters change; see the before and after values")
 			}

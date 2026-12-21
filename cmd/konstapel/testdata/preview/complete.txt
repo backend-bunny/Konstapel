@@ -1,4 +1,4 @@
-Konstapel policy change preview (PolicyChangePreview v1)
+Konstapel policy change preview (PolicyChangePreview v2)
 Result: complete, 4 policy impacts
   4 contribution rows with impacts, 0 namespace rows with impacts; 2 objects, 0 reporting-only objects
   impact categories: contribution-removed 2, namespace-added 2, namespace-removed 2, revision-replaced 2, selector-changed 2
@@ -8,7 +8,7 @@ Observation
   complete observation of cluster kube-system:ks-0001 (context staging, server apiserver.test)
   controller namespace konstapel-system, bundle sources not selected (vendored bundle only)
   window 2026-11-20T09:30:00Z to 2026-11-20T09:30:00Z, 2 captures, 7 objects, 4 namespaces
-  contracts: acceptanceSnapshot v1, revocationRecord v1, targeting v1
+  contracts: acceptanceSnapshot v1, revocationRecord v1, targeting v2
 
 Inputs
   proposed ../../testdata/preview/cli/proposed.yaml sha256:6c4dd662dbde3f3535a5b1b489629d4a11e0f1b2d878cc1a5b852d1f6592b986 (204 bytes)
@@ -105,17 +105,17 @@ Evidence (context, never an impact)
     outcomes: pass 3, fail 1, error 0, skip 0, accepted risk 0, not applicable 0, unknown 0
     evaluated 2026-11-20T09:00:00Z, oldest source evaluation 2026-11-20T08:40:00Z, next expiry 2026-11-20T10:40:00Z, 0 owner limitations
   subjects (state of the observed revision; proposed)
-    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace konstapel-system (ns-konstapel): stale, observed revision sha256:091bff567f7a4eb6eae7f217e28c2522e195e7bb79425e0670f87e211e7ff20d; proposed withdrawn
-    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace kube-system (ks-0001): stale, observed revision sha256:091bff567f7a4eb6eae7f217e28c2522e195e7bb79425e0670f87e211e7ff20d; proposed withdrawn
-    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace prod (ns-prod): stale, observed revision sha256:091bff567f7a4eb6eae7f217e28c2522e195e7bb79425e0670f87e211e7ff20d; proposed withdrawn
-    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace staging (ns-staging): stale, observed revision sha256:091bff567f7a4eb6eae7f217e28c2522e195e7bb79425e0670f87e211e7ff20d; proposed withdrawn
-    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace konstapel-system (ns-konstapel): stale, observed revision sha256:3bc6434ed1c2da2cac5570b9c0a4328c20b3911a4ea8a0e7c832235f96148cd2; proposed withdrawn
-    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace kube-system (ks-0001): stale, observed revision sha256:3bc6434ed1c2da2cac5570b9c0a4328c20b3911a4ea8a0e7c832235f96148cd2; proposed withdrawn
-    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace prod (ns-prod): stale, observed revision sha256:3bc6434ed1c2da2cac5570b9c0a4328c20b3911a4ea8a0e7c832235f96148cd2; proposed withdrawn
-    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace staging (ns-staging): stale, observed revision sha256:3bc6434ed1c2da2cac5570b9c0a4328c20b3911a4ea8a0e7c832235f96148cd2; proposed withdrawn
-    binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace prod (ns-prod): current, observed revision sha256:05626e4c251a58a25b51cab8a17fb4ba2e00f9837cd5d57e9e5993b85925f1bc, evaluated at or after 2026-11-20T08:40:00Z; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace konstapel-system (ns-konstapel): stale, observed revision sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace kube-system (ks-0001): stale, observed revision sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace prod (ns-prod): stale, observed revision sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privilege-escalation namespace staging (ns-staging): stale, observed revision sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace konstapel-system (ns-konstapel): stale, observed revision sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace kube-system (ks-0001): stale, observed revision sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace prod (ns-prod): stale, observed revision sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726; proposed withdrawn
+    binding audit-all (uid b-audit-all) policy disallow-privileged-containers namespace staging (ns-staging): stale, observed revision sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726; proposed withdrawn
+    binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace prod (ns-prod): current, observed revision sha256:e2a33af4cc1e9862ce8524d93069446c344a5550aaa72f81ca698a6fd8af30e4, evaluated at or after 2026-11-20T08:40:00Z; proposed withdrawn
     binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace staging (ns-staging): not-observed, no observed revision; proposed not-evaluated
-    binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace prod (ns-prod): current, observed revision sha256:408965c4eb917c025ba9c737a0532403d396a0ccc7d517234a21379d8f2b94e8, evaluated at or after 2026-11-20T08:40:00Z; proposed withdrawn
+    binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace prod (ns-prod): current, observed revision sha256:87272023cd52493e9732a05d654f4c21f4cb02f9a8ea754ee7099e154c66bc6c, evaluated at or after 2026-11-20T08:40:00Z; proposed withdrawn
     binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace staging (ns-staging): not-observed, no observed revision; proposed not-evaluated
 
 Limitations (informational)

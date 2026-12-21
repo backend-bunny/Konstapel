@@ -1,13 +1,13 @@
 # Policy change preview
 
-> **Status: the `konstapel preview` command, its JSON report v1 and its exit
+> **Status: the `konstapel preview` command, its JSON report v2 and its exit
 > statuses are implemented, including evidence context, but without
 > exception-acceptance consequences.** Those depend on the exception owner
 > (`add-policy-change-preview` 5.1). Until then the exceptions part states
 > `not-available`. A preview whose proposal changes the namespace and
 > policy of an observed ComplianceException is **incomplete** (exit status 1).
 > It does not claim that no acceptance is affected. See
-> [Command line](#command-line), [Report](#report-json-v1),
+> [Command line](#command-line), [Report](#report-json-v2),
 > [Exit status](#exit-status) and [Local and CI use](#local-and-ci-use).
 >
 > The rest of this page describes the parts underneath. It explains how the
@@ -57,10 +57,10 @@ error of an incomplete report. The preview writes the report in the requested
 format. Standard output carries only the report. Progress and diagnostics go
 to standard error.
 
-## Report (JSON v1)
+## Report (JSON v2)
 
 `--format json` writes one JSON document, `kind: PolicyChangePreview` with
-`schemaVersion: 1`, independent of the consumed contract versions, which are
+`schemaVersion: 2`, independent of the consumed contract versions, which are
 recorded in `observation.contracts`. The text format renders the same model:
 a report decoded from saved JSON renders to the same text. The report contains
 capture times only, no rendering time and no random identifiers. Every list
@@ -84,8 +84,28 @@ has a stable order. The same captured inputs therefore give the same bytes.
 
 A CI job can therefore tell policy impacts (`impactCount`, `changes`),
 informational bounds (`limitations`) and fatal problems (`complete: false`,
-`errors`) apart without reading prose. Fields may be added within version 1.
+`errors`) apart without reading prose. Fields may be added within version 2.
 A change of meaning or a removal needs a new `schemaVersion`.
+
+Version 2 replaces version 1 (task 3.3 of
+`enable-independent-bundle-authoring`). It adds these items:
+
+- Each side of a contribution has `baseline`, the named baseline that the
+  profile selects. The field is absent for content without named baselines.
+- Each side of a contribution has `effectiveParameters`, the parameters that
+  the policy is rendered with. For a policy under the generic parameter
+  contract, they are the profile values with the defaults of the pinned
+  schema. For a policy with typed parameters, they are the canonical typed
+  parameters. `parameters` stays the profile value as written.
+- The impact category `baseline-changed`.
+- Under the generic parameter contract, `parameters-changed` compares the
+  effective parameters. A written default is not a change. A changed default
+  of a new bundle pin is a change.
+- `observation.contracts.targeting` is 2.
+
+The preview calculates the effective parameters with the same library as the
+controller (`targeting.Resolve`). Thus the preview and the controller give
+the same values, configuration digests and revision effects.
 
 A row can have a semantically equivalent configuration and still replace the
 enforcement revision (`semanticallyEquivalent: true` with
@@ -931,6 +951,9 @@ and UID, so a recreated namespace is another subject. Selectors are compared as
 the namespaces they can select: reordered expressions or values are not a
 selector change. Parameter key order is not a parameter change.
 
+Under the generic parameter contract, the preview compares the effective parameters.
+Thus a written default value is not a parameter change.
+
 ### Impact categories
 
 Every impact has a category, an area, the before and after values where they are
@@ -944,7 +967,8 @@ tightening as good or a relaxation as bad.
 | `contribution-removed` | policy | A contribution disappears. This requests withdrawal of its engine policy after application; it is not an immediate withdrawal. |
 | `profile-changed` | policy | The binding takes the same logical policy from another profile. |
 | `bundle-pin-changed` | policy | The pinned bundle name or digest changes, even if the rendered rules look identical. |
-| `parameters-changed` | policy | The policy's parameters change. |
+| `baseline-changed` | policy | The profile selects a different named baseline (`spec.baseline`). The policy then applies to the controls of that baseline, and the mappings of the earlier baseline do not apply. |
+| `parameters-changed` | policy | The policy's parameters change. Under the generic parameter contract, the effective parameters change. This includes a different default of a new bundle pin when the profile values stay the same. |
 | `selector-changed` | scope | The binding's namespace selector selects differently. It counts with zero matching namespaces. |
 | `namespace-added` | scope | Observed namespace instances become subject to the contribution. |
 | `namespace-removed` | scope | Observed namespace instances leave the contribution. Other contributions may still apply there; see `remaining`. |

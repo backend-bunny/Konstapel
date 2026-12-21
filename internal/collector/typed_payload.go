@@ -59,11 +59,30 @@ func (c CaptureV2) HasTypedParameters() bool {
 	return false
 }
 
+// HasBaselines reports whether a contribution of the capture records a
+// named baseline (targeting.Contribution.Baseline, targeting contract 2).
+// Like parameters, a baseline is recorded only by payload 4: payloads 1 to
+// 3 never record one, and readers refuse one that does. Task 4.3 of
+// enable-independent-bundle-authoring finalizes the payload 4 shape of the
+// baseline identity.
+func (c CaptureV2) HasBaselines() bool {
+	for _, x := range c.Contributions {
+		if x.Baseline != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// RecordsPayload4 reports whether the capture records what only payload 4
+// records: policy parameters or a named baseline.
+func (c CaptureV2) RecordsPayload4() bool { return c.HasTypedParameters() || c.HasBaselines() }
+
 // FrozenPayloadVersion is the Kyverno payload that a capture with frozen
-// evaluation inputs is written as: 4 when it records policy parameters,
-// otherwise 3.
+// evaluation inputs is written as: 4 when it records policy parameters or a
+// named baseline (RecordsPayload4), otherwise 3.
 func FrozenPayloadVersion(c CaptureV2) int {
-	if c.HasTypedParameters() {
+	if c.RecordsPayload4() {
 		return CaptureV4Version
 	}
 	return CaptureV3Version
@@ -75,8 +94,8 @@ func frozenInputsPayload(v int) bool {
 	return v == CaptureV3Version || v == CaptureV4Version
 }
 
-// checkTypedParameters refuses policy parameters in a Kyverno payload
-// before 4.
+// checkTypedParameters refuses policy parameters and named baselines in a
+// Kyverno payload before 4.
 func checkTypedParameters(c CaptureV2, payload int) error {
 	if payload >= CaptureV4Version {
 		return nil
@@ -85,6 +104,10 @@ func checkTypedParameters(c CaptureV2, payload int) error {
 		if len(x.Parameters) > 0 {
 			return fmt.Errorf("the contribution of policy %q (revision %s) records typed parameters, which only %s payload %d records, not payload %d",
 				x.Policy, x.Revision, LegacyProvider, CaptureV4Version, payload)
+		}
+		if x.Baseline != "" {
+			return fmt.Errorf("the contribution of policy %q (revision %s) records baseline %q, which only %s payload %d records, not payload %d",
+				x.Policy, x.Revision, x.Baseline, LegacyProvider, CaptureV4Version, payload)
 		}
 	}
 	return nil

@@ -1,5 +1,5 @@
 {
-  "contractVersion": 1,
+  "contractVersion": 2,
   "cluster": "kube-system:cluster-a",
   "bindings": [
     {
@@ -42,7 +42,7 @@
             "eligibility": "SelfService",
             "maxLifetime": "168h0m0s"
           },
-          "revision": "sha256:2b1aaa92f68084acd6264719ad2a1b87bf94a37e67ca687f53446df757984338"
+          "revision": "sha256:060a18c997c1a91a616fa61206b5d097d550bbebed6a39b4ff7774c0225b0cd2"
         }
       ],
       "errors": [
@@ -78,7 +78,7 @@
             "generation": 1
           },
           "mode": "Deny",
-          "revision": "sha256:2b1aaa92f68084acd6264719ad2a1b87bf94a37e67ca687f53446df757984338"
+          "revision": "sha256:060a18c997c1a91a616fa61206b5d097d550bbebed6a39b4ff7774c0225b0cd2"
         }
       ]
     }

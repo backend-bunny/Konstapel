@@ -11,10 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/bundle/cache"
+	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -151,5 +154,73 @@ func TestFreezeRefusesFormatV2(t *testing.T) {
 	noLeases(t, w.cache)
 	if _, statErr := os.Lstat(dir); !errors.Is(statErr, fs.ErrNotExist) {
 		t.Fatalf("freeze left %s: %v", dir, statErr)
+	}
+}
+
+// Effective parameters (task 3.3) through the real content source, the
+// installed provider selection and the resolver: the policy with a schema
+// under the generic contract is delivered with the profile values and the
+// schema defaults, and renders them; invalid values reject that policy only.
+func TestFormatV2EffectiveParameters(t *testing.T) {
+	t.Parallel()
+	w := v2World(t)
+	a := v2Archive(t, bundletest.V2Options{TeamSchema: true})
+	if _, err := w.cache.Put(context.Background(), a.Manifest, a.Layer); err != nil {
+		t.Fatal(err)
+	}
+	c, err := w.oci.Content(context.Background(), refOf(a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bp := range c.Bundle.Policies {
+		src := c.Policies[bp.Name]
+		if bp.Name != bundletest.V2TeamPolicy {
+			if bp.ParameterContract != "" || bp.ParameterSchema != nil {
+				t.Errorf("%s: contract %q schema %s", bp.Name, bp.ParameterContract, bp.ParameterSchema)
+			}
+			continue
+		}
+		if bp.ParameterContract != bundle.ParameterContractV1 || !bytes.Equal(bp.ParameterSchema, src.ParameterSchema) {
+			t.Fatalf("%s: the resolver does not get the verified schema: %q %s", bp.Name, bp.ParameterContract, bp.ParameterSchema)
+		}
+	}
+	resolve := func(params string) targeting.BindingResult {
+		pol := v1alpha1.ProfilePolicy{Name: bundletest.V2TeamPolicy}
+		if params != "" {
+			pol.Parameters = &apiextensionsv1.JSON{Raw: []byte(params)}
+		}
+		p := profile("p", refOf(a), pol, v1alpha1.ProfilePolicy{Name: bundletest.V2OwnerPolicy})
+		p.Spec.Baseline = bundletest.V2Custom
+		return targeting.Resolve(targeting.Input{Cluster: "c", Bundles: []targeting.Bundle{c.Bundle}, Profiles: []v1alpha1.ComplianceProfile{p},
+			Bindings: []v1alpha1.ComplianceBinding{binding("b", "p")}, Namespaces: []targeting.Namespace{{Name: "n", UID: "uid-n"}},
+			Selector: installed.Registry().TargetingSelector()}).Bindings[0]
+	}
+	for params, want := range map[string]string{"": `{"team":"platform"}`, `{"team":"payments"}`: `{"team":"payments"}`} {
+		br := resolve(params)
+		if len(br.Errors) != 0 || len(br.Contributions) != 2 {
+			t.Fatalf("%q: errors %+v contributions %d", params, br.Errors, len(br.Contributions))
+		}
+		for _, ct := range br.Contributions {
+			if ct.Baseline != bundletest.V2Custom {
+				t.Errorf("%s: baseline %q", ct.Policy, ct.Baseline)
+			}
+			obj, err := targeting.Render(ct, c.Policies[ct.Policy])
+			if err != nil {
+				t.Fatalf("%s: %v", ct.Policy, err)
+			}
+			if ct.Policy != bundletest.V2TeamPolicy {
+				if len(ct.Parameters) != 0 {
+					t.Errorf("%s: parameters %s", ct.Policy, ct.Parameters)
+				}
+				continue
+			}
+			if string(ct.Parameters) != want || obj.GetAnnotations()[targeting.AnnotationParameters] != want {
+				t.Errorf("%q: effective %s, want %s", params, ct.Parameters, want)
+			}
+		}
+	}
+	br := resolve(`{"team":1}`)
+	if len(br.Contributions) != 1 || len(br.Errors) != 1 || br.Errors[0].Policy != bundletest.V2TeamPolicy || !strings.Contains(br.Errors[0].Message, "/team") {
+		t.Fatalf("invalid value: contributions %d errors %+v", len(br.Contributions), br.Errors)
 	}
 }

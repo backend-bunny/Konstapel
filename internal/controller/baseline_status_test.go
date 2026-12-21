@@ -9,6 +9,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -70,6 +71,71 @@ func TestBaselineSelectionStatus(t *testing.T) {
 			}
 			if len(e.policies()) != 0 {
 				t.Fatal("an invalid baseline selection was applied")
+			}
+		})
+	}
+}
+
+// Effective parameters (task 3.3): the vendored policy is given a schema
+// under the generic parameter contract and the reserved params variable.
+// The profile condition and the binding report the same parameter problem,
+// and a valid profile delivers the effective parameters and the baseline.
+func TestEffectiveParametersStatusAndDelivery(t *testing.T) {
+	const schema = `{"type":"object","additionalProperties":false,"required":["team"],"properties":{"team":{"type":"string","minLength":1},"replicas":{"type":"integer","default":2}}}`
+	generic := func(c *targeting.Content) {
+		c.Bundle.Baselines = []targeting.BundleBaseline{{Name: "custom", Policies: []string{pol}}}
+		for i := range c.Bundle.Policies {
+			if c.Bundle.Policies[i].Name == pol {
+				c.Bundle.Policies[i].GenericParameters, c.Bundle.Policies[i].ParameterContract, c.Bundle.Policies[i].ParameterSchema = true, parameters.ContractV1, []byte(schema)
+			}
+		}
+		src := c.Policies[pol]
+		src.ParametersValidated, src.ParameterContract, src.ParameterSchema = true, parameters.ContractV1, []byte(schema)
+		spec := src.Manifest["spec"].(map[string]any)
+		vars, _ := spec["variables"].([]any)
+		spec["variables"] = append([]any{map[string]any{"name": "params", "expression": "{}"}}, vars...)
+		c.Policies[pol] = src
+	}
+	for _, tc := range []struct {
+		name, params, want string
+	}{
+		{name: "required value missing", want: "team"},
+		{name: "invalid value", params: `{"team":""}`, want: "/team"},
+		{name: "unknown property", params: `{"team":"a","other":1}`, want: "other"},
+		{name: "valid with default", params: `{"team":"a"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := profileObj(t, "baseline", pol)
+			p.Spec.Baseline = "custom"
+			if tc.params != "" {
+				p.Spec.Policies[0].Parameters = &apiextensionsv1.JSON{Raw: []byte(tc.params)}
+			}
+			e := newEnv(t, nsObj("prod"), p, bindingObj("all", "baseline", v1alpha1.ModeAudit, nil))
+			sc := &switchContent{inner: content, edit: generic}
+			e.r.Content, e.r.ValidateParameters = sc, bundlecontent.ValidateParameters
+			pr := &ProfileReconciler{Client: e.c, Content: sc, ValidateParameters: bundlecontent.ValidateParameters}
+			reconcileProfile(t, pr, "baseline")
+			pc, _ := e.profileCond("baseline")
+			e.reconcile("all")
+			bc := cond(e.binding("all"), v1alpha1.ConditionResolved)
+			if tc.want != "" {
+				for what, c := range map[string]metav1.Condition{"profile": pc, "binding": bc} {
+					if c.Status != metav1.ConditionFalse || c.Reason != v1alpha1.ReasonInvalidConfiguration || !strings.Contains(c.Message, tc.want) {
+						t.Fatalf("%s %+v, want %q", what, c, tc.want)
+					}
+				}
+				if len(e.policies()) != 0 {
+					t.Fatal("a policy without valid effective parameters was applied")
+				}
+				return
+			}
+			applied := e.policies()
+			if pc.Status != metav1.ConditionTrue || bc.Status != metav1.ConditionTrue || len(applied) != 1 {
+				t.Fatalf("profile %+v binding %+v applied %d", pc, bc, len(applied))
+			}
+			ann := applied[0].GetAnnotations()
+			if ann[targeting.AnnotationParameters] != `{"replicas":2,"team":"a"}` || ann[targeting.AnnotationBaseline] != "custom" {
+				t.Fatalf("annotations %v", ann)
 			}
 		})
 	}

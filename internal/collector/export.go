@@ -246,8 +246,8 @@ func writeSnapshot(req ExportRequest) error {
 		return os.WriteFile(filepath.Join(req.Out, RegisteredRecordFile), r.Record, 0o644)
 	}
 	if req.Inputs == nil {
-		if req.Capture.HasTypedParameters() {
-			return fmt.Errorf("the capture records typed parameters, which only %s payload %d records, with the frozen evaluation inputs; the run froze none",
+		if req.Capture.RecordsPayload4() {
+			return fmt.Errorf("the capture records typed parameters or a named baseline, which only %s payload %d records, with the frozen evaluation inputs; the run froze none",
 				LegacyProvider, CaptureV4Version)
 		}
 		return assessment.Write(filepath.Join(req.Out, CaptureFile), req.Capture)

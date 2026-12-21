@@ -30,8 +30,9 @@ func baseInput() EnforcementInput {
 
 // The revision is pinned. Changing the algorithm or EnforcementInput
 // invalidates every delivered engine policy name and exception acceptance,
-// so it needs a ContractVersion bump and a deliberate update here.
-const pinnedRevision = "sha256:2b1aaa92f68084acd6264719ad2a1b87bf94a37e67ca687f53446df757984338"
+// so it needs a ContractVersion bump and a deliberate update here (contract
+// version 2 added EnforcementInput.Baseline).
+const pinnedRevision = "sha256:060a18c997c1a91a616fa61206b5d097d550bbebed6a39b4ff7774c0225b0cd2"
 
 func TestEnforcementRevisionIsPinned(t *testing.T) {
 	if got := EnforcementRevision(baseInput()); got != pinnedRevision {
@@ -49,6 +50,7 @@ func TestEnforcementRevisionChangesWithEveryEnforcementInput(t *testing.T) {
 		"profile generation":   func(i *EnforcementInput) { i.ProfileGeneration = 2 },
 		"policy":               func(i *EnforcementInput) { i.Policy = "restrict-capabilities" },
 		"bundle digest":        func(i *EnforcementInput) { i.BundleDigest = "sha256:2222" },
+		"baseline":             func(i *EnforcementInput) { i.Baseline = "ccm-v4" },
 		"configuration digest": func(i *EnforcementInput) { i.ConfigurationDigest = "sha256:bbbb" },
 		"mode":                 func(i *EnforcementInput) { i.Mode = v1alpha1.ModeAudit },
 		"selector":             func(i *EnforcementInput) { i.NamespaceSelector = v1alpha1.NamespaceSelector{} },

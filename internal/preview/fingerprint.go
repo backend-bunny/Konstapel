@@ -62,11 +62,15 @@ func canonicalProfile(p *v1alpha1.ComplianceProfile) any {
 		pols = append(pols, cp)
 	}
 	sort.SliceStable(pols, func(i, j int) bool { return pols[i].Name < pols[j].Name })
+	// The named baseline is configuration: another baseline is another
+	// fingerprint. It is omitted when empty, so profiles without one keep
+	// their fingerprint.
 	return struct {
 		Kind     string                   `json:"kind"`
 		Bundle   v1alpha1.BundleReference `json:"bundle"`
+		Baseline string                   `json:"baseline,omitempty"`
 		Policies []canonPolicy            `json:"policies"`
-	}{KindProfile, c.Spec.Bundle, pols}
+	}{KindProfile, c.Spec.Bundle, c.Spec.Baseline, pols}
 }
 
 type canonRequirement struct {

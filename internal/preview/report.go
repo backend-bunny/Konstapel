@@ -23,8 +23,12 @@ import (
 // version is independent of targeting.ContractVersion; the consumed contract
 // versions are recorded in Observation.Contracts.
 const (
-	ReportKind          = "PolicyChangePreview"
-	ReportSchemaVersion = 1
+	ReportKind = "PolicyChangePreview"
+	// ReportSchemaVersion 2 (enable-independent-bundle-authoring task 3.3)
+	// adds the named baseline and the effective parameters of each
+	// contribution side, the baseline-changed category, and compares
+	// effective parameters under the generic parameter contract.
+	ReportSchemaVersion = 2
 )
 
 // Stage is where in the preview a diagnostic arose.

@@ -1,12 +1,11 @@
 package targeting
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 )
@@ -151,10 +150,11 @@ func TestBaselineOnContentWithoutBaselines(t *testing.T) {
 }
 
 // Unchanged administrator authority: selecting a baseline restricts what a
-// profile resolves and never adds a target, a policy, an exception
-// eligibility or another revision input. A profile whose baseline maps all
-// its policies resolves exactly what the same profile resolves for
-// content without baselines.
+// profile resolves and never adds a target, a policy or an exception
+// eligibility. A profile whose baseline maps all its policies resolves
+// exactly what the same profile resolves for content without baselines,
+// apart from the baseline identity that each contribution records and its
+// revision covers (contract version 2).
 func TestBaselineSelectionAddsNoAuthority(t *testing.T) {
 	policies := []v1alpha1.ProfilePolicy{selfService("p1", time.Hour), {Name: "p2"}}
 	in := func(b Bundle, p v1alpha1.ComplianceProfile) Input {
@@ -165,6 +165,31 @@ func TestBaselineSelectionAddsNoAuthority(t *testing.T) {
 	}
 	plain := Resolve(in(testBundle(), profile("prof", policies...)))
 	selected := Resolve(in(baselineBundle(), baselineProfile("custom", policies...)))
+	for _, c := range selected.Bindings[0].Contributions {
+		if c.Baseline != "custom" {
+			t.Fatalf("contribution %s records baseline %q", c.Policy, c.Baseline)
+		}
+	}
+	withoutIdentity := func(r Result) Result {
+		raw, _ := json.Marshal(r)
+		var out Result
+		_ = json.Unmarshal(raw, &out)
+		for i := range out.Bindings {
+			for j := range out.Bindings[i].Contributions {
+				out.Bindings[i].Contributions[j].Baseline, out.Bindings[i].Contributions[j].Revision = "", ""
+			}
+		}
+		for i := range out.Eligibility {
+			for j := range out.Eligibility[i].Contributors {
+				out.Eligibility[i].Contributors[j].Revision = ""
+			}
+		}
+		return out
+	}
+	if equalJSON(plain, selected) {
+		t.Fatal("the baseline identity does not reach the revisions")
+	}
+	plain, selected = withoutIdentity(plain), withoutIdentity(selected)
 	if !equalJSON(plain, selected) {
 		t.Fatalf("a fully mapped baseline changed the result\nplain    %+v\nselected %+v", plain, selected)
 	}
@@ -211,29 +236,16 @@ func TestBaselineChangeInvalidatesRevisions(t *testing.T) {
 	}
 }
 
-// A policy with a parameter schema under the generic parameter contract is
-// rejected until the resolver computes effective parameters (task 3.3),
-// instead of being delivered without them.
-func TestGenericParametersAreNotResolvedYet(t *testing.T) {
-	b := baselineBundle()
-	b.Policies[0].GenericParameters = true
-	br := resolveOne(b, baselineProfile("custom", v1alpha1.ProfilePolicy{Name: "p1", Parameters: &apiextensionsv1.JSON{Raw: []byte(`{"team":"a"}`)}}, v1alpha1.ProfilePolicy{Name: "p2"}), nil)
-	if got := contributedPolicies(br); !slices.Equal(got, []string{"p2"}) {
-		t.Fatalf("contributions %v", got)
-	}
-	if len(br.Errors) != 1 || br.Errors[0].Policy != "p1" || br.Errors[0].Message != GenericParametersUnresolved("p1") {
-		t.Fatalf("errors %+v", br.Errors)
-	}
-}
-
 func TestBundleCloneIsDeep(t *testing.T) {
 	b := baselineBundle()
 	b.Policies[0].ParameterTypes = []TypedParameter{{Name: "x"}}
+	b.Policies[0].ParameterSchema = []byte(`{}`)
 	c := b.Clone()
 	c.Baselines[0].Policies[0] = "changed"
 	c.Policies[0].ParameterTypes[0].Name = "changed"
+	c.Policies[0].ParameterSchema[0] = 'x'
 	c.Baselines = append(c.Baselines, BundleBaseline{Name: "extra"})
-	if b.Baselines[0].Policies[0] != "p1" || b.Policies[0].ParameterTypes[0].Name != "x" || len(b.Baselines) != 2 {
+	if b.Baselines[0].Policies[0] != "p1" || b.Policies[0].ParameterTypes[0].Name != "x" || string(b.Policies[0].ParameterSchema) != "{}" || len(b.Baselines) != 2 {
 		t.Fatalf("clone shares memory with the original: %+v", b)
 	}
 }

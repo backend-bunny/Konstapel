@@ -160,8 +160,8 @@ func EncodeCaptureV3(p CaptureV3, evaluatorVersion int) ([]byte, error) {
 		return nil, fmt.Errorf("capture payload %d: %w", p.Version, err)
 	}
 	if want := FrozenPayloadVersion(p.Capture); p.Version != want {
-		return nil, fmt.Errorf("capture payload %d: a capture is written as payload %d (typed parameters recorded: %t)",
-			p.Version, want, p.Capture.HasTypedParameters())
+		return nil, fmt.Errorf("capture payload %d: a capture is written as payload %d (typed parameters recorded: %t, named baseline recorded: %t)",
+			p.Version, want, p.Capture.HasTypedParameters(), p.Capture.HasBaselines())
 	}
 	payload, err := json.Marshal(p)
 	if err != nil {

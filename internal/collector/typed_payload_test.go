@@ -232,3 +232,39 @@ func TestTypedParameterCaptureWriter(t *testing.T) {
 		}
 	})
 }
+
+// A contribution that records a named baseline (targeting contract 2) is
+// payload 4 only, like recorded parameters: the writer chooses payload 4,
+// it refuses to write it as payload 3, and readers refuse a payload 2 or 3
+// that records one (task 4.3 finalizes the payload 4 shape).
+func TestBaselineCaptureVersions(t *testing.T) {
+	p, _ := frozenPayload(t)
+	if p.Capture.RecordsPayload4() || FrozenPayloadVersion(p.Capture) != CaptureV3Version {
+		t.Fatal("the payload 3 fixture records payload 4 fields")
+	}
+	withBaseline := p
+	withBaseline.Capture = clone(p.Capture)
+	withBaseline.Capture.Contributions = clone(p.Capture.Contributions)
+	if len(withBaseline.Capture.Contributions) == 0 {
+		t.Fatal("fixture has no contributions")
+	}
+	withBaseline.Capture.Contributions[0].Baseline = "custom"
+	if !withBaseline.Capture.HasBaselines() || withBaseline.Capture.HasTypedParameters() || FrozenPayloadVersion(withBaseline.Capture) != CaptureV4Version {
+		t.Fatal("a recorded baseline does not select payload 4")
+	}
+	if _, err := EncodeCaptureV3(withBaseline, LegacyEvaluatorVersion); err == nil || !strings.Contains(err.Error(), `records baseline "custom"`) {
+		t.Fatalf("payload 3 with a baseline written: %v", err)
+	}
+	for _, v := range []int{CaptureV2Version, CaptureV3Version} {
+		labelled := withBaseline
+		labelled.Version = v
+		var payload any = labelled
+		if v == CaptureV2Version {
+			payload = withBaseline.Capture
+		}
+		_, err := ReadCapture(envelopeOf(t, v, payload), installedReaders)
+		if !errors.Is(err, ErrUnsupportedCapture) || !strings.Contains(err.Error(), `records baseline "custom", which only konstapel-kyverno/v1 payload 4 records`) {
+			t.Errorf("payload %d with a baseline: %v", v, err)
+		}
+	}
+}

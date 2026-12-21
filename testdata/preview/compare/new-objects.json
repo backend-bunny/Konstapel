@@ -2,7 +2,7 @@
   "complete": true,
   "cluster": "kube-system:ks-uid",
   "contracts": {
-    "targeting": 1
+    "targeting": 2
   },
   "impactCount": 1,
   "objects": [
