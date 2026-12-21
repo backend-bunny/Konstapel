@@ -642,8 +642,8 @@ The release acceptance of a bundle examines these items in a cluster.
 > the defaults, the canonical values and the `variables.params` rendering of
 > `konstapel.policy.parameters/v1` in `internal/bundle/parameters` (tasks 2.1
 > to 2.3). Content validation and the controller use them for a format v2
-> bundle. The runtime reads a format v2 descriptor (task 3.2). Planned: the
-> resolver calculates the effective parameters of a profile (task 3.3).
+> bundle, which the runtime reads (task 3.2). Planned: the resolver
+> calculates the effective parameters of a profile (task 3.3).
 > No release reads or writes this contract.
 
 A bundle declares the parameters of a policy in a JSON Schema document. The
@@ -1515,9 +1515,11 @@ credentials in the command.
 ## Named baselines
 
 > **Status.** Partial. Konstapel implements the resolution of each named
-> baseline, the resolution record and the validation of the mappings in
-> `internal/bundle/baseline` (task 3.1 of
-> `enable-independent-bundle-authoring`).
+> baseline in `internal/bundle/baseline` (task 3.1 of
+> `enable-independent-bundle-authoring`). It implements the resolution
+> record and the validation of the mappings in
+> `internal/bundle/baselinecheck`. The runtime uses only
+> `internal/bundle/baselinecheck`.
 
 > **Commands.** The `bundle validate` command (task 5.1) resolves each
 > baseline and examines its mappings. A ComplianceProfile selects a baseline
@@ -1812,7 +1814,7 @@ These tests show the baseline selection without a cluster:
   policy without a mapping, and a baseline for content without named
   baselines. Also the same result for a baseline that maps all policies, and
   new revisions after a change of the baseline.
-- `internal/bundle/baseline/content_test.go`: the verification of the
+- `internal/bundle/baselinecheck/content_test.go`: the verification of the
   baselines and its failures.
 - `internal/bundle/content/v2_test.go`: format v2 content in a real cache, a
   manifest with the wrong artifact type, and no assessment of format v2
@@ -1822,8 +1824,8 @@ These tests show the baseline selection without a cluster:
 
 ### Verification of the baseline function
 
-The tests in `internal/bundle/baseline` use the pinned resolver and the
-reference documents of the resolver adapter. They check these items:
+The tests in `internal/bundle/baseline` and `internal/bundle/baselinecheck`
+use the pinned resolver and the reference documents of the resolver adapter. They check these items:
 
 - A project with three named baselines. The first profile has two source
   catalogs, an imported profile, `set-parameters` and `alters`. The second

@@ -33,7 +33,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
-	"github.com/backend-bunny/Konstapel/internal/bundle/baseline"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/cache"
 	"github.com/backend-bunny/Konstapel/internal/bundle/resolve"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
@@ -326,7 +326,7 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 }
 
 // verifiedBaselines returns the named baselines of format v2 content with
-// the policies each maps (baseline.CheckContent), in descriptor order. The
+// the policies each maps (baselinecheck.CheckContent), in descriptor order. The
 // cache verified them when it admitted the content; this verifies them
 // again from the same bytes once per digest, so targeting never selects a
 // baseline that does not verify.
@@ -335,7 +335,7 @@ func (o *OCIContent) verifiedBaselines(ref v1alpha1.BundleReference, d *bundle.D
 	memo, ok := o.baselines[ref.Digest]
 	o.mu.Unlock()
 	if !ok {
-		mapped, err := baseline.CheckContent(d, payload)
+		mapped, err := baselinecheck.CheckContent(d, payload)
 		if err != nil {
 			return nil, contentError(targeting.ContentErrorMalformed, nil,
 				fmt.Sprintf("%s@%s: baselines: %v", ref.Name, ref.Digest, err))

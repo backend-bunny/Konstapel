@@ -48,7 +48,7 @@ func TestDescriptorFormatFixtures(t *testing.T) {
 		{releasedDescriptorV1, v2, `unsupported format "konstapel.policy.bundle/v1": this reader reads "konstapel.policy.bundle/v2"`, true},
 		{filepath.Join(dir, "v2-valid.json"), v2, "", false},
 		// The runtime reads v2 since profiles select its baselines (3.2);
-		// content validation verifies them (baseline.CheckContent).
+		// content validation verifies them (baselinecheck.CheckContent).
 		{filepath.Join(dir, "v2-valid.json"), runtime, "", false},
 		{filepath.Join(dir, "v3-future.json"), runtime, `unsupported format "konstapel.policy.bundle/v3": this reader reads "konstapel.policy.bundle/v1" and "konstapel.policy.bundle/v2"`, true},
 		{filepath.Join(dir, "v3-future.json"), v2, `unsupported format "konstapel.policy.bundle/v3"`, true},

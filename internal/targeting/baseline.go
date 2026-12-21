@@ -11,7 +11,7 @@ import (
 // BundleBaseline is one named baseline of pinned content (bundle format v2)
 // as targeting sees it: its name and the logical policies that have an
 // authored mapping in it. The content source derives Policies from verified
-// mappings (internal/bundle/baseline); targeting never infers a mapping.
+// mappings (internal/bundle/baselinecheck); targeting never infers a mapping.
 type BundleBaseline struct {
 	Name string `json:"name"`
 	// Policies are the logical policies with a mapping in this baseline,

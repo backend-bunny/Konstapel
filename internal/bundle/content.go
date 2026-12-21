@@ -199,7 +199,7 @@ func requiredLocal(v any, key string, out *[]string) {
 // the archive-local import rule and the fixed NIST closure do not apply.
 // Instead the named baselines are verified (resolution records, resolved
 // catalogs, closure bytes and mappings) by the verifier that
-// internal/bundle/baseline registers; without it, v2 content is refused.
+// internal/bundle/baselinecheck registers; without it, v2 content is refused.
 func ValidateContent(d *Descriptor, payload fs.FS) error {
 	return validateContent(d, payload, "")
 }
@@ -424,13 +424,13 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 }
 
 // baselineVerifier verifies the named baselines of format v2 content. The
-// package internal/bundle/baseline registers it (SetBaselineVerifier); it
-// cannot be called from here directly because that package imports this
+// package internal/bundle/baselinecheck registers it (SetBaselineVerifier);
+// it cannot be called from here directly because that package imports this
 // one.
 var baselineVerifier func(d *Descriptor, payload fs.FS) error
 
 // SetBaselineVerifier registers the verifier of format v2 baselines. Only
-// internal/bundle/baseline calls it, from its init function.
+// internal/bundle/baselinecheck calls it, from its init function.
 func SetBaselineVerifier(f func(d *Descriptor, payload fs.FS) error) { baselineVerifier = f }
 
 // verifyBaselines verifies the baselines of format v2 content. It fails
@@ -438,7 +438,7 @@ func SetBaselineVerifier(f func(d *Descriptor, payload fs.FS) error) { baselineV
 // instead of accepting it without its baselines.
 func verifyBaselines(d *Descriptor, payload fs.FS) error {
 	if baselineVerifier == nil {
-		return fmt.Errorf("format %s content needs the baseline verifier (internal/bundle/baseline), which this program does not link", FormatV2)
+		return fmt.Errorf("format %s content needs the baseline verifier (internal/bundle/baselinecheck), which this program does not link", FormatV2)
 	}
 	return baselineVerifier(d, payload)
 }
