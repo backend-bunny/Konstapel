@@ -23,7 +23,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
-        run: gh api -X POST "repos/$REPO/pulls" -f title='ci: EXPERIMENT bot-pr-checks commit statuses (do not merge)' -f head="$BRANCH" -f base=main -f body='Throwaway experiment for helm-oci 6.5.1. Do not merge. It will be closed.' --jq .html_url
+        run: |
+          gh api -X POST "repos/$REPO/pulls" -f title='ci: EXPERIMENT bot-pr-checks commit statuses (do not merge)' -f head="$BRANCH" -f base=main -f body='Throwaway experiment for helm-oci 6.5.1. Do not merge. It will be closed.' --jq .html_url
   checks:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'test'
     runs-on: ubuntu-latest
