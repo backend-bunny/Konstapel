@@ -19,8 +19,12 @@
 // (signature, provenance) that are still missing, which a ProofCompleter (the
 // release signer) adds without touching the subject.
 //
-// This is a build tool package. It is not linked into the controller or the
-// provider.
+// Push (push.go) is the explicit push of a standalone build: the same
+// write-once order and session without the publication record or proofs.
+//
+// This is a build tool package. It is not linked into the controller, the
+// provider, the runtime image or the kubectl plugin; bundlerelease and the
+// standalone konstapel program (konstapel bundle push) link it.
 package publish
 
 import "errors"

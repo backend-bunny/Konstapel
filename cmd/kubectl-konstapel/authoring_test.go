@@ -25,6 +25,7 @@ var authoringPackages = []string{
 	"github.com/backend-bunny/Konstapel/internal/bundle/baseline",
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve",
 	"github.com/backend-bunny/Konstapel/internal/bundle/projectbuild",
+	"github.com/backend-bunny/Konstapel/internal/bundle/publish",
 }
 
 // TestPluginHasNoAuthoringPackages: the dependency closure of the plugin
@@ -97,6 +98,11 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 			if v := e.run(t, inv.argv("bundle", "build", "--out", "acme-out", dir), "PATH="+built.dir); v.code != 1 || !strings.Contains(v.stderr, "No bundle was built.") {
 				t.Errorf("standalone bundle build: %+v", v)
 			}
+			// push runs and refuses a directory that is not a built
+			// layout, before it reads a credential or sends a request.
+			if v := e.run(t, inv.argv("bundle", "push", "--repository", "registry.example.com/acme/labels", "acme-out")); v.code != 1 || !strings.Contains(v.stderr, "Nothing was pushed.") {
+				t.Errorf("standalone bundle push: %+v", v)
+			}
 			continue
 		}
 		if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, `kubectl konstapel: unknown command "bundle"`) {
@@ -109,7 +115,8 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 		// and no lock file.
 		for _, args := range [][]string{{"bundle", "lock", "acme-standalone"}, {"bundle", "lock", "--refresh", "acme-standalone"},
 			{"bundle", "validate", "acme-standalone"}, {"bundle", "test", "acme-standalone"},
-			{"bundle", "build", "--out", "acme-out", "acme-standalone"}} {
+			{"bundle", "build", "--out", "acme-out", "acme-standalone"},
+			{"bundle", "push", "--repository", "registry.example.com/acme/labels", "acme-out"}} {
 			if l := e.run(t, inv.argv(args...)); l.code != 1 || l.stdout != "" || !strings.Contains(l.stderr, `kubectl konstapel: unknown command "bundle"`) {
 				t.Errorf("%s %q: %+v", inv.name, args, l)
 			}

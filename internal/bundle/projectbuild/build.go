@@ -380,22 +380,25 @@ type Verified struct {
 	Descriptor     *bundle.Descriptor
 	ManifestDigest string
 	Record         *Record
+	// Archive holds the exact manifest and layer bytes that were verified.
+	// A push sends these bytes unchanged.
+	Archive *bundle.Archive
 }
 
 // Verify checks a built layout without the resolver, Kyverno, Git or the
 // project: the OCI layout, the manifest (artifact type of format v2), the
-// archive and its complete inventory (bundle.OpenLayout), and then the
+// archive and its complete inventory (bundle.ReadLayout), and then the
 // payload (checkPayload).
 func Verify(dir string) (*Verified, error) {
-	d, payload, digest, err := bundle.OpenLayout(dir, bundle.FormatV2)
+	a, payload, err := bundle.ReadLayout(dir, bundle.FormatV2)
 	if err != nil {
 		return nil, err
 	}
-	rec, err := checkPayload(d, payload)
+	rec, err := checkPayload(a.Descriptor, payload)
 	if err != nil {
 		return nil, err
 	}
-	return &Verified{Descriptor: d, ManifestDigest: digest, Record: rec}, nil
+	return &Verified{Descriptor: a.Descriptor, ManifestDigest: a.ManifestDigest, Record: rec, Archive: a}, nil
 }
 
 // checkPayload checks the joins in a verified format v2 payload: the
