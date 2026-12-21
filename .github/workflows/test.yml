@@ -25,6 +25,24 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: |
           gh api -X POST "repos/$REPO/pulls" -f title='ci: EXPERIMENT bot-pr-checks commit statuses (do not merge)' -f head="$BRANCH" -f base=main -f body='Throwaway experiment for helm-oci 6.5.1. Do not merge. It will be closed.' --jq .html_url
+  updater:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'update'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          sha=$(gh api "repos/$REPO/contents/.exp-bump?ref=$BRANCH" --jq .sha 2>/dev/null || true)
+          content=$(date -u +%s | base64)
+          if [ -n "$sha" ]; then
+            gh api -X PUT "repos/$REPO/contents/.exp-bump" -f message="exp: bot update" -f content="$content" -f branch="$BRANCH" -f sha="$sha" --jq .commit.sha
+          else
+            gh api -X PUT "repos/$REPO/contents/.exp-bump" -f message="exp: bot update" -f content="$content" -f branch="$BRANCH" --jq .commit.sha
+          fi
   checks:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'test'
     runs-on: ubuntu-latest
