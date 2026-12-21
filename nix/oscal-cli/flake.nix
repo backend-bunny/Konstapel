@@ -27,9 +27,15 @@
           inherit version;
 
           # The release archive of the metaschema-framework OSCAL CLI on Maven
-          # Central (CC0-1.0). The fixed hash pins its bytes.
+          # Central (CC0-1.0). The fixed hash pins its bytes, so any mirror
+          # is safe. Google's Maven Central mirror comes first: repo1 answers
+          # parallel CI runners with HTTP 429.
           src = pkgs.fetchurl {
-            url = "https://repo1.maven.org/maven2/dev/metaschema/oscal/oscal-cli-enhanced/${version}/oscal-cli-enhanced-${version}-oscal-cli.zip";
+            urls = map (base: "${base}/dev/metaschema/oscal/oscal-cli-enhanced/${version}/oscal-cli-enhanced-${version}-oscal-cli.zip") [
+              "https://maven-central.storage-download.googleapis.com/maven2"
+              "https://repo1.maven.org/maven2"
+              "https://repo.maven.apache.org/maven2"
+            ];
             hash = "sha256-4AGzU+4kXab0/wrZMMTfqogIPGMkPKAEvV9bzvROjsg=";
           };
 
