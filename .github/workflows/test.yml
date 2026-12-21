@@ -14,11 +14,16 @@ on:
 permissions:
   contents: read
 jobs:
-  noop:
+  checks:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - run: echo held
+      - run: exit 1
+  acceptance:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
   exp:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
