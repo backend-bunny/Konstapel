@@ -1341,9 +1341,9 @@ publishes the result (see [Release a bundle](#release-a-bundle)).
 > of each named baseline in `internal/bundle/baseline` (task 3.1, refer to
 > [Named baselines](#named-baselines)).
 
-> **Commands.** The `bundle validate` command uses the resolver (task 5.1).
-> Planned: the `bundle build` command uses it (task 5.2). No release command
-> runs the resolver.
+> **Commands.** The `bundle validate` command (task 5.1) and the
+> `bundle build` command (task 5.2) use the resolver. No release command runs
+> the resolver.
 
 A bundle build resolves each OSCAL profile into a catalog. An external tool
 does the resolution. You install the tool. Konstapel does not download it.
@@ -1834,8 +1834,8 @@ descriptor names them in `baselines[].catalog` and
 `baselines[].resolution`. The bundle build puts them at
 `content/baseline-<name>.catalog.json` and
 `content/baseline-<name>.resolution.json` (refer to
-[Artifact layout](#artifact-layout)). The controller does not resolve a profile. It uses only the
-resolved catalog in the verified bundle.
+[Artifact layout](#artifact-layout)). The controller does not resolve a
+profile. It uses only the resolved catalog in the verified bundle.
 
 ### Resolution record
 
