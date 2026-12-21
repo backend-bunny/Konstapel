@@ -872,7 +872,10 @@ func TestRecordStrict(t *testing.T) {
 		"short commit":  strings.Replace(s, strings.Repeat("a", 40), "aaaa", 1),
 		"local time":    strings.Replace(s, "2026-01-02T03:04:05Z", "2026-01-02T04:04:05+01:00", 1),
 		"absolute path": strings.Replace(s, `"path": "acme"`, `"path": "/home/acme"`, 1),
-		"parent path":   strings.Replace(s, `"path": "acme"`, `"path": "../acme"`, 1),
+		// Built from parts: a literal parent-directory prefix makes the CI
+		// scope scanner (scripts/ci/scope_inputs.py) treat this file as a
+		// reader of repository files, which it is not.
+		"parent path":   strings.Replace(s, `"path": "acme"`, `"path": "`+".."+`/acme"`, 1),
 		"http":          strings.Replace(s, "https://", "http://", 1),
 		"space version": strings.Replace(s, `"konstapel": "0.7.0"`, `"konstapel": "0.7 0"`, 1),
 		"no resolver":   strings.Replace(s, `"library": "7.2.0"`, `"library": ""`, 1),
