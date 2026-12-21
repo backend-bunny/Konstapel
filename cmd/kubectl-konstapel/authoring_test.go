@@ -20,6 +20,7 @@ import (
 var authoringPackages = []string{
 	"github.com/backend-bunny/Konstapel/internal/authorcmd",
 	"github.com/backend-bunny/Konstapel/internal/bundle/scaffold",
+	"github.com/backend-bunny/Konstapel/internal/bundle/importlock",
 }
 
 // TestPluginHasNoAuthoringPackages: the dependency closure of the plugin
@@ -75,6 +76,9 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 			if len(p.Placeholders) != 1 {
 				t.Errorf("placeholders %v", p.Placeholders)
 			}
+			if l := e.run(t, inv.argv("bundle", "lock", dir)); l.code != 0 || !strings.Contains(l.stdout, "The project needs no bundle.lock.") {
+				t.Errorf("standalone bundle lock: %+v", l)
+			}
 			continue
 		}
 		if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, `kubectl konstapel: unknown command "bundle"`) {
@@ -82,6 +86,16 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 		}
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
 			t.Errorf("%s bundle init created %s: %v", inv.name, dir, err)
+		}
+		// "bundle lock" in the project of the standalone program: unknown,
+		// and no lock file.
+		for _, args := range [][]string{{"bundle", "lock", "acme-standalone"}, {"bundle", "lock", "--refresh", "acme-standalone"}} {
+			if l := e.run(t, inv.argv(args...)); l.code != 1 || l.stdout != "" || !strings.Contains(l.stderr, `kubectl konstapel: unknown command "bundle"`) {
+				t.Errorf("%s %q: %+v", inv.name, args, l)
+			}
+		}
+		if _, err := os.Stat(filepath.Join("acme-standalone", "bundle.lock")); !os.IsNotExist(err) {
+			t.Errorf("%s bundle lock created bundle.lock: %v", inv.name, err)
 		}
 		if h := e.run(t, inv.argv("-h")); h.code != 0 || strings.Contains(h.stdout, "bundle") {
 			t.Errorf("%s help: %+v", inv.name, h)

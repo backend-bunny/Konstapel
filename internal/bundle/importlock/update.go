@@ -108,6 +108,9 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 
 	cache := map[string]fetched{}
 	var total int64
+	// denied records an ErrAccessDenied fetch: the closure error does not
+	// keep the error chain of the fetch.
+	var denied bool
 	fetch := func(ref string) (string, []byte, error) {
 		if f, ok := cache[ref]; ok {
 			return f.local, f.raw, nil
@@ -124,6 +127,7 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 		}
 		raw, err := opts.Fetcher.Fetch(ctx, ref)
 		if err != nil {
+			denied = denied || errors.Is(err, ErrAccessDenied)
 			return "", nil, err
 		}
 		if total += int64(len(raw)); total > limits.TotalBytes {
@@ -148,7 +152,11 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 		req := oscalresolve.Request{Root: dir, Profile: p, Links: copyMap(links), Digests: digests}
 		cl, err := oscalresolve.CollectClosure(req, fetch)
 		if err != nil {
-			return Report{}, fmt.Errorf("profile %s: %w", p, err)
+			err = fmt.Errorf("profile %s: %w", p, err)
+			if denied {
+				err = accessDeniedError{err}
+			}
+			return Report{}, err
 		}
 		for _, d := range cl.Documents {
 			docs[d.Path] = d
@@ -241,6 +249,16 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 		_ = root.Remove(osPath(path.Dir(c.Path)))
 	}
 	return report, nil
+}
+
+// accessDeniedError is a closure error after a fetch that the server
+// refused with HTTP 401 or 403. It is ErrAccessDenied and ErrStatus.
+type accessDeniedError struct{ error }
+
+func (e accessDeniedError) Unwrap() error { return e.error }
+
+func (accessDeniedError) Is(target error) bool {
+	return target == ErrAccessDenied || target == ErrStatus
 }
 
 func digest(raw []byte) string {

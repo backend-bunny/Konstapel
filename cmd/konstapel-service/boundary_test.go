@@ -395,7 +395,7 @@ func TestServiceCommandsReachTheirStartup(t *testing.T) {
 
 // authoringPackages are the bundle authoring packages of the standalone
 // program (enable-independent-bundle-authoring task 1.3).
-var authoringPackages = []string{module + "/internal/authorcmd", module + "/internal/bundle/scaffold"}
+var authoringPackages = []string{module + "/internal/authorcmd", module + "/internal/bundle/scaffold", module + "/internal/bundle/importlock"}
 
 // TestServiceBuildHasNoAuthoring: the image build links no bundle
 // authoring package, and the executable built as the image builds it
@@ -403,7 +403,8 @@ var authoringPackages = []string{module + "/internal/authorcmd", module + "/inte
 // checks find what they look for. "bundle" is not a command of the image:
 // like every name that is not a service or user command, it reaches the
 // prototype path of servicecmd.Run, which fails here without content, and
-// it creates no project.
+// it creates no project. "bundle lock" also fails there and writes no
+// lock file.
 func TestServiceBuildHasNoAuthoring(t *testing.T) {
 	image, standalone := closure(t, "."), closure(t, "../konstapel")
 	for _, p := range authoringPackages {
@@ -425,6 +426,15 @@ func TestServiceBuildHasNoAuthoring(t *testing.T) {
 	}
 	if strings.Contains(out+errOut, "create and maintain a policy bundle project") {
 		t.Error("the image lists the authoring command")
+	}
+	for _, args := range [][]string{{"bundle", "lock"}, {"bundle", "lock", "--refresh", "."}, {"bundle", "lock", "-h"}} {
+		code, out, errOut := invoke(args...)
+		if code != 1 || strings.Contains(out+errOut, "konstapel bundle lock") || strings.Contains(out+errOut, "bundle.lock") {
+			t.Errorf("%q: exit %d stdout %q stderr %q", args, code, out, errOut)
+		}
+	}
+	if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
+		t.Errorf("bundle commands in the image created files: %v %v", entries, err)
 	}
 }
 

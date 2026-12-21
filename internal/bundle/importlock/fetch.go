@@ -87,6 +87,10 @@ var (
 	ErrLimit = errors.New("import limit exceeded")
 	// ErrStatus: the server did not return the document.
 	ErrStatus = errors.New("import not available")
+	// ErrAccessDenied: the server refused the request with HTTP 401 or
+	// 403, for example because the source needs a credential. An error
+	// that wraps it also wraps ErrStatus.
+	ErrAccessDenied = errors.New("access denied")
 )
 
 // Fetcher fetches remote OSCAL documents for Update. It sends a credential
@@ -207,6 +211,10 @@ func (f *Fetcher) Fetch(ctx context.Context, ref string) ([]byte, error) {
 				return nil, fmt.Errorf("%w: %s redirects to %s: only https redirects without user information are followed", ErrInsecure, u.Redacted(), next.Redacted())
 			}
 			u = next
+		case http.StatusUnauthorized, http.StatusForbidden:
+			_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
+			resp.Body.Close()
+			return nil, fmt.Errorf("%w: %w: %s: HTTP %d", ErrStatus, ErrAccessDenied, u.Redacted(), resp.StatusCode)
 		default:
 			_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
 			resp.Body.Close()

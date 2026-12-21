@@ -642,6 +642,9 @@ func TestRedirectsAndCredentials(t *testing.T) {
 	}
 	_, err = f.Fetch(context.Background(), a.url("/denied.json"))
 	wantErr(t, err, "HTTP 401")
+	if !errors.Is(err, ErrAccessDenied) || !errors.Is(err, ErrStatus) {
+		t.Fatalf("%v is not ErrAccessDenied and ErrStatus", err)
+	}
 	for _, h := range b.hits() {
 		if h.auth == "Bearer "+tokenA {
 			t.Fatalf("origin b received the credential of a: %+v", h)
@@ -815,4 +818,30 @@ func requireResolver(t *testing.T) oscalresolve.Resolver {
 		t.Skipf("%s is not installed; run the tests in the Devbox environment", oscalresolve.ToolName)
 	}
 	return r
+}
+
+// TestUpdateAccessDenied: a lock operation that a server refuses with HTTP
+// 401 or 403 fails with ErrAccessDenied, also through the closure error,
+// and writes nothing. Other HTTP errors are not ErrAccessDenied.
+func TestUpdateAccessDenied(t *testing.T) {
+	r := newRemote(t)
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		r.handle(fmt.Sprintf("/denied-%d.json", code), func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) })
+	}
+	for _, tc := range []struct {
+		path   string
+		denied bool
+	}{{"/denied-401.json", true}, {"/denied-403.json", true}, {"/missing.json", false}} {
+		dir := project(t, map[string]string{"oscal/p.json": profileJSON(importOf(r.url(tc.path)), "")})
+		_, err := Update(context.Background(), dir, []string{"oscal/p.json"}, Options{Fetcher: fetcher(r)})
+		if err == nil || errors.Is(err, ErrAccessDenied) != tc.denied || (tc.denied && !errors.Is(err, ErrStatus)) {
+			t.Errorf("%s: error %v, ErrAccessDenied %t", tc.path, err, errors.Is(err, ErrAccessDenied))
+		}
+		if _, exists, _ := Read(dir); exists {
+			t.Errorf("%s: wrote %s", tc.path, File)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "oscal", "imports")); !os.IsNotExist(err) {
+			t.Errorf("%s: wrote oscal/imports: %v", tc.path, err)
+		}
+	}
 }
