@@ -113,33 +113,51 @@ these conditions are true:
 - The head commit of the PR is the tested commit.
 - The PR has no approved `test` run of its own for that commit.
 
-The script then creates the check runs `checks` and `acceptance` on the tested
-commit. Each check run gets the result of the job with the same name in the
+The script then sets the commit statuses `checks` and `acceptance` on the tested
+commit. Each status gets the result of the job with the same name in the
 dispatched run. Only `success` passes. A failed, cancelled or skipped job gives a
-check that does not pass. The script also does the two steps of `checks` that
+status that does not pass. The script also does the two steps of `checks` that
 run only for pull requests: the Conventional Commit title check and the strict
-documentation lint. If one of these steps fails, the `checks` check run fails.
+documentation lint. If one of these steps fails, the `checks` status fails.
 
-A check run that a job creates with `GITHUB_TOKEN` goes into an existing GitHub
-Actions check suite of the commit. GitHub counts it for the PR only when that
-suite belongs to a held `pull_request` run. The script makes sure of this. If
-GitHub puts a check run into a different suite, the job fails. A maintainer must
-then approve the held runs.
+A commit status belongs to the commit and not to a check suite. Thus GitHub
+counts it for the PR, independent of the run that sets it. The script does not
+use check runs. A check run that a job creates with `GITHUB_TOKEN` goes into a
+check suite that GitHub selects. GitHub counts it only in the suite of a held
+`pull_request` run, and the selection is not deterministic.
+
+The ruleset requires `checks` and `acceptance` from GitHub Actions. A status
+that a job sets with `GITHUB_TOKEN` comes from GitHub Actions. Before the script
+sets a status, it reads the rules of `main`. If a rule requires one of the two
+checks from a different app, the job fails.
+
+After the script sets the statuses, it reads the checks of the PR head. Each
+status must be a required check of the PR, with the result and the run address
+of this run. If not, the job fails. A maintainer must then approve the held
+runs.
 
 When the bot pushes a new head commit, the bot workflow dispatches `test` again.
 The new run reports on the new commit. A dispatched run for an old head commit
-reports nothing. GitHub uses the most recent check run of a name, so a later run
+reports nothing. GitHub uses the most recent status of a name, so a later run
 replaces the result of an earlier run on the same commit.
 
-The held `pull_request` runs stay unapproved. A maintainer can approve them. The
-`test` run of the PR then reports a newer result for the same checks. A
-dispatched run that ends after the approval does not report. GitHub marks a run
-that waits for approval for more than 30 days as failed. The script then stops
-the reports until the bot updates the PR again.
+The held `pull_request` runs stay unapproved. To try a failed result again,
+rerun the failed jobs of the dispatched `test` run. The new attempt sets new
+statuses. GitHub marks a run that waits for approval for more than 30 days as
+failed. The script then stops the reports until the bot updates the PR again.
+
+A maintainer can approve the held runs. The `test` run of the PR then reports
+check runs with the same names. GitHub uses the check run and the status of a
+name, and both must pass. A passed status does not hide a failed check run. A
+failed status also blocks the PR when the check run passes.
+
+A dispatched run that ends after the approval does not report. Thus do not
+approve the held runs after a failed report, because the failed status stays
+until the bot pushes a new commit.
 
 Only a user with write access can dispatch a workflow or push to these branches.
 A fork cannot do either. No workflow uses `pull_request_target`. The
-`bot-pr-checks` job has `checks: write` and no other write permission.
+`bot-pr-checks` job has `statuses: write` and no other write permission.
 
 A user with write access can change the workflows on a branch. This is also true for an
 ordinary PR. Thus the job gives no new permission to a user.

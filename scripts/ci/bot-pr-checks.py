@@ -6,14 +6,18 @@ runs held at approval required, so its required `checks` and `acceptance`
 contexts never report. The bot workflow dispatches `test` on the PR branch
 instead, but GitHub ignores check runs of a `workflow_dispatch` run for the
 PR's required checks. This script runs as the last job of that dispatched run.
-It creates `checks` and `acceptance` check runs on the tested commit with the
-results of the jobs of the same names. A check run made with GITHUB_TOKEN joins
-an existing GitHub Actions check suite of the commit; when that suite belongs
-to a `pull_request` run, GitHub counts it. The script verifies this and fails
-when GitHub put the check runs anywhere else. It also runs the two steps of
-`checks` that run only for pull_request events, the Conventional Commit title
-check and the strict documentation lint, and reports `checks` as failed when
-one of them fails.
+It sets the commit statuses `checks` and `acceptance` on the tested commit with
+the results of the jobs of the same names. A commit status belongs to the
+commit, not to a check suite, so GitHub counts it for the PR whatever run made
+it. (Check runs made with GITHUB_TOKEN join a check suite that GitHub picks;
+it counts them only in a held `pull_request` suite, and the pick is not
+deterministic.) The ruleset requires both contexts from GitHub Actions; a
+status set with GITHUB_TOKEN comes from GitHub Actions. The script checks the
+ruleset before it reports and verifies afterwards that the PR counts each
+status as its required context, and fails otherwise. It also runs the two
+steps of `checks` that run only for pull_request events, the Conventional
+Commit title check and the strict documentation lint, and reports `checks` as
+failed when one of them fails.
 
 It reports nothing unless every condition holds: a `workflow_dispatch` event on
 a trusted bot branch, exactly one open same-repository PR into main from that
@@ -28,6 +32,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 
 BOT_LOGIN = "github-actions[bot]"
@@ -37,6 +42,23 @@ EXACT_BRANCHES = ("chore/image-lock-refresh", "chore/nix-vendor-hash")
 RELEASE_PREFIX = "release-please--branches--main--"
 WORKFLOW = ".github/workflows/test.yml"
 REQUIRED = ("checks", "acceptance")
+# The GitHub App behind GITHUB_TOKEN. The ruleset requires the contexts from it.
+GITHUB_ACTIONS_APP_ID = 15368
+# GitHub shows a commit status description of at most 140 characters.
+DESCRIPTION_LIMIT = 140
+ROLLUP = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      headRefOid
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) {
+        pageInfo { hasNextPage }
+        nodes { __typename ... on StatusContext { context state targetUrl isRequired(pullRequestNumber: $number) } }
+      } } } } }
+    }
+  }
+}
+"""
 # The same pattern as the PR title step of the `checks` job in test.yml.
 TITLE = re.compile(r"^(feat|fix|perf|revert|build|deps|docs|ci|chore|test|refactor|style)(\([^)]+\))?!?: .+")
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -69,9 +91,59 @@ def docs_lint_passes():
     return result.returncode == 0
 
 
-def conclusion(result):
-    """Map a job result to a check conclusion. Only success passes."""
-    return {"success": "success", "cancelled": "cancelled"}.get(result, "failure")
+def state(result):
+    """Map a job result to a commit status state. Only success passes."""
+    return {"success": "success", "cancelled": "error"}.get(result, "failure")
+
+
+def check_ruleset(api, repository):
+    """Fail unless a GITHUB_TOKEN status can satisfy each required context on main."""
+    rules = api("GET", f"repos/{repository}/rules/branches/main?per_page=100")
+    sources = {}
+    for rule in rules:
+        if rule.get("type") != "required_status_checks":
+            continue
+        for check in rule.get("parameters", {}).get("required_status_checks", []):
+            sources.setdefault(check["context"], set()).add(check.get("integration_id"))
+    for name in REQUIRED:
+        wrong = sources.get(name, set()) - {None, GITHUB_ACTIONS_APP_ID}
+        if wrong:
+            raise ReportError(f"main requires {name} from the GitHub App {sorted(wrong)}, not from GitHub Actions "
+                              f"({GITHUB_ACTIONS_APP_ID}); a status set with GITHUB_TOKEN would not count. "
+                              "A maintainer must approve the held runs.")
+
+
+def counted(api, repository, number, commit):
+    """Return the PR's required status contexts on its head commit, by name."""
+    owner, name = repository.split("/")
+    data = api("POST", "graphql", {"query": ROLLUP, "variables": {"owner": owner, "name": name, "number": number}})
+    if data.get("errors"):
+        raise ReportError(f"GitHub GraphQL query for PR #{number} failed: {data['errors']}")
+    pull = data["data"]["repository"]["pullRequest"]
+    nodes = pull["commits"]["nodes"]
+    if pull["headRefOid"] != commit or not nodes or nodes[0]["commit"]["oid"] != commit:
+        raise ReportError(f"PR #{number} head moved from {commit} while reporting; its own dispatch reports it")
+    contexts = (nodes[0]["commit"]["statusCheckRollup"] or {}).get("contexts") or {"nodes": [], "pageInfo": {}}
+    found = {n["context"]: n for n in contexts["nodes"]
+             if n.get("__typename") == "StatusContext" and n.get("isRequired")}
+    return found, bool(contexts["pageInfo"].get("hasNextPage"))
+
+
+def verify(api, repository, number, commit, expected, target, sleep, attempts=5):
+    """Fail unless the PR counts every reported status as its required context."""
+    missing = []
+    for attempt in range(attempts):
+        found, more = counted(api, repository, number, commit)
+        missing = [f"{name}={want}" for name, want in expected.items()
+                   if (found.get(name) or {}).get("state") != want.upper()
+                   or (found.get(name) or {}).get("targetUrl") != target]
+        if not missing:
+            return
+        if attempt + 1 < attempts:
+            sleep(5)
+    more_note = " (the PR has more than 100 contexts)" if more else ""
+    raise ReportError(f"PR #{number} does not count " + ", ".join(missing) + f" from {target} as required "
+                      f"status{more_note}. A maintainer must approve the held runs.")
 
 
 def find_pull_request(api, repository, branch, commit):
@@ -96,7 +168,7 @@ def pull_request_runs(api, repository, commit):
     return [r for r in runs["workflow_runs"] if r["head_sha"] == commit]
 
 
-def report(env, api=gh, out=print, lint=docs_lint_passes):
+def report(env, api=gh, out=print, lint=docs_lint_passes, sleep=time.sleep):
     repository = env["GITHUB_REPOSITORY"]
     commit = env["GITHUB_SHA"]
     branch = env.get("GITHUB_REF_NAME", "")
@@ -117,12 +189,12 @@ def report(env, api=gh, out=print, lint=docs_lint_passes):
     if own:
         out(f"PR #{pr['number']} has its own test run {own[0]['id']} for {commit}; it reports the checks.")
         return 0
-    held_suites = {r["check_suite_id"] for r in runs if r["conclusion"] == "action_required"}
-    if not held_suites:
+    if not any(r["conclusion"] == "action_required" for r in runs):
         raise ReportError(f"PR #{pr['number']} has no held pull_request run for {commit}; "
-                          "GitHub would not count a reported check. Approve or rerun its checks instead.")
+                          "it is not a held bot PR. Approve or rerun its checks instead.")
+    check_ruleset(api, repository)
 
-    results = {name: conclusion(env.get(f"{name.upper()}_RESULT", "")) for name in REQUIRED}
+    results = {name: state(env.get(f"{name.upper()}_RESULT", "")) for name in REQUIRED}
     # The two steps of `checks` that run only for pull_request events.
     problems = []
     if not TITLE.match(pr["title"]):
@@ -131,31 +203,24 @@ def report(env, api=gh, out=print, lint=docs_lint_passes):
         problems.append("The strict documentation lint failed for the changes against main.")
     if problems:
         results["checks"] = "failure"
-    run_url = f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{repository}/actions/runs/{env['GITHUB_RUN_ID']}"
-    misplaced = []
+        for problem in problems:
+            out(problem)
+    attempt = env.get("GITHUB_RUN_ATTEMPT", "1")
+    target = (f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{repository}/actions/runs/"
+              f"{env['GITHUB_RUN_ID']}/attempts/{attempt}")
     for name in REQUIRED:
-        summary = (f"Result of the `{name}` job of the dispatched `test` run {env['GITHUB_RUN_ID']} "
-                   f"(attempt {env.get('GITHUB_RUN_ATTEMPT', '1')}) for {commit}. "
-                   f"GitHub holds the pull_request runs of PR #{pr['number']} because GITHUB_TOKEN updated it.")
+        description = f"{results[name]} in dispatched test run {env['GITHUB_RUN_ID']} attempt {attempt}"
         if name == "checks" and problems:
-            summary += " " + " ".join(problems)
-        check = api("POST", f"repos/{repository}/check-runs", {
-            "name": name,
-            "head_sha": commit,
-            "status": "completed",
-            "conclusion": results[name],
-            "details_url": run_url,
-            "external_id": env["GITHUB_RUN_ID"],
-            "output": {"title": f"{name}: {results[name]} (dispatched run)", "summary": summary},
+            description += ": PR title or docs lint failed"
+        status = api("POST", f"repos/{repository}/statuses/{commit}", {
+            "state": results[name],
+            "context": name,
+            "target_url": target,
+            "description": description[:DESCRIPTION_LIMIT],
         })
-        suite = check["check_suite"]["id"]
-        out(f"Reported {name}={results[name]} on {commit} for PR #{pr['number']} (check run {check['id']}, suite {suite}).")
-        if suite not in held_suites:
-            misplaced.append(f"{name} (suite {suite})")
-    if misplaced:
-        raise ReportError("GitHub attached " + ", ".join(misplaced) + " to a check suite that is not a held "
-                          f"pull_request run of PR #{pr['number']}, so the PR does not count it. "
-                          "A maintainer must approve the held runs.")
+        out(f"Reported {name}={results[name]} on {commit} for PR #{pr['number']} (status {status['id']}).")
+    verify(api, repository, pr["number"], commit, results, target, sleep)
+    out(f"PR #{pr['number']} counts both statuses as its required checks.")
     return 0
 
 
