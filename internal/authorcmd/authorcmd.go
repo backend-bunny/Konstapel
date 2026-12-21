@@ -16,10 +16,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"path/filepath"
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/importlock"
 	"github.com/backend-bunny/Konstapel/internal/bundle/scaffold"
 	"github.com/backend-bunny/Konstapel/internal/usercmd"
 )
@@ -37,6 +39,7 @@ repository. These commands are only in the standalone konstapel program.
 
 Commands:
   init  create a bundle project with example content
+  lock  download the remote OSCAL imports and write bundle.lock
 
 Run "konstapel bundle <command> -h" for the flags of a command.
 `
@@ -63,9 +66,41 @@ Exit status:
 Flags:
 `
 
+const lockUsage = `Usage: konstapel bundle lock [--refresh] [DIR]
+
+Lock the remote OSCAL imports of the bundle project in DIR (default: the
+current directory). The command reads the profile of each baseline and the
+documents that it imports. It downloads each https import that bundle.lock
+does not contain, writes an unchanged copy in oscal/imports/ and records
+the URL and the SHA-256 in bundle.lock. Validation, tests and builds then
+use only the local copies.
+
+Without --refresh, a locked import keeps its pin: the command downloads it
+only to restore a missing copy, and the bytes must have the locked SHA-256.
+With --refresh, the command downloads every remote import again and locks
+the new bytes. The report shows the old and the new SHA-256 of each change.
+Examine the changes, then commit bundle.lock and oscal/imports/ together.
+
+The command sends no credentials. It supports only public https sources.
+A source that needs authorization fails.
+
+On an error before the writes, the command writes nothing.
+
+Exit status:
+  0  the lock is up to date, or the project needs no lock
+  1  invalid flags, or the lock was not updated
+
+Flags:
+`
+
+// lockTransport carries the downloads of "bundle lock". Nil is the
+// default of importlock.Fetcher: the system TLS roots and the proxy
+// environment. Tests set it to trust their in-process servers.
+var lockTransport http.RoundTripper
+
 // Bundle runs "konstapel bundle" with args, the arguments after "bundle",
 // and returns the exit status.
-func Bundle(_ context.Context, env usercmd.Env, args []string) int {
+func Bundle(ctx context.Context, env usercmd.Env, args []string) int {
 	if len(args) == 0 {
 		fmt.Fprint(env.Stderr, bundleUsage)
 		return 1
@@ -76,6 +111,8 @@ func Bundle(_ context.Context, env usercmd.Env, args []string) int {
 		return 0
 	case "init":
 		return initCmd(env, args[1:])
+	case "lock":
+		return lockCmd(ctx, env, args[1:])
 	}
 	fmt.Fprintf(env.Stderr, "konstapel bundle: unknown command %q\n\n%s", args[0], bundleUsage)
 	return 1
@@ -176,6 +213,91 @@ func initCmd(env usercmd.Env, args []string) int {
 	}
 	if err := p.CheckDistributable(); err != nil {
 		fmt.Fprintf(env.Stdout, "\nTo do before a distributable build: %v\n", err)
+	}
+	return 0
+}
+
+func lockCmd(ctx context.Context, env usercmd.Env, args []string) int {
+	fs := flag.NewFlagSet("konstapel bundle lock", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	refresh := fs.Bool("refresh", false, "download every remote import again and lock the new bytes")
+	usage := func(w io.Writer) {
+		fmt.Fprint(w, lockUsage)
+		fs.SetOutput(w)
+		fs.PrintDefaults()
+		fs.SetOutput(io.Discard)
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			usage(env.Stdout)
+			return 0
+		}
+		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\n\n", err)
+		usage(env.Stderr)
+		return 1
+	}
+	if fs.NArg() > 1 {
+		fmt.Fprintf(env.Stderr, "konstapel bundle lock: name at most one project directory\n\n")
+		usage(env.Stderr)
+		return 1
+	}
+	dir := "."
+	if fs.NArg() == 1 {
+		dir = fs.Arg(0)
+	}
+	p, err := bundle.LoadProject(dir)
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\nThe lock was not updated.\n", err)
+		return 1
+	}
+	var profiles []string
+	for _, b := range p.Definition.Baselines {
+		profiles = append(profiles, b.Profile)
+	}
+	_, locked, err := importlock.Read(dir)
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\nThe lock was not updated.\n", err)
+		return 1
+	}
+	// No credentials: the owner has not decided where the command gets
+	// them. Fetcher sends a credential only when Credentials names one.
+	rep, err := importlock.Update(ctx, dir, profiles, importlock.Options{
+		Refresh: *refresh,
+		Fetcher: &importlock.Fetcher{Transport: lockTransport},
+	})
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\n", err)
+		if errors.Is(err, importlock.ErrAccessDenied) {
+			fmt.Fprint(env.Stderr, "The source refused the download. Private import sources are not supported yet: "+
+				"the command sends no credentials. Import the document from a public https URL, "+
+				"or copy it into oscal/ and import it with a relative path.\n")
+		}
+		if rep.Written {
+			fmt.Fprint(env.Stderr, "bundle.lock was written, but an unused copy was not removed. Run the command again.\n")
+		} else {
+			fmt.Fprint(env.Stderr, "bundle.lock was not changed.\n")
+		}
+		return 1
+	}
+	if len(rep.Changes) == 0 && !locked {
+		fmt.Fprintf(env.Stdout, "The baseline profiles of %s import no remote document. The project needs no bundle.lock.\n", dir)
+		return 0
+	}
+	fmt.Fprintf(env.Stdout, "Imports of bundle project %s %s in %s:\n", p.Definition.Name, p.Definition.Version, dir)
+	for _, c := range rep.Changes {
+		switch c.Action {
+		case importlock.Updated:
+			fmt.Fprintf(env.Stdout, "  %-9s %s\n            %s\n            SHA-256 %s -> %s\n", c.Action, c.URL, c.Path, c.Old, c.New)
+		case importlock.Removed:
+			fmt.Fprintf(env.Stdout, "  %-9s %s\n            %s\n            SHA-256 %s\n", c.Action, c.URL, c.Path, c.Old)
+		default:
+			fmt.Fprintf(env.Stdout, "  %-9s %s\n            %s\n            SHA-256 %s\n", c.Action, c.URL, c.Path, c.New)
+		}
+	}
+	if rep.Written {
+		fmt.Fprint(env.Stdout, "Wrote bundle.lock. Examine the changes, then commit bundle.lock and oscal/imports/ together.\n")
+	} else {
+		fmt.Fprint(env.Stdout, "bundle.lock is up to date.\n")
 	}
 	return 0
 }

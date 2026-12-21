@@ -241,7 +241,7 @@ func TestPackageLinksNoServiceCode(t *testing.T) {
 	for _, dep := range strings.Fields(string(out)) {
 		for _, banned := range []string{
 			"/internal/servicecmd", "/internal/controller", "/internal/observability",
-			"/internal/authorcmd", "/internal/bundle/scaffold",
+			"/internal/authorcmd", "/internal/bundle/scaffold", "/internal/bundle/importlock",
 			"controller-runtime/pkg/manager", "controller-runtime/pkg/leaderelection", "controller-runtime/pkg/metrics/server",
 		} {
 			if strings.HasSuffix(dep, banned) || strings.Contains(dep, banned+"/") {

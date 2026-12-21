@@ -192,11 +192,11 @@ released version.
 ## Bundle projects
 
 > **Status.** Partial. Task 1.3 of `enable-independent-bundle-authoring`
-> adds the command `konstapel bundle init` to the standalone `konstapel`
+> adds the commands `konstapel bundle init` and `konstapel bundle lock` (see
+> [OSCAL import lock](#oscal-import-lock)) to the standalone `konstapel`
 > program. It also adds the load of a bundle project from a directory
-> (`bundle.LoadProject`). Planned: the other `bundle` commands (`lock`,
-> `validate`, `test`, `build`, `push` and `profile`). No release contains a
-> `bundle` command.
+> (`bundle.LoadProject`). Planned: the other `bundle` commands (`validate`, `test`, `build`, `push`
+> and `profile`). No release contains a `bundle` command.
 
 A bundle project is a directory in your own repository. It holds the source
 of one bundle. You do not need the Konstapel source, a cluster or the
@@ -947,8 +947,9 @@ content (task 7.1) and XML or YAML documents.
 
 > **Status.** Partial. Konstapel implements the lock operation, the lock file
 > and the offline closure load in `internal/bundle/importlock` (task 1.4 of
-> `enable-independent-bundle-authoring`). Planned: the `konstapel bundle lock`
-> command and its `--refresh` option. The command uses this package. No
+> `enable-independent-bundle-authoring`). The standalone `konstapel` program
+> runs the lock operation with the command `konstapel bundle lock` and its
+> `--refresh` option. Planned: credentials for private import sources. No
 > release contains the lock operation.
 
 An OSCAL profile can import a catalog or a profile from an https URL. A
@@ -958,6 +959,41 @@ project. It records each source URL and SHA-256 in the lock file.
 
 After the lock operation, validation, tests and builds use only the local
 copies. They do not use the network.
+
+### Lock command
+
+Run `konstapel bundle lock` with the project directory:
+
+```sh
+konstapel bundle lock acme-labels
+konstapel bundle lock --refresh acme-labels
+```
+
+Without a directory, the command uses the current directory. The command
+loads the project. Then it runs the lock operation for the profile of each
+baseline in `bundle.yaml`. Without `--refresh`, the command keeps each pin.
+With `--refresh`, it downloads each remote import again.
+
+The command shows each import with its action, its URL, its local copy and
+its SHA-256. The action is `added`, `updated`, `restored`, `unchanged` or
+`removed`. For an `updated` import, the command shows the old and the new
+SHA-256. If the profiles import no remote document and `bundle.lock` does
+not exist, the command writes no file. It shows that the project needs no
+lock file.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The lock is up to date, or the project needs no lock file. |
+| 1 | A flag is incorrect, the project does not load, or the lock operation failed. |
+
+If the lock operation fails before the writes, the command writes no file.
+The message then shows `bundle.lock was not changed.`.
+
+The command sends no credentials. It supports only public https sources.
+If a server refuses a download with HTTP 401 or 403, the command stops. The
+message shows that private import sources are not supported yet. To use
+such a document, copy it into `oscal/` and import it with a relative path.
+Make sure that its license permits the copy.
 
 ### Lock file and local copies
 
@@ -1028,7 +1064,7 @@ the new SHA-256.
 
 To update a locked import, do these steps:
 
-1. Run the lock operation with `--refresh`.
+1. Run `konstapel bundle lock --refresh`.
 2. Examine the report and the changes of `bundle.lock` and `oscal/imports/`.
 3. Examine the changes of the upstream documents. Compare the old and the
    new copy.
@@ -1094,8 +1130,10 @@ with user information stops the operation. Konstapel also follows a
 redirect to another origin. The origin is the scheme, the host and the port. The lock records
 the imported URL and the SHA-256 of the bytes, not the redirect target.
 
-A credential is an `Authorization` value for one origin. Konstapel sends a
-credential only in these conditions:
+A credential is an `Authorization` value for one origin. The command
+`konstapel bundle lock` does not send a credential. The rules that follow
+apply to the lock operation in `internal/bundle/importlock`. Konstapel sends
+a credential only in these conditions:
 
 - The credential is for the origin of the imported URL.
 - The request goes to that origin.
@@ -1165,13 +1203,29 @@ They do not use the internet. The tests check these items:
   after a redirect back to the first origin. Also a credential for each of
   two origins, a credential in an error and the lock file.
 - The strict reader of the lock file.
+- HTTP 401 and 403 responses. The error identifies a refused download.
+
+The tests in `internal/authorcmd` run `konstapel bundle lock` with a local
+https test server. They check these items:
+
+- A project without remote imports. The command writes no file.
+- The lock of a new import, a second run without a download, an upstream
+  change without `--refresh` and the change with `--refresh`. Also a run in
+  the current directory.
+- HTTP 401 and 403 responses: the message about private import sources,
+  and no change of the project. An HTTP 404 response does not show this
+  message. A refresh that fails keeps the lock and the copies.
+- The command sends no `Authorization` value.
+
+The tests of the kubectl plugin and of the runtime image make sure that
+they do not have the `bundle lock` command or `internal/bundle/importlock`.
 
 A test locks the NIST SP 800-53 Moderate profile from a test server with the
 layout of `usnistgov/oscal-content`. It resolves the locked closure two
 times with the pinned resolver after the server stops. The two catalogs are
 the same. Not verified: real internet servers, proxies, HTTP
-authentication schemes other than an `Authorization` value, and the command
-line.
+authentication schemes other than an `Authorization` value, and
+credentials in the command.
 
 ## Bundle definitions
 
