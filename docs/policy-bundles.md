@@ -859,9 +859,9 @@ in the bundle (task 5.2). The SHA-256 shows that the bundle contains the
 locked bytes.
 
 The SHA-256 does not show that the server of the URL is the author of the
-document. It also does not show that the content is correct. You are
-responsible for the selection of a trusted source. Examine the documents
-before you lock or refresh them.
+document. It also does not show that the statements of the document are
+true. You are responsible for the selection of a trusted source. Examine the
+documents before you lock or refresh them.
 
 If the source supplies a URL for a fixed version, use that URL. A release
 tag or a commit can identify a fixed version.
