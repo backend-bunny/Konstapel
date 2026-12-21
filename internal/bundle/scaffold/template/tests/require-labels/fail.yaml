@@ -1,0 +1,12 @@
+# Expected result with tests/require-labels/parameters.json: fail. The
+# value of the team label is not allowed, and the owner label is missing.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unlabelled
+  labels:
+    team: marketing
+spec:
+  containers:
+    - name: app
+      image: registry.example.com/app@sha256:0000000000000000000000000000000000000000000000000000000000000000

@@ -51,11 +51,26 @@ type Service struct {
 	Run func(ctx context.Context, env usercmd.Env, args []string) int
 }
 
+// Authoring are the standalone-only bundle authoring commands
+// (enable-independent-bundle-authoring). The package that runs them
+// (internal/authorcmd) is not imported here, so that the kubectl plugin,
+// which links this package, does not contain them.
+type Authoring struct {
+	// Commands are listed in the root help in this order.
+	Commands []Command
+	// Run runs one of the Commands and returns the exit status. args[0] is
+	// the command name.
+	Run func(ctx context.Context, env usercmd.Env, args []string) int
+}
+
 // Options select the commands of an entry point.
 type Options struct {
 	// Service adds the standalone service and prototype commands; nil
 	// (the kubectl plugin) leaves only the user commands.
 	Service *Service
+	// Authoring adds the standalone bundle authoring commands; nil (the
+	// kubectl plugin) adds none.
+	Authoring *Authoring
 }
 
 // userCommands are the shared user commands in root help order, with their
@@ -129,10 +144,10 @@ type root struct {
 	name string
 	// code is the exit status of the command that ran.
 	code int
-	// user and service are the leaves of the tree in root help order:
-	// the user commands and version, then the standalone service and
-	// prototype commands.
-	user, service []*cobra.Command
+	// user, authoring and service are the leaves of the tree in root help
+	// order: the user commands and version, then the standalone authoring
+	// commands, then the standalone service and prototype commands.
+	user, authoring, service []*cobra.Command
 }
 
 func newRoot(env usercmd.Env, opts Options) *root {
@@ -194,6 +209,15 @@ func newRoot(env usercmd.Env, opts Options) *root {
 	})
 	version.ValidArgsFunction = cobra.NoFileCompletions
 	r.user = append(r.user, version)
+	if a := opts.Authoring; a != nil {
+		// Authoring commands keep the shell's file name completion: their
+		// operands are files and directories.
+		for _, c := range a.Commands {
+			r.authoring = append(r.authoring, r.add(c, func(ctx context.Context, args []string) int {
+				return a.Run(ctx, env, append([]string{c.Name}, args...))
+			}))
+		}
+	}
 	if s := opts.Service; s != nil {
 		completion := r.add(completionCommand, r.completion)
 		completion.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
@@ -280,6 +304,10 @@ func (r *root) help() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Usage: %s <command> [flags]\n\nCommands:\n", r.name)
 	writeCommands(&b, r.user)
+	if len(r.authoring) > 0 {
+		b.WriteString("\nBundle authoring commands:\n")
+		writeCommands(&b, r.authoring)
+	}
 	if len(r.service) > 0 {
 		b.WriteString("\nService and prototype commands:\n")
 		writeCommands(&b, r.service)

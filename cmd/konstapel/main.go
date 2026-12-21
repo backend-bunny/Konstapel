@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/backend-bunny/Konstapel/internal/authorcmd"
 	"github.com/backend-bunny/Konstapel/internal/cli"
 	"github.com/backend-bunny/Konstapel/internal/servicecmd"
 	"github.com/backend-bunny/Konstapel/internal/usercmd"
@@ -43,12 +44,23 @@ var previewNow func() time.Time
 // native archives and the Nix package. It runs the command tree of
 // internal/cli (Cobra, add-kubectl-plugin design decision 7) with the user
 // commands of internal/usercmd and, standalone only, the service and
-// prototype commands of internal/servicecmd. The runtime image
-// (cmd/konstapel-service) does not use this tree: it runs the Cobra-free
-// servicecmd.Dispatch.
+// prototype commands of internal/servicecmd and the bundle authoring
+// commands of internal/authorcmd. The kubectl plugin has neither. The
+// runtime image (cmd/konstapel-service) does not use this tree: it runs
+// the Cobra-free servicecmd.Dispatch.
 func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	env := usercmd.Env{Stdin: stdin, Stdout: stdout, Stderr: stderr, Version: version, Now: previewNow, Executable: os.Executable}
-	return cli.Execute(ctx, env, args, cli.Options{Service: service()})
+	return cli.Execute(ctx, env, args, cli.Options{Service: service(), Authoring: authoring()})
+}
+
+// authoring is the standalone bundle authoring part of the tree.
+func authoring() *cli.Authoring {
+	return &cli.Authoring{
+		Commands: []cli.Command{{Name: authorcmd.Command, Short: authorcmd.Short}},
+		Run: func(ctx context.Context, env usercmd.Env, args []string) int {
+			return authorcmd.Bundle(ctx, env, args[1:])
+		},
+	}
 }
 
 // service is the standalone part of the tree: the service and prototype

@@ -30,9 +30,9 @@ import (
 // The build (task 5.2) derives a format v2 descriptor from it: it resolves
 // each baseline's profile, inventories every file, and takes the source
 // revision and time from a clean Git commit. So the definition has no
-// revision, digest, resolved catalog or file inventory. Loading a project
-// from a directory is task 1.3; ParseProject only decodes and validates
-// the definition's bytes.
+// revision, digest, resolved catalog or file inventory. ParseProject only
+// decodes and validates the definition's bytes; LoadProject
+// (project_load.go, task 1.3) loads a project from its directory.
 const (
 	// ProjectFile is the source definition's fixed name in a project.
 	ProjectFile = "bundle.yaml"

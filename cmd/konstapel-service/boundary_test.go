@@ -392,3 +392,64 @@ func TestServiceCommandsReachTheirStartup(t *testing.T) {
 		}
 	}
 }
+
+// authoringPackages are the bundle authoring packages of the standalone
+// program (enable-independent-bundle-authoring task 1.3).
+var authoringPackages = []string{module + "/internal/authorcmd", module + "/internal/bundle/scaffold"}
+
+// TestServiceBuildHasNoAuthoring: the image build links no bundle
+// authoring package, and the executable built as the image builds it
+// contains no function of one; the standalone program has them, so the
+// checks find what they look for. "bundle" is not a command of the image:
+// like every name that is not a service or user command, it reaches the
+// prototype path of servicecmd.Run, which fails here without content, and
+// it creates no project.
+func TestServiceBuildHasNoAuthoring(t *testing.T) {
+	image, standalone := closure(t, "."), closure(t, "../konstapel")
+	for _, p := range authoringPackages {
+		if _, ok := image[p]; ok {
+			t.Errorf("the runtime image build links the authoring package %s", p)
+		}
+		if _, ok := standalone[p]; !ok {
+			t.Errorf("the standalone program does not link %s; is the check still real?", p)
+		}
+	}
+
+	t.Chdir(t.TempDir())
+	code, out, errOut := invoke("bundle", "init", "--repository", "https://git.example.com/acme/policies", "acme")
+	if code != 1 || strings.Contains(out+errOut, "Created bundle project") {
+		t.Errorf("bundle init: exit %d stdout %q stderr %q", code, out, errOut)
+	}
+	if _, err := os.Stat("acme"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("bundle init in the image created a project: %v", err)
+	}
+	if strings.Contains(out+errOut, "create and maintain a policy bundle project") {
+		t.Error("the image lists the authoring command")
+	}
+}
+
+// TestServiceExecutableHasNoAuthoring: the service executable, built as
+// the image builds it, contains no function of an authoring package; the
+// standalone executable does.
+func TestServiceExecutableHasNoAuthoring(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the service and standalone executables")
+	}
+	for pkg, want := range map[string]bool{".": false, "../konstapel": true} {
+		bin := filepath.Join(t.TempDir(), "konstapel")
+		b := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-o", bin, pkg)
+		b.Env = imageEnv()
+		if out, err := b.CombinedOutput(); err != nil {
+			t.Fatalf("build %s: %v\n%s", pkg, err, out)
+		}
+		raw, err := os.ReadFile(bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range authoringPackages {
+			if got := bytes.Contains(raw, []byte(p+".")); got != want {
+				t.Errorf("%s contains functions of %s: %t, want %t", pkg, p, got, want)
+			}
+		}
+	}
+}
