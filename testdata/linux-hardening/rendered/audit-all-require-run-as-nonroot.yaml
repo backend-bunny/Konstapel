@@ -13,7 +13,7 @@ metadata:
     compliance.erenius.io/profile: linux-hardening
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: p-hardening
-    compliance.erenius.io/revision: sha256:15d8af5e68c2f3839b2f0f811cbc63fe3ba4c6ae96a6fe25392c27c95e2c6af9
+    compliance.erenius.io/revision: sha256:d1983d051adc5cc5693713db19c9513d445235450c0bd191772b8bc63fa97fc1
     compliance.erenius.io/source-digest: sha256:17af842e2efcf20aa960e457c718eb99c8535688e386850312a0789afdf687b6
     compliance.erenius.io/source-sha256: 5276cb3c4f3d782604334d40cb40e659ee5d9ffefb190b9d52ab880e74bbb3b8
     compliance.erenius.io/variant-of: kyverno/policies@fac1ccda72ab53594921ca1c040ac90b80afadcd
@@ -35,7 +35,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-audit-all
     compliance.erenius.io/policy-hash: 205f077c64fdaabf7aeb70c755d33776e5dccffb
-  name: konstapel-require-run-as-nonroot-2fe7595c98d9addc
+  name: konstapel-require-run-as-nonroot-c5362160eafa1bda
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
