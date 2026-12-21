@@ -1,0 +1,17 @@
+# Fixtures of the example check require-labels
+# (konstapel.policy.bundle.tests/v1). "konstapel bundle test" renders the
+# policy with the parameters of each configuration, as the controller does,
+# and runs the Kyverno CLI. Each resource of a pass file must pass the
+# check. Each resource of a fail file must fail it. The parameter schema
+# must refuse each file of invalidParameters. Name every file of this
+# directory here.
+format: konstapel.policy.bundle.tests/v1
+configurations:
+  - name: team-and-owner
+    parameters: parameters.json
+    pass: [pass.yaml]
+    fail: [fail.yaml]
+invalidParameters:
+  - name: undeclared-member
+    parameters: invalid-undeclared-member.json
+    error: property "values" is not declared

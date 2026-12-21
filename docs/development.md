@@ -12,6 +12,8 @@ Devbox also installs the OSCAL profile resolver `oscal-cli` 3.2.0 from the repos
 
 The Devbox environment sets `KONSTAPEL_REQUIRE_OSCAL_RESOLVER`. With that variable, a missing resolver fails the resolver tests. Without it, the tests stop without a result. Refer to [OSCAL profile resolver](policy-bundles.md#oscal-profile-resolver).
 
+The Devbox environment also sets `KONSTAPEL_REQUIRE_KYVERNO`. With that variable, a missing or unsupported Kyverno CLI fails the Go tests of `konstapel bundle test`. Without it, these tests stop without a result. Refer to [Test toolchain](policy-bundles.md#test-toolchain).
+
 To write a provider that runs as its own service, follow the [external provider authoring guide](integration/external-provider-authoring.md). `task test` runs its build and run steps from an independent directory.
 
 ```sh
@@ -262,7 +264,7 @@ The first argument selects the command:
 | `version` or `--version` | The version on standard output, exit status 0 |
 | `preview`, `evidence`, `replay` or `status` | The user command. Its help flag `-h` keeps its output stream and exit status. For example, `replay -h` exits with status 1. |
 | A service or prototype command | Only `konstapel`. The command of `internal/servicecmd`. |
-| `bundle` | Only `konstapel`. The bundle authoring commands of `internal/authorcmd`: `bundle init` and `bundle lock`. See [Bundle projects](policy-bundles.md#bundle-projects). |
+| `bundle` | Only `konstapel`. The bundle authoring commands of `internal/authorcmd`: `bundle init`, `bundle lock`, `bundle validate` and `bundle test`. See [Bundle projects](policy-bundles.md#bundle-projects). |
 | `completion bash` or `completion zsh` | Only `konstapel`. The completion script on standard output, exit status 0. See [Shell completion](policy-preview.md#shell-completion). |
 | Other argument | The text `unknown command` and the root help on standard error, exit status 1 |
 
@@ -307,7 +309,7 @@ These checks enforce the boundary:
 - `TestServiceBuildCobraPaths` lists the closure of the image build with `go list -deps` for linux/amd64. It fails on each edge to Cobra that the file does not record. It also fails on each recorded edge that the build does not have.
 - `TestServiceBuildHasNoUserCLI` fails when the image build links a user CLI package or a completion package.
 - `TestServiceExecutableMetadata` builds the image entry point as the image does. It reads the build information with `go version -m`. The main package must be `cmd/konstapel-service`, and Cobra must have the `go.mod` version.
-- `TestServiceBuildHasNoAuthoring` and `TestServiceExecutableHasNoAuthoring` fail when the image build or the image executable contains a bundle authoring package (`internal/authorcmd`, `internal/bundle/scaffold` or `internal/bundle/importlock`). As a control, the tests find these packages in the native CLI.
+- `TestServiceBuildHasNoAuthoring` and `TestServiceExecutableHasNoAuthoring` fail when the image build or the image executable contains a bundle authoring package (`internal/authorcmd`, `internal/bundle/scaffold`, `internal/bundle/importlock`, `internal/bundle/fixtures`, `internal/bundle/baseline` or `internal/bundle/oscalresolve`). As a control, the tests find these packages in the native CLI.
 - `TestChartInvocationsKeepTheirFlags` makes sure that the image build defines each flag that the chart gives to `controller` and `download-server`.
 - `task image:test` runs the two closure tests. It reads the build information of each Go executable in the image. It also checks the entrypoint, the `/usr/bin/konstapel` link, the version, the help of each command and the absence of completion files.
 

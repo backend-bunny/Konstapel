@@ -302,7 +302,7 @@ func TestFormatTableDocumented(t *testing.T) {
 	}
 	for _, id := range []string{
 		FormatV1, FormatV2, ArtifactType, ArtifactTypeV2, ProjectFormatV1, ParameterContractV1,
-		LockFormatV1, ResolutionFormatV1, TestResultFormatV1, BuildFormatV1,
+		LockFormatV1, ResolutionFormatV1, TestsFormatV1, TestResultFormatV1, BuildFormatV1,
 	} {
 		if !strings.Contains(section, "`"+id+"`") {
 			t.Errorf("the Format versions table does not name `%s`", id)

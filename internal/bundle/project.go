@@ -149,6 +149,10 @@ func ParseProject(data []byte) (*ProjectDefinition, error) {
 	return &d, nil
 }
 
+// PlainYAML is the check of plainYAML for other project documents, such
+// as fixture manifests and fixture resources.
+func PlainYAML(n *yaml.Node) error { return plainYAML(n) }
+
 // plainYAML refuses YAML features that make a definition mean something
 // other than what it shows: anchors, aliases, merge keys and explicit
 // tags. Repeated keys are refused here too, at every level, so the check

@@ -80,8 +80,10 @@ func TestGeneratedTree(t *testing.T) {
 		"policies/require-labels.yaml",
 		"schemas/require-labels.json",
 		"tests/require-labels/fail.yaml",
+		"tests/require-labels/invalid-undeclared-member.json",
 		"tests/require-labels/parameters.json",
 		"tests/require-labels/pass.yaml",
+		"tests/require-labels/tests.yaml",
 	}
 	if got := paths(plan(t, Options{Name: "acme", Repository: repo, Now: fixed})); !slices.Equal(got, want) {
 		t.Errorf("tree\n got %q\nwant %q", got, want)

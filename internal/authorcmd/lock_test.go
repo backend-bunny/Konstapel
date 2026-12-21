@@ -133,7 +133,7 @@ func TestLockUsage(t *testing.T) {
 		code     int
 		out, err string
 	}{
-		{[]string{"-h"}, 0, "lock  download the remote OSCAL imports", ""},
+		{[]string{"-h"}, 0, "lock      download the remote OSCAL imports", ""},
 		{[]string{"lock", "-h"}, 0, "Usage: konstapel bundle lock [--refresh] [DIR]", ""},
 		{[]string{"lock", "--help"}, 0, "-refresh", ""},
 		{[]string{"lock", "--bogus"}, 1, "", "flag provided but not defined: -bogus"},

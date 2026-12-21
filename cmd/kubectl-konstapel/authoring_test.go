@@ -21,6 +21,9 @@ var authoringPackages = []string{
 	"github.com/backend-bunny/Konstapel/internal/authorcmd",
 	"github.com/backend-bunny/Konstapel/internal/bundle/scaffold",
 	"github.com/backend-bunny/Konstapel/internal/bundle/importlock",
+	"github.com/backend-bunny/Konstapel/internal/bundle/fixtures",
+	"github.com/backend-bunny/Konstapel/internal/bundle/baseline",
+	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve",
 }
 
 // TestPluginHasNoAuthoringPackages: the dependency closure of the plugin
@@ -79,6 +82,15 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 			if l := e.run(t, inv.argv("bundle", "lock", dir)); l.code != 0 || !strings.Contains(l.stdout, "The project needs no bundle.lock.") {
 				t.Errorf("standalone bundle lock: %+v", l)
 			}
+			// validate runs and names the unresolved placeholder; test
+			// runs with only the built programs in PATH, so without the
+			// Kyverno CLI, and names it.
+			if v := e.run(t, inv.argv("bundle", "validate", dir)); v.code != 1 || !strings.Contains(v.stderr, "unresolved mapping placeholder") {
+				t.Errorf("standalone bundle validate: %+v", v)
+			}
+			if v := e.run(t, inv.argv("bundle", "test", dir), "PATH="+built.dir); v.code != 1 || !strings.Contains(v.stderr, "Kyverno CLI toolchain") {
+				t.Errorf("standalone bundle test: %+v", v)
+			}
 			continue
 		}
 		if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, `kubectl konstapel: unknown command "bundle"`) {
@@ -89,13 +101,16 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 		}
 		// "bundle lock" in the project of the standalone program: unknown,
 		// and no lock file.
-		for _, args := range [][]string{{"bundle", "lock", "acme-standalone"}, {"bundle", "lock", "--refresh", "acme-standalone"}} {
+		for _, args := range [][]string{{"bundle", "lock", "acme-standalone"}, {"bundle", "lock", "--refresh", "acme-standalone"},
+			{"bundle", "validate", "acme-standalone"}, {"bundle", "test", "acme-standalone"}} {
 			if l := e.run(t, inv.argv(args...)); l.code != 1 || l.stdout != "" || !strings.Contains(l.stderr, `kubectl konstapel: unknown command "bundle"`) {
 				t.Errorf("%s %q: %+v", inv.name, args, l)
 			}
 		}
-		if _, err := os.Stat(filepath.Join("acme-standalone", "bundle.lock")); !os.IsNotExist(err) {
-			t.Errorf("%s bundle lock created bundle.lock: %v", inv.name, err)
+		for _, f := range []string{"bundle.lock", "test-result.json"} {
+			if _, err := os.Stat(filepath.Join("acme-standalone", f)); !os.IsNotExist(err) {
+				t.Errorf("%s bundle commands created %s: %v", inv.name, f, err)
+			}
 		}
 		if h := e.run(t, inv.argv("-h")); h.code != 0 || strings.Contains(h.stdout, "bundle") {
 			t.Errorf("%s help: %+v", inv.name, h)
