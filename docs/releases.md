@@ -131,21 +131,29 @@ that a job sets with `GITHUB_TOKEN` comes from GitHub Actions. Before the script
 sets a status, it reads the rules of `main`. If a rule requires one of the two
 checks from a different app, the job fails.
 
-After the script sets the statuses, it reads the checks of the PR head. Each status must be a required check of the
-PR, with the result and the run address of this run. If not, the job fails. A
-maintainer must then approve the held runs.
+After the script sets the statuses, it reads the checks of the PR head. Each
+status must be a required check of the PR, with the result and the run address
+of this run. If not, the job fails. A maintainer must then approve the held
+runs.
 
 When the bot pushes a new head commit, the bot workflow dispatches `test` again.
 The new run reports on the new commit. A dispatched run for an old head commit
 reports nothing. GitHub uses the most recent status of a name, so a later run
 replaces the result of an earlier run on the same commit.
 
-The held `pull_request` runs stay unapproved. A maintainer can approve them. The
-`test` run of the PR then reports check runs with the same names. GitHub then
-uses the check run and the status. A passed status does not hide a failed check
-run. A dispatched run that ends after the approval does not report. GitHub marks
-a run that waits for approval for more than 30 days as failed. The script then
-stops the reports until the bot updates the PR again.
+The held `pull_request` runs stay unapproved. To try a failed result again,
+rerun the failed jobs of the dispatched `test` run. The new attempt sets new
+statuses. GitHub marks a run that waits for approval for more than 30 days as
+failed. The script then stops the reports until the bot updates the PR again.
+
+A maintainer can approve the held runs. The `test` run of the PR then reports
+check runs with the same names. GitHub uses the check run and the status of a
+name, and both must pass. A passed status does not hide a failed check run. A
+failed status also blocks the PR when the check run passes.
+
+A dispatched run that ends after the approval does not report. Thus do not
+approve the held runs after a failed report, because the failed status stays
+until the bot pushes a new commit.
 
 Only a user with write access can dispatch a workflow or push to these branches.
 A fork cannot do either. No workflow uses `pull_request_target`. The
