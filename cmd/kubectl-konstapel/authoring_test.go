@@ -24,6 +24,7 @@ var authoringPackages = []string{
 	"github.com/backend-bunny/Konstapel/internal/bundle/fixtures",
 	"github.com/backend-bunny/Konstapel/internal/bundle/baseline",
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve",
+	"github.com/backend-bunny/Konstapel/internal/bundle/projectbuild",
 }
 
 // TestPluginHasNoAuthoringPackages: the dependency closure of the plugin
@@ -91,6 +92,11 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 			if v := e.run(t, inv.argv("bundle", "test", dir), "PATH="+built.dir); v.code != 1 || !strings.Contains(v.stderr, "Kyverno CLI toolchain") {
 				t.Errorf("standalone bundle test: %+v", v)
 			}
+			// build runs and refuses a project outside Git (only the built
+			// programs are in PATH, so also without git).
+			if v := e.run(t, inv.argv("bundle", "build", "--out", "acme-out", dir), "PATH="+built.dir); v.code != 1 || !strings.Contains(v.stderr, "No bundle was built.") {
+				t.Errorf("standalone bundle build: %+v", v)
+			}
 			continue
 		}
 		if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, `kubectl konstapel: unknown command "bundle"`) {
@@ -102,13 +108,14 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 		// "bundle lock" in the project of the standalone program: unknown,
 		// and no lock file.
 		for _, args := range [][]string{{"bundle", "lock", "acme-standalone"}, {"bundle", "lock", "--refresh", "acme-standalone"},
-			{"bundle", "validate", "acme-standalone"}, {"bundle", "test", "acme-standalone"}} {
+			{"bundle", "validate", "acme-standalone"}, {"bundle", "test", "acme-standalone"},
+			{"bundle", "build", "--out", "acme-out", "acme-standalone"}} {
 			if l := e.run(t, inv.argv(args...)); l.code != 1 || l.stdout != "" || !strings.Contains(l.stderr, `kubectl konstapel: unknown command "bundle"`) {
 				t.Errorf("%s %q: %+v", inv.name, args, l)
 			}
 		}
-		for _, f := range []string{"bundle.lock", "test-result.json"} {
-			if _, err := os.Stat(filepath.Join("acme-standalone", f)); !os.IsNotExist(err) {
+		for _, f := range []string{"acme-standalone/bundle.lock", "acme-standalone/test-result.json", "acme-out"} {
+			if _, err := os.Stat(filepath.FromSlash(f)); !os.IsNotExist(err) {
 				t.Errorf("%s bundle commands created %s: %v", inv.name, f, err)
 			}
 		}

@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -108,5 +109,44 @@ func TestTaskfileExposesOnlyThePackageWorkflow(t *testing.T) {
 	// bundles:acceptance joins this list when that workflow lands (task 8.1).
 	if len(got) != 1 || got[0] != "bundles:package" {
 		t.Fatalf("bundle tasks = %v, want only bundles:package", got)
+	}
+}
+
+// TestBuildDescriptorAndOpenLayout: BuildDescriptor of a format v1
+// descriptor gives the bytes of Build; it refuses a descriptor that has an
+// inventory. OpenLayout reads only the formats named, by the artifact type
+// of the manifest, and returns the verified payload.
+func TestBuildDescriptorAndOpenLayout(t *testing.T) {
+	def, root := buildInputs(t)
+	a, err := Build(def, root, epoch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Descriptor{Format: FormatV1, Name: def.Name, Version: def.Version, Source: def.Source,
+		Policies: def.Policies, Scope: def.Scope, Compatibility: def.Compatibility, OSCAL: def.OSCAL}
+	b, err := BuildDescriptor(d, def.Include, root, epoch)
+	if err != nil || b.ManifestDigest != a.ManifestDigest {
+		t.Fatalf("BuildDescriptor: %v", err)
+	}
+	d.Files = a.Descriptor.Files
+	if _, err := BuildDescriptor(d, def.Include, root, epoch); err == nil {
+		t.Error("accepted a descriptor with an inventory")
+	}
+	if _, err := ArtifactTypeOf("konstapel.policy.bundle/v9"); err == nil {
+		t.Error("an unknown format has an artifact type")
+	}
+	dir := filepath.Join(t.TempDir(), "oci")
+	if err := WriteLayout(dir, a); err != nil {
+		t.Fatal(err)
+	}
+	got, payload, digest, err := OpenLayout(dir, FormatV1)
+	if err != nil || digest != a.ManifestDigest || got.Name != def.Name {
+		t.Fatalf("OpenLayout: %v", err)
+	}
+	if _, err := fs.Stat(payload, DescriptorPath); err != nil {
+		t.Errorf("payload: %v", err)
+	}
+	if _, _, _, err := OpenLayout(dir, FormatV2); err == nil || !strings.Contains(err.Error(), ArtifactTypeV2) {
+		t.Errorf("a v1 layout opened as v2: %v", err)
 	}
 }

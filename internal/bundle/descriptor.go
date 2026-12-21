@@ -41,7 +41,8 @@ const (
 	ArtifactType = "application/vnd.konstapel.policy.bundle.v1+json"
 	// ArtifactTypeV2 is the manifest artifact type of a format v2 bundle,
 	// so that a reader of v1 refuses it by artifact type before it reads
-	// the descriptor. No code writes it yet.
+	// the descriptor. The standalone "konstapel bundle build" writes it
+	// (task 5.2).
 	ArtifactTypeV2 = "application/vnd.konstapel.policy.bundle.v2+json"
 	// LayerMediaType is the single deterministic filesystem layer.
 	LayerMediaType = "application/vnd.oci.image.layer.v1.tar+gzip"
@@ -727,6 +728,16 @@ func ValidateManifest(raw []byte) (digest string, size int64, err error) {
 		return "", 0, err
 	}
 	return digest, size, nil
+}
+
+// ArtifactTypeOf returns the manifest artifact type of a descriptor
+// format.
+func ArtifactTypeOf(format string) (string, error) {
+	t, ok := artifactTypes[format]
+	if !ok {
+		return "", fmt.Errorf("%w %q: no manifest artifact type", ErrUnsupportedFormat, format)
+	}
+	return t, nil
 }
 
 // CheckManifestFormat reports an error unless the artifact type of the

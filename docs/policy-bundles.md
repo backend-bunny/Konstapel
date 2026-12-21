@@ -42,9 +42,13 @@ A bundle is one OCI 1.1 **image manifest** (never an index):
 | `config` | the OCI empty descriptor (`application/vnd.oci.empty.v1+json`, `sha256:44136f…aff8a`, size 2) |
 | `layers` | exactly one layer, `application/vnd.oci.image.layer.v1.tar+gzip` |
 
-Format v1 rejects any other manifest shape, extra layer or different layer
-type. Signatures and attestations are separate OCI referrers on the manifest
-digest. They are never layers.
+A format v2 bundle has the artifact type
+`application/vnd.konstapel.policy.bundle.v2+json` and the same other fields
+(refer to [Build a bundle](#build-a-bundle)). The artifact type of the
+manifest and the format of the descriptor must agree. Format v1 rejects any
+other manifest shape, extra layer or different layer type. Signatures and
+attestations are separate OCI referrers on the manifest digest. They are
+never layers.
 
 ## Archive layout
 
@@ -130,6 +134,10 @@ official one. It differs only in who publishes and signs it.
 > **Resolution record.** Konstapel implements the baseline resolution record
 > ([Named baselines](#named-baselines)). No release writes it.
 
+> **Build.** The standalone `konstapel bundle build` command writes format v2
+> bundles with the v2 artifact type and the build metadata
+> ([Build a bundle](#build-a-bundle)). No release writes them.
+
 > **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
 > in a provisional shape.
 
@@ -157,7 +165,7 @@ its meaning after a release. A change of meaning or fields gets a new version.
 | Baseline resolution record | file with role `resolution` | none | `konstapel.policy.bundle.resolution/v1` | 3.1 |
 | Fixture manifest | `tests/<policy>/tests.yaml` `format` | none | `konstapel.policy.bundle.tests/v1` | 5.1 |
 | Fixture result | `test-result.json` `format` (build input) | none | `konstapel.policy.bundle.test-result/v1` | 5.1 |
-| Build metadata | built layout | none | `konstapel.policy.bundle.build/v1` | 5.2 |
+| Build metadata | `content/build.json` in a built bundle (role `provenance`) | none | `konstapel.policy.bundle.build/v1` | 5.2 |
 | Targeting contract | `contractVersion` | 1 | 2 | 3.3 |
 | Kyverno capture payload | envelope `payloadVersion` | 3 | 4 | 4.3 |
 | Capture envelope | envelope `version` | 3 | 3 (no change) | 4.3 |
@@ -205,14 +213,14 @@ released version.
 
 ## Bundle projects
 
-> **Status.** Partial. Tasks 1.3 and 5.1 of
+> **Status.** Partial. Tasks 1.3, 5.1 and 5.2 of
 > `enable-independent-bundle-authoring` add the commands
 > `konstapel bundle init`, `konstapel bundle lock` (see
-> [OSCAL import lock](#oscal-import-lock)), `konstapel bundle validate` and
-> `konstapel bundle test` to the standalone `konstapel` program. They also
-> add the load of a bundle project from a directory (`bundle.LoadProject`).
-> Planned: the other `bundle` commands (`build`, `push` and `profile`). No
-> release contains a `bundle` command.
+> [OSCAL import lock](#oscal-import-lock)), `konstapel bundle validate`,
+> `konstapel bundle test` and `konstapel bundle build` to the standalone
+> `konstapel` program. They also add the load of a bundle project from a
+> directory (`bundle.LoadProject`). Planned: the other `bundle` commands
+> (`push` and `profile`). No release contains a `bundle` command.
 
 A bundle project is a directory in your own repository. It holds the source
 of one bundle. You do not need the Konstapel source, a cluster or the
@@ -377,8 +385,8 @@ parameter schema. The operations that need these steps do them.
 ## Examine and test a project
 
 > **Status.** Partial. Task 5.1 of `enable-independent-bundle-authoring`
-> adds `konstapel bundle validate` and `konstapel bundle test`. Planned: the
-> build (task 5.2) uses the fixture result as its fixture gate. No release
+> adds `konstapel bundle validate` and `konstapel bundle test`. The build
+> (task 5.2) uses the fixture result as its fixture gate. No release
 > contains these commands.
 
 Use two commands while you write the checks of a project:
@@ -597,7 +605,8 @@ They do not change a fixture result. `validate` and the build examine them.
 ### Stale and failed results
 
 A distributable build accepts only a current result that passed. The
-build (task 5.2) does not run Kyverno for this check. It prepares the
+build (refer to [Build a bundle](#build-a-bundle)) does not run Kyverno for
+this check. It prepares the
 project again and compares the result with these items:
 
 - The SHA-256 of each input file, and the list of the input files
@@ -635,6 +644,258 @@ policies with your resources. It does not show these items:
 - The evidence that Konstapel collects from the reports
 
 The release acceptance of a bundle examines these items in a cluster.
+
+## Build a bundle
+
+> **Status.** Partial. Task 5.2 of `enable-independent-bundle-authoring`
+> adds `konstapel bundle build` to the standalone `konstapel` program.
+> Planned: the push of a built bundle (task 5.3). No release contains this
+> command.
+
+`konstapel bundle build` makes the distributable bundle of a project. The
+result is a format v2 bundle in an OCI image layout. The command uses no
+cluster and no network. It does not push or sign the bundle.
+
+Do these steps:
+
+1. Run `konstapel bundle test` in the project.
+2. Commit the project in your Git repository.
+3. Build the bundle into a new directory:
+
+   ```sh
+   konstapel bundle build --out /tmp/acme-labels-0.1.0 acme-labels
+   ```
+
+Without a project directory, the command uses the current directory. The
+output directory must not exist. The command writes the layout into a
+temporary directory and verifies it. Then it moves the layout to the output
+directory. Thus the output directory exists only with a verified layout.
+The command shows the manifest digest.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The command built and verified the bundle. |
+| 1 | A flag is incorrect, or the command did not build a bundle. The message then shows `No bundle was built.`. |
+
+### Source of a build
+
+A distributable build takes its source identity from a Git commit. It does
+not make a source identity for files that you did not commit. These rules
+apply:
+
+- The project directory must be in a Git work tree. Git must be in `PATH`.
+- The repository must use SHA-1 object names, because `source.revision` is
+  a commit of 40 characters.
+- The commit `HEAD` must contain the project directory.
+- No file below the project directory can be different from `HEAD`. The
+  command refuses a changed, staged, removed or untracked file, and it
+  names each file. Git does not show an ignored file. The build does not
+  read it.
+- The command reads the project files from the Git objects of `HEAD`. It
+  does not read them from the work tree.
+- The command reads `test-result.json` from the project directory. It does
+  not examine the Git state of this file. The fixture gate examines its
+  content. Thus you can commit the file, or you can add it to `.gitignore`.
+- `source.revision` is the commit `HEAD`. The time of each archive entry is
+  the committer time of this commit.
+- Files outside the project directory have no effect. A change outside the
+  project directory does not stop the build.
+
+The build reads only these files of the commit: `bundle.yaml`,
+`bundle.lock`, `LICENSE`, `NOTICE` and the files below `policies/`,
+`schemas/`, `oscal/`, `tests/` and `licenses/`. A symbolic link or a
+submodule in these files stops the build.
+
+### Gate of a build
+
+The command refuses the build for these conditions:
+
+- A problem that `bundle.LoadProject` finds in the commit (refer to
+  [Load a project](#load-a-project)).
+- An unresolved mapping placeholder (refer to
+  [Unresolved mapping placeholders](#unresolved-mapping-placeholders)).
+- No `LICENSE` file. Konstapel does not write a license for you.
+- A missing, stale or failed `test-result.json` (refer to
+  [Stale and failed results](#stale-and-failed-results)). The command
+  compares the result with the committed inputs. It does not run Kyverno.
+- An import lock that does not agree with the profiles and the local copies
+  (refer to [Offline use of the lock](#offline-use-of-the-lock)).
+- A baseline profile that the pinned resolver cannot resolve offline, or a
+  mapping that the resolved catalog does not support (refer to
+  [Named baselines](#named-baselines)).
+
+The command needs the pinned OSCAL resolver (refer to
+[Install the resolver](#install-the-resolver)). It does not need the
+Kyverno CLI.
+
+### Artifact layout
+
+The output directory is an OCI image layout:
+
+```text
+/tmp/acme-labels-0.1.0/
+  oci-layout
+  index.json        one manifest with the artifact type application/vnd.konstapel.policy.bundle.v2+json
+  blobs/sha256/     the manifest, the empty config and the layer
+```
+
+The manifest has the shape of [OCI layout](#oci-layout). Its artifact type
+is `application/vnd.konstapel.policy.bundle.v2+json`. The layer contains
+this tree:
+
+```text
+bundle.json                         descriptor (format konstapel.policy.bundle/v2)
+content/                            the project directory
+  policies/                         each file below policies/ (role policy)
+  schemas/                          each file below schemas/ (role schema)
+  tests/                            each file below tests/ (role test)
+  oscal/                            the OSCAL documents of the baselines
+  baseline-<name>.catalog.json      resolved catalog of each baseline (role resolved-catalog)
+  baseline-<name>.resolution.json   resolution record of each baseline (role resolution)
+  test-result.json                  fixture result (role test)
+  build.json                        build record (role provenance)
+  SHA256SUMS                        SHA-256 of each other content/ file (role checksums)
+LICENSE                             role license
+NOTICE                              if the project has it (role license)
+licenses/                           each file below licenses/ (role license)
+```
+
+These rules apply:
+
+- The project file `<path>` is at `content/<path>`. Thus relative
+  references between the files stay valid. The paths of a resolution
+  record and the `source-profile` link of a resolved catalog are relative
+  to `content/`.
+- The OSCAL documents are the documents of the profile closure of each
+  baseline and the component definitions of its mappings. A document in
+  `oscal/` that no baseline uses is not in the bundle.
+- Each OSCAL document has the role `profile`, `catalog`,
+  `component-definition` or `resolved-catalog`. The descriptor lists each
+  OSCAL document in `oscal` with its OSCAL version.
+- The locked copies in `oscal/imports/` are in the bundle. `bundle.lock` is
+  not in the bundle. Each resolution record gives the URL of each locked
+  copy.
+- `bundle.yaml` is not in the bundle. The descriptor contains its data. The
+  build record contains its SHA-256.
+- The descriptor takes `name`, `version`, `source.repository`, `scope`,
+  `compatibility`, `parameterContract`, the policies and the baselines from
+  `bundle.yaml`. `source.revision` is the commit.
+
+### Build record
+
+The build record `content/build.json` has the format
+`konstapel.policy.bundle.build/v1`. Example:
+
+```json
+{
+  "format": "konstapel.policy.bundle.build/v1",
+  "bundle": {
+    "name": "acme-labels",
+    "version": "0.1.0"
+  },
+  "source": {
+    "repository": "https://git.example.com/acme/policies",
+    "revision": "<40-hex commit>",
+    "path": "acme-labels",
+    "time": "2026-01-02T03:04:05Z",
+    "definition": "<sha256 of bundle.yaml>"
+  },
+  "tools": {
+    "konstapel": "0.7.0",
+    "resolver": {
+      "name": "oscal-cli",
+      "version": "3.2.0",
+      "library": "7.2.0"
+    },
+    "kyverno": "1.19.2"
+  }
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `bundle` | The name and the version of the bundle |
+| `source.repository` and `source.revision` | The values of the descriptor |
+| `source.path` | The project directory, relative to the top of the repository. `.` is the top. |
+| `source.time` | The committer time of the commit, RFC 3339 in UTC |
+| `source.definition` | The SHA-256 of `bundle.yaml` in the commit |
+| `tools.konstapel` | The version of the `konstapel` program |
+| `tools.resolver` | The OSCAL profile resolver of all baselines |
+| `tools.kyverno` | The Kyverno CLI version of the fixture result |
+
+The record is JSON with the members in the order of the example, an indent
+of two spaces and a final newline. It contains no host name, user name,
+absolute path or build time. A reader refuses another format by its name.
+It also refuses unknown members, repeated keys, a different encoding and
+incorrect values.
+
+### Deterministic output
+
+The same commit, the same fixture result and the same tools give the same
+bytes. Thus they also give the same manifest digest. The location of the
+checkout, the working directory, ignored files and files outside the
+project directory have no effect. A different version of `konstapel`, of
+the resolver or of the Kyverno CLI can give different bytes.
+
+### Verification of a built layout
+
+The command verifies the archive before it writes the layout. It verifies
+the written layout again. This verification does not use the resolver,
+Kyverno or Git. It checks these items:
+
+- The OCI layout, the manifest, its artifact type and the archive. Each
+  file of the archive is in the inventory with its size and SHA-256. The
+  inventory has no file that is not in the archive.
+- The build record names the bundle and the source of the descriptor.
+- The fixture result passed for this bundle. Its inputs are the files below
+  `content/policies/`, `content/schemas/` and `content/tests/`, and
+  `bundle.yaml` with the SHA-256 of the build record. No other file is
+  below these directories.
+- The resolution record of each baseline agrees with its resolved catalog,
+  its source documents and the resolver of the build record.
+- The content validation of the controller accepts the bundle. It verifies
+  the policies and, without the resolver, the baselines (refer to
+  [Baseline selection at runtime](#baseline-selection-at-runtime)).
+
+### Verification of the build function
+
+The tests in `internal/bundle/projectbuild` and `internal/authorcmd` use
+Git, the pinned resolver and the Kyverno CLI. They check these items:
+
+- Two builds of one commit give the same bytes. A clone in a different
+  directory gives the same bytes, also with ignored files in the project,
+  untracked files outside the project and a different working directory.
+- The complete inventory with the roles, and the descriptor. Also the
+  artifact type in the manifest and in the index, the archive entries, the
+  build record and `SHA256SUMS`.
+- The refusal of a directory outside Git and of a repository without a
+  commit. Also the refusal of a SHA-256 repository, a commit without the
+  project, a committed symbolic link and a missing Git program.
+- The refusal of a changed, staged, removed or untracked file. A change
+  outside the project directory and an ignored file do not stop the build.
+  The build reads the committed bytes when the Git index hides a change.
+- A fixture result in Git, a fixture result that Git ignores and an
+  untracked fixture result.
+- The refusal of an unresolved placeholder and of a missing `LICENSE`.
+  Also the refusal of a missing, stale, failed or edited fixture result, an
+  incorrect lock and an incorrect mapping.
+- An output directory that exists. The command does not change it.
+- A changed layer blob, and a format v1 artifact type on a format v2
+  layout.
+- Archives that a person packed again with a changed file. The file is the
+  resolved catalog, a source catalog, the policy, a fixture, the build
+  record, the fixture result or a mapping. Also an archive with an added
+  file.
+- The strict reader of the build record.
+- The runtime readers accept a built bundle: the layout verification, the
+  content validation, the baseline reader and the content cache.
+
+The tests of the kubectl plugin and of the runtime image make sure that
+they do not have the `bundle build` command or
+`internal/bundle/projectbuild`.
+
+Not done here: the push of the layout (task 5.3) and the signature. Not
+verified: a real organization repository and real CCM content (task 7.1).
 
 ## Parameter contract v1
 
@@ -1062,6 +1323,11 @@ verifies the manifest shape, the descriptor and every inventoried file.
 `bundle.Unpack` is the matching reader for untrusted archives. It accepts only
 regular files in valid payload locations. It rejects duplicates. It enforces
 file count and size limits before the descriptor and inventory are verified.
+
+`bundle.BuildDescriptor` is the same builder for a descriptor that the caller
+makes, also in format v2. The standalone `konstapel bundle build` command
+uses it (refer to [Build a bundle](#build-a-bundle)). The manifest gets the
+artifact type of the descriptor format.
 
 `bundles:package` (below) drives this. The release workflow freezes and
 publishes the result (see [Release a bundle](#release-a-bundle)).
@@ -1521,10 +1787,11 @@ credentials in the command.
 > `internal/bundle/baselinecheck`. The runtime uses only
 > `internal/bundle/baselinecheck`.
 
-> **Commands.** The `bundle validate` command (task 5.1) resolves each
-> baseline and examines its mappings. A ComplianceProfile selects a baseline
-> (task 3.2, [Baseline selection at runtime](#baseline-selection-at-runtime)).
-> Planned: the `bundle build` command (task 5.2), coverage (task 4.2) and
+> **Commands.** The `bundle validate` command (task 5.1) and the
+> `bundle build` command (task 5.2) resolve each baseline and examine its
+> mappings. A ComplianceProfile selects a baseline (task 3.2,
+> [Baseline selection at runtime](#baseline-selection-at-runtime)).
+> Planned: coverage (task 4.2) and
 > the C2P export (task 4.1). No release contains this function.
 
 A bundle can have more than one named baseline. A baseline is a set of
@@ -1563,8 +1830,10 @@ For each baseline, the build does these steps:
 The result is two files for each baseline: the resolved catalog (role
 `resolved-catalog`) and the resolution record (role `resolution`). The bundle
 descriptor names them in `baselines[].catalog` and
-`baselines[].resolution`. The bundle build (task 5.2) sets their location
-in the bundle. The controller does not resolve a profile. It uses only the
+`baselines[].resolution`. The bundle build puts them at
+`content/baseline-<name>.catalog.json` and
+`content/baseline-<name>.resolution.json` (refer to
+[Artifact layout](#artifact-layout)). The controller does not resolve a profile. It uses only the
 resolved catalog in the verified bundle.
 
 ### Resolution record
