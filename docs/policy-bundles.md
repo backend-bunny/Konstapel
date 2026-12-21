@@ -133,8 +133,14 @@ official one. It differs only in who publishes and signs it.
 > **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
 > in a provisional shape.
 
-> **0.7.0 blocker.** The runtime refuses a format v2 descriptor. The owner holds 0.7.0 until
-> the change passes its acceptance gates.
+> **Runtime.** The runtime reads a format v2 descriptor with its manifest
+> artifact type, and it verifies the named baselines
+> ([Baseline selection at runtime](#baseline-selection-at-runtime)). A profile
+> of format v2 content selects one baseline (task 3.2). The runtime cannot
+> assess format v2 content yet (task 4.3).
+
+> **0.7.0 blocker.** The owner holds 0.7.0 until the change passes its
+> acceptance gates.
 
 Each format has its own version. A reader names the versions that it reads.
 It refuses each other version with an error that names that version. A reader
@@ -144,7 +150,7 @@ its meaning after a release. A change of meaning or fields gets a new version.
 | Format | Location | Released version | New version | Task |
 | --- | --- | --- | --- | --- |
 | Bundle descriptor | `bundle.json` `format` | `konstapel.policy.bundle/v1` | `konstapel.policy.bundle/v2` | 1.1, 3.2, 5.2 |
-| Bundle manifest | OCI `artifactType` | `application/vnd.konstapel.policy.bundle.v1+json` | `application/vnd.konstapel.policy.bundle.v2+json` | 5.2 |
+| Bundle manifest | OCI `artifactType` | `application/vnd.konstapel.policy.bundle.v1+json` | `application/vnd.konstapel.policy.bundle.v2+json` | 3.2, 5.2 |
 | Source definition | `bundle.yaml` `format` | none | `konstapel.policy.bundle.project/v1` | 1.1, 1.3 |
 | Parameter contract | `parameterContract` | none | `konstapel.policy.parameters/v1` | 2.1, 2.2, 2.3 |
 | Dependency lock | lock file `format` | none | `konstapel.policy.bundle.lock/v1` | 1.4 |
@@ -636,8 +642,8 @@ The release acceptance of a bundle examines these items in a cluster.
 > the defaults, the canonical values and the `variables.params` rendering of
 > `konstapel.policy.parameters/v1` in `internal/bundle/parameters` (tasks 2.1
 > to 2.3). Content validation and the controller use them for a format v2
-> bundle. Planned: the runtime reads a format v2 descriptor (task 3.2), and
-> the resolver calculates the effective parameters of a profile (task 3.3).
+> bundle. The runtime reads a format v2 descriptor (task 3.2). Planned: the
+> resolver calculates the effective parameters of a profile (task 3.3).
 > No release reads or writes this contract.
 
 A bundle declares the parameters of a policy in a JSON Schema document. The
@@ -1514,9 +1520,9 @@ credentials in the command.
 > `enable-independent-bundle-authoring`).
 
 > **Commands.** The `bundle validate` command (task 5.1) resolves each
-> baseline and examines its mappings. Planned: the
-> `bundle build` command (task 5.2) and the selection of a baseline in a
-> ComplianceProfile (task 3.2). Also planned: coverage (task 4.2) and
+> baseline and examines its mappings. A ComplianceProfile selects a baseline
+> (task 3.2, [Baseline selection at runtime](#baseline-selection-at-runtime)).
+> Planned: the `bundle build` command (task 5.2), coverage (task 4.2) and
 > the C2P export (task 4.1). No release contains this function.
 
 A bundle can have more than one named baseline. A baseline is a set of
@@ -1537,7 +1543,8 @@ baselines:
 
 Konstapel has no built-in framework. A NIST, CCM or custom catalog is
 ordinary OSCAL input. A ComplianceProfile selects exactly one baseline
-(task 3.2). To assess a second baseline, use a second ComplianceProfile.
+(`spec.baseline`). To assess a second baseline, use a second
+ComplianceProfile.
 
 ### Resolution at build time
 
@@ -1720,6 +1727,98 @@ different bytes.
 The SHA-256 values prove the identity of the bytes. They do not prove the
 statements of a mapping. The review of the build and the trust in the publisher
 are responsible for the mappings.
+
+### Baseline selection at runtime
+
+> **Status.** Partial. The runtime reads format v2 content and applies
+> `spec.baseline` in targeting (task 3.2 of
+> `enable-independent-bundle-authoring`). During the 0.7.0 transition, the
+> CRD schema does not make `spec.baseline` necessary, and format v1 content
+> stays available for targeting. Task 6.1 removes this transition, and no
+> release contains it.
+
+> **Planned.** Coverage (task 4.2) and the C2P export (task 4.1). Also
+> assessments of format v2 content (task 4.3), and the baseline identity in
+> the preview and the revisions (task 3.3).
+
+The manifest of a format v2 bundle has the artifact type
+`application/vnd.konstapel.policy.bundle.v2+json`. The runtime refuses a
+manifest with an artifact type that is not the artifact type of the
+descriptor format. Thus a reader of format v1 refuses format v2 content
+before it reads the descriptor.
+
+The archive keeps the OSCAL closure below `content/`. A closure path is
+relative to the project root. The archive path of a document starts with
+`content/`, and its closure path comes next. For example, the project file
+`oscal/ccm/profile.json` is `content/oscal/ccm/profile.json` in the archive.
+The paths of a resolution record, the `source-profile` link of a resolved
+catalog and the `source` of a control implementation are closure paths. The
+profile and the mappings of each baseline in `bundle.json` must be below
+`content/`.
+
+Before the cache adds format v2 content, it verifies each named baseline
+without the resolver:
+
+1. The resolution record is the record of the baseline, and it names the
+   profile of the baseline.
+2. The resolved catalog and each source document have the bytes of the
+   record ([Verification of a built baseline](#verification-of-a-built-baseline)).
+3. The mappings agree with the resolved catalog
+   ([Mappings](#mappings)). Each check of the bundle has a mapping in one or
+   more baselines.
+
+Content that fails this verification is not available. The content source
+reads the baselines again from the same bytes, one time for each digest.
+Targeting gets each baseline name and the policies that it maps.
+
+A ComplianceProfile of format v2 content must name one of these baselines
+in `spec.baseline`. These conditions give `InvalidConfiguration`:
+
+| Condition | Result |
+| --- | --- |
+| The profile has no `spec.baseline`. | No policy of the profile resolves. Konstapel does not select a first, single or NIST baseline. |
+| The bundle does not declare the baseline. | No policy of the profile resolves. |
+| A selected policy has no mapping in the baseline. | That policy does not resolve. The other policies resolve. |
+| The content has no named baselines (format v1, vendored content), and the profile sets `spec.baseline`. | No policy of the profile resolves. |
+
+The selection of a baseline does not change the namespaces of a binding, the
+exception eligibility or the inputs of a revision. A change of
+`spec.baseline` is a new profile generation. Thus each contribution gets a
+new revision, the engine policies get new names, and earlier exception
+acceptances do not apply.
+
+### Migrate a profile to a baseline
+
+The 0.7.0 transition breaks compatibility. The owner allows it one time.
+Do these steps for each ComplianceProfile of a bundle that you migrate to
+format v2:
+
+1. Export the profiles and bindings: `kubectl get complianceprofiles,compliancebindings -o yaml > backup.yaml`.
+2. Build and publish the bundle in format v2 with named baselines.
+3. Set `spec.bundle.digest` to the digest of the format v2 bundle.
+4. Set `spec.baseline` to one baseline of the bundle.
+5. Remove each policy that the baseline does not map. Put it in a second
+   profile with a baseline that maps it.
+6. Apply the profile. Make sure that the profile and each binding report
+   `Resolved=True`.
+
+Konstapel does not change a profile for you, and it does not remove cluster
+data. Releases before 0.7.0 cannot read format v2 bundles. A rollback to an
+earlier release is not supported while a profile selects format v2 content.
+
+These tests show the baseline selection without a cluster:
+
+- `internal/targeting/baseline_test.go`: missing and unknown baselines, a
+  policy without a mapping, and a baseline for content without named
+  baselines. Also the same result for a baseline that maps all policies, and
+  new revisions after a change of the baseline.
+- `internal/bundle/baseline/content_test.go`: the verification of the
+  baselines and its failures.
+- `internal/bundle/content/v2_test.go`: format v2 content in a real cache, a
+  manifest with the wrong artifact type, and no assessment of format v2
+  content.
+- `internal/controller/baseline_status_test.go`: the same problems in the
+  profile status and the binding status, and no applied policy.
 
 ### Verification of the baseline function
 

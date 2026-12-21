@@ -300,8 +300,11 @@ func (r *BindingReconciler) explain(br *targeting.BindingResult, profile *v1alph
 				if pol.Name != e.Policy {
 					continue
 				}
+				if targeting.ProfileBaseline(profile, &snap.content.Bundle).Unmapped(pol.Name) != "" {
+					continue // the baseline rejects it; its parameters do not matter
+				}
 				for _, bp := range snap.content.Bundle.Policies {
-					if bp.Name == pol.Name && targeting.HasParameters(pol) && !bp.Parameters {
+					if bp.Name == pol.Name && targeting.HasParameters(pol) && !bp.Parameters && !bp.GenericParameters {
 						if msg := parameterProblem(r.ValidateParameters, snap.content, bp, pol); msg != "" {
 							e.Message = msg
 						}

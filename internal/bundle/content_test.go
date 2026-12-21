@@ -280,9 +280,13 @@ func TestContentSingleValidation(t *testing.T) {
 			}
 		})
 	}
+	// The single-validation official policy passes every policy check as
+	// format v2; the content then needs its baselines verified, and this
+	// package does not link the verifier (internal/bundle/baseline), so it
+	// fails closed instead of accepting v2 content without baselines.
 	d, files := officialPayload(t)
 	d.Format = FormatV2
-	if err := ValidateContent(d, files); err != nil {
-		t.Fatalf("the single-validation official policy as format v2: %v", err)
+	if err := ValidateContent(d, files); err == nil || !strings.Contains(err.Error(), "needs the baseline verifier") {
+		t.Fatalf("the single-validation official policy as format v2: got %v, want only the missing baseline verifier", err)
 	}
 }

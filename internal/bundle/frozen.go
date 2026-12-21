@@ -98,6 +98,15 @@ func verifyFrozen(manifest, layer []byte, id FrozenIdentity) (*Frozen, error) {
 	if err != nil {
 		return nil, fmt.Errorf("frozen bundle: %w", err)
 	}
+	if err := CheckManifestFormat(manifest, d); err != nil {
+		return nil, fmt.Errorf("frozen bundle: %w", err)
+	}
+	// frozenVersion 1 holds format v1 content only. Frozen format v2
+	// content, with its baseline closure, is frozenVersion 2
+	// (enable-independent-bundle-authoring task 4.3).
+	if d.Format != FormatV1 {
+		return nil, fmt.Errorf("frozen bundle: frozenVersion %d holds only format %s content, not %s", FrozenVersion, FormatV1, d.Format)
+	}
 	if err := d.VerifyPayload(payload); err != nil {
 		return nil, fmt.Errorf("frozen bundle: %w", err)
 	}

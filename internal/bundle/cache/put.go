@@ -155,6 +155,9 @@ func (c *Cache) put(ctx context.Context, h string, manifest, layer []byte, layer
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := bundle.CheckManifestFormat(manifest, d); err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrMalformed, err)
+	}
 	rec, err := newRecord(blobRef{"sha256:" + h, int64(len(manifest))}, blobRef{layerDigest, int64(len(layer))}, d, inv)
 	if err != nil {
 		return nil, nil, err

@@ -1,0 +1,10 @@
+# Scenario: Missing or unknown baseline (a baseline name is a DNS label)
+# expect: spec.baseline: Invalid value
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata: {name: invalid-baseline}
+spec:
+  bundle: {name: acme-labels, digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"}
+  baseline: CCM_v4
+  policies:
+    - name: require-team-label

@@ -61,6 +61,12 @@ func (r *ProfileReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 		var problems []string
 		reason := ""
+		// The baseline selection, with the resolver's own check, so the
+		// profile reports what its bindings report.
+		baseline := targeting.ProfileBaseline(p, &content.Bundle)
+		if baseline.Problem != "" {
+			problems, reason = append(problems, baseline.Problem), v1alpha1.ReasonInvalidConfiguration
+		}
 		for _, pol := range p.Spec.Policies {
 			bp, ok := known[pol.Name]
 			switch {
@@ -69,6 +75,12 @@ func (r *ProfileReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			case bp.Scope != targeting.ScopeNamespaced:
 				problems = append(problems, fmt.Sprintf("policy %q has %s scope", pol.Name, bp.Scope))
 				reason = cmpOr(reason, v1alpha1.ReasonUnsupportedScope)
+			case baseline.Unmapped(pol.Name) != "":
+				problems = append(problems, baseline.Unmapped(pol.Name))
+				reason = cmpOr(reason, v1alpha1.ReasonInvalidConfiguration)
+			case bp.GenericParameters:
+				problems = append(problems, targeting.GenericParametersUnresolved(pol.Name))
+				reason = cmpOr(reason, v1alpha1.ReasonInvalidConfiguration)
 			default:
 				if msg := parameterProblem(r.ValidateParameters, content, bp, pol); msg != "" {
 					problems = append(problems, msg)
@@ -80,6 +92,9 @@ func (r *ProfileReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, reason, truncate(strings.Join(problems, "; "))
 		} else {
 			cond.Message = fmt.Sprintf("%d policies resolve in %s@%s", len(p.Spec.Policies), p.Spec.Bundle.Name, p.Spec.Bundle.Digest)
+			if baseline.Baseline != "" {
+				cond.Message += fmt.Sprintf(" under baseline %q", baseline.Baseline)
+			}
 		}
 	}
 	status := v1alpha1.ComplianceProfileStatus{ObservedGeneration: p.Generation, Conditions: slices.Clone(p.Status.Conditions)}

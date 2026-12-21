@@ -88,6 +88,7 @@ func isNullJSON(raw []byte) bool {
 var (
 	namePattern     = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
 	digestPattern   = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
+	baselinePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 	durationPattern = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+$`)
 	contractPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*/v[1-9][0-9]{0,8}$`)
 	// operationIDPattern is the CRD's pattern of a provider operation
@@ -114,6 +115,12 @@ func ValidateProfileSpec(s *v1alpha1.ComplianceProfileSpec) []fieldProblem {
 	checkName("spec.bundle.name", s.Bundle.Name)
 	if !digestPattern.MatchString(s.Bundle.Digest) {
 		bad("spec.bundle.digest", "must be a sha256 digest (sha256:<64 lowercase hex>)")
+	}
+	// spec.baseline is optional in the schema during the 0.7.0 transition;
+	// whether the pinned content requires or refuses it is decided at
+	// resolution (targeting.SelectBaseline).
+	if s.Baseline != "" && !baselinePattern.MatchString(s.Baseline) {
+		bad("spec.baseline", "must be a DNS label of 1 to 63 characters (%s)", baselinePattern)
 	}
 	switch {
 	case len(s.Policies) < 1:

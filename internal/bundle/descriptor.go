@@ -25,23 +25,23 @@ import (
 )
 
 const (
-	// FormatV1 is the descriptor format that runtime readers accept
-	// (RuntimeFormats) and that Build writes.
+	// FormatV1 is the descriptor format that Build writes. Runtime readers
+	// accept it (RuntimeFormats).
 	FormatV1 = "konstapel.policy.bundle/v1"
 	// FormatV2 is the descriptor format with named baselines and the
 	// generic parameter contract (enable-independent-bundle-authoring,
-	// docs/policy-bundles.md "Format versions"). Its contract is defined
-	// and strictly parsed by ParseDescriptorV2, but runtime readers do not
-	// accept it yet: they would ignore its baselines. No release reads or
-	// writes it.
+	// docs/policy-bundles.md "Format versions"). ParseDescriptorV2 is its
+	// strict parser. Runtime readers accept it (RuntimeFormats) because
+	// profiles select its baselines (task 3.2). No release reads or writes
+	// it.
 	FormatV2 = "konstapel.policy.bundle/v2"
 	// DescriptorPath is the fixed location of the descriptor in the archive.
 	DescriptorPath = "bundle.json"
 	// ArtifactType is the OCI artifact type of a format v1 bundle manifest.
 	ArtifactType = "application/vnd.konstapel.policy.bundle.v1+json"
-	// ArtifactTypeV2 is allocated to the manifest of a format v2 bundle, so
-	// that a reader of v1 refuses it by artifact type before it reads the
-	// descriptor. No code writes it yet.
+	// ArtifactTypeV2 is the manifest artifact type of a format v2 bundle,
+	// so that a reader of v1 refuses it by artifact type before it reads
+	// the descriptor. No code writes it yet.
 	ArtifactTypeV2 = "application/vnd.konstapel.policy.bundle.v2+json"
 	// LayerMediaType is the single deterministic filesystem layer.
 	LayerMediaType = "application/vnd.oci.image.layer.v1.tar+gzip"
@@ -206,11 +206,15 @@ var (
 )
 
 // RuntimeFormats are the descriptor formats that ParseDescriptor accepts:
-// the formats whose meaning the runtime implements. Format v2 joins them
-// only when profiles select baselines (enable-independent-bundle-authoring
-// task 3.2); until then a v2 bundle is refused, never read without its
-// baselines.
-var RuntimeFormats = []string{FormatV1}
+// the formats whose meaning the runtime implements. Format v2 is read with
+// its baselines: ComplianceProfile.spec.baseline selects one of them
+// (enable-independent-bundle-authoring task 3.2), and content validation
+// verifies them (SetBaselineVerifier).
+var RuntimeFormats = []string{FormatV1, FormatV2}
+
+// artifactTypes maps each runtime descriptor format to the artifact type
+// of its manifest.
+var artifactTypes = map[string]string{FormatV1: ArtifactType, FormatV2: ArtifactTypeV2}
 
 // ErrUnsupportedFormat is returned (wrapped) for a descriptor whose format
 // the caller does not read. The error names the format found and the
@@ -243,16 +247,14 @@ func DescriptorFormat(data []byte) (string, error) {
 
 // ParseDescriptor strictly decodes bundle.json in a runtime format
 // (RuntimeFormats): unknown fields, trailing data and other formats are
-// rejected, then the descriptor is validated. A format v2 descriptor is
-// refused by name (ErrUnsupportedFormat).
+// rejected (ErrUnsupportedFormat), then the descriptor is validated.
 func ParseDescriptor(data []byte) (*Descriptor, error) {
 	return parseDescriptor(data, RuntimeFormats)
 }
 
 // ParseDescriptorV2 strictly decodes and validates a format v2
-// descriptor. It is the contract of format v2 for authoring tools and
-// tests; no runtime reader uses it yet (RuntimeFormats). Any other format,
-// v1 included, is refused by name (ErrUnsupportedFormat).
+// descriptor, for authoring tools and tests that read only format v2. Any
+// other format, v1 included, is refused by name (ErrUnsupportedFormat).
 func ParseDescriptorV2(data []byte) (*Descriptor, error) {
 	return parseDescriptor(data, []string{FormatV2})
 }
@@ -678,10 +680,12 @@ type ociManifest struct {
 	Manifests json.RawMessage `json:"manifests,omitempty"`
 }
 
-// ValidateManifest enforces the bundle's OCI layout: an image manifest with the
-// bundle artifact type, the OCI empty config, and exactly one tar+gzip layer.
-// Indexes and any other layer layout are rejected in this format version. It
-// returns the layer descriptor so callers can fetch and verify the content.
+// ValidateManifest enforces the bundle's OCI layout: an image manifest with a
+// bundle artifact type (ArtifactType or ArtifactTypeV2), the OCI empty
+// config, and exactly one tar+gzip layer. Indexes and any other layer layout
+// are rejected. It returns the layer descriptor so callers can fetch and
+// verify the content. A reader that also reads the descriptor checks that
+// the artifact type is that of the descriptor format (CheckManifestFormat).
 func ValidateManifest(raw []byte) (digest string, size int64, err error) {
 	var m ociManifest
 	if err := json.Unmarshal(raw, &m); err != nil {
@@ -698,8 +702,8 @@ func ValidateManifest(raw []byte) (digest string, size int64, err error) {
 	if m.MediaType != manifestMediaType {
 		fail("mediaType %q: want %q", m.MediaType, manifestMediaType)
 	}
-	if m.ArtifactType != ArtifactType {
-		fail("artifactType %q: want %q", m.ArtifactType, ArtifactType)
+	if m.ArtifactType != ArtifactType && m.ArtifactType != ArtifactTypeV2 {
+		fail("artifactType %q: want %q or %q", m.ArtifactType, ArtifactType, ArtifactTypeV2)
 	}
 	if m.Config.MediaType != EmptyConfigMediaType || m.Config.Digest != EmptyConfigDigest || m.Config.Size != 2 {
 		fail("config must be the OCI empty descriptor")
@@ -723,4 +727,25 @@ func ValidateManifest(raw []byte) (digest string, size int64, err error) {
 		return "", 0, err
 	}
 	return digest, size, nil
+}
+
+// CheckManifestFormat reports an error unless the artifact type of the
+// manifest is the artifact type of the descriptor's format: a v1 manifest
+// never carries a v2 descriptor, and the reverse. A reader of v1 refuses a
+// v2 bundle by its artifact type, so the two must never disagree.
+func CheckManifestFormat(manifest []byte, d *Descriptor) error {
+	var m struct {
+		ArtifactType string `json:"artifactType"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		return fmt.Errorf("decode manifest: %w", err)
+	}
+	want, ok := artifactTypes[d.Format]
+	if !ok {
+		return fmt.Errorf("%s: %w %q: this reader reads %s", DescriptorPath, ErrUnsupportedFormat, d.Format, quoteList(RuntimeFormats))
+	}
+	if m.ArtifactType != want {
+		return fmt.Errorf("manifest artifactType %q does not match descriptor format %q (want %q)", m.ArtifactType, d.Format, want)
+	}
+	return nil
 }

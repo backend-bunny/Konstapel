@@ -47,10 +47,10 @@ func TestDescriptorFormatFixtures(t *testing.T) {
 		{releasedDescriptorV1, runtime, "", false},
 		{releasedDescriptorV1, v2, `unsupported format "konstapel.policy.bundle/v1": this reader reads "konstapel.policy.bundle/v2"`, true},
 		{filepath.Join(dir, "v2-valid.json"), v2, "", false},
-		// The runtime refuses v2 by name until profiles select
-		// baselines: it never reads a v2 bundle without them.
-		{filepath.Join(dir, "v2-valid.json"), runtime, `unsupported format "konstapel.policy.bundle/v2": this reader reads "konstapel.policy.bundle/v1"`, true},
-		{filepath.Join(dir, "v3-future.json"), runtime, `unsupported format "konstapel.policy.bundle/v3"`, true},
+		// The runtime reads v2 since profiles select its baselines (3.2);
+		// content validation verifies them (baseline.CheckContent).
+		{filepath.Join(dir, "v2-valid.json"), runtime, "", false},
+		{filepath.Join(dir, "v3-future.json"), runtime, `unsupported format "konstapel.policy.bundle/v3": this reader reads "konstapel.policy.bundle/v1" and "konstapel.policy.bundle/v2"`, true},
 		{filepath.Join(dir, "v3-future.json"), v2, `unsupported format "konstapel.policy.bundle/v3"`, true},
 		{filepath.Join(dir, "v2-unknown-member.json"), v2, `unknown field "crosswalks"`, false},
 		{filepath.Join(dir, "v2-unsupported-parameter-contract.json"), v2, `unsupported parameterContract "konstapel.policy.parameters/v2": this reader reads "konstapel.policy.parameters/v1"`, false},

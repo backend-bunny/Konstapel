@@ -516,6 +516,9 @@ func (c *Cache) verifyEntry(ctx context.Context, h string) (*Entry, error) {
 	if err != nil {
 		return nil, corrupt("%v", err)
 	}
+	if err := bundle.CheckManifestFormat(manifest, d); err != nil {
+		return nil, corrupt("%v", err)
+	}
 	want, err := newRecord(blobRef{"sha256:" + h, int64(len(manifest))}, blobRef{layerDigest, layerSize}, d, inv)
 	if err != nil {
 		return nil, err
