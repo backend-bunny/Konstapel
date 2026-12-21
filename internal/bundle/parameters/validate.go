@@ -9,8 +9,8 @@ import (
 
 // Validate checks a parameter value against the schema. params must use the
 // value model of DecodeParameters (map[string]any, []any, string, int64,
-// bool); any other Go type is refused. Validation applies no defaults: task
-// 2.2 applies them before it calls Validate on the effective value. Problems
+// bool); any other Go type is refused. Validate applies no defaults:
+// Effective applies them and then calls Validate on the effective value. Problems
 // are reported with the JSON Pointer of the value, up to MaxIssues, in a
 // deterministic order: at each object, undeclared properties, then missing
 // required properties, then each property in name order.

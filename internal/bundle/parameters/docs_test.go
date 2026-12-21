@@ -109,6 +109,9 @@ func TestDocumentedContract(t *testing.T) {
 		paramErr(`{"labels":[{"key":"team","allowedValues":["a"]}],"settings":{"minimumReplicas":1.5}}`),
 		paramErr(`{"labels":[{"key":"team","allowedValues":["a"]}],"settings":{"enforce":true,"enforce":false}}`),
 		paramErr(`{"settings":{}}`),
+		schemaErr(obj(`"replicas":{"type":"integer","minimum":1,"default":0}`)),
+		schemaErr(obj(`"names":{"type":"array","items":{"type":"string","default":"x"}}`)),
+		tooLargeErr(t),
 	}
 	var documented []string
 	for _, b := range fenced(sec, "text") {
@@ -127,5 +130,55 @@ func TestDocumentedContract(t *testing.T) {
 		if !found {
 			t.Errorf("no test produces the documented error\n%s", d)
 		}
+	}
+}
+
+// tooLargeErr returns the error of parameters whose defaults make them
+// larger than the limit.
+func tooLargeErr(t *testing.T) string {
+	t.Helper()
+	s := mustCompile(t, obj(`"l":{"type":"array","items":{"type":"object","additionalProperties":false,
+		"properties":{"s":{"type":"string","default":"`+strings.Repeat("x", 4000)+`"}}}}`))
+	_, _, err := s.EffectiveJSON([]byte(`{"l":[` + strings.TrimSuffix(strings.Repeat("{},", 20), ",") + `]}`))
+	if err == nil {
+		t.Fatal("the effective parameters are not too large")
+	}
+	return err.Error()
+}
+
+// TestDocumentedDefaults keeps the default examples of the bundle guide equal
+// to the implementation: each table row gives supplied parameters for the
+// example schema and their canonical effective parameters.
+func TestDocumentedDefaults(t *testing.T) {
+	sec := docSection(t)
+	start := strings.Index(sec, "\n### Defaults\n")
+	if start < 0 {
+		t.Fatal("the guide has no Defaults section")
+	}
+	sec = sec[start+1:]
+	sec = sec[:strings.Index(sec, "\n### ")]
+	example := mustCompile(t, fenced(docSection(t), "json")[0])
+	rows := 0
+	for _, line := range strings.Split(sec, "\n") {
+		cells := strings.Split(line, " | ")
+		if len(cells) != 2 || !strings.HasPrefix(cells[0], "| `") {
+			continue
+		}
+		supplied := strings.Trim(cells[0], "| `")
+		want := strings.Trim(cells[1], "| `")
+		eff, enc, err := example.EffectiveJSON([]byte(supplied))
+		if err != nil {
+			t.Fatalf("%s: %v", supplied, err)
+		}
+		if string(enc) != want {
+			t.Errorf("%s:\ngot  %s\nwant %s", supplied, enc, want)
+		}
+		if _, again, err := example.Effective(eff); err != nil || string(again) != want {
+			t.Errorf("%s: not idempotent: %s (%v)", supplied, again, err)
+		}
+		rows++
+	}
+	if rows != 3 {
+		t.Fatalf("want 3 default examples, got %d", rows)
 	}
 }

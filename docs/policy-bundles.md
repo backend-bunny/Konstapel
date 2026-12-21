@@ -190,12 +190,11 @@ released version.
 
 ## Parameter contract v1
 
-> **Status.** Partial. Konstapel implements the schema subset and the limits
-> of `konstapel.policy.parameters/v1` in `internal/bundle/parameters`
-> (task 2.1). Content validation uses them for a format v2 descriptor.
-> Planned: defaults and canonical values (task 2.2), and the
-> `variables.params` rendering (task 2.3). No release reads or writes this
-> contract.
+> **Status.** Partial. Konstapel implements the schema subset, the limits,
+> the defaults and the canonical values of `konstapel.policy.parameters/v1`
+> in `internal/bundle/parameters` (tasks 2.1 and 2.2). Content validation
+> uses them for a format v2 descriptor. Planned: the `variables.params`
+> rendering (task 2.3). No release reads or writes this contract.
 
 A bundle declares the parameters of a policy in a JSON Schema document. The
 contract accepts only a closed subset of JSON Schema 2020-12. A schema that
@@ -287,7 +286,7 @@ defaults.
 | `pattern` | string | Go RE2 syntax. Refer to the pattern rules below. |
 | `minimum`, `maximum` | integer | Signed 64-bit integers. The limit value is valid. |
 | `enum`, `const` | string, integer, boolean | Use one of the two. Each value must obey the other keywords of the schema. |
-| `default` | all | Task 2.2 checks and applies defaults. |
+| `default` | all except the root and `items` | Refer to the default rules below. |
 | `title`, `description`, `examples` | all | Annotations. Konstapel does not check `examples`. |
 
 These rules also apply:
@@ -317,6 +316,80 @@ backreferences fail.
 A pattern is not anchored. Use `^` and `$` to match the full string. In RE2, `\d`, `\s` and `\w` match only ASCII characters. The
 dot does not match a newline.
 
+### Defaults
+
+A `default` gives a value for a property that a parameter object does not
+contain. Konstapel uses only the defaults of the pinned bundle. Konstapel
+applies the defaults before it checks the parameters. The result is the
+effective parameters.
+
+These rules apply:
+
+- Konstapel adds a default only in an object that is present. Konstapel does
+  not make an absent object from the defaults of its properties. The object
+  must have a default of its own.
+- Konstapel adds a copy of an object default or an array default. Then it
+  applies the defaults of the properties in the copy, also in array items.
+- Konstapel does not replace or merge a value that is present. An explicit
+  `false`, `0`, `""` or `[]` stays as you supply it. An explicit `{}` stays,
+  but it gets the defaults of its missing properties.
+- Konstapel does not add items to an array. Each item that is present gets
+  the defaults of its missing properties.
+- `null` fails. Konstapel does not replace `null` with a default.
+- A missing required property gets its default. A missing required property
+  without a default fails.
+- The root schema and an `items` schema cannot have a default. An array item
+  is never missing, thus a default for an item has no effect.
+
+Konstapel checks each default when it compiles the schema. It applies the
+defaults in the default and checks the result against the schema of the
+property. The canonical JSON of the result must have at most 65536 bytes. An
+invalid default makes the schema fail, also when no profile uses it.
+
+Konstapel checks the effective parameters, not the supplied parameters.
+For example, `uniqueItems` can fail after Konstapel adds the same default to
+two array items. The canonical JSON of the effective parameters must have at
+most 65536 bytes.
+
+Konstapel does not change the supplied parameters or the schema. When
+Konstapel processes the effective parameters again, the result is the same.
+
+The examples that follow use the example schema. The effective parameters
+show the canonical JSON.
+
+| Supplied parameters | Effective parameters |
+| --- | --- |
+| `{"labels":[{"key":"app","allowedValues":["web"]}]}` | `{"labels":[{"allowedValues":["web"],"key":"app"}],"settings":{"allowedTeams":["platform"],"enforce":true,"minimumReplicas":2}}` |
+| `{"labels":[{"key":"app","allowedValues":["web"]}],"settings":{"allowedTeams":["search"]}}` | `{"labels":[{"allowedValues":["web"],"key":"app"}],"settings":{"allowedTeams":["search"],"enforce":true,"minimumReplicas":2}}` |
+| `{"labels":[{"key":"app","allowedValues":["web"]}],"settings":{"allowedTeams":[],"enforce":false}}` | `{"labels":[{"allowedValues":["web"],"key":"app"}],"settings":{"allowedTeams":[],"enforce":false,"minimumReplicas":2}}` |
+
+In the first example, `settings` is absent. Konstapel adds its default `{}`.
+Then it adds the defaults of the three properties of `settings`. In the
+second example, `allowedTeams` keeps only the supplied value. In the third
+example, the empty array and `false` stay as supplied.
+
+### Canonical values
+
+Konstapel encodes the effective parameters as canonical JSON. The same
+effective parameters always give the same bytes. Canonical JSON has these
+properties:
+
+- It has no whitespace.
+- The members of an object are in the order of the bytes of their UTF-8
+  names. This order is the Unicode code point order. It is not the UTF-16
+  order of RFC 8785.
+- The items of an array stay in their order. Duplicate items stay. A
+  different order gives different canonical JSON.
+- An integer is a decimal number. It has no fraction, no exponent, no plus
+  sign and no leading zeros.
+- A string has an escape only for `"`, `\` and the control characters U+0000
+  to U+001F. These characters use `\b`, `\t`, `\n`, `\f`, `\r` or
+  `\u00xx` with lowercase hexadecimal digits.
+
+Konstapel does not change the case of a value. Konstapel does not replace an
+alias with a different name. Konstapel does not remove duplicate items. Use
+`uniqueItems` to refuse duplicate items.
+
 ### Limits
 
 | Limit | Value |
@@ -333,9 +406,9 @@ dot does not match a newline.
 | Problems in one error | 16 |
 
 A schema can make a limit smaller with `maxItems`, `maxLength`, `minimum` or
-`maximum`. A schema cannot make a limit larger. Task 2.2 applies the
-65536-byte limit to the effective parameters also. A different limit needs a
-new contract version.
+`maximum`. A schema cannot make a limit larger. The 65536-byte limit also
+applies to the canonical JSON of each default and of the effective
+parameters. A different limit needs a new contract version.
 
 Konstapel checks each limit before the work that the limit controls. It
 checks the size before it decodes a document. It checks the nesting and the
@@ -405,6 +478,28 @@ parameters /settings/minimumReplicas: number 1.5 is not an integer; konstapel.po
 parameters /settings: duplicate member "enforce"
 parameters (root): required property "labels" is missing
 ```
+
+The default errors that follow are examples. Each example shows the error
+first and then the correction.
+
+```text
+parameter schema /properties/replicas/default: 0 is less than the minimum 1
+```
+
+Change the default to a value that the schema accepts.
+
+```text
+parameter schema /properties/names/items: an items schema cannot declare a default (declared at /properties/names/items/default): a default applies only to a missing property, and an array item is never missing
+```
+
+Remove the default from the `items` schema. If necessary, give the array
+property a default.
+
+```text
+parameters (root): with their defaults, the effective parameters are more than 65536 bytes in canonical JSON
+```
+
+Supply fewer items, or make the defaults smaller.
 
 ## Deterministic builds
 
