@@ -1,5 +1,5 @@
 {
-  "contractVersion": 1,
+  "contractVersion": 2,
   "stale": [
     {
       "binding": {
@@ -18,8 +18,8 @@
       "namespaceUID": "uid-shop-dev",
       "bindingName": "audit-all",
       "bindingUID": "uid-audit-all",
-      "revision": "sha256:a9e5ecb88e454f5ba703ad83f2f146839306c6888bae79752f5b88c66c47d58f",
-      "enginePolicy": "konstapel-disallow-privileged-containers-fd5a4c2922d13744",
+      "revision": "sha256:d00d3c0c754121172a678a2554c910e2a77f8d8c97aba9eef96c5ba979f6d7b3",
+      "enginePolicy": "konstapel-disallow-privileged-containers-1ad25c56a5492da2",
       "logicalPolicy": "disallow-privileged-containers",
       "mode": "Audit",
       "checks": [],
@@ -48,8 +48,8 @@
       "namespaceUID": "uid-shop-prod",
       "bindingName": "audit-all",
       "bindingUID": "uid-audit-all",
-      "revision": "sha256:a9e5ecb88e454f5ba703ad83f2f146839306c6888bae79752f5b88c66c47d58f",
-      "enginePolicy": "konstapel-disallow-privileged-containers-fd5a4c2922d13744",
+      "revision": "sha256:d00d3c0c754121172a678a2554c910e2a77f8d8c97aba9eef96c5ba979f6d7b3",
+      "enginePolicy": "konstapel-disallow-privileged-containers-1ad25c56a5492da2",
       "logicalPolicy": "disallow-privileged-containers",
       "mode": "Audit",
       "checks": [],
@@ -78,8 +78,8 @@
       "namespaceUID": "uid-shop-prod",
       "bindingName": "deny-production",
       "bindingUID": "uid-deny-production",
-      "revision": "sha256:85f642cf1d679315a9b8b8cdf5513f0cd4a7e9a4a070967156307674f85d1e99",
-      "enginePolicy": "konstapel-disallow-privileged-containers-b736bd509affc929",
+      "revision": "sha256:675f54bb2882a6fbab1e5be58404b89ad09e8e1c3397a5fb953fc117bdf9afdb",
+      "enginePolicy": "konstapel-disallow-privileged-containers-fcd7a8f4c386dd95",
       "logicalPolicy": "disallow-privileged-containers",
       "mode": "Deny",
       "checks": [],

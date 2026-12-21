@@ -50,11 +50,18 @@ type BundlePolicy struct {
 	Kind string `json:"kind,omitempty"`
 	// GenericParameters is true when the policy declares a parameter
 	// schema under the generic parameter contract
-	// (PolicySource.ParameterContract). The resolver does not compute
-	// effective parameters for such a policy yet
-	// (enable-independent-bundle-authoring task 3.3), so it rejects the
-	// policy instead of delivering it without them.
+	// (PolicySource.ParameterContract): ParameterContract and
+	// ParameterSchema are then set, and the resolver computes the
+	// contribution's effective parameters (EffectiveParameters).
 	GenericParameters bool `json:"genericParameters,omitempty"`
+	// ParameterContract is the generic parameter contract of the content
+	// (PolicySource.ParameterContract) when the policy declares a schema
+	// under it; EffectiveConfigurationDigest covers it.
+	ParameterContract string `json:"parameterContract,omitempty"`
+	// ParameterSchema is the verified parameter schema of a policy with
+	// GenericParameters (PolicySource.ParameterSchema): the same bytes that
+	// Render compiles, so resolution and rendering apply one schema.
+	ParameterSchema json.RawMessage `json:"parameterSchema,omitempty"`
 }
 
 // Bundle is the metadata of one available, pinned bundle.
@@ -137,6 +144,7 @@ func Resolve(in Input) Result {
 	})
 
 	res := Result{ContractVersion: ContractVersion, Cluster: in.Cluster, Bindings: []BindingResult{}, Eligibility: []Eligibility{}}
+	schemas := schemaCache{}
 	// Per namespace UID: contributions that apply, and binding-level errors that
 	// make every policy there ineligible for exceptions.
 	type nsState struct {
@@ -157,7 +165,7 @@ func Resolve(in Input) Result {
 
 	for i := range in.Bindings {
 		b := &in.Bindings[i]
-		br := resolveBinding(in.Cluster, b, profiles, bundles, namespaces, in.Selector)
+		br := resolveBinding(in.Cluster, b, profiles, bundles, namespaces, in.Selector, schemas)
 		for _, t := range br.Targets {
 			s := state(Namespace{Name: t.Name, UID: t.UID})
 			s.contributions = append(s.contributions, br.Contributions...)
@@ -191,7 +199,7 @@ func Resolve(in Input) Result {
 	return res
 }
 
-func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[string]*v1alpha1.ComplianceProfile, bundles map[v1alpha1.BundleReference]*Bundle, namespaces []Namespace, selectProvider ProviderSelector) (br BindingResult) {
+func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[string]*v1alpha1.ComplianceProfile, bundles map[v1alpha1.BundleReference]*Bundle, namespaces []Namespace, selectProvider ProviderSelector, schemas schemaCache) (br BindingResult) {
 	br = BindingResult{
 		Binding:       ObjectRevision{Name: b.Name, UID: b.UID, Generation: b.Generation},
 		Targets:       []NamespaceRef{},
@@ -267,7 +275,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 		req := SelectionRequest{Provider: bundle.Provider, Mode: b.Spec.Mode}
 		for _, pol := range p.Spec.Policies {
 			if bp, known := meta[pol.Name]; known && bp.Scope == ScopeNamespaced && baseline.Unmapped(pol.Name) == "" {
-				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.Parameters,
+				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.Parameters || bp.GenericParameters,
 					Exceptions: pol.Exceptions.Eligibility})
 			}
 		}
@@ -303,15 +311,12 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 		case baseline.Unmapped(pol.Name) != "":
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%s", baseline.Unmapped(pol.Name))
 			continue
-		case bp.GenericParameters:
-			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%s", GenericParametersUnresolved(pol.Name))
-			continue
 		case selecting && len(checkErrs[pol.Name]) > 0:
 			for _, e := range checkErrs[pol.Name] {
 				fail(e.Reason, p.Name, pol.Name, "%s", e.Message)
 			}
 			continue
-		case !selecting && hasParameters(pol) && !bp.Parameters:
+		case !selecting && hasParameters(pol) && !bp.Parameters && !bp.GenericParameters:
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q does not accept parameters", pol.Name)
 			continue
 		case blocked:
@@ -323,12 +328,25 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			continue
 		}
 		pol.Exceptions = ex
-		cfg, err := ConfigurationDigest(pol)
-		if err != nil {
+		var cfg string
+		var typed json.RawMessage
+		if bp.GenericParameters {
+			// The effective parameters are the configuration: the profile
+			// values with the pinned schema's defaults, validated and
+			// canonical. Render renders exactly them into variables.params.
+			if evaluator != nil {
+				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q: parameters under the generic parameter contract are rendered only into engine policies", pol.Name)
+				continue
+			}
+			if typed, err = schemas.effective(bundle.Ref(), bp, pol); err != nil {
+				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
+				continue
+			}
+			cfg = EffectiveConfigurationDigest(bp.ParameterContract, typed, ex)
+		} else if cfg, err = ConfigurationDigest(pol); err != nil {
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
 			continue
 		}
-		var typed json.RawMessage
 		if len(bp.ParameterTypes) > 0 {
 			if evaluator != nil {
 				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q: typed parameters are rendered only into engine policies", pol.Name)
@@ -350,6 +368,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			Policy:              pol.Name,
 			BundleName:          bundle.Name,
 			BundleDigest:        bundle.Digest,
+			Baseline:            baseline.Baseline,
 			ConfigurationDigest: cfg,
 			Mode:                b.Spec.Mode,
 			NamespaceSelector:   selectorCopy,
@@ -375,6 +394,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 				ProfileGeneration:   p.Generation,
 				Policy:              pol.Name,
 				BundleDigest:        bundle.Digest,
+				Baseline:            baseline.Baseline,
 				ConfigurationDigest: cfg,
 				Mode:                b.Spec.Mode,
 				NamespaceSelector:   selectorCopy,
@@ -400,6 +420,7 @@ func reportingRevision(c Contribution, b *v1alpha1.ComplianceBinding, p *v1alpha
 		Policy:              c.Policy,
 		BundleName:          c.BundleName,
 		BundleDigest:        c.BundleDigest,
+		Baseline:            c.Baseline,
 		ConfigurationDigest: c.ConfigurationDigest,
 	})
 }

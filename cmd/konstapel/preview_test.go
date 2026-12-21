@@ -304,7 +304,7 @@ func decodeReport(t *testing.T, raw string) *preview.Report {
 	if dec.More() {
 		t.Fatalf("stdout has more than the report:\n%s", raw)
 	}
-	if r.Kind != preview.ReportKind || r.SchemaVersion != 1 {
+	if r.Kind != preview.ReportKind || r.SchemaVersion != 2 {
 		t.Fatalf("report identity %q v%d", r.Kind, r.SchemaVersion)
 	}
 	return &r

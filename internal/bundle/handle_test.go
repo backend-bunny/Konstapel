@@ -202,10 +202,12 @@ func TestNewHandleFromArchive(t *testing.T) {
 	}
 }
 
-// recordedRevision pins targeting.EnforcementRevision for the sample input as
-// computed before this contract existed: publishing the handle must not change
-// the revision algorithm or its result.
-const recordedRevision = "sha256:7e73f76da2b355e7a0545eb77bcc91fbc582248191d1d0d5aea39cf9da63e594"
+// recordedRevision pins targeting.EnforcementRevision for the sample input
+// under targeting contract version 2 (enable-independent-bundle-authoring
+// task 3.3 added the baseline): publishing the handle must not change the
+// revision algorithm or its result. Under contract version 1 it was
+// sha256:7e73f76da2b355e7a0545eb77bcc91fbc582248191d1d0d5aea39cf9da63e594.
+const recordedRevision = "sha256:a77156ddf200063f826c764f7183aadeadf5b3aa724aa33d0b36848680c021ed"
 
 func enforcementInput(h ResolvedContent) targeting.EnforcementInput {
 	return targeting.EnforcementInput{
@@ -216,7 +218,7 @@ func enforcementInput(h ResolvedContent) targeting.EnforcementInput {
 }
 
 func TestHandleKeepsTheTargetingRevisionUnchanged(t *testing.T) {
-	if targeting.ContractVersion != 1 {
+	if targeting.ContractVersion != 2 {
 		t.Fatalf("targeting contract version is %d; the handle contract assumes the revision algorithm is unchanged", targeting.ContractVersion)
 	}
 	h := sampleHandle()

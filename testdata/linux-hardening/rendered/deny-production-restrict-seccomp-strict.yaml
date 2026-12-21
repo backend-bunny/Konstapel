@@ -13,7 +13,7 @@ metadata:
     compliance.erenius.io/profile: linux-hardening
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: p-hardening
-    compliance.erenius.io/revision: sha256:7bb7c26bf059bd113581d9bc055d15759339ba10fc71f092d0c01ef85836553c
+    compliance.erenius.io/revision: sha256:ed8e179f21e3ebd3cef1ff128ad825e6ee4a56fbcd671dd93cd20c549dd8d930
     compliance.erenius.io/source-digest: sha256:239903d91a3d864299ac83f16345ec22e1b45d632a4d8e67b827da1fa7942f96
     compliance.erenius.io/source-sha256: fd22b77d67e01e17e4f0083f605736adce25f4a4486e90879a3350a9e918b0ac
     compliance.erenius.io/variant-of: kyverno/policies@fac1ccda72ab53594921ca1c040ac90b80afadcd
@@ -34,7 +34,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-deny-production
     compliance.erenius.io/policy-hash: a6fbf953c145c1f4fcce004136292bc097f18b3d
-  name: konstapel-restrict-seccomp-strict-1c369bb7e7659564
+  name: konstapel-restrict-seccomp-strict-1a6188738af9d59d
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true

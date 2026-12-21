@@ -78,9 +78,6 @@ func (r *ProfileReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			case baseline.Unmapped(pol.Name) != "":
 				problems = append(problems, baseline.Unmapped(pol.Name))
 				reason = cmpOr(reason, v1alpha1.ReasonInvalidConfiguration)
-			case bp.GenericParameters:
-				problems = append(problems, targeting.GenericParametersUnresolved(pol.Name))
-				reason = cmpOr(reason, v1alpha1.ReasonInvalidConfiguration)
 			default:
 				if msg := parameterProblem(r.ValidateParameters, content, bp, pol); msg != "" {
 					problems = append(problems, msg)

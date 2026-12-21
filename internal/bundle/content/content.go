@@ -315,11 +315,17 @@ func (o *OCIContent) read(ref v1alpha1.BundleReference, entry *cache.Entry) (*ta
 			return nil, contentError(targeting.ContentErrorMalformed, nil,
 				fmt.Sprintf("%s@%s: policy %s declares typed parameters, so its parameter schema must be exactly their generated schema", ref.Name, ref.Digest, p.Name))
 		}
-		// Parameters is true only for typed parameters, which the renderer
-		// renders; parameters of any other policy are rejected, never
-		// dropped (see ValidateParameters).
-		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope, Kind: kind, Parameters: len(typed) > 0, ParameterTypes: typed,
-			GenericParameters: d.ParameterContract != "" && len(src.ParameterSchema) > 0})
+		// Parameters is true only for typed parameters, and
+		// GenericParameters only for a schema under the generic parameter
+		// contract; the renderer renders both. Parameters of any other
+		// policy are rejected, never dropped (see ValidateParameters).
+		bp := targeting.BundlePolicy{Name: p.Name, Scope: scope, Kind: kind, Parameters: len(typed) > 0, ParameterTypes: typed}
+		if d.ParameterContract != "" && len(src.ParameterSchema) > 0 {
+			// The resolver computes the effective parameters from the same
+			// verified schema bytes that Render applies.
+			bp.GenericParameters, bp.ParameterContract, bp.ParameterSchema = true, d.ParameterContract, bytes.Clone(src.ParameterSchema)
+		}
+		c.Bundle.Policies = append(c.Bundle.Policies, bp)
 		c.Policies[p.Name] = src
 	}
 	return c, nil
@@ -448,8 +454,11 @@ func hexSum(b []byte) string {
 // renders only typed parameters (targeting.PolicyParameterTypes), whose
 // content schema is exactly targeting.TypedParameterSchema; for them the
 // targeting resolver applies targeting.CanonicalTypedParameters, which is
-// authoritative. For every other policy BundlePolicy.Parameters stays false
-// and the resolver still rejects any non-empty parameters with
+// authoritative. A policy with a schema under the generic parameter contract
+// (BundlePolicy.GenericParameters) gets its effective parameters from
+// targeting.EffectiveParameters, which is authoritative there; callers do
+// not use this check for it. For every other policy BundlePolicy.Parameters
+// stays false and the resolver still rejects any non-empty parameters with
 // InvalidConfiguration; this check gives that rejection a precise reason.
 func ValidateParameters(src targeting.PolicySource, policy string, params []byte) error {
 	if !src.ParametersValidated {

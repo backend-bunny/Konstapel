@@ -1522,6 +1522,11 @@ The rules for payload 4 are these (`TestTypedParameterCaptureVersions`,
   refuses such a capture without frozen evaluation inputs.
 - A namespace projection of a payload 4 stays payload 4. This is also true
   when no contribution of the namespace records typed parameters.
+- A contribution of targeting contract version 2 can record a named
+  `baseline` ([Contract version 2](integration/targeting-api.md#contract-version-2)).
+  Only payload 4 records it. The writer uses payload 4 for a capture with a
+  recorded baseline. This build refuses a version 2 document, a payload 2 or
+  a payload 3 that records one (`TestBaselineCaptureVersions`).
 
 It is a new payload version, not an optional field. The readers of 0.4.0,
 0.5.0 and 0.6.0 decode payload 3 strictly. On 2026-12-20, the code of these

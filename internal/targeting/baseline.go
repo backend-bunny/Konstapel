@@ -44,7 +44,9 @@ type BaselineSelection struct {
 //     baseline, and resolves a profile without one exactly as before.
 //
 // Selecting a baseline never adds a target, a policy or an exception
-// eligibility: it only restricts the selectable policies (Unmapped).
+// eligibility: it only restricts the selectable policies (Unmapped). The
+// selected name is part of each contribution (Contribution.Baseline) and of
+// its revision (contract version 2).
 func SelectBaseline(baseline string, b *Bundle) BaselineSelection {
 	if len(b.Baselines) == 0 {
 		if baseline != "" {
@@ -107,16 +109,8 @@ func (b Bundle) Clone() Bundle {
 	out.Policies = slices.Clone(b.Policies)
 	for i := range out.Policies {
 		out.Policies[i].ParameterTypes = slices.Clone(out.Policies[i].ParameterTypes)
+		out.Policies[i].ParameterSchema = slices.Clone(out.Policies[i].ParameterSchema)
 	}
 	out.Baselines = cloneBaselines(b.Baselines)
 	return out
-}
-
-// GenericParametersUnresolved explains why a policy that declares a
-// parameter schema under the generic parameter contract is rejected
-// (BundlePolicy.GenericParameters): the resolver does not compute its
-// effective parameters yet (enable-independent-bundle-authoring task 3.3),
-// and a policy is never delivered without them.
-func GenericParametersUnresolved(policy string) string {
-	return fmt.Sprintf("policy %q declares parameters under the generic parameter contract; this controller does not resolve their effective values yet", policy)
 }

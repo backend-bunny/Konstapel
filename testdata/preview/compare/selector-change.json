@@ -2,7 +2,7 @@
   "complete": true,
   "cluster": "kube-system:ks-uid",
   "contracts": {
-    "targeting": 1
+    "targeting": 2
   },
   "impactCount": 2,
   "objects": [
@@ -59,7 +59,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:e3a996eb2ae5d8b58d04925320811dbccd83a07c31e11996d44578a052535ade",
+        "desiredRevision": "sha256:199427173e5d7615435eb48fc9bdcdd88815ca92b66db838cd0f754c3ebbfbea",
         "targets": [
           {
             "name": "prod",
@@ -168,7 +168,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:2e13528de5fa765423be1b90f11a52cc873dbb27ce4e914a4372a50265179f0d",
+        "desiredRevision": "sha256:6a51d6049a365837587cb325f5357ce9e73630c4ab6d36c589bb5647071e6e27",
         "targets": [
           {
             "name": "prod",

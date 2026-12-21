@@ -68,6 +68,16 @@ type ParameterValidator func(src targeting.PolicySource, policy string, raw []by
 // parameters. Content without a contract keeps the resolver's generic
 // rejection.
 func parameterProblem(validate ParameterValidator, c *targeting.Content, bp targeting.BundlePolicy, pol v1alpha1.ProfilePolicy) string {
+	if bp.GenericParameters {
+		// A schema under the generic parameter contract: the resolver's
+		// effective parameters are the contract, so the profile reports
+		// what bindings will report, including required values without a
+		// default when the profile sets no parameters.
+		if _, err := targeting.EffectiveParameters(bp, pol); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
 	if len(bp.ParameterTypes) > 0 {
 		// Typed parameters are required and rendered: the resolver's own
 		// validation is the contract, so the profile reports what bindings

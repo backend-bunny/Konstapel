@@ -272,8 +272,12 @@ func (t textWriter) changes(r *Report) {
 			if side.s == nil {
 				continue
 			}
-			t.line(3, "%s: profile %s, bundle %s@%s [%s], mode %s, selector %s, %s", side.name, side.s.Profile, side.s.BundleName,
-				side.s.BundleDigest, side.s.BundleDigestKind, side.s.Mode, selectorString(side.s.NamespaceSelector), plural(side.s.TargetCount, "target namespace", "target namespaces"))
+			baseline := ""
+			if side.s.Baseline != "" {
+				baseline = ", baseline " + side.s.Baseline
+			}
+			t.line(3, "%s: profile %s, bundle %s@%s [%s]%s, mode %s, selector %s, %s", side.name, side.s.Profile, side.s.BundleName,
+				side.s.BundleDigest, side.s.BundleDigestKind, baseline, side.s.Mode, selectorString(side.s.NamespaceSelector), plural(side.s.TargetCount, "target namespace", "target namespaces"))
 		}
 		if len(c.NamespacesAdded) > 0 {
 			t.line(3, "namespaces added: %s", refs(c.NamespacesAdded))

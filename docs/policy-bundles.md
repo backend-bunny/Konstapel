@@ -904,8 +904,9 @@ verified: a real organization repository and real CCM content (task 7.1).
 > the defaults, the canonical values and the `variables.params` rendering of
 > `konstapel.policy.parameters/v1` in `internal/bundle/parameters` (tasks 2.1
 > to 2.3). Content validation and the controller use them for a format v2
-> bundle, which the runtime reads (task 3.2). Planned: the resolver
-> calculates the effective parameters of a profile (task 3.3).
+> bundle, which the runtime reads (task 3.2). The resolver calculates the
+> effective parameters of a profile with this library (task 3.3, refer to
+> [Effective parameters](integration/targeting-api.md#effective-parameters)).
 > No release reads or writes this contract.
 
 A bundle declares the parameters of a policy in a JSON Schema document. The
@@ -1976,7 +1977,36 @@ different control. To assess the same check for two frameworks, write a
 mapping for each baseline.
 
 OSCAL control parameters, for example `set-parameters`, are part of the
-resolved catalog. They do not set policy parameters.
+resolved catalog. They do not set policy parameters. Refer to
+[OSCAL control parameters and policy parameters](#oscal-control-parameters-and-policy-parameters).
+
+### OSCAL control parameters and policy parameters
+
+An OSCAL control parameter and a policy parameter are two different things:
+
+- An OSCAL control parameter is a value of a control in the catalog. For
+  example, a profile can use `set-parameters` to set a review period. The
+  resolver writes the value into the resolved catalog. The value describes
+  the control. It does not change a policy.
+- A policy parameter is a value that the policy uses when the engine
+  examines a resource. Only the parameter schema of the policy and the
+  `spec.policies[].parameters` of a ComplianceProfile give its value
+  ([Effective parameters](integration/targeting-api.md#effective-parameters)).
+
+Konstapel does not connect the two models. It does not copy an OSCAL value
+into a policy parameter, and it does not copy a policy parameter into the
+catalog. A policy parameter and an OSCAL parameter with the same name stay
+two values. A change of one does not change the other, and it does not
+change the enforcement. Only an edit of the profile `parameters` or of the
+pinned bundle changes the effective parameters.
+
+If a policy parameter and a control parameter have a relation, explain the
+relation in the mapping. Write it in the rationale (the `description`) of the
+control or the statement. For example, write which policy parameter an
+administrator must set to agree with the organization value of the control.
+Do not write that the same name makes the two values equal. The mapping
+does not set or check the relation. The review of the content and the
+administrator who writes the profile are responsible for it.
 
 ### Verification of a built baseline
 
@@ -2010,8 +2040,9 @@ are responsible for the mappings.
 > release contains it.
 
 > **Planned.** Coverage (task 4.2) and the C2P export (task 4.1). Also
-> assessments of format v2 content (task 4.3), and the baseline identity in
-> the preview and the revisions (task 3.3).
+> assessments of format v2 content and the baseline identity in the evidence
+> (task 4.3). The contributions, the revisions and the policy-change preview
+> include the baseline name (task 3.3).
 
 The manifest of a format v2 bundle has the artifact type
 `application/vnd.konstapel.policy.bundle.v2+json`. The runtime refuses a
@@ -2053,11 +2084,16 @@ in `spec.baseline`. These conditions give `InvalidConfiguration`:
 | A selected policy has no mapping in the baseline. | That policy does not resolve. The other policies resolve. |
 | The content has no named baselines (format v1, vendored content), and the profile sets `spec.baseline`. | No policy of the profile resolves. |
 
-The selection of a baseline does not change the namespaces of a binding, the
-exception eligibility or the inputs of a revision. A change of
-`spec.baseline` is a new profile generation. Thus each contribution gets a
+The selection of a baseline does not change the namespaces of a binding or
+the exception eligibility. Each contribution records the selected baseline,
+and its revision includes it (targeting contract version 2). The engine
+policy records it in the annotation `compliance.erenius.io/baseline`.
+
+A change of `spec.baseline` is a new profile generation. Thus each contribution gets a
 new revision, the engine policies get new names, and earlier exception
-acceptances do not apply.
+acceptances do not apply. A change back to the earlier baseline also gets a
+new revision. The policy-change preview shows a change of the baseline as
+`baseline-changed`.
 
 ### Migrate a profile to a baseline
 
@@ -3213,7 +3249,7 @@ partial OSCAL mappings and the parameter use.
 The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:6c24f23f1c8cfaf247c423351dc7a8c156a521832a99d1a56113a9eaa7fb5e31`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
 The minimum controller is `0.7.0`
 ([Release preparation](integration/image-sources.md#release-preparation)).
 The [walkthrough](integration/image-sources-walkthrough.md) uses the digest

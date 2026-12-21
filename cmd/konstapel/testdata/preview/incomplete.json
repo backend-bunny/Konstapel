@@ -1,6 +1,6 @@
 {
   "kind": "PolicyChangePreview",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "complete": false,
   "impactCount": 2,
   "summary": {
@@ -172,7 +172,7 @@
     "contracts": {
       "acceptanceSnapshot": 1,
       "revocationRecord": 1,
-      "targeting": 1
+      "targeting": 2
     }
   },
   "inputs": {
@@ -252,7 +252,7 @@
           "exceptions": {
             "eligibility": "Forbidden"
           },
-          "desiredRevision": "sha256:05626e4c251a58a25b51cab8a17fb4ba2e00f9837cd5d57e9e5993b85925f1bc",
+          "desiredRevision": "sha256:e2a33af4cc1e9862ce8524d93069446c344a5550aaa72f81ca698a6fd8af30e4",
           "targets": [
             {
               "name": "prod",
@@ -358,7 +358,7 @@
           "exceptions": {
             "eligibility": "Forbidden"
           },
-          "desiredRevision": "sha256:408965c4eb917c025ba9c737a0532403d396a0ccc7d517234a21379d8f2b94e8",
+          "desiredRevision": "sha256:87272023cd52493e9732a05d654f4c21f4cb02f9a8ea754ee7099e154c66bc6c",
           "targets": [
             {
               "name": "prod",
@@ -655,7 +655,7 @@
           "uid": "ns-prod"
         },
         "state": "missing",
-        "observedRevision": "sha256:05626e4c251a58a25b51cab8a17fb4ba2e00f9837cd5d57e9e5993b85925f1bc",
+        "observedRevision": "sha256:e2a33af4cc1e9862ce8524d93069446c344a5550aaa72f81ca698a6fd8af30e4",
         "proposed": "withdrawn"
       },
       {
@@ -684,7 +684,7 @@
           "uid": "ns-prod"
         },
         "state": "missing",
-        "observedRevision": "sha256:408965c4eb917c025ba9c737a0532403d396a0ccc7d517234a21379d8f2b94e8",
+        "observedRevision": "sha256:87272023cd52493e9732a05d654f4c21f4cb02f9a8ea754ee7099e154c66bc6c",
         "proposed": "withdrawn"
       },
       {

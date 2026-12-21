@@ -11,7 +11,7 @@ resources:
 results:
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - pod-pass-regular-os-unset
   - pod-registry-regular-os-unset
@@ -44,7 +44,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - pod-pass-regular-os-unset
   - pod-digest-regular-os-unset
@@ -77,7 +77,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - pod-registry-regular-os-unset
   - pod-both-regular-os-unset
@@ -101,7 +101,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - pod-digest-regular-os-unset
   - pod-both-regular-os-unset
@@ -125,7 +125,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - deployment-pass-regular-os-unset
   - deployment-registry-regular-os-unset
@@ -148,7 +148,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - deployment-pass-regular-os-unset
   - deployment-digest-regular-os-unset
@@ -171,7 +171,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - deployment-registry-regular-os-unset
   - deployment-both-regular-os-unset
@@ -188,7 +188,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - deployment-digest-regular-os-unset
   - deployment-both-regular-os-unset
@@ -205,7 +205,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - daemonset-pass-regular-os-unset
   - daemonset-registry-regular-os-unset
@@ -229,7 +229,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - daemonset-pass-regular-os-unset
   - daemonset-digest-regular-os-unset
@@ -253,7 +253,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - daemonset-registry-regular-os-unset
   - daemonset-both-regular-os-unset
@@ -271,7 +271,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - daemonset-digest-regular-os-unset
   - daemonset-both-regular-os-unset
@@ -289,7 +289,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - statefulset-pass-regular-os-unset
   - statefulset-registry-regular-os-unset
@@ -312,7 +312,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - statefulset-pass-regular-os-unset
   - statefulset-digest-regular-os-unset
@@ -335,7 +335,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - statefulset-registry-regular-os-unset
   - statefulset-both-regular-os-unset
@@ -352,7 +352,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - statefulset-digest-regular-os-unset
   - statefulset-both-regular-os-unset
@@ -369,7 +369,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - replicaset-pass-regular-os-unset
   - replicaset-registry-regular-os-unset
@@ -392,7 +392,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - replicaset-pass-regular-os-unset
   - replicaset-digest-regular-os-unset
@@ -415,7 +415,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - replicaset-registry-regular-os-unset
   - replicaset-both-regular-os-unset
@@ -432,7 +432,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - replicaset-digest-regular-os-unset
   - replicaset-both-regular-os-unset
@@ -449,7 +449,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - rc-pass-regular-os-unset
   - rc-registry-regular-os-unset
@@ -472,7 +472,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - rc-pass-regular-os-unset
   - rc-digest-regular-os-unset
@@ -495,7 +495,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - rc-registry-regular-os-unset
   - rc-both-regular-os-unset
@@ -512,7 +512,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - rc-digest-regular-os-unset
   - rc-both-regular-os-unset
@@ -529,7 +529,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - job-pass-regular-os-unset
   - job-registry-regular-os-unset
@@ -552,7 +552,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - job-pass-regular-os-unset
   - job-digest-regular-os-unset
@@ -575,7 +575,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - job-registry-regular-os-unset
   - job-both-regular-os-unset
@@ -592,7 +592,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - job-digest-regular-os-unset
   - job-both-regular-os-unset
@@ -609,7 +609,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - cronjob-pass-regular-os-unset
   - cronjob-registry-regular-os-unset
@@ -632,7 +632,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - cronjob-pass-regular-os-unset
   - cronjob-digest-regular-os-unset
@@ -655,7 +655,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-restrict-image-registries-09b474832321e18d
+  policy: konstapel-restrict-image-registries-367d945e8c40b589
   resources:
   - cronjob-registry-regular-os-unset
   - cronjob-both-regular-os-unset
@@ -672,7 +672,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-require-image-digest-161df898f3e5ef0b
+  policy: konstapel-require-image-digest-7af24f44a7a66e58
   resources:
   - cronjob-digest-regular-os-unset
   - cronjob-both-regular-os-unset

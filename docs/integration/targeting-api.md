@@ -133,9 +133,11 @@ and it does not use a different baseline. To assess a different baseline, use a
 second ComplianceProfile.
 
 The selection of a baseline does not change the namespaces of a binding, and it
-does not give exception eligibility. A change of `spec.baseline` is a change of
-the profile. Thus each contribution gets a new revision, and the engine policies
-get new names.
+does not give exception eligibility. Each contribution records the selected
+baseline in `baseline`, and its revision includes it. A change of
+`spec.baseline` is a change of the profile. Thus each contribution gets a new
+revision, and the engine policies get new names. A change back to the earlier
+baseline also gets a new revision.
 
 > **Status.** Partial. During the 0.7.0 transition, `spec.baseline` is optional
 > in the CRD schema. Content in bundle format v1 and the vendored content have
@@ -145,10 +147,7 @@ get new names.
 > **Planned.** Task 6.1 of `enable-independent-bundle-authoring` makes
 > `spec.baseline` necessary in the schema. It gives named baselines to the
 > official and vendored content, and it stops the targeting of format v1
-> content. The controller cannot assess format v2 content yet (task 4.3). It
-> does not calculate the effective parameters of a format v2 policy with a
-> parameter schema yet (task 3.3), and it reports `InvalidConfiguration` for
-> this policy.
+> content. The controller cannot assess format v2 content yet (task 4.3).
 
 ## Who controls scope
 
@@ -198,7 +197,11 @@ of its input lists. For each binding, `Result` contains:
 - `contributions`: one for each selected policy, sorted by policy. Each carries
   the cluster, binding and profile revisions, bundle name and digest,
   configuration digest, mode, selector, normalised exception settings and its
-  `revision`. A reporting-only check whose provider selection states its
+  `revision`. For content with named baselines, it also carries the selected
+  `baseline`.
+  A policy with typed parameters or with a schema under the generic parameter
+  contract also has `parameters`
+  ([Effective parameters](#effective-parameters)). A reporting-only check whose provider selection states its
   evaluator also carries `check` (see
   [Reporting-only check revisions](#reporting-only-check-revisions)).
 - `errors`: the reasons that the binding, or individual policies, did not resolve.
@@ -224,6 +227,7 @@ The check revision covers these values:
 
 - the evaluation contract and the evaluator version
 - the bundle name and digest (including its mappings)
+- the selected baseline, if the content declares named baselines
 - the logical check and kind
 - the configuration digest (parameters and exception settings)
 - the cluster
@@ -343,7 +347,9 @@ Konstapel owns:
   digest, source file digest, cluster and mode. For a source with typed
   parameters, `compliance.erenius.io/parameters` records the canonical value.
   For a source with a schema under the generic parameter contract, it records
-  the canonical effective parameters.
+  the canonical effective parameters. For content with named baselines,
+  `compliance.erenius.io/baseline` records the selected baseline. Render
+  removes this annotation from a source.
   The own annotations of the source stay. There is no binding generation. Reporting-only edits such as
   `spec.assessment` advance it, and they must not write to engine policies.
 - A controller owner reference to the ComplianceBinding.
@@ -462,6 +468,90 @@ A capture that records typed parameters is Kyverno payload 4
 Capture readers up to 0.6.0 refuse it explicitly. Task 4.3 of the
 `enable-independent-bundle-authoring` change sets the final shape of payload
 4 before 0.7.0.
+
+### Effective parameters
+
+> **Status.** Partial. Task 3.3 of `enable-independent-bundle-authoring`
+> implements the effective parameters in the resolver, the profile status,
+> the rendering and the policy-change preview. The controller cannot assess
+> format v2 content yet (task 4.3). No release contains this contract.
+
+A format v2 policy can declare a parameter schema under the generic parameter
+contract ([Parameter contract v1](../policy-bundles.md#parameter-contract-v1)).
+For this policy, the values come only from `spec.policies[].parameters` of the
+profile. The defaults come only from the schema in the pinned content. The
+resolver calculates the effective parameters with
+`targeting.EffectiveParameters`:
+
+1. It uses the profile `parameters`. If the profile does not set
+   `parameters`, it uses an empty object.
+2. It applies the defaults of the schema
+   ([Defaults](../policy-bundles.md#defaults)).
+3. It validates the result against the schema.
+4. It encodes the result as canonical JSON
+   ([Canonical values](../policy-bundles.md#canonical-values)).
+
+A value that is not valid gives `InvalidConfiguration` for that policy. The
+message gives the path of each problem. A necessary property without a
+default also fails when the profile sets no `parameters`. The other policies
+of the binding stay available. The profile status reports the same message.
+
+The provider selection sends the values to this check. A policy of the same
+content without a schema accepts no parameters. A reporting-only selection
+cannot use a schema under the contract, because only an engine policy
+renders the values.
+
+The contribution records the canonical effective parameters in `parameters`.
+Render puts this value into `variables.params`, and the engine policy records
+it in `compliance.erenius.io/parameters`. Render calculates the value again
+from the schema and refuses a different value. Drift repair and the
+assessment verification render the policy again from the recorded value.
+
+**Configuration identity.** For this policy, `configurationDigest` is
+`targeting.EffectiveConfigurationDigest`. It covers the parameter contract,
+the effective parameters and the exception settings. It does not cover the
+text of the profile `parameters`. The rules that follow apply:
+
+- A changed value gives a new configuration digest and a new revision.
+- A different order of an array gives a different effective value.
+- A profile that writes a default value has the same configuration digest as
+  a profile that does not write it.
+- A profile edit always changes the profile generation. Thus an edit gives a
+  new revision, also when the effective value does not change.
+- A change back to earlier values gives the earlier configuration digest, but
+  it does not give the earlier revision. Exception acceptances of the earlier
+  revision do not apply again.
+- A new bundle digest can have different defaults. A profile keeps the
+  effective values of its pinned digest. A change of the pin is an
+  administrator edit, and the policy-change preview shows the changed
+  effective values.
+
+**OSCAL control parameters.** The `set-parameters` of a baseline profile and
+the parameters of the resolved catalog are not policy parameters. The
+resolver does not read them. A policy parameter and an OSCAL parameter with
+the same name do not change each other
+([OSCAL control parameters and policy parameters](../policy-bundles.md#oscal-control-parameters-and-policy-parameters)).
+
+### Contract version 2
+
+Targeting `contractVersion` 2 adds the `baseline` of a contribution and the
+effective parameters of the generic parameter contract. `EnforcementRevision`
+includes the contract version. Thus an upgrade from a controller with
+contract version 1 gives each delivered contribution a new revision:
+
+- Each engine policy gets a new name. Delivery replaces the earlier policy as
+  for each other new revision (see **Replacement** in
+  [Ownership, readiness and transitions](#ownership-readiness-and-transitions)).
+- Exception acceptances of a contract version 1 revision do not apply to the
+  new revision. Application teams must request them again.
+- `CheckRevision` of a reporting-only check does not change for content
+  without named baselines.
+
+The owner accepted this change for the 0.7.0 transition. A rollback to a
+controller with contract version 1 also gives each contribution a new
+revision. Then the exception acceptances of contract version 2 do not apply.
+Konstapel does not support a rollback of the controller while a binding uses
+format v2 content.
 
 ### Ownership, readiness and transitions
 
@@ -876,6 +966,10 @@ one `EvidenceSubject` for each namespace UID × contribution. It carries:
   (the rendered name)
 - logical policy, mode, matched `resources` as `group/version/resource`
 - profile name, UID and generation, and bundle, configuration and source digests
+
+A subject does not record the baseline yet. Task 4.3 of
+`enable-independent-bundle-authoring` adds the baseline identity to the
+evidence.
 
 The rules:
 

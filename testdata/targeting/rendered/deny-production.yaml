@@ -12,7 +12,7 @@ metadata:
     compliance.erenius.io/profile: baseline
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-baseline
-    compliance.erenius.io/revision: sha256:85f642cf1d679315a9b8b8cdf5513f0cd4a7e9a4a070967156307674f85d1e99
+    compliance.erenius.io/revision: sha256:675f54bb2882a6fbab1e5be58404b89ad09e8e1c3397a5fb953fc117bdf9afdb
     compliance.erenius.io/source-digest: sha256:6f59a347fde2c56a0a8c68cecef2ae43b29c5543bdcebdb388e480f5a6dd688e
     kyverno.io/kubernetes-version: 1.30+
     kyverno.io/kyverno-version: 1.14.0
@@ -28,7 +28,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-deny-production
     compliance.erenius.io/policy-hash: ee99f03214bb69c15e4845c5af409ef4278477dc
-  name: konstapel-disallow-privileged-containers-b736bd509affc929
+  name: konstapel-disallow-privileged-containers-fcd7a8f4c386dd95
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true

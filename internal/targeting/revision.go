@@ -23,11 +23,17 @@ type EnforcementInput struct {
 	// it with an admission-maintained enforcement epoch, so reporting-only edits
 	// do not rotate policies or invalidate exceptions. Callers set this field;
 	// nothing else in the revision reads the binding generation.
-	BindingEpoch        int64
-	ProfileUID          types.UID
-	ProfileGeneration   int64
-	Policy              string
-	BundleDigest        string
+	BindingEpoch      int64
+	ProfileUID        types.UID
+	ProfileGeneration int64
+	Policy            string
+	BundleDigest      string
+	// Baseline is Contribution.Baseline (contract version 2): the named
+	// baseline that the profile selects, or empty for content without
+	// named baselines. A baseline edit also advances ProfileGeneration;
+	// Baseline makes the revision a function of the selection itself, so
+	// it can never stay the same for another baseline.
+	Baseline            string
 	ConfigurationDigest string
 	Mode                v1alpha1.EnforcementMode
 	NamespaceSelector   v1alpha1.NamespaceSelector
@@ -67,17 +73,22 @@ const CheckRevisionVersion = 1
 // is Audit by selection, and both are already behind the epoch. Namespace
 // membership is absent, as in EnforcementInput.
 type CheckInput struct {
-	Cluster             string
-	BindingUID          types.UID
-	BindingEpoch        int64
-	ProfileUID          types.UID
-	ProfileGeneration   int64
-	Provider            string
-	EvaluatorVersion    int
-	Kind                string
-	Policy              string
-	BundleName          string
-	BundleDigest        string
+	Cluster           string
+	BindingUID        types.UID
+	BindingEpoch      int64
+	ProfileUID        types.UID
+	ProfileGeneration int64
+	Provider          string
+	EvaluatorVersion  int
+	Kind              string
+	Policy            string
+	BundleName        string
+	BundleDigest      string
+	// Baseline is Contribution.Baseline. It is omitted when empty, so the
+	// CheckRevision of content without named baselines is the same as
+	// before the field existed and CheckRevisionVersion stays 1: no
+	// earlier input encodes like an input with a baseline.
+	Baseline            string `json:",omitempty"`
 	ConfigurationDigest string
 }
 
@@ -130,6 +141,26 @@ func ConfigurationDigest(p v1alpha1.ProfilePolicy) (string, error) {
 		Parameters any                        `json:"parameters"`
 		Exceptions v1alpha1.ExceptionSettings `json:"exceptions"`
 	}{params, ex}), nil
+}
+
+// EffectiveConfigurationDigest is the ConfigurationDigest of a policy with a
+// parameter schema under the generic parameter contract: it covers the
+// contract (the schema and defaulting semantics), the canonical effective
+// parameters (EffectiveParameters) and the normalized exception settings.
+// The effective value, not the profile's spelling of it, is the
+// configuration: a profile that writes out a default has the same digest as
+// one that omits it, and a changed default of newly pinned content changes
+// it. The digest is domain-separated from ConfigurationDigest.
+func EffectiveConfigurationDigest(contract string, effective json.RawMessage, ex v1alpha1.ExceptionSettings) string {
+	if ex.Eligibility == "" {
+		ex.Eligibility = v1alpha1.ExceptionsForbidden
+	}
+	return digest(struct {
+		Type       string                     `json:"type"`
+		Contract   string                     `json:"parameterContract"`
+		Parameters json.RawMessage            `json:"effectiveParameters"`
+		Exceptions v1alpha1.ExceptionSettings `json:"exceptions"`
+	}{"effective-configuration", contract, effective, ex})
 }
 
 // digest hashes the JSON encoding. encoding/json sorts map keys, so the

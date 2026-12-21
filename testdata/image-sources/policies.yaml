@@ -14,7 +14,7 @@ metadata:
     compliance.erenius.io/profile: images
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-images
-    compliance.erenius.io/revision: sha256:e57a4cecb9441120988116d73bdfab6ba50b3208fa992e092f0fd5ce082a90a4
+    compliance.erenius.io/revision: sha256:1deb9214854ac73e9b61b70e923759c7a54279fc1b1ad805bdaa6a78d5fd94bf
     compliance.erenius.io/source-digest: sha256:6ab722954bf7fb8f28d0f5f6e07eec347256d811d49f718990c028cec7dd2c9a
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
@@ -36,7 +36,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-images
     compliance.erenius.io/policy-hash: dcb49ad7efa916101eff83cac9cd4b2d4f08cef7
-  name: konstapel-require-image-digest-161df898f3e5ef0b
+  name: konstapel-require-image-digest-7af24f44a7a66e58
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
@@ -134,7 +134,7 @@ metadata:
     compliance.erenius.io/profile: images
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-images
-    compliance.erenius.io/revision: sha256:7ba25a3cd64aaf907b6d9e4bc5ce7da71efa395d964e63ced9333ff65a71ee0f
+    compliance.erenius.io/revision: sha256:36efd9e22ec254126d2b8f35f4c231a6a1e4ac0ea63e07228ba83cbd316e6bfa
     compliance.erenius.io/source-digest: sha256:89bc3b78b4fb5a20b1e0a8cf0ce5fae98daede307a824fedc205042a0f6e811c
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
@@ -159,7 +159,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-images
     compliance.erenius.io/policy-hash: 5b01d4998e8c5550b056a3801b1578fed950ad69
-  name: konstapel-restrict-image-registries-09b474832321e18d
+  name: konstapel-restrict-image-registries-367d945e8c40b589
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
@@ -259,7 +259,7 @@ metadata:
     compliance.erenius.io/profile: no-docker-hub
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-no-docker-hub
-    compliance.erenius.io/revision: sha256:44ea69cf3f419789280ea67689571d875eecd65d6af83dba358c16b8aaef8f88
+    compliance.erenius.io/revision: sha256:0583c64d4298499c3bbe9971755341fd517735d196fe3edfeea5ca516e55bd31
     compliance.erenius.io/source-digest: sha256:89bc3b78b4fb5a20b1e0a8cf0ce5fae98daede307a824fedc205042a0f6e811c
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
@@ -284,7 +284,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-no-docker-hub
     compliance.erenius.io/policy-hash: 5b01d4998e8c5550b056a3801b1578fed950ad69
-  name: konstapel-restrict-image-registries-e2c0ecda196cef59
+  name: konstapel-restrict-image-registries-5bbe931f070414d8
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
@@ -382,7 +382,7 @@ metadata:
     compliance.erenius.io/profile: digest-only
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-digest-only
-    compliance.erenius.io/revision: sha256:c5d762b0aac244b93ef1c67015376510e5e66ed80bf3a75459c057d2be628620
+    compliance.erenius.io/revision: sha256:66d949bd1581444412cf234a2a8c9de33f51a0b53d9a056bc35f8a42b63c1fae
     compliance.erenius.io/source-digest: sha256:6ab722954bf7fb8f28d0f5f6e07eec347256d811d49f718990c028cec7dd2c9a
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
@@ -404,7 +404,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-digest-only
     compliance.erenius.io/policy-hash: dcb49ad7efa916101eff83cac9cd4b2d4f08cef7
-  name: konstapel-require-image-digest-74dc048e12ae3d1e
+  name: konstapel-require-image-digest-7c7d9cba43895040
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
