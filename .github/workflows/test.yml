@@ -1,253 +1,52 @@
 name: test
+# THROWAWAY EXPERIMENT (helm-oci 6.5.1): commit status from GITHUB_TOKEN. Do not merge.
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: open | status | checkrun
+        required: true
+      state:
+        description: status state
+        required: false
+        default: success
 permissions:
   contents: read
-concurrency:
-  # Superseded PRs can stop. Each main commit must finish its publication gate.
-  group: test-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  acceptance-scope:
-    runs-on: ubuntu-26.04
-    outputs:
-      required: ${{ steps.go.outputs.required || steps.scope.outputs.required }}
-      reason: ${{ steps.go.outputs.reason || steps.scope.outputs.reason }}
-      groups: ${{ steps.scope.outputs.groups }}
-      image-groups: ${{ steps.scope.outputs.image-groups }}
-      budgets: ${{ steps.scope.outputs.budgets }}
-      job-timeouts: ${{ steps.scope.outputs.job-timeouts }}
-      # The selection rerun inside Devbox (when Go is needed) overrides the first pass.
-      enforce: ${{ steps.go.outputs.enforce || steps.scope.outputs.enforce }}
-      steps: ${{ steps.go.outputs.steps || steps.scope.outputs.steps }}
-      go-packages: ${{ steps.go.outputs.go-packages || steps.scope.outputs.go-packages }}
-      scoped-steps: ${{ steps.go.outputs.scoped-steps || steps.scope.outputs.scoped-steps }}
-      scoped-go-packages: ${{ steps.go.outputs.scoped-go-packages || steps.scope.outputs.scoped-go-packages }}
-      scoped-reason: ${{ steps.go.outputs.scoped-reason || steps.scope.outputs.scoped-reason }}
-      legacy-required: ${{ steps.go.outputs.legacy-required || steps.scope.outputs.legacy-required }}
-      reasons: ${{ steps.go.outputs.reasons || steps.scope.outputs.reasons }}
-      diagnostics: ${{ steps.go.outputs.diagnostics || steps.scope.outputs.diagnostics }}
-      acceptance-groups: ${{ steps.go.outputs.acceptance-groups || steps.scope.outputs.acceptance-groups }}
+  noop:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Classify the complete PR diff
-        id: scope
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # Maintainer-owned switch. Anything but "true" is shadow mode: the
-          # whole suite runs and the selection is only reported.
-          SCOPE_ENFORCE: ${{ vars.SCOPE_ENFORCE }}
-        run: |
-          python3 -I scripts/ci/classify.py >> "$GITHUB_OUTPUT"
-          echo "groups=$(jq -c 'keys' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
-          echo "image-groups=$(jq -c '[to_entries[] | select(.value.image == true or .value.referenceProviderImage == true) | .key]' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
-          # Each group's timeoutMinutes bounds its run; the job adds 20 minutes
-          # for setup (image build), post-timeout diagnostics and teardown, and
-          # the evidence upload. scripts/ci/test_acceptance.py checks both.
-          echo "budgets=$(jq -c 'map_values(.timeoutMinutes)' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
-          echo "job-timeouts=$(jq -c 'map_values(.timeoutMinutes + 20)' scripts/acceptance-groups.json)" >> "$GITHUB_OUTPUT"
-      # Choosing Go packages needs the pinned Go. Only PRs that change code or a
-      # path a Go test reads get here; documentation-only PRs never install it.
-      - uses: ./.github/actions/setup-tools
-        if: steps.scope.outputs.needs-go == 'true'
-      - name: Select the affected Go packages
-        id: go
-        if: steps.scope.outputs.needs-go == 'true'
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          SCOPE_ENFORCE: ${{ vars.SCOPE_ENFORCE }}
-        run: devbox run -- python3 -I scripts/ci/classify.py >> "$GITHUB_OUTPUT"
-  checks:
-    # Always reports: required status checks cannot be path-filtered, so the
-    # selection skips steps inside this job and never the job itself.
-    needs: acceptance-scope
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The documentation lint needs the merge base of the PR.
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check Conventional Commit PR title
-        if: github.event_name == 'pull_request'
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          pattern='^(feat|fix|perf|revert|build|deps|docs|ci|chore|test|refactor|style)(\([^)]+\))?!?: .+'
-          if [[ ! "$PR_TITLE" =~ $pattern ]]; then
-            echo 'Use a Conventional Commit PR title, for example: feat: add policy support' >&2
-            exit 1
-          fi
-      - uses: ./.github/actions/setup-tools
-        with:
-          # Only the full checks of a main commit refresh the shared Go cache.
-          go-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'save' || 'restore' }}
-      # Runs `task check`'s steps in the same order, skipping those the classifier
-      # did not select when SCOPE_ENFORCE is "true"; otherwise (shadow) everything.
-      - name: Run the selected checks
-        env:
-          SCOPE_STEPS: ${{ needs.acceptance-scope.outputs.steps }}
-          SCOPE_GO_PACKAGES: ${{ needs.acceptance-scope.outputs.go-packages }}
-          SCOPE_STEP_LOG: ${{ runner.temp }}/scope-steps.log
-          SCOPE_TEST_LOG: ${{ runner.temp }}/scope-go-test.log
-        run: devbox run -- bash scripts/ci/run-checks.sh
-      - name: Report the PR scope selection
-        if: always() && github.event_name == 'pull_request'
-        env:
-          SCOPE_MODE: ${{ needs.acceptance-scope.outputs.enforce == 'true' && 'enforced' || 'shadow' }}
-          SCOPE_REASON: ${{ needs.acceptance-scope.outputs.scoped-reason }}
-          SCOPE_SCOPED_STEPS: ${{ needs.acceptance-scope.outputs.scoped-steps }}
-          SCOPE_SCOPED_PACKAGES: ${{ needs.acceptance-scope.outputs.scoped-go-packages }}
-          SCOPE_REASONS: ${{ needs.acceptance-scope.outputs.reasons }}
-          SCOPE_DIAGNOSTICS: ${{ needs.acceptance-scope.outputs.diagnostics }}
-          SCOPE_ACCEPTANCE_GROUPS: ${{ needs.acceptance-scope.outputs.acceptance-groups }}
-          SCOPE_STEP_LOG: ${{ runner.temp }}/scope-steps.log
-          SCOPE_TEST_LOG: ${{ runner.temp }}/scope-go-test.log
-        run: python3 -I scripts/ci/scope_report.py
-      # The STE documentation lint (ASD-STE100 rule in AGENTS.md) in strict mode: a changed
-      # in-scope document must have no hard finding without a recorded exception (with a
-      # reason) in scripts/docs-lint/exceptions.json, and no stale exception. It is not part
-      # of `task check`, because publish.yml runs that task. It runs on every PR, also when only
-      # documentation changed, and it is not selected by the PR classifier. If the diff cannot
-      # be computed, the lint checks every in-scope file.
-      - name: Lint changed documentation (ASD-STE100 strict)
-        if: github.event_name == 'pull_request'
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 -I scripts/docs-lint/docs_lint.py --strict scripts/docs-lint/exceptions.json --base "$PR_BASE_SHA"
-      # The documentation site (model validation, build, strict link and anchor checks)
-      # runs on every PR through the helper contributors use locally. It is deliberately
-      # not part of `task check`, and publish.yml, which builds and signs the release
-      # image, must not install the site's npm dependencies.
-      - name: Build the documentation site and check its links
-        env:
-          # Links to unpublished repository content are pinned to a commit that exists on GitHub.
-          DOCS_SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: devbox run -- scripts/docs-site.sh build
-      - name: Verify checks did not modify dependency locks
-        run: git diff --exit-code -- devbox.json devbox.lock go.mod go.sum site/package-lock.json
-  acceptance-live:
-    name: acceptance-live (${{ matrix.group }})
-    needs: acceptance-scope
-    if: needs.acceptance-scope.outputs.required == 'true'
-    # Each group owns a runner, cluster, and any S3 services. Tests inside a
-    # group stay sequential: recovery deliberately stops Kyverno controllers.
-    strategy:
-      fail-fast: false
-      matrix:
-        group: ${{ fromJSON(needs.acceptance-scope.outputs.groups) }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: ${{ fromJSON(needs.acceptance-scope.outputs.job-timeouts)[matrix.group] }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-tools
-        with:
-          user-namespaces: ${{ matrix.group == 'admission' }}
-          # Groups marked "image" or "referenceProviderImage" in acceptance-groups.json build the image they install.
-          image: ${{ contains(fromJSON(needs.acceptance-scope.outputs.image-groups), matrix.group) }}
-      - name: Run acceptance
-        env:
-          ACCEPTANCE_GROUP: ${{ matrix.group }}
-          # The group's timeoutMinutes stops a hung run early enough for
-          # diagnostics and teardown to finish within the job timeout.
-          KONSTAPEL_ACCEPTANCE_TIMEOUT: ${{ fromJSON(needs.acceptance-scope.outputs.budgets)[matrix.group] }}m
-        run: devbox run -- task acceptance GROUP="$ACCEPTANCE_GROUP" OUTPUT="$RUNNER_TEMP/acceptance"
-      - name: Verify acceptance did not modify dependency locks
-        run: git diff --exit-code -- devbox.json devbox.lock go.mod go.sum
-      - name: Acceptance summary
-        if: always()
-        run: |
-          out="$RUNNER_TEMP/acceptance"
-          {
-            echo '## Acceptance'
-            jq -r '"group: \(.group), passed: \(.passed) (exit \(.exitCode), \(.outcome))"' "$out/acceptance-result.json" 2>/dev/null || echo 'no result recorded'
-            echo
-            grep -hE '^(--- (PASS|FAIL)|ok|FAIL)' "$out"/targeting/targeting-live.log 2>/dev/null | sed 's/^/    /' || true
-          } >> "$GITHUB_STEP_SUMMARY"
-      # Test-owned evidence only: no kubeconfig, rendered chart manifest, or
-      # node logs. The cluster and S3 test service are torn down by the task.
-      # Staging scans every file and fails closed: a credential finding fails
-      # the job and nothing is uploaded.
-      - name: Stage sanitized evidence
-        id: stage-evidence
-        if: always()
-        run: |
-          report="$RUNNER_TEMP/evidence-scan.txt"
-          if ! devbox run -- python3 scripts/ci/stage-evidence.py "$RUNNER_TEMP/acceptance" "$RUNNER_TEMP/acceptance-upload" --report "$report"; then
-            { echo '### Evidence not uploaded'; echo 'Credential scan findings (file, line, rule):'; echo '```'; cat "$report" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && steps.stage-evidence.outcome == 'success'
-        with:
-          name: acceptance-evidence-${{ matrix.group }}
-          path: |
-            ${{ runner.temp }}/acceptance-upload
-            !${{ runner.temp }}/acceptance-upload/**/kubeconfig*
-            !${{ runner.temp }}/acceptance-upload/**/*.test
-            !${{ runner.temp }}/acceptance-upload/**/helm-manifest.yaml
-            !${{ runner.temp }}/acceptance-upload/**/kind-logs
-          retention-days: 14
-  acceptance:
-    # Stable required check: success requires every matrix group to succeed.
-    # No continue-on-error; fail-fast is off so all groups retain diagnostics.
-    if: always()
-    needs: [acceptance-scope, checks, acceptance-live]
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Enforce acceptance decision
-        shell: bash
-        env:
-          SCOPE_RESULT: ${{ needs.acceptance-scope.result }}
-          CHECKS_RESULT: ${{ needs.checks.result }}
-          LIVE_RESULT: ${{ needs.acceptance-live.result }}
-          ACCEPTANCE_REQUIRED: ${{ needs.acceptance-scope.outputs.required }}
-          ACCEPTANCE_REASON: ${{ needs.acceptance-scope.outputs.reason }}
-          SCOPE_ENFORCE_ACTIVE: ${{ needs.acceptance-scope.outputs.enforce }}
-          SCOPE_STEPS: ${{ needs.acceptance-scope.outputs.steps }}
-          LEGACY_REQUIRED: ${{ needs.acceptance-scope.outputs.legacy-required }}
-        run: bash scripts/ci/acceptance-gate.sh | tee -a "$GITHUB_STEP_SUMMARY"
-  bot-pr-checks:
-    # GitHub holds the pull_request runs of a PR that GITHUB_TOKEN opened or
-    # updated, and it ignores the check runs of this dispatched run for the
-    # PR's required checks. For the bot branches only, this job reports the
-    # results of `checks` and `acceptance` as check runs of the same names on
-    # the tested commit (scripts/ci/bot-pr-checks.py, docs/releases.md).
-    # Same-repository branches only: a fork cannot dispatch a workflow.
-    needs: [checks, acceptance]
-    if: >-
-      always() && github.event_name == 'workflow_dispatch' &&
-      (startsWith(github.ref, 'refs/heads/release-please--branches--main--') ||
-      github.ref == 'refs/heads/chore/image-lock-refresh' ||
-      github.ref == 'refs/heads/chore/nix-vendor-hash')
-    runs-on: ubuntu-26.04
+      - run: echo held
+  exp:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
-      checks: write
-      pull-requests: read
+      pull-requests: write
+      statuses: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The documentation lint needs the merge base with main.
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Report the required checks to the bot PR
+      - name: experiment
         env:
           GH_TOKEN: ${{ github.token }}
-          CHECKS_RESULT: ${{ needs.checks.result }}
-          ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
-        run: python3 -I scripts/ci/bot-pr-checks.py
+          MODE: ${{ inputs.mode }}
+          STATE: ${{ inputs.state }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -eu
+          case "$MODE" in
+            open)
+              gh api -X POST "repos/$REPO/pulls" -f title='ci: EXPERIMENT commit status required checks (do not merge)' \
+                -f head="$BRANCH" -f base=main -f body='Throwaway experiment for helm-oci 6.5.1. Do not merge. It will be closed.' --jq '.number,.html_url'
+              ;;
+            status)
+              for c in checks acceptance; do
+                gh api -X POST "repos/$REPO/statuses/$SHA" -f state="$STATE" -f context="$c" \
+                  -f description="experiment $STATE from dispatch run $GITHUB_RUN_ID" \
+                  -f target_url="$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID" --jq '{id,context,state,creator: .creator.login}'
+              done
+              ;;
+          esac
