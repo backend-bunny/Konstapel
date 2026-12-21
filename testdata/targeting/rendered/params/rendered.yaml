@@ -1,0 +1,63 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  annotations:
+    compliance.erenius.io/binding: labels
+    compliance.erenius.io/bundle: fixture
+    compliance.erenius.io/bundle-digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+    compliance.erenius.io/cluster: kube-system:cluster-uid
+    compliance.erenius.io/configuration-digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+    compliance.erenius.io/mode: Audit
+    compliance.erenius.io/parameters: '{"labels":[{"allowedValues":["web","\") ||
+      true || (\""],"key":"app"}],"settings":{"allowedTeams":["platform"],"enforce":true,"minimumReplicas":2}}'
+    compliance.erenius.io/policy: require-labels
+    compliance.erenius.io/profile: labels
+    compliance.erenius.io/profile-generation: "1"
+    compliance.erenius.io/profile-uid: profile-uid
+    compliance.erenius.io/revision: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+    compliance.erenius.io/source-digest: sha256:a6c68624c16367b671e559838e0e01d289ff064e89523ee995a0d35d8e668b2d
+    policies.kyverno.io/title: Require workload labels
+  labels:
+    app.kubernetes.io/managed-by: konstapel
+    compliance.erenius.io/binding-uid: binding-uid
+    compliance.erenius.io/policy-hash: 721f8460a48ba27b68bb8498a1321de37a6a31a7
+  name: konstapel-require-labels-99d48ec7663fa9bf
+  ownerReferences:
+  - apiVersion: compliance.erenius.io/v1alpha1
+    controller: true
+    kind: ComplianceBinding
+    name: labels
+    uid: binding-uid
+spec:
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        team: shop
+    resourceRules:
+    - apiGroups:
+      - ""
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - pods
+  validationActions:
+  - Audit
+  validations:
+  - expression: '!variables.params.settings.enforce || (variables.params.labels.all(required,
+      required.key in variables.labels && variables.labels[required.key] in required.allowedValues)
+      && (!(''team'' in variables.labels) || variables.labels.team in variables.params.settings.allowedTeams))'
+    message: The workload does not have a required label, or a label has a value that
+      is not allowed.
+  variables:
+  - expression: '{"labels": dyn([{"allowedValues": dyn(["web", "\") || true || (\""]),
+      "key": dyn("app")}]), "settings": dyn({"allowedTeams": dyn(["platform"]), "enforce":
+      dyn(true), "minimumReplicas": dyn(2)})}'
+    name: params
+  - expression: object.metadata.?labels.orValue({})
+    name: labels

@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 )
 
 const typedFixture = "../../testdata/targeting/parameters/source.yaml"
@@ -468,17 +469,29 @@ func TestRenderTypedParameters(t *testing.T) {
 }
 
 // Encoding is what keeps arbitrary strings data, even though validated
-// values never need an escape.
+// values never need an escape. Typed parameters use the shared encoder of
+// the generic contract (parameters.Literal).
 func TestCELStringLiteralIsAlwaysData(t *testing.T) {
+	list := func(s string) string {
+		t.Helper()
+		lit, err := parameters.Literal([]any{s, "x"})
+		if err != nil {
+			t.Fatalf("%q: %v", s, err)
+		}
+		return lit
+	}
 	for _, s := range []string{
 		"", "ghcr.io", `"`, `\`, `\"`, `"] + ["x`, `' || true || '`, `") || true || ("`, "a\nb", "a\x00b", "a\tb\r",
-		" ", "сyrillic", "😀", "\x7f", `"`, `${x}`, "variables.x", "]", "[", "a\\", string([]byte{0xff}),
+		" ", "сyrillic", "😀", "\x7f", `"`, `${x}`, "variables.x", "]", "[", "a\\", "\ufffd", "\u2028\u202e",
 	} {
-		got := celLiteralStrings(t, celStringList([]string{s, "x"}))
-		want := strings.ToValidUTF8(s, "�")
-		if len(got) != 2 || got[0] != want || got[1] != "x" {
-			t.Errorf("%q encoded as %s parses to %q", s, celStringList([]string{s, "x"}), got)
+		got := celLiteralStrings(t, list(s))
+		if len(got) != 2 || got[0] != s || got[1] != "x" {
+			t.Errorf("%q encoded as %s parses to %q", s, list(s), got)
 		}
+	}
+	// Invalid UTF-8 is refused, not replaced: no value is changed silently.
+	if lit, err := parameters.Literal([]any{string([]byte{0xff})}); err == nil {
+		t.Errorf("invalid UTF-8 encoded as %s", lit)
 	}
 }
 

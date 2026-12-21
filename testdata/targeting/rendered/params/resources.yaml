@@ -1,0 +1,25 @@
+# Pods for the generic parameter render (kyverno-test.yaml).
+apiVersion: v1
+kind: Pod
+metadata: {name: allowed, namespace: shop, labels: {app: web}}
+spec: {containers: [{name: c, image: registry.example/app:1}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: allowed-default-team, namespace: shop, labels: {app: web, team: platform}}
+spec: {containers: [{name: c, image: registry.example/app:1}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: other-value, namespace: shop, labels: {app: other}}
+spec: {containers: [{name: c, image: registry.example/app:1}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: missing-label, namespace: shop, labels: {tier: web}}
+spec: {containers: [{name: c, image: registry.example/app:1}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: team-not-in-default, namespace: shop, labels: {app: web, team: payments}}
+spec: {containers: [{name: c, image: registry.example/app:1}]}

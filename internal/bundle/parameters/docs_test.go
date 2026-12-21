@@ -1,9 +1,12 @@
 package parameters
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 )
 
 // docSection returns the "Parameter contract v1" section of the bundle guide.
@@ -69,6 +72,7 @@ func TestDocumentedContract(t *testing.T) {
 		"| Pattern | 512 bytes and 1024 compiled RE2 instructions |",
 		"| JSON nesting of a schema document | 32 levels |",
 		"| Problems in one error | 16 |",
+		"| CEL literal of the parameters | 100000 characters |",
 	} {
 		if !strings.Contains(sec, row) {
 			t.Errorf("limits table lacks %q", row)
@@ -76,7 +80,8 @@ func TestDocumentedContract(t *testing.T) {
 	}
 	if MaxSchemaBytes != 65536 || MaxParameterBytes != 65536 || MaxDepth != 8 || MaxProperties != 128 ||
 		MaxItems != 256 || MaxStringBytes != 4096 || MaxSchemaNodes != 4096 || MaxPatternBytes != 512 ||
-		MaxPatternInstructions != 1024 || maxSchemaDocumentDepth != 32 || MaxIssues != 16 || MaxDefinitionName != 64 {
+		MaxPatternInstructions != 1024 || maxSchemaDocumentDepth != 32 || MaxIssues != 16 || MaxDefinitionName != 64 ||
+		MaxLiteralBytes != 100000 {
 		t.Fatal("a limit changed: update the documentation and the contract version")
 	}
 
@@ -112,6 +117,9 @@ func TestDocumentedContract(t *testing.T) {
 		schemaErr(obj(`"replicas":{"type":"integer","minimum":1,"default":0}`)),
 		schemaErr(obj(`"names":{"type":"array","items":{"type":"string","default":"x"}}`)),
 		tooLargeErr(t),
+		renderErr(t, `{"apiVersion":"policies.kyverno.io/v1","kind":"ValidatingPolicy","spec":{"variables":[{"name":"labels","expression":"{}"}]}}`, true),
+		renderErr(t, `{"apiVersion":"policies.kyverno.io/v1","kind":"ValidatingPolicy","spec":{"variables":[{"name":"params","expression":"{}"}]}}`, false),
+		literalTooLarge.Error(),
 	}
 	var documented []string
 	for _, b := range fenced(sec, "text") {
@@ -180,5 +188,68 @@ func TestDocumentedDefaults(t *testing.T) {
 	}
 	if rows != 3 {
 		t.Fatalf("want 3 default examples, got %d", rows)
+	}
+}
+
+// renderErr returns the CheckPolicy error of a policy document.
+func renderErr(t *testing.T, doc string, parameterized bool) string {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(doc), &m); err != nil {
+		t.Fatal(err)
+	}
+	err := CheckPolicy(m, parameterized)
+	if err == nil {
+		t.Fatalf("%s passed", doc)
+	}
+	return err.Error()
+}
+
+// TestDocumentedRendering keeps the single-object convention of the bundle
+// guide equal to the implementation: the example variables pass the check,
+// and the documented literal is the literal of the first default example.
+func TestDocumentedRendering(t *testing.T) {
+	sec := docSection(t)
+	start := strings.Index(sec, "\n### Rendering in a policy\n")
+	if start < 0 {
+		t.Fatal("the guide has no Rendering in a policy section")
+	}
+	sec = sec[start+1:]
+	sec = sec[:strings.Index(sec, "\n### ")]
+
+	yamls := fenced(sec, "yaml")
+	if len(yamls) != 1 {
+		t.Fatalf("want one yaml block, got %d", len(yamls))
+	}
+	var policy map[string]any
+	if err := yaml.Unmarshal([]byte("apiVersion: policies.kyverno.io/v1\nkind: ValidatingPolicy\n"+yamls[0]), &policy); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckPolicy(policy, true); err != nil {
+		t.Errorf("the documented policy: %v", err)
+	}
+	if vars := policy["spec"].(map[string]any)["variables"].([]any); vars[0].(map[string]any)["name"] != ParamsVariable {
+		t.Error("the documented params entry is not first")
+	}
+
+	cels := fenced(sec, "cel")
+	if len(cels) != 1 {
+		t.Fatalf("want one cel block, got %d", len(cels))
+	}
+	example := mustCompile(t, fenced(docSection(t), "json")[0])
+	eff, _, err := example.EffectiveJSON([]byte(`{"labels":[{"key":"app","allowedValues":["web"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lit, err := Literal(eff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSuffix(cels[0], "\n"); got != lit {
+		t.Errorf("documented literal\n%s\nimplementation\n%s", got, lit)
+	}
+	// The documented literal is for the first row of the Defaults table.
+	if !strings.Contains(docSection(t), "| `{\"labels\":[{\"key\":\"app\",\"allowedValues\":[\"web\"]}]}` |") {
+		t.Error("the first default example changed: update the documented literal")
 	}
 }

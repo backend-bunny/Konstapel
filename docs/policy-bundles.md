@@ -119,10 +119,10 @@ official one. It differs only in who publishes and signs it.
 > **Status.** Planned. The `enable-independent-bundle-authoring` change
 > allocates the new versions in this table. Konstapel implements the strict
 > parsers of the descriptor format v2 and the source definition. It also
-> implements the schema subset of the parameter contract
-> ([Parameter contract v1](#parameter-contract-v1)) and the dependency lock
-> ([OSCAL import lock](#oscal-import-lock)). No release reads or writes a new
-> format.
+> implements the schema subset, the defaults and the rendering of the
+> parameter contract ([Parameter contract v1](#parameter-contract-v1)) and
+> the dependency lock ([OSCAL import lock](#oscal-import-lock)). No release
+> reads or writes a new format.
 
 > **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
 > in a provisional shape.
@@ -192,10 +192,12 @@ released version.
 ## Parameter contract v1
 
 > **Status.** Partial. Konstapel implements the schema subset, the limits,
-> the defaults and the canonical values of `konstapel.policy.parameters/v1`
-> in `internal/bundle/parameters` (tasks 2.1 and 2.2). Content validation
-> uses them for a format v2 descriptor. Planned: the `variables.params`
-> rendering (task 2.3). No release reads or writes this contract.
+> the defaults, the canonical values and the `variables.params` rendering of
+> `konstapel.policy.parameters/v1` in `internal/bundle/parameters` (tasks 2.1
+> to 2.3). Content validation and the controller use them for a format v2
+> bundle. Planned: the runtime reads a format v2 descriptor (task 3.2), and
+> the resolver calculates the effective parameters of a profile (task 3.3).
+> No release reads or writes this contract.
 
 A bundle declares the parameters of a policy in a JSON Schema document. The
 contract accepts only a closed subset of JSON Schema 2020-12. A schema that
@@ -391,6 +393,99 @@ Konstapel does not change the case of a value. Konstapel does not replace an
 alias with a different name. Konstapel does not remove duplicate items. Use
 `uniqueItems` to refuse duplicate items.
 
+### Rendering in a policy
+
+A policy uses one object for all its parameters. This is the single-object
+convention. These rules apply:
+
+- A policy with a parameter schema declares exactly one `spec.variables`
+  entry with the name `params`. The entry has only a `name` and an
+  `expression`. Write the expression `"{}"`. Konstapel replaces it.
+- The policy reads its parameters from `variables.params`. For example,
+  `variables.params.settings.enforce` is the `enforce` member of the
+  `settings` object.
+- Put the `params` entry first in `spec.variables`. Then the other
+  variables can use it.
+- Konstapel reserves the name `params`. A policy without a parameter schema must
+  not declare a variable with this name.
+- A policy under this contract must not have the annotation
+  `compliance.erenius.io/parameter-types` or
+  `compliance.erenius.io/parameters`. These annotations are for the typed
+  parameters of format v1 content.
+- Only a `policies.kyverno.io/v1` `ValidatingPolicy` can have parameters.
+
+```yaml
+spec:
+  variables:
+    - name: params
+      expression: "{}"
+    - name: labels
+      expression: "object.metadata.?labels.orValue({})"
+  validations:
+    - expression: >-
+        variables.params.labels.all(required,
+        required.key in variables.labels &&
+        variables.labels[required.key] in required.allowedValues)
+      message: A required label is missing, or its value is not allowed.
+```
+
+Konstapel writes the effective parameters as a CEL literal in the expression
+of `params`. It does not change a different part of the policy, but it sets
+the fields that it owns. It sets these fields after it writes the
+parameters. Thus a parameter value cannot change the name, the labels, the
+Konstapel annotations, the owner, the validation action, the background
+evaluation or the namespace selector. The annotation
+`compliance.erenius.io/parameters` of the rendered policy records the
+canonical JSON of the effective parameters.
+
+The literal is data. Konstapel does not put a parameter value into CEL source
+text. These rules apply:
+
+- An object becomes a CEL map. Konstapel puts each member value in
+  `dyn(...)`. Kyverno refuses a map literal with values of different types.
+  The `dyn` conversion gives all the values one type. The members are in the
+  order of the canonical JSON.
+- An array becomes a CEL list. The items stay in their order. Duplicate items
+  stay.
+- A string becomes a CEL string literal in double quotes. Konstapel writes a
+  backslash before `"` and `\`. Each character that is not printable ASCII
+  becomes a `\u` or `\U` escape. Thus the literal contains only printable
+  ASCII.
+- An integer becomes a CEL `int`. `true` and `false` stay the same.
+
+The first example in [Defaults](#defaults) gives this literal:
+
+```cel
+{"labels": dyn([{"allowedValues": dyn(["web"]), "key": dyn("app")}]), "settings": dyn({"allowedTeams": dyn(["platform"]), "enforce": dyn(true), "minimumReplicas": dyn(2)})}
+```
+
+The CEL parser of Kyverno accepts at most 100000 characters in one
+expression. Konstapel refuses parameters with a longer literal. Escapes and
+`dyn` make the literal longer than the canonical JSON. Thus effective
+parameters near the limit of 65536 bytes can fail. For example, an array of
+256 strings with 120 `é` characters each fails.
+
+The rendering errors that follow are examples. Each example shows the error
+first and then the correction.
+
+```text
+reserved variable: the policy declares a parameter schema but no spec.variables entry named "params"; add the entry {name: params, expression: "{}"} and read the parameters from variables.params
+```
+
+Add the `params` entry to `spec.variables`.
+
+```text
+reserved variable: spec.variables[0] is named "params", which is reserved for parameters, but the policy declares no parameter schema: rename the variable, or declare a schema
+```
+
+Give the variable a different name, or declare a parameter schema.
+
+```text
+CEL literal too large: the CEL literal of the parameters is more than 100000 characters, the limit of the pinned Kyverno CEL parser for one expression; supply smaller parameters
+```
+
+Supply fewer items or shorter strings.
+
 ### Limits
 
 | Limit | Value |
@@ -405,6 +500,7 @@ alias with a different name. Konstapel does not remove duplicate items. Use
 | Pattern | 512 bytes and 1024 compiled RE2 instructions |
 | JSON nesting of a schema document | 32 levels |
 | Problems in one error | 16 |
+| CEL literal of the parameters | 100000 characters |
 
 A schema can make a limit smaller with `maxItems`, `maxLength`, `minimum` or
 `maximum`. A schema cannot make a limit larger. The 65536-byte limit also
