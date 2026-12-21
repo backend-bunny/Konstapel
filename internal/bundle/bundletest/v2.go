@@ -45,6 +45,9 @@ type V2Options struct {
 	// before the inventory is computed, so a test can build valid archives
 	// with invalid baselines.
 	Mutate func(files map[string][]byte, d *bundle.Descriptor)
+	// Roles gives the inventory roles of files that Mutate adds. A file
+	// without a role is a test file.
+	Roles map[string]string
 }
 
 const v2Provider = "konstapel-kyverno"
@@ -273,6 +276,9 @@ func V2(o V2Options) (*bundle.Archive, error) {
 	d.Files = nil
 	for _, p := range slices.Sorted(maps.Keys(files)) {
 		role, ok := roles[p]
+		if !ok {
+			role, ok = o.Roles[p]
+		}
 		if !ok {
 			role = bundle.RoleTest
 		}

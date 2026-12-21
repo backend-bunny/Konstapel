@@ -397,7 +397,8 @@ func TestServiceCommandsReachTheirStartup(t *testing.T) {
 // program (enable-independent-bundle-authoring task 1.3).
 var authoringPackages = []string{module + "/internal/authorcmd", module + "/internal/bundle/scaffold", module + "/internal/bundle/importlock", module + "/internal/bundle/fixtures",
 	module + "/internal/bundle/baseline", module + "/internal/bundle/oscalresolve", module + "/internal/bundle/projectbuild",
-	module + "/internal/bundle/publish"}
+	module + "/internal/bundle/publish",
+	module + "/internal/bundle/profilegen"}
 
 // TestServiceBuildHasNoAuthoring: the image build links no bundle
 // authoring package, and the executable built as the image builds it

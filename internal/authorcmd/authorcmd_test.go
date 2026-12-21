@@ -28,7 +28,7 @@ func TestBundleUsage(t *testing.T) {
 		{nil, 1, "", "Usage: konstapel bundle <command>"},
 		{[]string{"-h"}, 0, "init      create a bundle project", ""},
 		{[]string{"help"}, 0, "Usage: konstapel bundle <command>", ""},
-		{[]string{"profile"}, 1, "", `konstapel bundle: unknown command "profile"`},
+		{[]string{"sign"}, 1, "", `konstapel bundle: unknown command "sign"`},
 		{[]string{"init", "-h"}, 0, "-repository", ""},
 		{[]string{"init", "--bogus"}, 1, "", "flag provided but not defined: -bogus"},
 		{[]string{"init", "--repository", repo}, 1, "", "name exactly one project directory"},

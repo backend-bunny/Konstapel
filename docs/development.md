@@ -264,7 +264,7 @@ The first argument selects the command:
 | `version` or `--version` | The version on standard output, exit status 0 |
 | `preview`, `evidence`, `replay` or `status` | The user command. Its help flag `-h` keeps its output stream and exit status. For example, `replay -h` exits with status 1. |
 | A service or prototype command | Only `konstapel`. The command of `internal/servicecmd`. |
-| `bundle` | Only `konstapel`. The bundle authoring commands of `internal/authorcmd`: `bundle init`, `bundle lock`, `bundle validate`, `bundle test`, `bundle build` and `bundle push`. See [Bundle projects](policy-bundles.md#bundle-projects). |
+| `bundle` | Only `konstapel`. The bundle authoring commands of `internal/authorcmd`: `bundle init`, `bundle lock`, `bundle validate`, `bundle test`, `bundle build`, `bundle push` and `bundle profile`. See [Bundle projects](policy-bundles.md#bundle-projects) and [Generate a profile](policy-bundles.md#generate-a-profile). |
 | `completion bash` or `completion zsh` | Only `konstapel`. The completion script on standard output, exit status 0. See [Shell completion](policy-preview.md#shell-completion). |
 | Other argument | The text `unknown command` and the root help on standard error, exit status 1 |
 

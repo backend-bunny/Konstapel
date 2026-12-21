@@ -44,6 +44,7 @@ Commands:
   test      render the checks and test them with the Kyverno CLI
   build     build the bundle from the clean Git commit as an OCI layout
   push      push a built bundle to a registry (no signature)
+  profile   generate a ComplianceProfile proposal for a built bundle
 
 Run "konstapel bundle <command> -h" for the flags of a command.
 `
@@ -125,6 +126,8 @@ func Bundle(ctx context.Context, env usercmd.Env, args []string) int {
 		return buildCmd(ctx, env, args[1:])
 	case "push":
 		return pushCmd(ctx, env, args[1:])
+	case "profile":
+		return profileCmd(env, args[1:])
 	}
 	fmt.Fprintf(env.Stderr, "konstapel bundle: unknown command %q\n\n%s", args[0], bundleUsage)
 	return 1

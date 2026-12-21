@@ -26,6 +26,7 @@ var authoringPackages = []string{
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve",
 	"github.com/backend-bunny/Konstapel/internal/bundle/projectbuild",
 	"github.com/backend-bunny/Konstapel/internal/bundle/publish",
+	"github.com/backend-bunny/Konstapel/internal/bundle/profilegen",
 }
 
 // TestPluginHasNoAuthoringPackages: the dependency closure of the plugin
@@ -103,6 +104,10 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 			if v := e.run(t, inv.argv("bundle", "push", "--repository", "registry.example.com/acme/labels", "acme-out")); v.code != 1 || !strings.Contains(v.stderr, "Nothing was pushed.") {
 				t.Errorf("standalone bundle push: %+v", v)
 			}
+			// profile runs and refuses a missing layout.
+			if v := e.run(t, inv.argv("bundle", "profile", "--digest", "sha256:"+strings.Repeat("a", 64), "--baseline", "custom", "acme-out")); v.code != 1 || !strings.Contains(v.stderr, "No profile was generated.") {
+				t.Errorf("standalone bundle profile: %+v", v)
+			}
 			continue
 		}
 		if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, `kubectl konstapel: unknown command "bundle"`) {
@@ -116,12 +121,13 @@ func TestPluginExposesNoAuthoringCommands(t *testing.T) {
 		for _, args := range [][]string{{"bundle", "lock", "acme-standalone"}, {"bundle", "lock", "--refresh", "acme-standalone"},
 			{"bundle", "validate", "acme-standalone"}, {"bundle", "test", "acme-standalone"},
 			{"bundle", "build", "--out", "acme-out", "acme-standalone"},
-			{"bundle", "push", "--repository", "registry.example.com/acme/labels", "acme-out"}} {
+			{"bundle", "push", "--repository", "registry.example.com/acme/labels", "acme-out"},
+			{"bundle", "profile", "--digest", "sha256:" + strings.Repeat("a", 64), "--baseline", "custom", "--out", "acme-profile.yaml", "acme-out"}} {
 			if l := e.run(t, inv.argv(args...)); l.code != 1 || l.stdout != "" || !strings.Contains(l.stderr, `kubectl konstapel: unknown command "bundle"`) {
 				t.Errorf("%s %q: %+v", inv.name, args, l)
 			}
 		}
-		for _, f := range []string{"acme-standalone/bundle.lock", "acme-standalone/test-result.json", "acme-out"} {
+		for _, f := range []string{"acme-standalone/bundle.lock", "acme-standalone/test-result.json", "acme-out", "acme-profile.yaml"} {
 			if _, err := os.Stat(filepath.FromSlash(f)); !os.IsNotExist(err) {
 				t.Errorf("%s bundle commands created %s: %v", inv.name, f, err)
 			}

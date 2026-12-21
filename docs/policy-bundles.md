@@ -1068,7 +1068,8 @@ does not change the cluster. Use the steps of
   `bundle.yaml`.
 
 A profile then pins the manifest digest that the push showed. The
-limitation of the previous section applies.
+limitation of the previous section applies. To write the profile, refer to
+[Generate a profile](#generate-a-profile).
 
 ### Verification of the push function
 
@@ -1113,6 +1114,133 @@ they do not have the `bundle push` command or `internal/bundle/publish`.
 
 Not verified: a real registry product, a signature of a pushed format v2
 bundle, and the acceptance of this bundle in a cluster (task 7.1).
+
+## Generate a profile
+
+> **Status.** Partial. Task 3.4 of `enable-independent-bundle-authoring`
+> adds `konstapel bundle profile` to the standalone `konstapel` program.
+> The command reads only a local OCI image layout. It does not read a
+> pushed bundle from a registry. No release contains this command.
+
+`konstapel bundle profile` writes a ComplianceProfile proposal for a built
+bundle. The proposal is a YAML file for review. The command uses no cluster
+and no network. It does not apply the profile, and it does not write a
+ComplianceBinding.
+
+Do these steps:
+
+1. Build the bundle (refer to [Build a bundle](#build-a-bundle)). Record
+   the manifest digest. A push of this layout shows the same digest.
+2. Write the parameter values of the checks into a values file:
+
+   ```yaml
+   require-labels:
+     labels:
+       - key: team
+   ```
+
+3. Generate the proposal:
+
+   ```sh
+   konstapel bundle profile --digest sha256:<digest> --baseline custom \
+     --values values.yaml --out acme-labels-custom.yaml /tmp/acme-labels-0.1.0
+   ```
+
+4. Examine the proposal. Then apply it (refer to
+   [Apply a reviewed profile](#apply-a-reviewed-profile)).
+
+| Flag | Meaning |
+| --- | --- |
+| `--digest` | Necessary. The manifest digest of the layout. The proposal pins it in `spec.bundle.digest`. A different digest stops the command. |
+| `--baseline` | Necessary. One named baseline of the bundle. The proposal records it in `spec.baseline`. |
+| `--policy` | Optional. Select only this check. You can use the flag more than one time. |
+| `--values` | Optional. A YAML or JSON file with one object of parameter values for each selected check. |
+| `--name` | Optional. The `metadata.name` of the profile. The default is `<bundle>-<baseline>`. |
+| `--out` | Optional. A new file for the proposal. The command does not replace a file. The default is standard output. |
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The command wrote the proposal. |
+| 1 | A flag is incorrect, or the command did not write a proposal. The message then shows `No profile was generated.`. |
+
+### Contents of a proposal
+
+The command verifies the layout before it reads it. It uses the
+verification of the content cache: the OCI layout, the inventory, the
+content validation and the named baselines. Then it writes these items:
+
+- `spec.bundle.name` is the bundle name, and `spec.bundle.digest` is the
+  manifest digest.
+- `spec.baseline` is the baseline of `--baseline`. Konstapel does not
+  select a baseline for you.
+- `spec.policies` lists each selected check by name. Without `--policy`,
+  the command selects each check that the baseline maps. With `--policy`,
+  it selects only the named checks.
+- Each check with a parameter schema gets its effective values in
+  `parameters`. The effective values are the supplied values and the
+  defaults of the schema (refer to [Defaults](#defaults)). The controller
+  uses the same function. Thus the written defaults give the same
+  configuration as the supplied values alone.
+- The exception eligibility of each check is `Forbidden`. Change it in the
+  review if necessary.
+
+The proposal has no selector for all checks. A later bundle version can map
+more checks. A profile that pins the later digest still selects only the
+listed checks. Generate a new proposal to select the new checks.
+
+The summary names the checks that the baseline maps and that you did not
+select. It also names the checks that the baseline does not map. A profile
+with this baseline cannot select those checks.
+
+### Problems that stop the command
+
+The command writes no proposal for these problems. It reports all of them
+together:
+
+- A required value without a default is not supplied. The message names the
+  check and the path of the value. The command does not write a registry, a
+  credential, a permission or other value for you.
+- A value does not agree with the schema. The message names the path.
+- An unknown baseline. The message names the baselines of the bundle.
+- A selected check that the bundle does not have, or that the baseline does
+  not map. Also a check that you select two times.
+- Values for a check that you do not select, or for a check without a
+  parameter schema.
+- A check that a binding cannot apply to namespaces, for example a check of
+  cluster-scoped resources.
+- A layout that fails the verification, a format v1 layout, or a layout
+  with a different manifest digest.
+
+### Apply a reviewed profile
+
+The proposal is only a profile. The mode and the namespaces are settings of
+a ComplianceBinding, and the command does not write them. Do these steps:
+
+1. Examine the proposal: the digest, the baseline, the checks, the values
+   and the exception eligibility.
+2. Apply the profile: `kubectl apply -f acme-labels-custom.yaml`.
+3. Make sure that the profile reports `Resolved=True`.
+4. Write a ComplianceBinding separately. Set `spec.profileRef`,
+   `spec.namespaceSelector` and `spec.mode` (`Audit` or `Deny`). Refer to
+   [Targeting API](integration/targeting-api.md).
+5. Apply the binding. Make sure that the binding reports `Resolved=True`.
+
+To examine the effect before you apply it, use the policy-change preview
+(refer to [Policy preview](policy-preview.md)).
+
+These tests show the profile generation without a cluster:
+
+- `internal/bundle/profilegen/profilegen_test.go`: the default selection
+  and its effective values, and the same result in the targeting resolver.
+  Also a subset, a baseline that does not map a check, required values
+  without a default and invalid values. Also no expansion after an upgrade
+  to a bundle with more checks, refused layouts, and no client or network
+  import.
+- `internal/authorcmd/profile_test.go`: the command output, a new output
+  file, no request to the cluster of `KUBECONFIG` or of the in-cluster
+  environment, and no changed file.
+- `internal/authorcmd/build_test.go`: a proposal from a real build of the
+  scaffold project.
 
 ## Parameter contract v1
 

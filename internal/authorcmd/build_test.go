@@ -114,6 +114,23 @@ func TestBuild(t *testing.T) {
 		t.Errorf("record %+v", v.Record)
 	}
 
+	// Profile generation from the built layout (task 3.4): the scaffold's
+	// "labels" is required and has no default, so it must be supplied.
+	layoutDir := filepath.Join(work, "out")
+	code, out, errOut = run("profile", "--digest", v.ManifestDigest, "--baseline", "custom", layoutDir)
+	if code != 1 || out != "" || !strings.Contains(errOut, `required property "labels" is missing`) {
+		t.Errorf("profile without values: exit %d stdout %q stderr %q", code, out, errOut)
+	}
+	values := filepath.Join(work, "values.yaml")
+	if err := os.WriteFile(values, []byte("require-labels:\n  labels:\n    - key: team\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut = run("profile", "--digest", v.ManifestDigest, "--baseline", "custom", "--values", values, layoutDir)
+	if code != 0 || !strings.Contains(out, "baseline: custom\n") || !strings.Contains(out, "digest: "+v.ManifestDigest+"\n") ||
+		!strings.Contains(out, "- allowedValues: []\n        key: team\n") {
+		t.Errorf("profile: exit %d stdout %q stderr %q", code, out, errOut)
+	}
+
 	code, _, errOut = run("build", "--out", filepath.Join(work, "out"))
 	if code != 1 || !strings.Contains(errOut, "exists") {
 		t.Errorf("existing output: exit %d stderr %q", code, errOut)
