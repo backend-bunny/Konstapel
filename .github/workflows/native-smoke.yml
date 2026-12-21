@@ -2,7 +2,9 @@ name: native-smoke
 # Task 3.3 of the add-kubectl-plugin change. One Linux job builds the four
 # native archives and a frozen replay package with the pinned tools. Then each
 # target installs its own archive on a runner of its own platform and runs
-# scripts/native-smoke.sh check, which needs no development tools.
+# scripts/native-smoke.sh check, which needs no development tools. The check
+# also runs the offline bundle authoring workflow with the external tools that
+# the authoring documentation tells a user to install.
 # The build job also runs the release rehearsal on the real archives
 # (add-kubectl-plugin 4.1). This workflow uses no secrets and publishes nothing.
 on:
@@ -88,5 +90,17 @@ jobs:
           os=$(uname -s | tr '[:upper:]' '[:lower:]')
           case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
           test "$os/$arch" = "$TARGET" || { echo "runner is $os/$arch, not $TARGET" >&2; exit 1; }
+      # The external bundle authoring tools (enable-independent-bundle-authoring
+      # 5.4), installed as docs/policy-bundles.md describes: a Java runtime
+      # for the OSCAL CLI, and the pinned Kyverno CLI and OSCAL CLI archives,
+      # each checked against its SHA-256. Only this step downloads.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install the authoring tools
+        run: scripts/native-smoke.sh tools "$RUNNER_TEMP/tools"
       - name: Install, relocate and run the archive
-        run: scripts/native-smoke.sh check "$RUNNER_TEMP/smoke/archives" "$RUNNER_TEMP/smoke/package"
+        run: |
+          export KONSTAPEL_SMOKE_TOOL_PATH="$RUNNER_TEMP/tools/bin:$JAVA_HOME/bin:/usr/bin:/bin"
+          scripts/native-smoke.sh check "$RUNNER_TEMP/smoke/archives" "$RUNNER_TEMP/smoke/package"
