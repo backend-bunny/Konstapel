@@ -266,7 +266,7 @@ The first argument selects the command:
 | `completion bash` or `completion zsh` | Only `konstapel`. The completion script on standard output, exit status 0. See [Shell completion](policy-preview.md#shell-completion). |
 | Other argument | The text `unknown command` and the root help on standard error, exit status 1 |
 
-The bundle authoring commands are only in `konstapel`. The command tree gets them through `cli.Options.Authoring`, so `internal/cli` does not import them. The tests in `cmd/kubectl-konstapel/authoring_test.go` make sure that the plugin does not list, run or contain them.
+The bundle authoring commands are only in `konstapel`. The entry point gives them to the command tree in `cli.Options.Authoring`, so `internal/cli` does not import them. The tests in `cmd/kubectl-konstapel/authoring_test.go` make sure that the plugin does not list, run or contain them.
 
 A flag before the command name is an unknown command. For example, `konstapel --context lab preview` fails. Write the flags after the command name. An unknown command does not start a service or the C2P provider. The root help of `konstapel` also lists the service and prototype commands.
 

@@ -59,7 +59,7 @@ func writeProject(t *testing.T, override map[string]*string) string {
 		"oscal/ccm/profile.json":           s(`{"profile": {"uuid": "u"}}`),
 		"oscal/component-definition.json":  s(`{"component-definition": {"components": [{"control-implementations": [{"implemented-requirements": [{"control-id": "x", "props": [` + placeholderProp + `]}, {"control-id": "y"}]}]}]}}`),
 		"oscal/extra.json":                 s(`{"component-definition": {"a/b~c": {"props": [{"name": "Rule_Id", "value": "r"}, ` + placeholderProp + `]}}}`),
-		"README.md":                        s("unrelated author file\n"),
+		"NOTES.txt":                        s("unrelated author file\n"),
 	}
 	for k, v := range override {
 		files[k] = v

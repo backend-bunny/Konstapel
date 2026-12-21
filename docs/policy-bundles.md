@@ -265,7 +265,7 @@ The command writes no license, signing key or publisher identity. Add a
 
 You can use your existing OSCAL documents. The command copies each supplied
 document into `oscal/` with its file name. It does not change the bytes. Each
-document must be OSCAL JSON of the correct model, and its file name must end
+document must be OSCAL JSON of the applicable model, and its file name must end
 in `.json`. A document with a repeated JSON key fails. Two documents with the
 same file name fail.
 
@@ -343,12 +343,12 @@ file and the JSON pointer of each placeholder.
 has no effect. It reads only files below the project directory. It refuses
 these conditions:
 
-- A missing or incorrect `bundle.yaml`
+- A missing or not valid `bundle.yaml`
   ([Format versions](#format-versions) gives its rules)
 - A missing policy, parameter schema, profile or mapping
 - A symbolic link in the path of one of these files, or a file that is not a
   regular file
-- An OSCAL document of more than 64 MiB, incorrect JSON or a repeated JSON key
+- An OSCAL document of more than 64 MiB, JSON that is not valid or a repeated JSON key
 - A baseline profile that is not an OSCAL profile, or a mapping that is not an
   OSCAL component definition
 

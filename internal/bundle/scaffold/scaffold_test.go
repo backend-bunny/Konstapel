@@ -433,13 +433,13 @@ func TestWriteRefusesOverwrite(t *testing.T) {
 	files := plan(t, Options{Name: "acme", Repository: repo, Now: fixed})
 
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "README.md"), []byte("mine\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "NOTES.txt"), []byte("mine\n"), 0o644)
 	os.Mkdir(filepath.Join(dir, "oscal"), 0o755)
 	if err := Write(dir, files); err != nil {
 		t.Fatalf("existing directory with other files: %v", err)
 	}
-	if raw, _ := os.ReadFile(filepath.Join(dir, "README.md")); string(raw) != "mine\n" {
-		t.Error("README.md changed")
+	if raw, _ := os.ReadFile(filepath.Join(dir, "NOTES.txt")); string(raw) != "mine\n" {
+		t.Error("NOTES.txt changed")
 	}
 
 	for _, tc := range []struct {
