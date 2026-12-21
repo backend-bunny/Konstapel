@@ -1216,6 +1216,10 @@
         }
       }
     },
+    "path:./nix/oscal-cli#oscal-cli": {
+      "last_modified": "2026-12-21T03:12:00Z",
+      "resolved": "path:/tmp/renovate/repos/github/backend-bunny/Konstapel/nix/oscal-cli?lastModified=1797822720&narHash=sha256-m0a8zO2YHRaj5idjdYIqcuKLMCGraZv%2B73LbfOYx4eo%3D#oscal-cli"
+    },
     "protobuf@36.2": {
       "last_modified": "2026-12-17T07:46:21Z",
       "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#protobuf",
