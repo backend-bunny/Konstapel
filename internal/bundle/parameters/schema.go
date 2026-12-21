@@ -33,9 +33,14 @@ type node struct {
 	title       string
 	description string
 	examples    []any
-	// def is the declared default; task 2.2 validates and applies it.
+	// def is the declared default, at defLoc in the schema document.
+	// CompileSchema checks it: defSize is the length of the canonical
+	// encoding of the default with the defaults inside it applied.
 	def        any
 	hasDefault bool
+	defLoc     string
+	defState   int
+	defSize    int
 
 	// object
 	properties map[string]*node
@@ -130,6 +135,9 @@ func CompileSchema(raw []byte) (*Schema, error) {
 	if root != nil && root.typ != TypeObject {
 		c.errs.add("", "the root schema must declare type object, not %s", root.typ)
 	}
+	if _, ok := doc["default"]; ok {
+		c.errs.add("/default", "the root schema cannot declare a default: a default applies only to a missing property")
+	}
 	// Definitions that nothing references are checked as well.
 	for _, name := range sortedKeys(c.defsRaw) {
 		c.definition(name)
@@ -139,11 +147,20 @@ func CompileSchema(raw []byte) (*Schema, error) {
 	}
 	s := &Schema{root: root}
 	w := walker{errs: issues{source: SourceSchema}}
-	w.walk(root, "", 0)
+	w.walk(root, "", 0, false)
 	if err := w.errs.err(); err != nil {
 		return nil, err
 	}
 	s.nodes = w.count
+	// Check every default, those of unreferenced definitions included.
+	d := defaultChecker{errs: &issues{source: SourceSchema}, visited: map[*node]bool{}, byLoc: map[string]*node{}}
+	d.visit(root)
+	for _, name := range sortedKeys(c.defsRaw) {
+		d.visit(c.defs[name])
+	}
+	if err := d.errs.err(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -348,7 +365,8 @@ func (c *compiler) referenceSite(m map[string]any, ref any, loc string, root boo
 }
 
 // annotations reads title, description, examples and default. Examples are
-// not checked against the schema; task 2.2 validates defaults.
+// not checked against the schema; CompileSchema checks defaults after the
+// expansion.
 func (c *compiler) annotations(n *node, m map[string]any, loc string) {
 	for _, k := range []string{"title", "description"} {
 		if v, ok := m[k]; ok {
@@ -371,7 +389,7 @@ func (c *compiler) annotations(n *node, m map[string]any, loc string) {
 		n.examples = a
 	}
 	if v, ok := m["default"]; ok {
-		n.def, n.hasDefault = v, true
+		n.def, n.hasDefault, n.defLoc = v, true, pointer(loc, "default")
 	}
 }
 
@@ -578,7 +596,8 @@ func (c *compiler) values(n *node, m map[string]any, loc string) {
 	n.enum = list
 }
 
-// walker checks the expanded schema: the node budget and the value depth.
+// walker checks the expanded schema: the node budget, the value depth and
+// that no items schema declares a default.
 type walker struct {
 	errs  issues
 	count int
@@ -586,8 +605,8 @@ type walker struct {
 }
 
 // walk visits n at the expanded location path; depth is the value nesting
-// of n's parent (0 for the root).
-func (w *walker) walk(n *node, path string, depth int) {
+// of n's parent (0 for the root). item is true for an items schema.
+func (w *walker) walk(n *node, path string, depth int, item bool) {
 	if w.stop {
 		return
 	}
@@ -596,6 +615,9 @@ func (w *walker) walk(n *node, path string, depth int) {
 		w.errs.add("", "the schema has more than %d nodes after $ref expansion; use fewer or smaller references", MaxSchemaNodes)
 		w.stop = true
 		return
+	}
+	if item && n.hasDefault {
+		w.errs.add(path, "an items schema cannot declare a default (declared at %s): a default applies only to a missing property, and an array item is never missing", n.defLoc)
 	}
 	switch n.typ {
 	case TypeObject, TypeArray:
@@ -606,9 +628,9 @@ func (w *walker) walk(n *node, path string, depth int) {
 		}
 	}
 	for _, name := range n.names {
-		w.walk(n.properties[name], pointer(pointer(path, "properties"), name), depth)
+		w.walk(n.properties[name], pointer(pointer(path, "properties"), name), depth, false)
 	}
 	if n.items != nil {
-		w.walk(n.items, pointer(path, "items"), depth)
+		w.walk(n.items, pointer(path, "items"), depth, true)
 	}
 }

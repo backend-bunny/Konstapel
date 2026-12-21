@@ -556,6 +556,8 @@ func FuzzCompileSchema(f *testing.F) {
 	f.Add(raw, []byte(`{"labels":[{"key":"a","allowedValues":["b"]}]}`))
 	f.Add([]byte(chain(3)), []byte(`{"x":[[["s"]]]}`))
 	f.Add([]byte(obj(`"a":{"$ref":"#/$defs/x"}`)), []byte(`{}`))
+	f.Add([]byte(obj(`"o":{"type":"object","additionalProperties":false,"default":{},"properties":{"l":{"type":"array","default":[{}],
+		"items":{"type":"object","additionalProperties":false,"properties":{"b":{"type":"boolean","default":true}}}}}}`)), []byte(`{"o":{"l":[{},{"b":false}]}}`))
 	f.Add([]byte(`{"type":"object","additionalProperties":false,"properties":{"p":{"type":"string","pattern":"(a|b)*c"}}}`), []byte(`{"p":"ababc"}`))
 	f.Fuzz(func(t *testing.T, schema, params []byte) {
 		s, err := CompileSchema(schema)
@@ -570,5 +572,27 @@ func FuzzCompileSchema(f *testing.F) {
 			t.Fatalf("nodes %d", s.Nodes())
 		}
 		_, _ = s.ValidateJSON(params)
+		in, err := DecodeParameters(params)
+		if err != nil {
+			return
+		}
+		before := clone(in)
+		eff, enc, err := s.Effective(in)
+		if !equal(in, before) {
+			t.Fatal("Effective changed its input")
+		}
+		if err != nil {
+			return
+		}
+		if len(enc) > MaxParameterBytes || s.Validate(eff) != nil {
+			t.Fatalf("invalid effective value %s", enc)
+		}
+		_, enc2, err := s.Effective(eff)
+		if err != nil || string(enc2) != string(enc) {
+			t.Fatalf("not idempotent: %s / %s (%v)", enc, enc2, err)
+		}
+		if back, err := DecodeParameters(enc); err != nil || !equal(back, eff) {
+			t.Fatalf("canonical round trip: %v", err)
+		}
 	})
 }

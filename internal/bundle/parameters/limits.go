@@ -1,11 +1,12 @@
 // Package parameters implements the generic policy parameter contract
 // konstapel.policy.parameters/v1 (enable-independent-bundle-authoring).
 //
-// Task 2.1 (this file set) defines the closed JSON Schema 2020-12 subset that
-// a bundle uses to declare a policy's parameters, the hard resource limits of
-// the contract, a strict decoder for parameter documents and the validation of
-// values against a compiled schema. Task 2.2 adds defaults and the canonical
-// encoding of effective values; task 2.3 renders them as variables.params.
+// It defines the closed JSON Schema 2020-12 subset that a bundle uses to
+// declare a policy's parameters, the hard resource limits of the contract, a
+// strict decoder for parameter documents, the validation of values against a
+// compiled schema (task 2.1), and defaults and the canonical encoding of
+// effective values (task 2.2, defaults.go and canonical.go). Task 2.3 renders
+// them as variables.params.
 //
 // Both a schema and a parameter document are untrusted input. Every limit
 // below is checked before the work that it bounds: the size before decoding,
@@ -30,8 +31,8 @@ const (
 	// MaxSchemaBytes bounds the bytes of one parameter schema document.
 	MaxSchemaBytes = 64 << 10
 	// MaxParameterBytes bounds the JSON bytes of one policy's raw parameter
-	// document. Task 2.2 applies the same bound to the canonical encoding
-	// of the effective (defaulted) parameters.
+	// document. The same bound applies to the canonical encoding of the
+	// effective (defaulted) parameters and of each default.
 	MaxParameterBytes = 64 << 10
 	// MaxDepth bounds the nesting of objects and arrays in a parameter
 	// value. The root object is at depth 1. A schema that permits a deeper
