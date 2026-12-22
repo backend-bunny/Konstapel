@@ -41,7 +41,9 @@ Coverage reads exactly one verified content handle:
 The reader opens only the files that the inventory of the handle lists. It
 checks each file against its recorded digest again before it uses the file.
 Imports must resolve inside that set of files. The reader never fetches an
-import. Since task 6.1, the vendored `SHA256SUMS` lists the files of the named
+import.
+
+Since task 6.1, the vendored `SHA256SUMS` lists the files of the named
 baseline `nist-800-53-rev5-moderate`. The controller then reads the vendored
 tree as format v2 content with `coverage.FromDescriptor`. The shared vendored
 reader (`internal/bundle/vendored`) supplies the descriptor and the payload.

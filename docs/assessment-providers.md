@@ -2657,7 +2657,14 @@ The tests:
   closure and re-evaluates to the closure evaluation.
   `TestRunWritesPayload3WithFrozenInputs` and
   `TestClosureWithoutInputsIsNotCompletedFromCurrentState` cover the writer
-  and a closure staged without inputs.
+  and a closure staged without inputs. These two tests use the vendored
+  tree before task 6.1.
+- `TestRunWritesPayload4ForTheVendoredBaseline` covers a run of a profile
+  that selects the vendored named baseline. The capture records the
+  baseline, so the package is payload 4 with the frozen inputs.
+  `TestNamedClosureWithoutInputsIsNotCompletedFromCurrentState` covers such
+  a closure staged without inputs. The export refuses it, and the run
+  fails. The controller never completes it from current state.
 - `TestCaptureV3Validation`, `TestStoredEvaluationMustBeTheReevaluation`,
   `TestEarlierReadersRefuseEvaluationInputs` and
   `TestReplayCommandExitStatuses` cover the payload's rules, the
