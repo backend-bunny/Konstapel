@@ -118,7 +118,7 @@ func newInTreeEnv(t *testing.T, reg *provider.Registry, o inTreeOptions) *inTree
 		pols = append(pols, pol)
 	}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Policies: pols}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Baseline: reportingBaseline, Policies: pols}}
 	sel := o.selector
 	if sel == nil {
 		sel = map[string]v1alpha1.LabelValue{"team": "yes"}

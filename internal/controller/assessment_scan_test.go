@@ -1610,7 +1610,7 @@ func TestBindingScanReady(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-				Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
+				Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
 			b := bindingObj("rep", "rep", v1alpha1.ModeAudit, nil)
 			b.Spec.Assessment = &v1alpha1.BindingAssessment{Scan: c.block}
 			if c.earlier {

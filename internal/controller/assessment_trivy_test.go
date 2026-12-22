@@ -168,11 +168,13 @@ func newTrivySource(t *testing.T, shipped bool) *frozenReporting {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The repository's Trivy bundle is format v2 content. A Trivy capture
-	// records no named baseline (only Kyverno payload 4 does), so the export
-	// of a Trivy run over format v2 content is a ContentIncompatible
-	// diagnostic. These tests freeze the format v1 form of the same bundle.
-	def = trivyV1Form(t, def)
+	// The repository's Trivy bundle is format v2 content with one named
+	// baseline. A Trivy capture records no baseline: the run's package is
+	// exported for the baseline that the run's profile selected when the
+	// run started.
+	if def.Format != bundle.FormatV2 || len(def.Baselines) != 1 || def.Baselines[0].Name != reportingBaseline {
+		t.Fatalf("the Trivy definition is format %q with baselines %+v, want %s with the one baseline %s", def.Format, def.Baselines, bundle.FormatV2, reportingBaseline)
+	}
 	// Test-only values: the unreleased definition states no controller
 	// minimum and no revision.
 	def.Compatibility.Konstapel = "1.2.3"
@@ -184,53 +186,11 @@ func newTrivySource(t *testing.T, shipped bool) *frozenReporting {
 	return freezeReportingArchive(t, a, trivy.Contract, trivy.CoverageKind, kinds, []string{trivyCoverage, trivyExposure})
 }
 
-// trivyV1Form is the format v1 form of the repository's format v2 Trivy
-// definition: the same checks, the reviewed format v1 mapping that the
-// format v2 copy repeats without Framework_Short_Name
-// (internal/bundle TestTrivyV2MappingIsTheV1Mapping), the NIST catalog and
-// profile at their format v1 paths, and the OSCAL schemas.
-func trivyV1Form(t *testing.T, def bundle.Definition) bundle.Definition {
-	t.Helper()
-	const (
-		dir      = "bundles/konstapel-trivy-image-checks/content/"
-		v2Prefix = "content/oscal/upstream/"
-	)
-	if def.Format != bundle.FormatV2 {
-		t.Fatalf("the Trivy definition is format %q, want %s", def.Format, bundle.FormatV2)
-	}
-	v1 := def
-	v1.Format, v1.Baselines, v1.OSCAL, v1.Include = "", nil, nil, nil
-	for _, o := range def.OSCAL {
-		switch {
-		case o.Path == "content/oscal/trivy-image-checks/component-definition.json":
-			v1.OSCAL = append(v1.OSCAL, bundle.OSCALDocument{Path: "content/component-definition.json", Version: o.Version})
-		case strings.HasPrefix(o.Path, v2Prefix):
-			v1.OSCAL = append(v1.OSCAL, bundle.OSCALDocument{Path: "content/upstream/" + strings.TrimPrefix(o.Path, v2Prefix), Version: o.Version})
-		}
-	}
-	for _, in := range def.Include {
-		switch in.Role {
-		case bundle.RoleResolvedCatalog, bundle.RoleResolution:
-		case bundle.RoleComponentDefinition:
-			v1.Include = append(v1.Include, bundle.Include{From: dir + "component-definition.json", To: "content/component-definition.json", Role: in.Role})
-		case bundle.RoleCatalog, bundle.RoleProfile:
-			v1.Include = append(v1.Include, bundle.Include{From: in.From, To: in.From, Role: bundle.RoleUpstream})
-		default:
-			v1.Include = append(v1.Include, in)
-		}
-	}
-	for _, v := range []string{"1.1.3", "1.2.3"} {
-		p := "content/schemas/oscal-" + v + ".json"
-		v1.Include = append(v1.Include, bundle.Include{From: p, To: p, Role: bundle.RoleSchema})
-	}
-	return v1
-}
-
 func newTrivyEnv(t *testing.T, reg *provider.Registry, o trivyOptions) *trivyEnv {
 	t.Helper()
 	src := newTrivySource(t, o.shipped)
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Policies: []v1alpha1.ProfilePolicy{{Name: trivyCoverage},
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: trivyCoverage},
 			{Name: trivyExposure, Parameters: &apiextensionsv1.JSON{Raw: []byte(`{"minimumSeverity":"Medium"}`)}}}}}
 	b := bindingObj("rep", "rep", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"})
 	b.Spec.EnforcementEpoch = 1
@@ -412,6 +372,79 @@ func TestTrivyScheduledRunOnTheSharedPath(t *testing.T) {
 	// The production registry reads the package with the Trivy package
 	// reader alone (task 3.14), after the sources are gone.
 	readByProduction(t, dir, reg)
+}
+
+// planControlSources returns the titles of the assessment plan's
+// back-matter resources: the named baseline of each exported content set
+// is the title of its control source.
+func planControlSources(t *testing.T, dir string) []string {
+	t.Helper()
+	var doc struct {
+		Plan struct {
+			BackMatter struct {
+				Resources []struct {
+					Title string `json:"title"`
+				} `json:"resources"`
+			} `json:"back-matter"`
+		} `json:"assessment-plan"`
+	}
+	readJSON(t, filepath.Join(dir, "assessment-plan.json"), &doc)
+	var out []string
+	for _, r := range doc.Plan.BackMatter.Resources {
+		out = append(out, r.Title)
+	}
+	return out
+}
+
+// A Trivy capture records no named baseline. The package of a Trivy run
+// over format v2 content is exported for the baseline that the run's
+// profile selected when the run started (the frozen selection), also
+// after the profile is gone. Without that selection the content is
+// refused (ContentIncompatible), never exported for a guessed baseline
+// (enable-independent-bundle-authoring task 6.1).
+func TestTrivyExportUsesTheFrozenBaselineSelection(t *testing.T) {
+	for _, shipped := range []bool{false, true} {
+		t.Run(map[bool]string{false: "synthetic", true: "shipped"}[shipped], func(t *testing.T) {
+			e := newTrivyEnv(t, trivyRunRegistry(t, nil), trivyOptions{shipped: shipped})
+			name := e.started()
+			if err := e.c.Delete(context.Background(), &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep"}}); err != nil {
+				t.Fatal(err)
+			}
+			r, dir := e.published(name)
+			if dir == "" {
+				t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
+			}
+			d, err := publication.LoadDescriptor(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.PackageKind != publication.KindAssessment || r.Status.Summary.Export != "Assessment" {
+				t.Fatalf("package %s %+v, summary %+v", d.PackageKind, d.Diagnostic, r.Status.Summary)
+			}
+			if got := planControlSources(t, dir); !slices.Contains(got, reportingBaseline) {
+				t.Fatalf("plan control sources %v, want the selected baseline %s", got, reportingBaseline)
+			}
+		})
+	}
+	t.Run("no selection", func(t *testing.T) {
+		e := newTrivyEnv(t, trivyRunRegistry(t, nil), trivyOptions{})
+		name := e.started()
+		if err := os.Remove(filepath.Join(e.rr.staging(e.run(name)), runSelectionFile)); err != nil {
+			t.Fatal(err)
+		}
+		r, dir := e.published(name)
+		if dir == "" {
+			t.Fatalf("%s %+v", r.Status.Phase, r.Status.Conditions)
+		}
+		d, err := publication.LoadDescriptor(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.PackageKind != publication.KindDiagnostic || d.Diagnostic == nil || d.Diagnostic.Reason != collector.ReasonContentIncompatible ||
+			r.Status.Summary.Export != "Diagnostic" {
+			t.Fatalf("package %s %+v, summary %+v", d.PackageKind, d.Diagnostic, r.Status.Summary)
+		}
+	})
 }
 
 // A report for another container, an old image or an old workload UID

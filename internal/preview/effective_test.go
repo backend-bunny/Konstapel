@@ -202,11 +202,16 @@ func TestPreviewInvalidEffectiveParameters(t *testing.T) {
 func TestFingerprintCoversTheBaseline(t *testing.T) {
 	a := mustSet(t, labelsProfile(digestLabels, "custom", labelsValues)).Objects[0]
 	b := mustSet(t, labelsProfile(digestLabels, "ccm", labelsValues)).Objects[0]
-	none := mustSet(t, labelsProfile(digestLabels, "", labelsValues)).Objects[0]
-	if a.Fingerprint == b.Fingerprint || a.Fingerprint == none.Fingerprint {
+	if a.Fingerprint == b.Fingerprint {
 		t.Fatal("the baseline does not reach the fingerprint")
 	}
-	if none.Fingerprint != Fingerprint(&v1alpha1.ComplianceProfile{Spec: none.Profile.Spec}, nil) {
+	if a.Fingerprint != Fingerprint(&v1alpha1.ComplianceProfile{Spec: a.Profile.Spec}, nil) {
 		t.Fatal("fingerprint is not stable")
+	}
+	// spec.baseline is required (task 6.1): a profile without one is an
+	// invalid proposal, never a profile without a baseline.
+	if _, errs := Parse("none.yaml", []byte(labelsProfile(digestLabels, "", labelsValues)), Limits{}); len(errs) != 1 || errs[0].Code != CodeInvalidSpec ||
+		errs[0].Field != "spec.baseline" {
+		t.Fatalf("a profile without a baseline: %v", errs)
 	}
 }

@@ -114,7 +114,7 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 	// attested with a per-run key that exists only in memory.
 	reg := startOBRegistry(t, l)
 	a, err := bundletest.Reporting("../..", bundletest.ReportingOptions{Name: hxBundle, Contract: "example-reporting/v1",
-		APIVersion: "reporting.example.test/v1", Kind: "RequiredLabel", Checks: []bundletest.ReportingCheck{{Name: hxCheck}}})
+		APIVersion: "reporting.example.test/v1", Kind: "RequiredLabel", Checks: []bundletest.ReportingCheck{{Name: hxCheck}}, V2: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestLiveHelmExternalProviders(t *testing.T) {
 	// first scheduled run collects through the registration.
 	_, ed, _ := l.chartDestination(t, hxNS, "hx")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "hx-reporting"}, Spec: v1alpha1.ComplianceProfileSpec{
-		Bundle: v1alpha1.BundleReference{Name: hxBundle, Digest: a.ManifestDigest}, Policies: []v1alpha1.ProfilePolicy{{Name: hxCheck}}}}
+		Bundle: v1alpha1.BundleReference{Name: hxBundle, Digest: a.ManifestDigest}, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: hxCheck}}}}
 	b := &v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: "hx-runs"}, Spec: v1alpha1.ComplianceBindingSpec{
 		ProfileRef: v1alpha1.ProfileReference{Name: p.Name}, Mode: v1alpha1.ModeAudit,
 		NamespaceSelector: &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"hx-runs": "bound"}}}}

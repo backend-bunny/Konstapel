@@ -76,21 +76,15 @@ type ComplianceProfileSpec struct {
 	Bundle BundleReference `json:"bundle"`
 
 	// baseline names one named baseline of the pinned bundle, for example
-	// "ccm-v4". Content with named baselines (bundle format v2) requires it:
-	// the profile then assesses only that baseline, and each selected policy
-	// must have a mapping in it. Konstapel never chooses a baseline. Content
-	// without named baselines (bundle format v1 and the built-in vendored
-	// content) refuses it.
-	//
-	// The field is optional in the schema only during the 0.7.0 transition
-	// (enable-independent-bundle-authoring): it becomes required when
-	// official and vendored content declare baselines. No release ships the
-	// optional form.
-	// +optional
+	// "nist-800-53-rev5-moderate" or "ccm-v4". It is required: the profile
+	// assesses only that baseline, and each selected policy must have a
+	// mapping in it. Konstapel never chooses a baseline. Content without
+	// named baselines (bundle format v1) does not resolve.
+	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`
-	Baseline string `json:"baseline,omitempty"`
+	Baseline string `json:"baseline"`
 
 	// policies lists the selected logical policies.
 	// +required

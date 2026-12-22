@@ -1,15 +1,19 @@
 package controller
 
-// Staged migration from the original hardening revision (the vendored
-// bundle or OCI konstapel-linux-hardening 0.1.0) to the independently
-// reported OCI 0.2.0 revision (split-hardening-policy-validations task 2.1,
+// Staged migration from the original hardening checks of the vendored
+// bundle to the independently reported OCI konstapel-linux-hardening 0.2.0
+// revision (split-hardening-policy-validations task 2.1,
 // docs/integration/linux-hardening.md, "Migrating to 0.2.0").
 //
 // The digest fixtures are the two bundle definitions built from this
 // checkout: bundles/konstapel-linux-hardening/released/0.1.0.json and the
 // current definition.json (0.2.0). The reconciler reads them through a
 // content source keyed by exact name and digest, beside the real vendored
-// tree. TestLiveBundlesHardeningMigration runs the same procedure against
+// tree. The released 0.1.0 is bundle format v1 without named baselines: a
+// profile that pins it no longer resolves
+// (enable-independent-bundle-authoring task 6.1,
+// TestHardeningReleased010DoesNotResolve), so the migration starts from the
+// vendored content, which ships the same original checks. TestLiveBundlesHardeningMigration runs the same procedure against
 // the signed OCI pipeline and real Kyverno admission.
 //
 // Enforcement is judged per original validation, from the identity map in
@@ -32,6 +36,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -99,7 +104,8 @@ func (h hmContent) Content(ctx context.Context, ref v1alpha1.BundleReference) (*
 }
 
 // hmTargetingContent is the targeting view of a built archive: each
-// policy's unmodified source manifest and scope, as OCIContent reads it.
+// policy's unmodified source manifest and scope, and the named baselines
+// with the policies each maps, as OCIContent reads it.
 func hmTargetingContent(t *testing.T, a *bundle.Archive) *targeting.Content {
 	t.Helper()
 	d, files, err := bundle.Unpack(a.Layer)
@@ -112,6 +118,15 @@ func hmTargetingContent(t *testing.T, a *bundle.Archive) *targeting.Content {
 	}
 	c := &targeting.Content{Bundle: targeting.Bundle{Name: d.Name, Digest: a.ManifestDigest, Provider: d.Compatibility.Provider},
 		Policies: map[string]targeting.PolicySource{}}
+	if len(d.Baselines) > 0 {
+		mapped, err := baselinecheck.CheckContent(d, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range d.Baselines {
+			c.Bundle.Baselines = append(c.Bundle.Baselines, targeting.BundleBaseline{Name: b.Name, Policies: mapped[b.Name]})
+		}
+	}
 	for _, p := range d.Policies {
 		m, err := targeting.ParsePolicyManifest(files[p.Path].Data)
 		if err != nil {
@@ -169,9 +184,10 @@ type hmEnv struct {
 }
 
 // newHMEnv starts from an enforcing Deny binding old-deny on namespace prod
-// pinned to from, plus an unrelated Audit binding on dev that shares the
+// pinned to the vendored content with the original checks (those of the
+// released 0.1.0), plus an unrelated Audit binding on dev that shares the
 // old profile. Both are engine-ready.
-func newHMEnv(t *testing.T, from string) *hmEnv {
+func newHMEnv(t *testing.T) *hmEnv {
 	t.Helper()
 	built := hmBuilt(t)
 	oldA, newA := built["0.1.0"], built["0.2.0"]
@@ -186,14 +202,7 @@ func newHMEnv(t *testing.T, from string) *hmEnv {
 		h.newChecks = append(h.newChecks, p.Name)
 	}
 	h.newPin = v1alpha1.BundleReference{Name: hmBundle, Digest: newA.ManifestDigest}
-	switch from {
-	case "vendored":
-		h.oldPin = v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}
-	case "oci-0.1.0":
-		h.oldPin = v1alpha1.BundleReference{Name: hmBundle, Digest: oldA.ManifestDigest}
-	default:
-		t.Fatalf("unknown pin %s", from)
-	}
+	h.oldPin = v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}
 	oldProfile := hmProfile("hardening-old", h.oldPin, h.oldChecks)
 	newProfile := hmProfile("hardening-new", h.newPin, h.newChecks)
 	h.env = newEnv(t, nsObj("prod", "environment", "production"), nsObj("dev", "environment", "development"), oldProfile, newProfile,
@@ -211,13 +220,9 @@ func newHMEnv(t *testing.T, from string) *hmEnv {
 }
 
 func hmProfile(name string, pin v1alpha1.BundleReference, checks []string) *v1alpha1.ComplianceProfile {
+	// The vendored content and 0.2.0 declare the same named baseline.
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("uid-" + name), Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: pin}}
-	if pin.Name == content.Name {
-		// The vendored content declares its named baseline: a profile of
-		// it selects that baseline.
-		p.Spec.Baseline = vendoredBaseline
-	}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: pin, Baseline: vendoredBaseline}}
 	for _, c := range checks {
 		p.Spec.Policies = append(p.Spec.Policies, v1alpha1.ProfilePolicy{Name: c})
 	}
@@ -355,16 +360,16 @@ func (h *hmEnv) gap() string {
 	return ""
 }
 
-// TestHardeningStagedMigration runs the documented procedure from each
-// original pin: stage new-deny beside old-deny, keep the old binding while
+// TestHardeningStagedMigration runs the documented procedure from the
+// vendored pin: stage new-deny beside old-deny, keep the old binding while
 // one replacement is not ready, cut over, then roll back by reinstating the
 // old binding before removing the replacement. Enforcement never has a gap,
 // the unrelated binding never changes, and the test writes only
 // ComplianceBindings (no engine policy is edited).
 func TestHardeningStagedMigration(t *testing.T) {
-	for _, from := range []string{"vendored", "oci-0.1.0"} {
+	for _, from := range []string{"vendored"} {
 		t.Run(from, func(t *testing.T) {
-			h := newHMEnv(t, from)
+			h := newHMEnv(t)
 			oldPolicies := h.owned("uid-old-deny")
 
 			// 1. One replacement is not ready: the new binding says so and
@@ -426,7 +431,7 @@ func TestHardeningStagedMigration(t *testing.T) {
 // becomes ready, removing the staged binding is the rollback; the old
 // binding was never touched.
 func TestHardeningMigrationAbandonedBeforeCutover(t *testing.T) {
-	h := newHMEnv(t, "oci-0.1.0")
+	h := newHMEnv(t)
 	oldPolicies := h.owned("uid-old-deny")
 	h.stage()
 	h.retire("new-deny")
@@ -447,7 +452,7 @@ func TestHardeningMigrationAbandonedBeforeCutover(t *testing.T) {
 // be unenforced. The documented migration never edits the enforcing
 // profile in place.
 func TestHardeningPinEditInPlace(t *testing.T) {
-	h := newHMEnv(t, "oci-0.1.0")
+	h := newHMEnv(t)
 	h.unrelatedBefore = nil // this test edits the shared profile on purpose
 	before := h.owned("uid-old-deny")
 	p := &v1alpha1.ComplianceProfile{}
@@ -498,4 +503,61 @@ func TestHardeningPinEditInPlace(t *testing.T) {
 	if g := h.gap(); !strings.Contains(g, "enforcement gap") {
 		t.Fatalf("an in-place repin with unready replacements must leave a gap (why the migration stages a binding); got %q", g)
 	}
+}
+
+// TestHardeningReleased010DoesNotResolve: the released 0.1.0 is bundle
+// format v1 without named baselines. A Deny binding whose profile pins it
+// reports InvalidConfiguration that names the pin, and no engine policy is
+// delivered (enable-independent-bundle-authoring task 6.1).
+func TestHardeningReleased010DoesNotResolve(t *testing.T) {
+	oldA := hmBuilt(t)["0.1.0"]
+	pin := v1alpha1.BundleReference{Name: hmBundle, Digest: oldA.ManifestDigest}
+	var checks []string
+	for _, p := range oldA.Descriptor.Policies {
+		checks = append(checks, p.Name)
+	}
+	profile := hmProfile("hardening-010", pin, checks)
+	e := newEnv(t, nsObj("prod", "environment", "production"), profile,
+		bindingObj("deny-010", profile.Name, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{"environment": "production"}))
+	e.r.Content = hmContent{oci: map[string]*targeting.Content{oldA.ManifestDigest: hmTargetingContent(t, oldA)}}
+	e.reconcile("deny-010")
+	b := e.binding("deny-010")
+	c := cond(b, v1alpha1.ConditionResolved)
+	if c.Status != metav1.ConditionFalse || c.Reason != v1alpha1.ReasonInvalidConfiguration ||
+		!strings.Contains(c.Message, hmBundle+"@"+pin.Digest) || !strings.Contains(c.Message, "declares no named baselines") {
+		t.Fatalf("a 0.1.0 pin: Resolved %s/%s %s", c.Status, c.Reason, c.Message)
+	}
+	if got := e.policies(); len(got) != 0 {
+		t.Fatalf("a 0.1.0 pin delivered %d engine policies", len(got))
+	}
+}
+
+// TestHardeningRepinTo010HoldsAppliedPolicies: an enforcing profile that
+// is repinned to the released 0.1.0 does not resolve. The binding reports
+// InvalidConfiguration and keeps the engine policies it applied before,
+// unchanged, so enforcement has no gap (docs/policy-bundles.md, "Profile
+// migration for 0.7.0").
+func TestHardeningRepinTo010HoldsAppliedPolicies(t *testing.T) {
+	h := newHMEnv(t)
+	h.unrelatedBefore = nil // this test edits the shared profile on purpose
+	before := h.owned("uid-old-deny")
+	old := v1alpha1.BundleReference{Name: hmBundle, Digest: hmBuilt(t)["0.1.0"].ManifestDigest}
+	p := &v1alpha1.ComplianceProfile{}
+	if err := h.c.Get(context.Background(), client.ObjectKey{Name: "hardening-old"}, p); err != nil {
+		t.Fatal(err)
+	}
+	p.Spec.Bundle, p.Generation = old, 2
+	if err := h.c.Update(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	h.reconcile("old-deny")
+	c := cond(h.binding("old-deny"), v1alpha1.ConditionResolved)
+	if c.Status != metav1.ConditionFalse || c.Reason != v1alpha1.ReasonInvalidConfiguration ||
+		!strings.Contains(c.Message, hmBundle+"@"+old.Digest) || !strings.Contains(c.Message, "declares no named baselines") {
+		t.Fatalf("a repin to 0.1.0: Resolved %s/%s %s", c.Status, c.Reason, c.Message)
+	}
+	if got := h.owned("uid-old-deny"); statusJSON(got) != statusJSON(before) {
+		t.Fatalf("an unresolved repin changed the applied policies:\n%v\n%v", before, got)
+	}
+	h.requireEnforced("repinned to 0.1.0")
 }

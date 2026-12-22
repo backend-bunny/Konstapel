@@ -7,6 +7,7 @@ spec:
   bundle:
     name: example-workload-hardening
     digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privileged-containers
       exceptions:

@@ -151,8 +151,9 @@ official one. It differs only in who publishes and signs it.
 
 > **Runtime.** The runtime reads a format v2 descriptor with its manifest
 > artifact type, and it verifies the named baselines
-> ([Baseline selection at runtime](#baseline-selection-at-runtime)). A profile
-> of format v2 content selects one baseline (task 3.2). An assessment run
+> ([Baseline selection at runtime](#baseline-selection-at-runtime)). Each
+> profile selects one baseline (task 3.2), and content without named
+> baselines does not resolve (task 6.1). An assessment run
 > freezes format v2 content as `frozenVersion` 2. It exports the OSCAL of the
 > selected baseline (task 4.3). No release contains this function.
 
@@ -253,6 +254,9 @@ it:
 - A capture without parameters and without a baseline is payload 3.
 - A coverage report of content without named baselines is coverage report
   v1.
+
+Content without named baselines does not resolve (task 6.1). The earlier
+versions stay readable for retained packages.
 
 Releases before 0.7.0 do not read the new versions. They refuse each new
 version explicitly. On 2026-12-22, the code of `v0.6.0` read a package that
@@ -2464,10 +2468,11 @@ resolved catalog. They do not set policy parameters. Refer to
 
 > **Status.** Implemented for the mapping validation and the C2P export in
 > `internal/assessment` and `internal/collector` (tasks 4.1 and 4.3 of
-> `enable-independent-bundle-authoring`). The vendored content and format v1
-> bundles use this function. The export of a frozen copy of format v2 content
-> uses the rules for a named baseline below (task 4.3). No release contains
-> the export of format v2 content.
+> `enable-independent-bundle-authoring`). Format v1 bundles and historical
+> trees of the vendored content use this function. The export of a frozen copy
+> of format v2 content uses the rules for a named baseline below (task 4.3).
+> The export of the vendored content also uses these rules (task 6.1). No
+> release contains the export of format v2 content.
 
 Konstapel converts mappings to an assessment plan and assessment results
 with C2P. The conversion has no built-in framework, catalog or identifier
@@ -2480,11 +2485,11 @@ convention. It uses only the content set of the assessed content:
 - The C2P framework is the `Framework_Short_Name` property of the assessed
   control implementations.
 
-The vendored content and format v1 bundles have a fixed closure. It is the
-NIST SP 800-53 Rev 5 catalog and the Moderate profile at their `content/`
-paths (`assessment.V1Catalog` and `assessment.V1Profile`). The export of this
-content does not change. Format v2 content uses the catalog and profile of
-its named baseline.
+Format v1 bundles and historical trees of the vendored content have a fixed
+closure. It is the NIST SP 800-53 Rev 5 catalog and the Moderate profile at
+their `content/` paths (`assessment.V1Catalog` and `assessment.V1Profile`).
+The export of this content does not change. Format v2 content and the
+vendored content use the catalog and profile of their named baseline.
 
 Konstapel supports these OSCAL versions:
 
@@ -2536,6 +2541,11 @@ apply:
 - The baseline is the baseline that the contributions from the bundle
   record. If no contribution came from the bundle, the export uses the
   baseline that the profile selected when the run started.
+- For a reporting-only check, the export also uses the baseline that the
+  profile selected when the run started. A Trivy capture and the capture of
+  a registered provider do not record a baseline. If such a capture records
+  a different baseline, the package is a diagnostic with the reason
+  `ContentMismatch`.
 - If the contributions from one bundle record more than one baseline, or if
   the run has no baseline, the package is a diagnostic. Its reason is
   `ContentIncompatible`. Konstapel does not guess a baseline.
@@ -2620,12 +2630,11 @@ are responsible for the mappings.
 
 ### Baseline selection at runtime
 
-> **Status.** Partial. The runtime reads format v2 content and applies
+> **Status.** Implemented. The runtime reads format v2 content and applies
 > `spec.baseline` in targeting (task 3.2 of
-> `enable-independent-bundle-authoring`). During the 0.7.0 transition, the
-> CRD schema does not make `spec.baseline` necessary, and format v1 content
-> stays available for targeting. Task 6.1 removes this transition, and no
-> release contains it.
+> `enable-independent-bundle-authoring`). The CRD schema makes
+> `spec.baseline` necessary, and content without named baselines does not
+> resolve (task 6.1). No release contains this function.
 
 > **Assessments.** Coverage uses the selected baseline (task 4.2). An
 > assessment run freezes format v2 content and exports the selected baseline
@@ -2664,15 +2673,21 @@ Content that fails this verification is not available. The content source
 reads the baselines again from the same bytes, one time for each digest.
 Targeting gets each baseline name and the policies that it maps.
 
-A ComplianceProfile of format v2 content must name one of these baselines
-in `spec.baseline`. These conditions give `InvalidConfiguration`:
+Each ComplianceProfile must name one of these baselines in
+`spec.baseline`. These conditions give `InvalidConfiguration`:
 
 | Condition | Result |
 | --- | --- |
 | The profile has no `spec.baseline`. | No policy of the profile resolves. Konstapel does not select a first, single or NIST baseline. |
 | The bundle does not declare the baseline. | No policy of the profile resolves. |
 | A selected policy has no mapping in the baseline. | That policy does not resolve. The other policies resolve. |
-| The content has no named baselines (format v1, or a vendored tree before task 6.1), and the profile sets `spec.baseline`. | No policy of the profile resolves. |
+| The content has no named baselines (format v1, or a vendored tree before task 6.1). | No policy of the profile resolves. The message tells you to pin format v2 content and to name one of its baselines. |
+
+The API server rejects a new profile without `spec.baseline`. A profile from
+a release before 0.7.0 can have no `spec.baseline`. For a binding-level
+problem in this table, the binding applies no new policy. It keeps the
+engine policies that it applied before
+([Profile migration for 0.7.0](#profile-migration-for-070)).
 
 The selection of a baseline does not change the namespaces of a binding or
 the exception eligibility. Each contribution records the selected baseline,
@@ -2685,30 +2700,86 @@ acceptances do not apply. A change back to the earlier baseline also gets a
 new revision. The policy-change preview shows a change of the baseline as
 `baseline-changed`.
 
-### Migrate a profile to a baseline
+### Profile migration for 0.7.0
 
-The 0.7.0 transition breaks compatibility. The owner allows it one time.
-Do these steps for each ComplianceProfile of a bundle that you migrate to
-format v2:
+> **Status.** Implemented. No release contains this change. 0.7.0 is the
+> first release that can contain it.
 
-1. Export the profiles and bindings: `kubectl get complianceprofiles,compliancebindings -o yaml > backup.yaml`.
-2. Build and publish the bundle in format v2 with named baselines.
-3. Set `spec.bundle.digest` to the digest of the format v2 bundle.
-4. Set `spec.baseline` to one baseline of the bundle.
-5. Remove each policy that the baseline does not map. Put it in a second
+0.7.0 breaks compatibility one time. The owner allows this break. These are
+the changes:
+
+- The CRD schema makes `spec.baseline` necessary.
+- Content without named baselines does not resolve. This content is bundle
+  format v1 content and a vendored tree before task 6.1. Examples are the
+  released `konstapel-privileged-containers` 0.1.0, the released
+  `konstapel-linux-hardening` 0.1.0 and each third-party format v1 bundle.
+- The vendored content declares the named baseline
+  `nist-800-53-rev5-moderate`. Its digest changed to
+  `sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245`.
+
+A profile of content without named baselines gives `InvalidConfiguration`
+for the profile and for each binding. This is the message:
+
+```text
+bundle NAME@DIGEST declares no named baselines (bundle format v1), and content without named baselines no longer resolves; pin bundle content that declares baselines (format v2) and name one of them in spec.baseline
+```
+
+A profile without `spec.baseline` also gives `InvalidConfiguration`. Such a
+binding applies no new policy. It keeps the engine policies that it applied
+before, and it does not change them.
+
+Before the upgrade, export the profiles and bindings:
+`kubectl get complianceprofiles,compliancebindings -o yaml > backup.yaml`.
+Then install 0.7.0 with its CRDs. The old bindings keep the engine policies
+that they applied. Do these steps for each ComplianceProfile:
+
+1. Select content that declares named baselines (format v2).
+2. For the vendored content, use the digest
+   `sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245`.
+3. For an official bundle, use the digest of its format v2 release.
+4. For a third-party format v1 bundle, get or build a format v2 version
+   ([Build a bundle](#build-a-bundle)).
+5. Set `spec.baseline` to one baseline that this content declares.
+6. For the official content and the vendored content, use
+   `nist-800-53-rev5-moderate`.
+7. Remove each policy that the baseline does not map. Put it in a second
    profile with a baseline that maps it.
-6. Apply the profile. Make sure that the profile and each binding report
-   `Resolved=True`.
+8. Create the new profile with a new name.
+9. Create a new binding beside each old binding, with the same selector and
+   mode.
+10. Make sure that each new binding reports `Resolved=True` and
+    `EngineReady=True`.
+11. Remove the old bindings. Then remove the old profile.
+
+No release contains a format v2 version of an official bundle. Until such a
+release exists, move a profile of an official format v1 bundle to the
+vendored content. For the vendored policies, refer to
+[Official definitions in format v2](#official-definitions-in-format-v2). The
+staged order is the order of
+[Migrating to 0.2.0](integration/linux-hardening.md#migrating-to-020). The
+new profile gives new revisions. Thus earlier exception acceptances do not
+apply to the new engine policies.
 
 Konstapel does not change a profile for you, and it does not remove cluster
-data. Releases before 0.7.0 cannot read format v2 bundles. A rollback to an
-earlier release is not supported while a profile selects format v2 content.
+data. These are the limits of an older reader and of a rollback:
+
+- A release before 0.7.0 does not know `spec.baseline`. It does not read the
+  baseline of a profile.
+- The CRD of 0.7.0 makes `spec.baseline` necessary. A rollback needs the CRDs
+  of the earlier release and the profiles of `backup.yaml`.
+- A release before 0.7.0 cannot read format v2 bundles. A rollback to an
+  earlier release is not supported while a profile selects format v2 content
+  ([The 0.7.0 exception and rollback](#the-070-exception-and-rollback)).
+- A release before 0.7.0 does not serve the new vendored digest. Its
+  vendored content has the digest
+  `sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71`.
+- 0.7.0 reads each retained package of an earlier release. It does not
+  interpret a retained package again with a baseline.
 
 These tests show the baseline selection without a cluster:
 
 - `internal/targeting/baseline_test.go`: missing and unknown baselines, a
-  policy without a mapping, and a baseline for content without named
-  baselines. Also the same result for a baseline that maps all policies, and
+  policy without a mapping, and content without named baselines. Also the same result for a baseline that maps all policies, and
   new revisions after a change of the baseline.
 - `internal/bundle/baselinecheck/content_test.go`: the verification of the
   baselines and its failures.
@@ -2802,13 +2873,32 @@ A ComplianceProfile that pins a format v2 candidate must set
 `spec.baseline: nist-800-53-rev5-moderate`. Without it, Konstapel refuses the
 selection
 ([Baseline selection at runtime](#baseline-selection-at-runtime)). A
-profile that pins a released format v1 bundle or the vendored content must
-not set `spec.baseline`.
+profile that pins the vendored content must also set this baseline. A
+released format v1 bundle does not resolve
+([Profile migration for 0.7.0](#profile-migration-for-070)).
 
 The released definitions do not change. They stay byte-identical and format
 v1. The privileged-containers definition moved to its `released/` path with
 its bytes unchanged. The released 0.1.0 artifacts of both bundles and their
 pins do not change.
+
+**Candidate freeze (2026-12-22).** A local run froze the four candidates at
+the `main` commit `876532015650f55c9324a2f3191b8ddd3bbb38aa`. For each
+candidate, `bundlerelease verify`, `task bundles:package` and
+`bundlerelease freeze` passed in a clean checkout. `freeze` reported the
+pinned content digest of each candidate:
+
+| Bundle | Content digest | Test files |
+| --- | --- | --- |
+| `konstapel-host-isolation` `0.1.0` | `sha256:21b352c5cae2e4a0e1c33d0e8de93ce983fd53b21173058e9ce26dab7aca5790` | 11 |
+| `konstapel-image-sources` `0.1.0` | `sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201` | 4 |
+| `konstapel-linux-hardening` `0.2.0` | `sha256:c1335ac6fd80684b10198a5baff300ea039365b83cf7e360334351f338290805` | 24 |
+| `konstapel-privileged-containers` `0.2.0` | `sha256:912321f5ebae4af844b6febedf37d8e3bebed0cde9659976d4f297e1eb63547e` | 3 |
+
+The manifest digests of these packages are not release pins, because they
+depend on the source commit and its time. Nobody tagged, signed or published
+the packages. The release checklist of each bundle freezes the content again
+on the release commit.
 
 ### First bundle: `konstapel-privileged-containers`
 
@@ -2956,8 +3046,8 @@ Saved captures pin the earlier digest. The revision's files have their own
 
 To get independent outcomes, users must explicitly pin a profile to the 0.2.0
 digest. See the example `docs/examples/bundles/linux-hardening-0.2.0.yaml`. A
-vendored or 0.1.0 pin keeps the original identities and their missing sibling
-results. Retained runs replay only against their own frozen content, never
+vendored pin keeps the original identities and their missing sibling results.
+A 0.1.0 pin does not resolve on 0.7.0, because 0.1.0 is format v1 content. Retained runs replay only against their own frozen content, never
 against current content.
 
 **0.1.0 stays readable.** 0.1.0 is immutable and is not rebuilt or
@@ -2970,13 +3060,18 @@ Test coverage:
 - `TestHardeningRevisionLeavesVendoredContentUnchanged` pins the vendored
   digest and checks that the saved fixtures still name it.
 - The cache round trip stores 0.1.0 and 0.2.0 side by side.
-- The frozen-member coverage test, the coverage documentation and
-  `TestLiveBundlesHardening` use the released 0.1.0 definition.
+- The frozen-member coverage test and the coverage documentation use the
+  released 0.1.0 definition.
+- `TestLiveBundlesHardening` uses the released 0.1.0 definition. It checks
+  that 0.1.0 does not resolve and that the binding delivers nothing.
 
-**Staged migration (change task 2.1).** Move an enforcing vendored or 0.1.0
-pin to 0.2.0 with a second binding beside the old one. Never edit the enforcing
+**Staged migration (change task 2.1).** Move an enforcing vendored pin to
+0.2.0 with a second binding beside the old one. Never edit the enforcing
 profile to do this. See
-[Migrating to 0.2.0](integration/linux-hardening.md#migrating-to-020).
+[Migrating to 0.2.0](integration/linux-hardening.md#migrating-to-020). A
+0.1.0 pin does not resolve on 0.7.0
+([Profile migration for 0.7.0](#profile-migration-for-070)).
+
 `TestLiveBundlesHardeningMigration` (bundles acceptance) builds both
 revisions, signs them with a per-run key and runs the procedure against
 real Kyverno admission. The live test delivers 0.2.0's seven policies in
@@ -3021,9 +3116,10 @@ content digest. These records are historical. They are not evidence for the
 current content. Do not use their digests or test file counts as release
 inputs.
 
-`bundlerelease verify` and `freeze` accept only a commit on `main`. Thus nobody froze the format v2 content. Steps 3 to
-6 of the checklist freeze it on the release commit. Step 7 runs the live
-checks again on that commit.
+A local run froze the format v2 content at a `main` commit on 2026-12-22
+([Official definitions in format v2](#official-definitions-in-format-v2)).
+Steps 3 to 6 of the checklist freeze it again on the release commit. Step 7
+runs the live checks again on that commit.
 
 **Exception reacceptance (change task 2.2).** Acceptances and exception
 settings never carry over to renamed check IDs. See
@@ -3397,20 +3493,24 @@ cluster. Run the commands from the repository root in `devbox shell`. Use one
    restrict-pod-seccomp-profile pass Attributable 0
    ```
 
-8. Compare with 0.1.0 on the same Pod. Kyverno reports only the failing
-   validation of `disallow-capabilities-strict` and `restrict-seccomp-strict`.
-   Thus the evidence is `Incomplete` with two missing results.
+8. Compare with the original checks of the vendored content on the same
+   Pod. These are the five checks and files of 0.1.0. Released 0.1.0 is
+   format v1 content, and it does not resolve on 0.7.0. Kyverno reports
+   only the failing validation of `disallow-capabilities-strict` and
+   `restrict-seccomp-strict`. Thus the evidence is `Incomplete` with two
+   missing results.
 
    ```sh
    kubectl apply -f - <<EOF_COMPARE
    apiVersion: compliance.erenius.io/v1alpha1
    kind: ComplianceProfile
    metadata:
-     name: linux-hardening-010-compare
+     name: linux-hardening-vendored-compare
    spec:
      bundle:
-       name: konstapel-linux-hardening
-       digest: sha256:9f7eb0c411a48abac34d6fdf626bd9a7b3deb5fc4874add9e3427109450b27e3
+       name: konstapel-vendored
+       digest: sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245
+     baseline: nist-800-53-rev5-moderate
      policies:
        - name: disallow-privileged-containers
        - name: disallow-privilege-escalation
@@ -3421,28 +3521,28 @@ cluster. Run the commands from the repository root in `devbox shell`. Use one
    apiVersion: compliance.erenius.io/v1alpha1
    kind: ComplianceBinding
    metadata:
-     name: hardening-010-compare-audit
+     name: hardening-vendored-compare-audit
    spec:
      profileRef:
-       name: linux-hardening-010-compare
+       name: linux-hardening-vendored-compare
      namespaceSelector:
        matchLabels:
          walkthrough.konstapel.dev/hardening-020: "true"
      mode: Audit
    EOF_COMPARE
-   kubectl wait compliancebinding/hardening-010-compare-audit --for=condition=EngineReady --timeout=5m
-   kubectl patch compliancebinding hardening-010-compare-audit --type merge -p "$ASSESS"
-   until RUN010=$(kubectl get compliancebinding hardening-010-compare-audit -o jsonpath='{.status.assessment.latestRun.name}') && [ -n "$RUN010" ]; do sleep 3; done
-   kubectl wait assessmentrun/"$RUN010" --for=jsonpath='{.status.publication.phase}'=Committed --timeout=10m
-   kubectl get assessmentrun "$RUN010" -o jsonpath='{.status.summary}' | tee "$W/summary-0.1.0.json" | jq -e \
+   kubectl wait compliancebinding/hardening-vendored-compare-audit --for=condition=EngineReady --timeout=5m
+   kubectl patch compliancebinding hardening-vendored-compare-audit --type merge -p "$ASSESS"
+   until RUNVENDORED=$(kubectl get compliancebinding hardening-vendored-compare-audit -o jsonpath='{.status.assessment.latestRun.name}') && [ -n "$RUNVENDORED" ]; do sleep 3; done
+   kubectl wait assessmentrun/"$RUNVENDORED" --for=jsonpath='{.status.publication.phase}'=Committed --timeout=10m
+   kubectl get assessmentrun "$RUNVENDORED" -o jsonpath='{.status.summary}' | tee "$W/summary-vendored.json" | jq -e \
      '.evidence.completeness == "Incomplete" and .evidence.expected == 7 and .evidence.attributable == 5 and .evidence.missing == 2'
    ```
 
 9. Remove the walkthrough objects.
 
    ```sh
-   kubectl delete compliancebinding hardening-020-audit hardening-010-compare-audit
-   kubectl delete complianceprofile linux-hardening-independent linux-hardening-010-compare
+   kubectl delete compliancebinding hardening-020-audit hardening-vendored-compare-audit
+   kubectl delete complianceprofile linux-hardening-independent linux-hardening-vendored-compare
    kubectl delete namespace hardening-020
    ```
 
@@ -3455,9 +3555,10 @@ enforcing binding to 0.2.0 with the staged
 The release does not cover these items. A follow-up change or a decision of
 the owner must cover them.
 
-- **Vendored bundle and 0.1.0.** They do not change. A profile that pins
-  them keeps the missing sibling results. Only a profile that pins 0.2.0
-  gets independent results.
+- **Vendored bundle and 0.1.0.** Their policies do not change. A profile
+  that pins the vendored content keeps the missing sibling results. Released
+  0.1.0 is format v1 content, and it does not resolve on 0.7.0. Only a
+  profile that pins 0.2.0 gets independent results.
 - **Native exception grants.** Konstapel creates no native exception grant
   for these checks. The
   [blocked native grant cases](integration/linux-hardening.md#blocked-native-grant-cases)
@@ -3535,7 +3636,9 @@ Verified for the released 0.1.0 definition:
   controller and the pinned Kyverno. A controller at 0.1.0 reports it
   `Incompatible` and delivers nothing. At 0.2.0, all five policies are
   delivered in `Deny` and `Audit`. Real admission requests are decided for the
-  privileged check and all four hardening checks.
+  privileged check and all four hardening checks. Since task 6.1 of
+  `enable-independent-bundle-authoring`, the test expects
+  `InvalidConfiguration` at 0.2.0, because 0.1.0 has no named baselines.
 
 The released bundle (keyless-signed by the `bundle-release` workflow) with
 the released 0.2.0 image and charts is covered in
@@ -3818,9 +3921,10 @@ The record is this:
 with the named baseline `nist-800-53-rev5-moderate`. The OSCAL documents are
 below `content/oscal/`. The OSCAL mappings and their qualifications do not
 change. `TestReleaseRehearsalHostIsolation` builds the pinned content digest
-from the changed files. `bundlerelease verify` and `freeze` accept only a
-commit on `main`. Thus nobody froze the format v2 content. Steps 4 to 6 of
-the checklist freeze it on the release commit.
+from the changed files. A local run froze the format v2 content at a `main`
+commit on 2026-12-22
+([Official definitions in format v2](#official-definitions-in-format-v2)).
+Steps 4 to 6 of the checklist freeze it again on the release commit.
 
 **Why the minimum controller is `0.7.0`.** The bundle is format v2 content.
 0.7.0 is the first controller release that reads format v2. The earlier
@@ -4056,8 +4160,10 @@ content:
   evaluate Windows Pod manifests. They do not validate a Windows node at
   runtime.
 - `TestReleaseRehearsalImageSources` builds the pinned content digest from
-  the changed files. Nobody froze the changed content. Steps 5 to 7 of the
-  checklist freeze it on the release commit.
+  the changed files. A local run froze the changed content at a `main` commit
+  on 2026-12-22
+  ([Official definitions in format v2](#official-definitions-in-format-v2)).
+  Steps 5 to 7 of the checklist freeze it again on the release commit.
 
 **Why the minimum controller is `0.7.0`.** The bundle is format v2 content,
 and the registry check needs the parameter `allowedRegistries` under the
@@ -4225,9 +4331,9 @@ change design's
 It uses the shared reporting-only format described above and nothing else. The
 definition is format v2 content with one named baseline,
 `nist-800-53-rev5-moderate`. A profile of the bundle must select this baseline
-in `spec.baseline`. A Trivy capture does not record a named baseline. Thus the
-export of a Trivy run over this content gives a `ContentIncompatible`
-diagnostic package. The bundle contains these items:
+in `spec.baseline`. A Trivy capture does not record a named baseline. The
+export uses the baseline that the profile of the run selected when the run
+started. The bundle contains these items:
 
 - Two check definitions:
   - `trivy-image-scan-coverage`, kind `ImageScanCoverage`, with no parameters.
@@ -7961,11 +8067,14 @@ failed to store.
 the checkout. The test is in the `charts` acceptance group. Therefore it also
 runs in release acceptance on the frozen archives.
 
-A disposable distribution registry on the kind network serves the checked-in
-Cosign organization-key fixture (the official bundle's content,
-`internal/bundle/verify/testdata/provenance`) under a primary and a mirror
-repository. The registry is `KONSTAPEL_REGISTRY_IMAGE`, with TLS from a
-throwaway CA and htpasswd users. It has no referrers API. Therefore the
+A disposable distribution registry on the kind network serves an
+organization-key fixture under a primary and a mirror repository. The test
+builds the official format v2 candidate of `konstapel-privileged-containers`
+from the checkout, with the minimum controller `0.1.0`. It signs the
+candidate in memory with an organization key.
+
+The registry is `KONSTAPEL_REGISTRY_IMAGE`, with TLS from a throwaway CA and
+htpasswd users. It has no referrers API. Therefore the
 tag-schema fallback applies. The test pushes the fixture with the session of
 the retrieval adapter and the mirror tool. The test verifies these steps, in
 order:
@@ -8090,9 +8199,9 @@ first. It fails, and never skips, when the registry cannot be reached.
 
 | Scenario | What the test does | What it proves |
 | --- | --- | --- |
-| Official content, Deny and Audit | The sources ConfigMap holds [`bundles/official-sources.yaml`](../bundles/official-sources.yaml) verbatim; a profile pins the first official release `sha256:1a2ca25a…f88f8`; a `Deny` and an `Audit` binding select one namespace each | The released keyless bundle verifies in a cluster under the checked-in rule and Sigstore public-good root, is delivered with the binding's action, a privileged Pod is rejected under `Deny` and admitted (repeatedly) under `Audit` |
-| Official content, wrong signer | The same rule with the identity changed to `@refs/heads/not-main`, before the verbatim rule | A real keyless signature by another identity is `ContentUnavailable (Untrusted)`, delivers nothing, and a privileged Pod is admitted; changing the rule to the right identity then delivers |
-| Organization content, Deny and Audit | The organization-key fixture (`internal/bundle/verify/testdata/provenance`) on a disposable TLS + htpasswd registry, `Deny` and `Audit` bindings | As for official content, for the public-key method and a private authenticated registry |
+| Official content, Deny and Audit | The sources ConfigMap holds [`bundles/official-sources.yaml`](../bundles/official-sources.yaml) verbatim; a profile pins the first official release `sha256:1a2ca25a…f88f8`; a `Deny` and an `Audit` binding select one namespace each | The released keyless bundle verifies in a cluster under the checked-in rule and Sigstore public-good root. The released 0.1.0 is format v1 content without named baselines. Thus the profile and both bindings report `InvalidConfiguration` with "declares no named baselines", and nothing is delivered in `Deny` or `Audit` |
+| Official content, wrong signer | The same rule with the identity changed to `@refs/heads/not-main`, before the verbatim rule | A real keyless signature by another identity is `ContentUnavailable (Untrusted)`, delivers nothing, and a privileged Pod is admitted. A change of the rule to the right identity then verifies the content, and the refusal changes to `InvalidConfiguration` |
+| Organization content, Deny and Audit | The official format v2 candidate of `konstapel-privileged-containers`, built from the checkout with the minimum controller `0.1.0`. An organization key signs it in memory. A disposable TLS + htpasswd registry serves it to `Deny` and `Audit` bindings | As for official content, for the public-key method and a private authenticated registry |
 | Invalid signatures | With an empty cache, a `Deny` binding over: the subject without proofs (unsigned); signed and attested by another key (wrong key); the organization signature with one bit flipped (tampered signature); another subject carrying the valid proofs re-attached (tampered content) | Each is `ContentUnavailable (Untrusted)` on the profile and binding, no policy exists for the binding and a privileged Pod is admitted |
 | Rejected content is not kept | After the wrong-key attempt, with the registry paused, the rule is changed to trust that other key | The profile is `ContentUnavailable (ContentUnavailable)`: a rejected fetch left nothing in the cache that a later rule could recheck offline |
 | Warm-cache outage | The registry is paused after delivery; a new `Deny` binding is created | Verified cached content keeps serving: the profile stays `Resolved`, existing bindings stay ready with the same policies, and the new binding is delivered and denies |
@@ -8100,11 +8209,13 @@ first. It fails, and never skips, when the registry cannot be reached.
 | Credential rotation | The credential Secret's password is revoked and the controller restarts with an empty cache, then the Secret is rotated to another registry user without a restart | A revoked credential fails a cold fetch (`ContentUnavailable`) while applied policies stay (stale); the rotated credential is read within the refresh interval and used (the registry log shows the new user) and the same policies become ready |
 | Trust revocation and recovery | The key Secret and rule move to another key, then back | `ContentUnavailable (Untrusted)`, applied policies stay (stale) and keep enforcing, a new binding gets nothing; restoring trust recovers all of them with the same policies |
 | Linux hardening bundle, below its minimum | The released `konstapel-linux-hardening` 0.1.0 definition (`bundles/konstapel-linux-hardening/released/0.1.0.json`) built from the checkout at `HEAD`, signed and attested with a per-run in-memory test key (`bundletest.Signer`; no key file) and pushed to a disposable TLS + htpasswd registry; a public-key rule with a provenance rule; the controller version set to `0.1.0`; a profile of all five policies pinned by digest and a `Deny` binding | The verified content is `ContentUnavailable (Incompatible)` with "requires Konstapel 0.2.0 or later"; nothing is delivered and privileged and root Pods are admitted |
-| Linux hardening bundle, Deny and Audit | The controller restarted with an empty cache at the bundle's declared minimum (`0.2.0`); the same `Deny` binding and an `Audit` binding | Both bindings are ready with all five policies, each the binding mode's rendering annotated with the bundle name and digest, and binding status names the digest. Under `Deny` a compliant Pod is admitted, a privileged Pod is rejected by the privileged policy and each of the four hardening violations is rejected by its own policy only; under `Audit` all of them are admitted, repeatedly |
+| Linux hardening bundle, at its minimum | The controller restarts with an empty cache at the declared minimum of the bundle (`0.2.0`). The same `Deny` binding and an `Audit` binding | The content verifies and is compatible. It is format v1 content without named baselines, so the profile and both bindings report `InvalidConfiguration` with "declares no named baselines". Nothing is delivered, and a root Pod is admitted under `Deny`. `TestLiveBundlesHardeningSplitMatrix` (0.2.0) and `TestLiveHardeningAdmission` (vendored content) cover the delivered hardening checks |
 | Cleanup | Every test removes its bindings, profiles, namespaces, sources objects and registry container, then asserts that each is gone and no managed policy of its bindings remains; after the cluster is deleted the task asserts that no cluster and no container labelled for it remain | The group leaves nothing behind on success or failure (a leftover fails the run) |
 
 These hand-broken checks ran locally against a disposable cluster. They are not
-committed. Each check, applied by hand, made the group fail at the step named:
+committed. Each check, applied by hand, made the group fail at the step named.
+The checks ran before task 6.1 of `enable-independent-bundle-authoring`. Since
+that task, the official case and the hardening case deliver nothing:
 
 - Signature verification is skipped (both sigstore-go checks in
   `internal/bundle/verify` are ignored). The wrong-key bundle resolves, and the

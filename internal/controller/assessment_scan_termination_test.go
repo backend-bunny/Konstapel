@@ -579,7 +579,7 @@ func TestBindingScanReadyReportsAnUnconfirmedPreviousScan(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
 			p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-				Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
+				Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
 			b := bindingObj("rep", "rep", v1alpha1.ModeAudit, nil)
 			b.Spec.Assessment = &v1alpha1.BindingAssessment{Scan: scanAuth(func(s *v1alpha1.ScanAuthorization) { s.AcknowledgedUnconfirmedScan = c.ack })}
 			b.Status.Assessment = &v1alpha1.BindingAssessmentStatus{ScanReservation: c.reservation}

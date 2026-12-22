@@ -236,8 +236,10 @@ func TestBaselineIsARevisionInput(t *testing.T) {
 	}
 }
 
-// Content without named baselines records no baseline, and its rendered
-// policy has no baseline annotation, even when the source sets one.
+// A contribution without a baseline renders no baseline annotation, even
+// when the source sets one, and the contribution's baseline overrides the
+// source's. Content without named baselines no longer resolves (task
+// 6.1), so it produces no contribution to render.
 func TestNoBaselineWithoutNamedBaselines(t *testing.T) {
 	src := paramsSource(t)
 	src.Manifest["metadata"].(map[string]any)["annotations"].(map[string]any)[AnnotationBaseline] = "forged"
@@ -254,8 +256,9 @@ func TestNoBaselineWithoutNamedBaselines(t *testing.T) {
 		t.Fatalf("source annotation overrides the contribution baseline: %v %v", err, obj.GetAnnotations())
 	}
 	br := resolveOne(v1Bundle(), v1Profile("prof", v1alpha1.ProfilePolicy{Name: "p1"}), nil)
-	if len(br.Contributions) != 1 || br.Contributions[0].Baseline != "" {
-		t.Fatalf("format v1 contribution %+v", br.Contributions)
+	if len(br.Contributions) != 0 || len(br.Errors) != 1 || br.Errors[0].Reason != ReasonInvalidConfiguration ||
+		!strings.Contains(br.Errors[0].Message, "declares no named baselines") {
+		t.Fatalf("format v1 content: contributions %+v, errors %+v", br.Contributions, br.Errors)
 	}
 }
 

@@ -17,9 +17,12 @@ package controller
 //   - TestLiveBundlesOfficial reads the released official bundle anonymously
 //     from ghcr.io under bundles/official-sources.yaml (keyless, Sigstore
 //     public-good root): a wrong signer identity is rejected and delivers
-//     nothing; the checked-in rule delivers it in Audit (admits) and Deny
-//     (rejects). Network to ghcr.io is required; its absence fails the test.
-//   - TestLiveBundlesOrganization serves the organization-key fixture from a
+//     nothing; under the checked-in rule the real proofs verify, and the
+//     released 0.1.0 (format v1, no named baselines) is InvalidConfiguration
+//     and delivers nothing (enable-independent-bundle-authoring 6.1).
+//     Network to ghcr.io is required; its absence fails the test.
+//   - TestLiveBundlesOrganization serves the organization-key fixture (the
+//     official format v2 candidate, signed in memory) from a
 //     disposable TLS + htpasswd registry: unsigned, wrong-key, tampered
 //     signature and tampered content are rejected, deliver nothing and leave
 //     nothing usable in the cache; valid content in Audit and Deny; a warm
@@ -31,9 +34,9 @@ package controller
 //     0.1.0 definition from this checkout, signs it with a per-run in-memory test key and serves it
 //     from the same kind of disposable registry: a controller at 0.1.0 (below
 //     the bundle's minimum) reports it Incompatible and delivers nothing; a
-//     controller at the declared minimum delivers all five policies in Deny
-//     and Audit, and Kyverno decides the privileged check and the four
-//     hardening checks on real admission requests.
+//     controller at the declared minimum verifies it, and the format v1
+//     content without named baselines is InvalidConfiguration and delivers
+//     nothing in Deny or Audit.
 // All verify that every object and container they created is gone.
 
 import (
@@ -138,9 +141,11 @@ func (s *baScenario) namespace(name string) {
 	s.namespaces = append(s.namespaces, name)
 }
 
+// profile pins obBundle@digest with the baseline liveBaseline
+// (spec.baseline is required).
 func (s *baScenario) profile(name, digest string) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: obBundle, Digest: digest}, Policies: []v1alpha1.ProfilePolicy{{Name: obPolicy}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: obBundle, Digest: digest}, Baseline: liveBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: obPolicy}}}}
 	if err := s.l.c.Create(s.l.ctx, p); err != nil {
 		s.l.t.Fatal(err)
 	}
@@ -367,14 +372,22 @@ func TestLiveBundlesOfficial(t *testing.T) {
 	l.baNothingDelivered("bo-deny", v1alpha1.ReasonContentUnavailable)
 	l.record("official-wrong-identity", map[string]any{"identity": wrong.Sources[wi].Publisher.Identity, "profile": untrusted, "delivered": "nothing; privileged Pod admitted"})
 
-	// 2. The checked-in official rule, verbatim: delivered in Deny and Audit.
+	// 2. The checked-in official rule, verbatim: the real signature and
+	// provenance verify, so the content is no longer unavailable. The
+	// released 0.1.0 is format v1 content without named baselines, which
+	// no longer resolves (enable-independent-bundle-authoring 6.1): the
+	// profile and both bindings are InvalidConfiguration with the missing
+	// named baseline, and nothing is delivered in Deny or Audit.
 	l.obApply(cm(string(raw)))
-	l.waitProfile(p.Name, "Resolved", "")
-	denied := l.baDelivered("bo-deny", baOfficialDigest, v1alpha1.ModeDeny)
+	refused := l.waitProfile(p.Name, v1alpha1.ReasonInvalidConfiguration, "declares no named baselines")
+	if !strings.Contains(refused, obBundle+"@"+baOfficialDigest) {
+		t.Fatalf("the refusal does not name the pinned content: %s", refused)
+	}
+	l.baNothingDelivered("bo-deny", v1alpha1.ReasonInvalidConfiguration)
 	s.binding("bo-audit", p.Name, v1alpha1.ModeAudit)
-	audit := l.baDelivered("bo-audit", baOfficialDigest, v1alpha1.ModeAudit)
-	l.record("official-delivered", map[string]any{"digest": baOfficialDigest, "rule": baOfficialSources,
-		"deny": denied, "audit": audit, "policies": l.policiesFor("bo-deny", "bo-audit")})
+	l.baNothingDelivered("bo-audit", v1alpha1.ReasonInvalidConfiguration)
+	l.record("official-verified-not-resolved", map[string]any{"digest": baOfficialDigest, "rule": baOfficialSources,
+		"profile": refused, "delivered": "nothing in Deny or Audit; privileged Pods admitted"})
 }
 
 // baPush pushes a subject and proofs (manifest, Sigstore bundle pairs) to
@@ -466,13 +479,16 @@ func TestLiveBundlesOrganization(t *testing.T) {
 	reg := startOBRegistry(t, l)
 	s.containers = append(s.containers, reg.name)
 	read := func(n string) []byte {
-		b, err := os.ReadFile(obFixtures + "/" + n)
-		if err != nil {
-			t.Fatal(err)
+		b, ok := f.proofs[strings.TrimSuffix(strings.TrimSuffix(n, ".manifest.json"), ".bundle.json")]
+		if !ok {
+			t.Fatalf("no proof %s", n)
 		}
-		return b
+		if strings.HasSuffix(n, ".manifest.json") {
+			return b[0]
+		}
+		return b[1]
 	}
-	otherSubject := read("other-subject-manifest.json")
+	otherSubject := f.otherSubject
 	signOrg, provValid := read("sign-org.bundle.json"), read("prov-valid.bundle.json")
 	// The valid subject and proofs (and a mirror the test does not use).
 	publishFixture(t, l, reg, f, "org/valid/"+obBundle, "org/mirror/"+obBundle)
@@ -665,8 +681,9 @@ func TestLiveBundlesOrganization(t *testing.T) {
 
 const (
 	bhBundle = "konstapel-linux-hardening"
-	// bhDefinition is the released 0.1.0 definition, whose five policies
-	// this test delivers. The split 0.2.0 revision's live outcome matrix is
+	// bhDefinition is the released 0.1.0 definition (format v1, five
+	// policies), which no longer resolves. The split 0.2.0 revision's live
+	// outcome matrix is
 	// TestLiveBundlesHardeningSplitMatrix (split-hardening-policy-validations
 	// task 3.1).
 	bhDefinition = "../../bundles/" + bhBundle + "/released/0.1.0.json"
@@ -806,33 +823,6 @@ func bhPush(t *testing.T, l *live, r obRegistry, src bundle.BundleSource, res *r
 	}
 }
 
-// bhDelivered checks that binding has exactly the bundle's five policies, each
-// the mode's rendering of digest, and returns them by logical policy.
-func (l *live) bhDelivered(binding, digest string, mode v1alpha1.EnforcementMode) map[string]string {
-	l.t.Helper()
-	b := l.waitReady(binding, 1)
-	if b.Status.Profile == nil || b.Status.Profile.BundleDigest != digest {
-		l.t.Fatalf("%s status does not name the bundle digest %s: %s", binding, digest, toJSON(b.Status))
-	}
-	pols := l.hzPolicyNames(binding)
-	if len(pols) != len(bhChecks) {
-		l.t.Fatalf("%s delivered %d policies, want the bundle's %d: %v", binding, len(pols), len(bhChecks), pols)
-	}
-	for _, c := range bhChecks {
-		name, ok := pols[c]
-		if !ok {
-			l.t.Fatalf("%s: %s not delivered: %v", binding, c, pols)
-		}
-		pol := l.policy(name)
-		actions, _, _ := unstructured.NestedStringSlice(pol.Object, "spec", "validationActions")
-		if a := pol.GetAnnotations(); a[targeting.AnnotationBundleDigest] != digest || a[targeting.AnnotationBundle] != bhBundle ||
-			len(actions) != 1 || actions[0] != string(mode) {
-			l.t.Fatalf("%s: %s is not the %s rendering of %s@%s: %v %v", binding, name, mode, bhBundle, digest, a, actions)
-		}
-	}
-	return pols
-}
-
 // bhPrivileged is a Pod that violates only the privileged check among the
 // fields the API server allows together with privileged: true (which
 // requires allowPrivilegeEscalation not to be false, so the escalation check
@@ -902,8 +892,10 @@ func TestLiveBundlesHardening(t *testing.T) {
 	})
 	s.namespace("bh-deny")
 	s.namespace("bh-audit")
+	// spec.baseline is required; the released 0.1.0 declares no named
+	// baseline (format v1).
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "bh-hardening"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: bhBundle, Digest: digest}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: bhBundle, Digest: digest}, Baseline: liveBaseline}}
 	for _, c := range bhChecks {
 		p.Spec.Policies = append(p.Spec.Policies, v1alpha1.ProfilePolicy{Name: c})
 	}
@@ -925,63 +917,27 @@ func TestLiveBundlesHardening(t *testing.T) {
 	// 2. A controller at the bundle's declared minimum. VERSION stays below it
 	// until release-please releases 0.2.0, so this case sets the version
 	// explicitly: it proves the content and controller code on main, not a
-	// released image (docs/policy-bundles.md, "Bundle acceptance").
+	// released image (docs/policy-bundles.md, "Bundle acceptance"). The
+	// content is now compatible and verified, but the released 0.1.0 is
+	// format v1 content without named baselines, which no longer resolves
+	// (enable-independent-bundle-authoring 6.1): the profile and both
+	// bindings are InvalidConfiguration with the missing named baseline, and
+	// nothing is delivered in Deny or Audit. The delivered outcomes of the
+	// hardening checks are TestLiveBundlesHardeningSplitMatrix (0.2.0) and
+	// TestLiveHardeningAdmission (the vendored content).
 	stopMu.Lock()
 	stop()
 	stop = l.startBundleManagerAt(ns, t.TempDir(), minimum)
 	stopMu.Unlock()
-	resolved := l.waitProfile(p.Name, "Resolved", "")
-	if want := fmt.Sprintf("%d policies resolve in %s@%s", len(bhChecks), bhBundle, digest); !strings.Contains(resolved, want) {
-		t.Fatalf("profile message %q does not say %q", resolved, want)
+	refused := l.waitProfile(p.Name, v1alpha1.ReasonInvalidConfiguration, "declares no named baselines")
+	if want := bhBundle + "@" + digest; !strings.Contains(refused, want) {
+		t.Fatalf("profile message %q does not name %s", refused, want)
 	}
-	deny := l.bhDelivered("bh-deny", digest, v1alpha1.ModeDeny)
+	l.baNothingDelivered("bh-deny", v1alpha1.ReasonInvalidConfiguration)
 	s.binding("bh-audit", p.Name, v1alpha1.ModeAudit)
-	audit := l.bhDelivered("bh-audit", digest, v1alpha1.ModeAudit)
-	l.record("delivered", map[string]any{"controller": minimum, "profile": resolved, "deny": deny, "audit": audit})
-
-	// Deny: compliant admitted; each hardening check rejects its own
-	// violation; a privileged Pod is rejected by the privileged check.
-	compliant := hzWorkload("Pod", "bh-deny", "bh-compliant", hzPodSpec(hzSecurityContext(), hzSecurityContext()))
-	l.eventually("compliant Pod admitted in Deny", func() (bool, string) {
-		err := l.c.Create(l.ctx, compliant.DeepCopyObject().(client.Object), client.DryRunAll)
-		return err == nil, fmt.Sprint(err)
-	})
-	var privMsg string
-	l.eventually("privileged Pod denied by "+deny["disallow-privileged-containers"], func() (bool, string) {
-		err := l.c.Create(l.ctx, bhPrivileged("bh-deny"), client.DryRunAll)
-		if err == nil {
-			return false, "admitted"
-		}
-		privMsg = err.Error()
-		return strings.Contains(privMsg, deny["disallow-privileged-containers"]), privMsg
-	})
-	l.record("denied", map[string]any{"case": "Pod/disallow-privileged-containers", "message": privMsg})
-	for _, c := range hzChecks {
-		l.expectDenied("Pod/"+c, l.c.Create(l.ctx, bhViolating("bh-deny", c), client.DryRunAll), deny, c)
+	l.baNothingDelivered("bh-audit", v1alpha1.ReasonInvalidConfiguration)
+	if err := l.c.Create(l.ctx, bhViolating("bh-deny", "require-run-as-nonroot"), client.DryRunAll); err != nil {
+		t.Fatalf("a root Pod was denied although nothing was delivered: %v", err)
 	}
-
-	// Audit: every violation and the compliant Pod are admitted, repeatedly.
-	for i := 0; i < 3; i++ {
-		for name, o := range map[string]client.Object{"compliant": hzWorkload("Pod", "bh-audit", "bh-compliant", hzPodSpec(hzSecurityContext(), nil)),
-			"privileged": bhPrivileged("bh-audit")} {
-			if err := l.c.Create(l.ctx, o, client.DryRunAll); err != nil {
-				t.Fatalf("Audit denied the %s Pod: %v", name, err)
-			}
-		}
-		for _, c := range hzChecks {
-			if err := l.c.Create(l.ctx, bhViolating("bh-audit", c), client.DryRunAll); err != nil {
-				t.Fatalf("Audit denied a Pod violating %s: %v", c, err)
-			}
-		}
-		time.Sleep(2 * time.Second)
-	}
-	l.record("audit-admitted", map[string]any{"binding": "bh-audit", "cases": append([]string{"compliant", "privileged"}, hzChecks...)})
-
-	for _, b := range []string{"bh-deny", "bh-audit"} {
-		st := l.binding(b).Status
-		if st.Profile == nil || st.Profile.BundleDigest != digest || st.ConfigurationRevision == "" {
-			t.Fatalf("%s status lacks the bundle identity: %s", b, toJSON(st))
-		}
-	}
-	l.record("status", map[string]any{"bh-deny": *l.binding("bh-deny").Status.Profile, "bh-audit": *l.binding("bh-audit").Status.Profile})
+	l.record("format-v1-not-resolved", map[string]any{"controller": minimum, "profile": refused, "delivered": "nothing in Deny or Audit; privileged and root Pods admitted"})
 }

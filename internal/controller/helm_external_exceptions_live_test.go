@@ -31,7 +31,7 @@ func (l *live) hxRegisteredSelfService(bundle v1alpha1.BundleReference, dest *v1
 	t.Helper()
 	const name = "hx-selfservice"
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: v1alpha1.ComplianceProfileSpec{Bundle: bundle,
-		Policies: []v1alpha1.ProfilePolicy{{Name: hxCheck}}}}
+		Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: hxCheck}}}}
 	b := &v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: v1alpha1.ComplianceBindingSpec{
 		ProfileRef: v1alpha1.ProfileReference{Name: name}, Mode: v1alpha1.ModeAudit,
 		NamespaceSelector: &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"hx-runs": "bound"}}}}

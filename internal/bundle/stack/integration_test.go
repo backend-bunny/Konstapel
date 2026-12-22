@@ -663,6 +663,8 @@ type crafted struct {
 	// (bundletest.NamedBaselineFor) maps every policy, instead of format v1
 	// content with an empty component definition.
 	v2 bool
+	// parameterContract is the format v2 descriptor's parameter contract.
+	parameterContract string
 }
 
 func buildCrafted(t *testing.T, c crafted) *bundle.Archive {
@@ -721,6 +723,7 @@ func buildCrafted(t *testing.T, c crafted) *bundle.Archive {
 		if err := nb.AddTo(&def, src); err != nil {
 			t.Fatal(err)
 		}
+		def.ParameterContract = c.parameterContract
 	}
 	a, err := bundle.Build(def, src, time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC))
 	if err != nil {
@@ -776,18 +779,10 @@ func newCraftedCluster(t *testing.T, a *bundle.Archive, policies []v1alpha1.Prof
 		return nil
 	})
 	ref := v1alpha1.BundleReference{Name: a.Descriptor.Name, Digest: a.ManifestDigest}
+	// The profile selects the official baseline (spec.baseline is
+	// required). Content without named baselines (format v1) no longer
+	// resolves (task 6.1).
 	cl := newClusterOver(t, nil, router, ref, policies)
-	if len(a.Descriptor.Baselines) == 0 {
-		// Content without named baselines refuses a baseline selection.
-		p := &v1alpha1.ComplianceProfile{}
-		if err := cl.c.Get(context.Background(), client.ObjectKey{Name: "org"}, p); err != nil {
-			t.Fatal(err)
-		}
-		p.Spec.Baseline = ""
-		if err := cl.c.Update(context.Background(), p); err != nil {
-			t.Fatal(err)
-		}
-	}
 	t.Cleanup(func() {
 		if n := c.Stats().Leases; n != 0 {
 			t.Errorf("%d leases held after the test", n)
@@ -931,29 +926,32 @@ func TestOCIPolicyScopesAndFixtures(t *testing.T) {
 	})
 }
 
-// Parameters against a declared parameter contract: invalid parameters are
-// rejected with the schema's reason, and valid ones are still rejected
-// because the renderer does not render parameters (never silently dropped).
-// Nothing is applied either way.
+// Parameters against a declared parameter contract (format v2 content under
+// the generic contract konstapel.policy.parameters/v1): invalid parameters
+// are rejected with the schema's reason and nothing is applied; valid
+// parameters, and none, resolve and are rendered into the applied policy.
+// Format v1 content with a parameter schema no longer resolves at all
+// (task 6.1): its profile and binding report the missing named baseline
+// and nothing is applied, with or without parameters.
 func TestOCIParameterContract(t *testing.T) {
 	t.Parallel()
 	schema := `{"type":"object","properties":{"maxContainers":{"type":"integer","minimum":1}},"additionalProperties":false}`
-	a := buildCrafted(t, crafted{
-		version:  "0.7.0",
-		policies: []bundle.Policy{craftedPolicy("with-params", "content/policies/with-params.yaml", "content/schemas/with-params.json")},
-		files: map[string]string{
-			"content/policies/with-params.yaml": craftedPolicyYAML("policies.kyverno.io/v1", "ValidatingPolicy", "with-params", "", "pods"),
-			"content/schemas/with-params.json":  schema,
-		},
-		roles: map[string]string{"content/policies/with-params.yaml": bundle.RolePolicy, "content/schemas/with-params.json": bundle.RoleSchema},
-	})
+	files := func(policy string) map[string]string {
+		return map[string]string{"content/policies/with-params.yaml": policy, "content/schemas/with-params.json": schema}
+	}
+	roles := map[string]string{"content/policies/with-params.yaml": bundle.RolePolicy, "content/schemas/with-params.json": bundle.RoleSchema}
+	policies := []bundle.Policy{craftedPolicy("with-params", "content/policies/with-params.yaml", "content/schemas/with-params.json")}
+	// The generic contract renders the values into the reserved params
+	// variable.
+	withParams := craftedPolicyYAML("policies.kyverno.io/v1", "ValidatingPolicy", "with-params", "", "pods")
+	withParams = strings.Replace(withParams, "  validations:\n", "  variables:\n    - name: params\n      expression: \"{}\"\n  validations:\n", 1)
+	a := buildCrafted(t, crafted{version: "0.7.0", v2: true, parameterContract: bundle.ParameterContractV1, policies: policies, files: files(withParams), roles: roles})
 	for name, tc := range map[string]struct {
 		params, contains string
 	}{
 		"unknown parameter": {`{"unknown":1}`, "unknown"},
 		"wrong type":        {`{"maxContainers":"3"}`, "maxContainers"},
 		"below minimum":     {`{"maxContainers":0}`, "maxContainers"},
-		"valid, unrendered": {`{"maxContainers":3}`, "with-params"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -961,15 +959,20 @@ func TestOCIParameterContract(t *testing.T) {
 			cl.reconcile()
 			p, r, _ := cl.conditions()
 			for _, c := range []metav1.Condition{p, r} {
-				if c.Reason != v1alpha1.ReasonInvalidConfiguration || !strings.Contains(c.Message, tc.contains) {
-					t.Fatalf("condition %+v, want InvalidConfiguration mentioning %q", c, tc.contains)
+				if c.Reason != v1alpha1.ReasonInvalidConfiguration || !strings.Contains(c.Message, "with-params") || !strings.Contains(c.Message, tc.contains) {
+					t.Fatalf("condition %+v, want InvalidConfiguration of with-params mentioning %q", c, tc.contains)
 				}
 			}
-			if contractErr := bundle.ValidatePolicyParameters("with-params", []byte(schema), []byte(tc.params)); contractErr != nil {
-				for _, c := range []metav1.Condition{p, r} {
-					if !strings.Contains(c.Message, contractErr.Error()) {
-						t.Fatalf("message %q does not carry the schema's reason %q", c.Message, contractErr)
-					}
+			// The reason is the generic contract's, as the resolver,
+			// the profile status and the preview compute it.
+			bp := targeting.BundlePolicy{Name: "with-params", GenericParameters: true, ParameterContract: bundle.ParameterContractV1, ParameterSchema: []byte(schema)}
+			_, contractErr := targeting.EffectiveParameters(bp, v1alpha1.ProfilePolicy{Name: "with-params", Parameters: &apiextensionsv1.JSON{Raw: []byte(tc.params)}})
+			if contractErr == nil {
+				t.Fatalf("the generic contract accepts %s", tc.params)
+			}
+			for _, c := range []metav1.Condition{p, r} {
+				if !strings.Contains(c.Message, contractErr.Error()) {
+					t.Fatalf("message %q does not carry the schema's reason %q", c.Message, contractErr)
 				}
 			}
 			if got := cl.policies(); len(got) != 0 {
@@ -978,11 +981,55 @@ func TestOCIParameterContract(t *testing.T) {
 			requireOnlyStatusWrites(t, cl.writes.take(), name)
 		})
 	}
-	t.Run("no parameters", func(t *testing.T) {
-		cl := newCraftedCluster(t, a, []v1alpha1.ProfilePolicy{{Name: "with-params"}})
-		cl.reconcile()
-		if p, r, e := cl.conditions(); p.Status != metav1.ConditionTrue || r.Status != metav1.ConditionTrue || e.Status != metav1.ConditionTrue {
-			t.Fatalf("profile %+v, resolved %+v, engine %+v", p, r, e)
+	for name, params := range map[string]string{"valid": `{"maxContainers":3}`, "no parameters": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pol := v1alpha1.ProfilePolicy{Name: "with-params"}
+			if params != "" {
+				pol.Parameters = &apiextensionsv1.JSON{Raw: []byte(params)}
+			}
+			cl := newCraftedCluster(t, a, []v1alpha1.ProfilePolicy{pol})
+			cl.reconcile()
+			if p, r, e := cl.conditions(); p.Status != metav1.ConditionTrue || r.Status != metav1.ConditionTrue || e.Status != metav1.ConditionTrue {
+				t.Fatalf("profile %+v, resolved %+v, engine %+v", p, r, e)
+			}
+			applied := false
+			for _, o := range cl.policies() {
+				if o.GetAnnotations()[targeting.AnnotationPolicy] != "with-params" {
+					continue
+				}
+				applied = true
+				if got := o.GetAnnotations()[targeting.AnnotationParameters]; params != "" && got != params {
+					t.Fatalf("rendered parameters %q, want %q", got, params)
+				}
+			}
+			if !applied {
+				t.Fatal("with-params is not applied")
+			}
+		})
+	}
+
+	t.Run("format v1 content", func(t *testing.T) {
+		t.Parallel()
+		v1 := buildCrafted(t, crafted{version: "0.7.0", policies: policies,
+			files: files(craftedPolicyYAML("policies.kyverno.io/v1", "ValidatingPolicy", "with-params", "", "pods")), roles: roles})
+		for _, params := range []string{`{"maxContainers":3}`, ""} {
+			pol := v1alpha1.ProfilePolicy{Name: "with-params"}
+			if params != "" {
+				pol.Parameters = &apiextensionsv1.JSON{Raw: []byte(params)}
+			}
+			cl := newCraftedCluster(t, v1, []v1alpha1.ProfilePolicy{pol})
+			cl.reconcile()
+			p, r, _ := cl.conditions()
+			for _, c := range []metav1.Condition{p, r} {
+				if c.Status != metav1.ConditionFalse || c.Reason != v1alpha1.ReasonInvalidConfiguration || !strings.Contains(c.Message, "declares no named baselines") {
+					t.Fatalf("parameters %q: condition %+v, want the missing named baseline", params, c)
+				}
+			}
+			if got := cl.policies(); len(got) != 0 {
+				t.Fatalf("parameters %q: applied %v", params, got)
+			}
+			requireOnlyStatusWrites(t, cl.writes.take(), "format v1 "+params)
 		}
 	})
 }

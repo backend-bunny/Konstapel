@@ -38,7 +38,10 @@ func TestBaselineSelectionStatus(t *testing.T) {
 		{name: "unmapped policy with parameters", baselines: true, baseline: "other", params: `{"x":1}`, want: `has no mapping in baseline "other"`},
 		{name: "baseline on content without baselines", baseline: "custom", want: "declares no named baselines"},
 		{name: "mapped policy", baselines: true, baseline: "custom"},
-		{name: "content without baselines, no selection"},
+		// v1 targeting is removed (enable-independent-bundle-authoring
+		// 6.1): content without named baselines does not resolve, also
+		// without a selection.
+		{name: "content without baselines, no selection", want: "declares no named baselines"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

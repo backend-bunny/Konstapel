@@ -71,6 +71,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/bundle/mirror"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
@@ -85,11 +86,12 @@ const (
 	obDecoy      = "bundle-live-unlisted"
 	obBundle     = "konstapel-privileged-containers"
 	obPolicy     = "disallow-privileged-containers"
-	obFixtures   = "../../internal/bundle/verify/testdata/provenance"
 )
 
-// obFixture is the checked-in signed subject and its organization-key
-// proofs (see that directory's README.md and facts.txt).
+// obFixture is the signed subject and its organization-key proofs: the
+// official format v2 candidate with its one named baseline liveBaseline
+// (enable-independent-bundle-authoring 6.1), built from this checkout and
+// signed with two fresh in-memory keys (loadOBFixture).
 type obFixture struct {
 	manifest, layer              []byte
 	subject, layerDigest         string
@@ -97,42 +99,90 @@ type obFixture struct {
 	pubOrg, pubOther             []byte
 	sourceRepo, builder          string
 	proofManifests, proofBundles [][]byte
+	// proofs are the referrer manifest and Sigstore bundle of each proof
+	// by name: sign-org, sign-other, prov-valid and prov-valid-other.
+	proofs map[string][2][]byte
+	// otherSubject is a second subject over the same layer (one manifest
+	// annotation added).
+	otherSubject []byte
 }
 
+const (
+	// obBuilder is the builder identity that the fixture's provenance
+	// names, as in internal/bundle/verify/testdata/provenance.
+	obBuilder = "https://ci.example.test/konstapel/bundle-release@refs/heads/main"
+	// obBuilderRevision is the builder's own revision in the provenance.
+	obBuilderRevision = "591d6fea5e6517bffc906540cec1e94c3def738a"
+)
+
+// loadOBFixture builds the official format v2 candidate
+// (bundletest.Official with V2) and signs it, as cosign sign --key and
+// cosign attest --key --type slsaprovenance1 do without a transparency
+// log, with an organization key and another key that exist only in this
+// process. The checked-in fixture (internal/bundle/verify/testdata/provenance)
+// is the released format v1 bundle, which no longer resolves (content
+// without named baselines).
+// The candidate declares the minimum controller release 0.1.0 of the
+// fixture it replaces, so the compatibility check does not depend on the
+// release under test.
 func loadOBFixture(t *testing.T) obFixture {
 	t.Helper()
-	read := func(n string) []byte {
-		b, err := os.ReadFile(filepath.Join(obFixtures, n))
+	a, err := bundletest.Official("../..", bundletest.OfficialOptions{V2: true, Konstapel: "0.1.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := liveProfileBaseline(t, a); got != liveBaseline || a.Descriptor.Name != obBundle {
+		t.Fatalf("the official candidate is %s with baseline %q, want %s with %s", a.Descriptor.Name, got, obBundle, liveBaseline)
+	}
+	org, err := bundletest.NewSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := bundletest.NewSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := obFixture{manifest: a.Manifest, layer: a.Layer, subject: a.ManifestDigest, layerDigest: a.LayerDigest,
+		fpOrg: org.Fingerprint, fpOther: other.Fingerprint, pubOrg: org.PublicKey, pubOther: other.PublicKey,
+		sourceRepo: a.Descriptor.Source.Repository, builder: obBuilder, proofs: map[string][2][]byte{}}
+	if f.subject != godigest.FromBytes(f.manifest).String() {
+		t.Fatalf("the subject %s is not the manifest digest", f.subject)
+	}
+	for _, s := range []struct {
+		signer          *bundletest.Signer
+		signature, prov string
+	}{{org, "sign-org", "prov-valid"}, {other, "sign-other", "prov-valid-other"}} {
+		res, err := s.signer.Result(a, "registry.example.test/fixtures/"+obBundle, obBuilder, obBuilderRevision)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b
-	}
-	f := obFixture{manifest: read("subject-manifest.json"), layer: read("subject-layer.tar.gz"), pubOrg: read("org.pub"), pubOther: read("other.pub"),
-		sourceRepo: "https://github.com/backend-bunny/Konstapel"}
-	f.subject = godigest.FromBytes(f.manifest).String()
-	var err error
-	if f.layerDigest, _, err = bundle.ValidateManifest(f.manifest); err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range strings.Split(string(read("facts.txt")), "\n") {
-		k, v, _ := strings.Cut(line, " ")
-		switch k {
-		case "subject":
-			if v != f.subject {
-				t.Fatalf("facts.txt subject %s, manifest hashes to %s", v, f.subject)
+		for _, p := range res.Proofs {
+			name := s.signature
+			if p.Kind == registry.ProofProvenance {
+				name = s.prov
 			}
-		case "org":
-			f.fpOrg = v
-		case "other":
-			f.fpOther = v
-		case "builder":
-			f.builder = v
+			f.proofs[name] = [2][]byte{p.Manifest, p.Bundle}
 		}
 	}
 	for _, n := range []string{"sign-org", "prov-valid"} {
-		f.proofManifests = append(f.proofManifests, read(n+".manifest.json"))
-		f.proofBundles = append(f.proofBundles, read(n+".bundle.json"))
+		f.proofManifests = append(f.proofManifests, f.proofs[n][0])
+		f.proofBundles = append(f.proofBundles, f.proofs[n][1])
+	}
+	var m map[string]any
+	if err := json.Unmarshal(f.manifest, &m); err != nil {
+		t.Fatal(err)
+	}
+	ann, _ := m["annotations"].(map[string]any)
+	if ann == nil {
+		ann = map[string]any{}
+	}
+	ann["test.konstapel.dev/other-subject"] = "true"
+	m["annotations"] = ann
+	if f.otherSubject, err = json.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := bundle.ValidateManifest(f.otherSubject); err != nil {
+		t.Fatalf("the second subject is not a valid bundle manifest: %v", err)
 	}
 	return f
 }
@@ -693,7 +743,7 @@ func TestLiveHelmBundles(t *testing.T) {
 	// verified bundle.
 	l.setNamespace("ob-audit", "ob-audit")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "ob-oci"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: obBundle, Digest: f.subject}, Policies: []v1alpha1.ProfilePolicy{{Name: obPolicy}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: obBundle, Digest: f.subject}, Baseline: liveBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: obPolicy}}}}
 	b := bindingObj("ob-audit", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "ob-audit"})
 	b.SetUID("")
 	for _, o := range []client.Object{p, b} {

@@ -116,10 +116,12 @@ func ValidateProfileSpec(s *v1alpha1.ComplianceProfileSpec) []fieldProblem {
 	if !digestPattern.MatchString(s.Bundle.Digest) {
 		bad("spec.bundle.digest", "must be a sha256 digest (sha256:<64 lowercase hex>)")
 	}
-	// spec.baseline is optional in the schema during the 0.7.0 transition;
-	// whether the pinned content requires or refuses it is decided at
-	// resolution (targeting.SelectBaseline).
-	if s.Baseline != "" && !baselinePattern.MatchString(s.Baseline) {
+	// spec.baseline is required, as in the CRD schema. Whether the pinned
+	// content declares it is decided at resolution (targeting.SelectBaseline).
+	switch {
+	case s.Baseline == "":
+		bad("spec.baseline", "is required: name one named baseline of the pinned bundle")
+	case !baselinePattern.MatchString(s.Baseline):
 		bad("spec.baseline", "must be a DNS label of 1 to 63 characters (%s)", baselinePattern)
 	}
 	switch {

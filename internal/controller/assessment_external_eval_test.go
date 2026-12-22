@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,8 @@ func newFrozenReportingFor(t testing.TB, contract, kind string, checks ...string
 }
 
 // newFrozenReportingChecks serves and freezes a reporting-only bundle of
-// contract with the given checks, each of its own kind (kinds by check
+// contract (format v2, with the one named baseline reportingBaseline that
+// maps every check) with the given checks, each of its own kind (kinds by check
 // name); a check without a definition gets a valid one of its kind
 // expecting Deployments.
 func newFrozenReportingChecks(t testing.TB, contract string, rc []bundletest.ReportingCheck, kinds map[string]string) *frozenReporting {
@@ -72,7 +74,7 @@ func newFrozenReportingChecks(t testing.TB, contract string, rc []bundletest.Rep
 	kind := kinds[checks[0]]
 	i := strings.LastIndex(kind, "/")
 	a, err := bundletest.Reporting("../..", bundletest.ReportingOptions{Contract: contract,
-		APIVersion: kind[:i], Kind: kind[i+1:], Checks: rc})
+		APIVersion: kind[:i], Kind: kind[i+1:], Checks: rc, V2: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +85,12 @@ func newFrozenReportingChecks(t testing.TB, contract string, rc []bundletest.Rep
 func freezeReportingArchive(t testing.TB, a *bundle.Archive, contract, kind string, kinds map[string]string, checks []string) *frozenReporting {
 	t.Helper()
 	d := a.Descriptor
+	fv, err := bundle.FrozenVersionOf(d.Format)
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := &frozenReporting{ref: v1alpha1.BundleReference{Name: d.Name, Digest: a.ManifestDigest}, contract: contract, kind: kind, kinds: kinds, checks: checks, archive: a,
-		id: bundle.FrozenIdentity{FrozenVersion: bundle.FrozenVersion, Name: d.Name, Version: d.Version, Source: d.Source,
+		id: bundle.FrozenIdentity{FrozenVersion: fv, Name: d.Name, Version: d.Version, Source: d.Source,
 			Digests: bundle.Digests{Revision: d.Source.Revision, Content: d.ContentDigest(), Archive: a.LayerDigest, OCI: a.ManifestDigest}},
 		defs: map[string]map[string]any{}}
 	f, err := bundle.WriteFrozen(filepath.Join(t.TempDir(), "f"), a.Manifest, a.Layer, s.id)
@@ -118,6 +124,12 @@ func (s *frozenReporting) Content(ctx context.Context, ref v1alpha1.BundleRefere
 		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: check, Scope: targeting.ScopeNamespaced, Kind: kind})
 		c.Policies[check] = targeting.PolicySource{Manifest: s.defs[check], ParametersValidated: true, SourceDigest: "sha256:" + strings.Repeat("5", 64),
 			Resources: []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}}
+	}
+	// The frozen archive is format v2 content whose named baselines map
+	// every check (bundletest.Reporting with V2, and the repository's Trivy
+	// bundle).
+	for _, b := range s.archive.Descriptor.Baselines {
+		c.Bundle.Baselines = append(c.Bundle.Baselines, targeting.BundleBaseline{Name: b.Name, Policies: slices.Clone(s.checks)})
 	}
 	return c, nil
 }

@@ -43,6 +43,12 @@ type CoveragePackage struct {
 	// Content are the packaged content roots; empty for a Diagnostic,
 	// which packages no content.
 	Content []PackagedContent
+	// Selected: the package's content is the run's frozen selection (the
+	// Selected content role of a registered reporting-only capture, which
+	// applies nothing and records no named baseline). Its format v2
+	// content is exported for the baseline that the run's profile
+	// selected when the run started.
+	Selected bool
 }
 
 // PackagedContent is one content root of a package.
@@ -73,7 +79,7 @@ type CoverageProducer func(CoveragePackage) (CoverageFiles, error)
 
 // coveragePackage is the producer's view of a package being exported.
 func coveragePackage(req ExportRequest, kind publication.PackageKind, diag *publication.Diagnostic) (CoveragePackage, error) {
-	p := CoveragePackage{Dir: req.Out, Kind: kind, Diagnostic: diag, Content: []PackagedContent{}}
+	p := CoveragePackage{Dir: req.Out, Kind: kind, Diagnostic: diag, Content: []PackagedContent{}, Selected: req.Registered != nil}
 	if kind != publication.KindAssessment {
 		return p, nil
 	}

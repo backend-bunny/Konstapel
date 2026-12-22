@@ -103,7 +103,7 @@ func TestExternalRunRecordsApplicabilityAtStart(t *testing.T) {
 	moveOut(t, e.c)
 	b := &v1alpha1.ComplianceBinding{}
 	_ = e.c.Get(context.Background(), client.ObjectKey{Name: "rep"}, b)
-	present, serr, err := e.ar.External.plan(context.Background(), e.ar, b, "")
+	present, _, serr, err := e.ar.External.plan(context.Background(), e.ar, b, "")
 	if err != nil || serr != nil {
 		t.Fatal(err, serr)
 	}

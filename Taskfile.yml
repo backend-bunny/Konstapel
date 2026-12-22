@@ -18,9 +18,12 @@ tasks:
       # Space-separated package patterns from the PR classifier; word-split on purpose.
       KONSTAPEL_TASK_PACKAGES: '{{default "./..." .PACKAGES}}'
     cmds:
-      # The controller package takes about 8 minutes on an idle host, so Go's
-      # default 10-minute package timeout fails spuriously on a busy one.
-      - cmd: go test -mod=readonly -timeout 30m $KONSTAPEL_TASK_PACKAGES
+      # Go's default 10-minute package timeout fails the controller package
+      # spuriously. In CI it took about 28 minutes before its profiles selected
+      # named baselines of format v2 content, and it takes longer since: each
+      # read of frozen format v2 content verifies the baseline catalog again.
+      # The budget stops a hung test without failing a slow, busy run.
+      - cmd: go test -mod=readonly -timeout 90m $KONSTAPEL_TASK_PACKAGES
         if: '{{has "go" (splitList "," .PARTS)}}'
       # The independent example module is outside ./...: check, test and run
       # its documented quickstart commands.

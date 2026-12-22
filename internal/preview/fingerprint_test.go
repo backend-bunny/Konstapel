@@ -14,7 +14,7 @@ const profileHeader = "apiVersion: compliance.erenius.io/v1alpha1\nkind: Complia
 const bindingHeader = "apiVersion: compliance.erenius.io/v1alpha1\nkind: ComplianceBinding\nmetadata:\n  name: b\n"
 
 func profileDoc(bundle, policies string) string {
-	return profileHeader + "spec:\n  bundle: {name: " + bundle + ", digest: " + digestA + "}\n  policies:\n" + policies
+	return profileHeader + "spec:\n  bundle: {name: " + bundle + ", digest: " + digestA + "}\n  baseline: " + testBaseline + "\n  policies:\n" + policies
 }
 
 func TestFingerprintEqualForEquivalentInputs(t *testing.T) {

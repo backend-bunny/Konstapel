@@ -3,8 +3,8 @@
 package controller
 
 // TestLiveBundlesHardeningMigration (bundles acceptance group) runs the
-// staged migration from the original hardening revision to the
-// independently reported konstapel-linux-hardening 0.2.0
+// staged migration from the original hardening checks to the independently
+// reported konstapel-linux-hardening 0.2.0
 // (split-hardening-policy-validations task 2.1;
 // docs/integration/linux-hardening.md, "Migrating to 0.2.0").
 //
@@ -12,20 +12,25 @@ package controller
 // definition.json), signed with one per-run in-memory key and served from a
 // disposable TLS registry through the production verifier; the vendored pin
 // is the image's own content tree. 0.1.0 is format v1 (no named baselines),
-// 0.2.0 is format v2 with the baseline nist-800-53-rev5-moderate, so only
-// the replacement profile selects a baseline, and the controller runs at
-// the higher minimum version of the two (0.2.0 declares 0.7.0), which
-// satisfies both. Admission is real Kyverno. One Deny
-// binding pins OCI 0.1.0 (hm-oci), another the vendored bundle (hm-vendored),
-// and an unrelated Audit binding shares the OCI 0.1.0 profile (hm-unrelated).
+// 0.2.0 is format v2 with the baseline nist-800-53-rev5-moderate, and the
+// controller runs at the higher minimum version of the two (0.2.0 declares
+// 0.7.0), which satisfies both. Admission is real Kyverno.
+//
+// Since enable-independent-bundle-authoring 6.1, content without named
+// baselines no longer resolves. A profile that pins the released 0.1.0
+// (with the baseline that spec.baseline now requires) is InvalidConfiguration
+// with the missing named baseline, and its binding delivers nothing. The
+// original checks therefore come from the vendored content, which declares
+// the baseline: two Deny bindings pin it (hm-old-a, hm-old-b), and an
+// unrelated Audit binding shares that profile (hm-unrelated).
 //
 //  1. The replacement is staged as separate Deny bindings on the same
 //     namespaces before 0.2.0 is in the registry: they are ContentUnavailable
 //     and deliver nothing, and the old bindings keep enforcing.
 //  2. Once 0.2.0 is published to the registry, each replacement delivers all
 //     seven policies in Deny for the 0.2.0 digest.
-//  3. Cutover: hm-vendored retires its old binding.
-//  4. Cutover and rollback: hm-oci retires its old binding, then reinstates
+//  3. Cutover: hm-b retires its old binding.
+//  4. Cutover and rollback: hm-a retires its old binding, then reinstates
 //     it and removes the replacement once it is ready again.
 //
 // Throughout, a probe dry-runs one Pod per original validation (seven) and
@@ -150,7 +155,7 @@ func (p *hmProbe) stop() {
 }
 
 // hmProfile creates a profile that pins bundleName@digest, selects
-// baseline (liveProfileBaseline; none for format v1 content) and checks.
+// baseline (spec.baseline is required) and checks.
 func (s *baScenario) hmProfile(name, bundleName, digest, baseline string, checks []string) {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name},
 		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: bundleName, Digest: digest}, Baseline: baseline}}
@@ -279,32 +284,50 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 	stop := l.startBundleManagerAt(ns, t.TempDir(), controllerVersion)
 	t.Cleanup(func() { s.teardown(); stop() })
 
-	// 0. The original revision enforces: OCI 0.1.0 and vendored Deny, and
-	// an unrelated Audit binding sharing the OCI 0.1.0 profile.
-	for _, n := range []string{"hm-oci", "hm-vendored", "hm-unrelated"} {
+	for _, n := range []string{"hm-a", "hm-b", "hm-unrelated"} {
 		s.namespace(n)
 	}
-	s.hmProfile("hm-old-oci", bhBundle, oldDigest, oldBaseline, oldChecks)
-	s.hmProfile("hm-old-vendored", content.Name, vendored, vendoredBaseline, oldChecks)
-	s.hmBind("hm-old-oci", "hm-oci", "hm-old-oci", v1alpha1.ModeDeny)
-	s.hmBind("hm-old-vendored", "hm-vendored", "hm-old-vendored", v1alpha1.ModeDeny)
-	s.hmBind("hm-unrelated", "hm-unrelated", "hm-old-oci", v1alpha1.ModeAudit)
-	l.hmDelivered("hm-old-oci", bhBundle, oldDigest, v1alpha1.ModeDeny, oldChecks)
-	l.hmDelivered("hm-old-vendored", content.Name, vendored, v1alpha1.ModeDeny, oldChecks)
-	l.hmDelivered("hm-unrelated", bhBundle, oldDigest, v1alpha1.ModeAudit, oldChecks)
+	// 0a. The released 0.1.0 declares no named baseline: a profile of it
+	// (with the required baseline) does not resolve, and its binding
+	// delivers nothing, though the verified content is available.
+	s.hmProfile("hm-released", bhBundle, oldDigest, liveBaseline, oldChecks)
+	s.hmBind("hm-released", "hm-a", "hm-released", v1alpha1.ModeDeny)
+	refused := l.waitProfile("hm-released", v1alpha1.ReasonInvalidConfiguration, "declares no named baselines")
+	l.eventually("hm-released unresolved", func() (bool, string) {
+		st := l.binding("hm-released").Status
+		c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionResolved)
+		return c != nil && c.Status == metav1.ConditionFalse && c.Reason == v1alpha1.ReasonInvalidConfiguration &&
+			strings.Contains(c.Message, "declares no named baselines"), toJSON(st)
+	})
+	time.Sleep(6 * time.Second) // several reconciles while unresolved
+	if got := l.policiesFor("hm-released"); len(got) != 0 {
+		t.Fatalf("a binding of the released 0.1.0 delivered %v", got)
+	}
+	s.remove([]string{"hm-released"}, []string{"hm-released"})
+	l.record("released-0.1.0-refused", map[string]any{"profile": refused, "delivered": "nothing"})
+
+	// 0b. The original checks enforce from the vendored content: Deny on
+	// hm-a and hm-b, and an unrelated Audit binding sharing the profile.
+	s.hmProfile("hm-old", content.Name, vendored, vendoredBaseline, oldChecks)
+	s.hmBind("hm-old-a", "hm-a", "hm-old", v1alpha1.ModeDeny)
+	s.hmBind("hm-old-b", "hm-b", "hm-old", v1alpha1.ModeDeny)
+	s.hmBind("hm-unrelated", "hm-unrelated", "hm-old", v1alpha1.ModeAudit)
+	l.hmDelivered("hm-old-a", content.Name, vendored, v1alpha1.ModeDeny, oldChecks)
+	l.hmDelivered("hm-old-b", content.Name, vendored, v1alpha1.ModeDeny, oldChecks)
+	l.hmDelivered("hm-unrelated", content.Name, vendored, v1alpha1.ModeAudit, oldChecks)
 	unrelated, unrelatedGen := l.hmPolicyState("hm-unrelated"), l.binding("hm-unrelated").Generation
-	oldOCI, oldVendored := l.hmPolicyState("hm-old-oci"), l.hmPolicyState("hm-old-vendored")
-	probe := l.startHMProbe([]string{"hm-oci", "hm-vendored"})
+	oldA1, oldB1 := l.hmPolicyState("hm-old-a"), l.hmPolicyState("hm-old-b")
+	probe := l.startHMProbe([]string{"hm-a", "hm-b"})
 	t.Cleanup(probe.stop)
-	l.record("original", map[string]any{"hm-old-oci": names(oldOCI), "hm-old-vendored": names(oldVendored), "hm-unrelated": names(unrelated)})
+	l.record("original", map[string]any{"hm-old-a": names(oldA1), "hm-old-b": names(oldB1), "hm-unrelated": names(unrelated)})
 
 	// 1. Staged before the replacement content is available: nothing is
 	// delivered for it, and the old bindings keep enforcing unchanged.
 	s.hmProfile("hm-new", bhBundle, newDigest, newBaseline, newChecks)
-	s.hmBind("hm-new-oci", "hm-oci", "hm-new", v1alpha1.ModeDeny)
-	s.hmBind("hm-new-vendored", "hm-vendored", "hm-new", v1alpha1.ModeDeny)
+	s.hmBind("hm-new-a", "hm-a", "hm-new", v1alpha1.ModeDeny)
+	s.hmBind("hm-new-b", "hm-b", "hm-new", v1alpha1.ModeDeny)
 	unavailable := l.waitProfile("hm-new", v1alpha1.ReasonContentUnavailable, "")
-	for _, b := range []string{"hm-new-oci", "hm-new-vendored"} {
+	for _, b := range []string{"hm-new-a", "hm-new-b"} {
 		l.eventually(b+" unresolved", func() (bool, string) {
 			st := l.binding(b).Status
 			c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionResolved)
@@ -315,7 +338,7 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 		}
 	}
 	time.Sleep(10 * time.Second) // several probe sweeps and refreshes while unavailable
-	for b, want := range map[string]map[string]string{"hm-old-oci": oldOCI, "hm-old-vendored": oldVendored} {
+	for b, want := range map[string]map[string]string{"hm-old-a": oldA1, "hm-old-b": oldB1} {
 		l.waitReady(b, 1)
 		if got := l.hmPolicyState(b); toJSON(got) != toJSON(want) {
 			t.Fatalf("staging changed %s's policies:\n%v\n%v", b, want, got)
@@ -327,37 +350,38 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 	// delivers the seven 0.2.0 policies in Deny beside the old ones.
 	bhPush(t, l, reg, src, newRes)
 	resolved := l.waitProfile("hm-new", "Resolved", "")
-	newOCI := l.hmDelivered("hm-new-oci", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
-	newVendored := l.hmDelivered("hm-new-vendored", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
-	for b, want := range map[string]map[string]string{"hm-old-oci": oldOCI, "hm-old-vendored": oldVendored} {
+	newA1 := l.hmDelivered("hm-new-a", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
+	newB1 := l.hmDelivered("hm-new-b", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
+	for b, want := range map[string]map[string]string{"hm-old-a": oldA1, "hm-old-b": oldB1} {
 		if got := l.hmPolicyState(b); toJSON(got) != toJSON(want) {
 			t.Fatalf("the ready replacement changed %s's policies:\n%v\n%v", b, want, got)
 		}
 	}
-	l.record("replacement-ready", map[string]any{"profile": resolved, "hm-new-oci": newOCI, "hm-new-vendored": newVendored})
+	l.record("replacement-ready", map[string]any{"profile": resolved, "hm-new-a": newA1, "hm-new-b": newB1})
 
-	// 3. Cutover from the vendored pin.
-	s.remove([]string{"hm-old-vendored"}, nil)
-	l.hmDelivered("hm-new-vendored", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
-	l.record("cutover-vendored", map[string]any{"retired": "hm-old-vendored", "enforcing": "hm-new-vendored"})
+	// 3. Cutover on hm-b.
+	s.remove([]string{"hm-old-b"}, nil)
+	l.hmDelivered("hm-new-b", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
+	l.record("cutover-b", map[string]any{"retired": "hm-old-b", "enforcing": "hm-new-b"})
 
-	// 4. Cutover from OCI 0.1.0, then rollback: reinstate the old pin, wait
-	// until it is ready, then remove the replacement.
-	s.remove([]string{"hm-old-oci"}, nil)
-	l.hmDelivered("hm-new-oci", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
+	// 4. Cutover on hm-a, then rollback: reinstate the old pin (the
+	// vendored content; the released 0.1.0 no longer resolves), wait until
+	// it is ready, then remove the replacement.
+	s.remove([]string{"hm-old-a"}, nil)
+	l.hmDelivered("hm-new-a", bhBundle, newDigest, v1alpha1.ModeDeny, newChecks)
 	time.Sleep(6 * time.Second)
-	s.hmBind("hm-old-oci", "hm-oci", "hm-old-oci", v1alpha1.ModeDeny)
-	back := l.hmDelivered("hm-old-oci", bhBundle, oldDigest, v1alpha1.ModeDeny, oldChecks)
-	s.remove([]string{"hm-new-oci"}, nil)
-	l.hmDelivered("hm-old-oci", bhBundle, oldDigest, v1alpha1.ModeDeny, oldChecks)
+	s.hmBind("hm-old-a", "hm-a", "hm-old", v1alpha1.ModeDeny)
+	back := l.hmDelivered("hm-old-a", content.Name, vendored, v1alpha1.ModeDeny, oldChecks)
+	s.remove([]string{"hm-new-a"}, nil)
+	l.hmDelivered("hm-old-a", content.Name, vendored, v1alpha1.ModeDeny, oldChecks)
 	time.Sleep(6 * time.Second)
-	l.record("cutover-rollback-oci", map[string]any{"retired": "hm-old-oci", "reinstated": back, "removed": "hm-new-oci"})
+	l.record("cutover-rollback-a", map[string]any{"retired": "hm-old-a", "reinstated": back, "removed": "hm-new-a"})
 
 	probe.stop()
 	probe.mu.Lock()
 	gaps, over, other, sweeps := probe.gaps, probe.over, probe.other, probe.sweeps
 	probe.mu.Unlock()
-	l.record("probe", map[string]any{"namespaces": []string{"hm-oci", "hm-vendored"}, "cases": len(hmCases("")), "sweeps": sweeps,
+	l.record("probe", map[string]any{"namespaces": []string{"hm-a", "hm-b"}, "cases": len(hmCases("")), "sweeps": sweeps,
 		"admittedViolations": gaps, "compliantDenied": over, "otherRejections": other})
 	if len(gaps) > 0 || len(over) > 0 {
 		t.Fatalf("enforcement changed during the migration: admitted violations %v, compliant Pods denied %v", gaps, over)
@@ -368,6 +392,6 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 	if got := l.hmPolicyState("hm-unrelated"); toJSON(got) != toJSON(unrelated) || l.binding("hm-unrelated").Generation != unrelatedGen {
 		t.Fatalf("the unrelated binding changed:\n%v\n%v", unrelated, got)
 	}
-	l.hmDelivered("hm-unrelated", bhBundle, oldDigest, v1alpha1.ModeAudit, oldChecks)
+	l.hmDelivered("hm-unrelated", content.Name, vendored, v1alpha1.ModeAudit, oldChecks)
 	l.record("unrelated", map[string]any{"binding": "hm-unrelated", "policies": names(unrelated), "unchanged": "UID, generation and spec"})
 }

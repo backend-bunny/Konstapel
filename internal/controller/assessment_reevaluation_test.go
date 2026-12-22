@@ -12,6 +12,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -22,6 +23,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
 	"github.com/backend-bunny/Konstapel/internal/publication"
+	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
 // Package inputs for semantic re-evaluation (add-assessment-provider-contract
@@ -58,15 +60,16 @@ func backgroundRunEnv(t *testing.T, write int) (*runEnv, string) {
 	return backgroundRunOf(t, newRunEnv(t, b), write)
 }
 
-// historicalBackgroundRunEnv is backgroundRunEnv on the historical vendored
-// tree (vendoredtest.HistoricalRoot): the vendored content before it
-// declared a named baseline, whose profile selects none. Its runs keep the
-// assessment.Shipped path and the payload versions they had before
-// (enable-independent-bundle-authoring 6.1).
-func historicalBackgroundRunEnv(t *testing.T, write int) (*runEnv, string) {
-	t.Helper()
+// TestHistoricalVendoredTreeDoesNotResolve: the historical vendored tree
+// (vendoredtest.HistoricalRoot) is the vendored content before it declared
+// a named baseline. Since enable-independent-bundle-authoring 6.1 a
+// profile of it does not resolve: the binding reports InvalidConfiguration
+// that names the pin and delivers nothing, so no run assesses it and no
+// new payload 3 capture of it is written. Its retained packages stay
+// readable (TestEarlierCapturesReevaluationUnavailable,
+// TestLegacyCapturesReadUnchanged, TestVersion030ReadersRefusePayload3).
+func TestHistoricalVendoredTreeDoesNotResolve(t *testing.T) {
 	b := shortTimeout(epochBinding("audit-prod", production))
-	b.Spec.Assessment.MaxEvidenceAge = "30m"
 	e := newRunEnv(t, b)
 	repo, _ := filepath.Abs("../..")
 	root := vendoredtest.HistoricalRoot(t, repo)
@@ -77,11 +80,21 @@ func historicalBackgroundRunEnv(t *testing.T, write int) (*runEnv, string) {
 	if err := e.c.Get(context.Background(), client.ObjectKey{Name: "baseline"}, p); err != nil {
 		t.Fatal(err)
 	}
-	p.Spec.Bundle.Digest, p.Spec.Baseline = vendoredtest.HistoricalDigest, ""
+	p.Spec.Bundle.Digest = vendoredtest.HistoricalDigest
 	if err := e.c.Update(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	return backgroundRunOf(t, e, write)
+	e.deliver("audit-prod")
+	c := cond(e.binding("audit-prod"), v1alpha1.ConditionResolved)
+	if c.Status != metav1.ConditionFalse || c.Reason != v1alpha1.ReasonInvalidConfiguration ||
+		!strings.Contains(c.Message, content.Name+"@"+vendoredtest.HistoricalDigest) || !strings.Contains(c.Message, "declares no named baselines") {
+		t.Fatalf("a profile of the historical tree: Resolved %s/%s %s", c.Status, c.Reason, c.Message)
+	}
+	list := &unstructured.UnstructuredList{}
+	list.SetGroupVersionKind(targeting.ValidatingPolicyGVK.GroupVersion().WithKind("ValidatingPolicyList"))
+	if err := e.c.List(context.Background(), list); err != nil || len(list.Items) != 0 {
+		t.Fatalf("a profile of the historical tree delivered engine policies: %v %d", err, len(list.Items))
+	}
 }
 
 func backgroundRunOf(t *testing.T, e *runEnv, write int) (*runEnv, string) {
@@ -128,8 +141,9 @@ func (e *runEnv) published(name string) (string, c2p.Replay) {
 // restarted controller with an empty tracker change nothing: the package
 // is exported again from closed.json, records the frozen inputs, and
 // re-evaluates from them alone to the closure evaluation. The capture of
-// the vendored named baseline records it, so its package is payload 4; the
-// historical vendored tree keeps payload 3.
+// the vendored named baseline records it, so its package is payload 4. The
+// historical vendored tree (payload 3) no longer resolves
+// (TestHistoricalVendoredTreeDoesNotResolve).
 func TestRunFreezesEvaluationInputsAtClosure(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -137,7 +151,6 @@ func TestRunFreezesEvaluationInputsAtClosure(t *testing.T) {
 		payload int
 	}{
 		{"named baseline", backgroundRunEnv, collector.CaptureV4Version},
-		{"historical", historicalBackgroundRunEnv, collector.CaptureV3Version},
 	} {
 		t.Run(tc.name, func(t *testing.T) { runFreezesEvaluationInputsAtClosure(t, tc.env, tc.payload) })
 	}
@@ -209,32 +222,13 @@ func runFreezesEvaluationInputsAtClosure(t *testing.T, env func(*testing.T, int)
 	}
 }
 
-// The installed descriptor writes payload 3: a new run's package on the
-// historical vendored tree carries the evaluation inputs frozen at closure
-// and re-evaluates from its files alone.
-// An existing payload 2 package still reads and verifies exactly as before
-// (TestEarlierCapturesReevaluationUnavailable, TestLegacyCapturesReadUnchanged),
-// and readers before 0.4.0 refuse payload 3 explicitly
-// (TestEarlierReadersRefuseEvaluationInputs, TestVersion030ReadersRefusePayload3).
-// A run of the vendored named baseline writes payload 4
-// (TestRunWritesPayload4ForTheVendoredBaseline).
-func TestRunWritesPayload3WithFrozenInputs(t *testing.T) {
-	e, name := historicalBackgroundRunEnv(t, 0)
-	e.now = a0.Add(2*time.Minute + 5*time.Minute + time.Second)
-	e.step(name)
-	e.step(name)
-	dir, replay := e.published(name)
-	if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); err != nil {
-		t.Fatal(err)
-	}
-	if replay.Status == c2p.Unavailable || replay.Capture.PayloadVersion != collector.CaptureV3Version {
-		t.Fatalf("replay %s %s", replay.Status, replay.Capture)
-	}
-	if replay.Stored.Evidence.Attributable != 1 {
-		t.Fatalf("stored %+v", replay.Stored.Evidence)
-	}
-}
-
+// An existing payload 2 or 3 package still reads and verifies exactly as
+// before (TestEarlierCapturesReevaluationUnavailable,
+// TestLegacyCapturesReadUnchanged), and readers before 0.4.0 refuse payload
+// 3 explicitly (TestEarlierReadersRefuseEvaluationInputs,
+// TestVersion030ReadersRefusePayload3). Content without named baselines no
+// longer resolves (TestHistoricalVendoredTreeDoesNotResolve), so a new run
+// records a named baseline and writes payload 4.
 // With the installed descriptor's writer, a run whose profile selects the
 // vendored named baseline records that baseline in its capture, so its
 // package is payload 4 with the frozen inputs and re-evaluates from its
@@ -253,20 +247,6 @@ func TestRunWritesPayload4ForTheVendoredBaseline(t *testing.T) {
 	}
 	if replay.Stored.Evidence.Attributable != 1 || replay.Inputs.MaxEvidenceAge != "30m0s" {
 		t.Fatalf("stored %+v inputs %+v", replay.Stored.Evidence, replay.Inputs)
-	}
-}
-
-// A closure staged without inputs (before they were recorded) is exported
-// without them even when the writer is enabled: the limit and boundaries
-// are never read again from the binding or the tracker.
-func TestClosureWithoutInputsIsNotCompletedFromCurrentState(t *testing.T) {
-	e, name := historicalBackgroundRunEnv(t, collector.CaptureV3Version)
-	stageClosureWithoutInputs(t, e, name)
-	e.step(name)
-	e.step(name)
-	_, replay := e.published(name)
-	if replay.Status != c2p.Unavailable || replay.Capture.PayloadVersion != collector.CaptureV2Version {
-		t.Fatalf("a closure without inputs was completed: %s %s", replay.Status, replay.Capture)
 	}
 }
 
