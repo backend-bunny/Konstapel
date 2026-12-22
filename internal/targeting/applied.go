@@ -105,7 +105,7 @@ func AppliedEvidence(obj map[string]any, namespaces []Namespace) (Contribution, 
 			Cluster: c.Cluster, Namespace: ns.Name, NamespaceUID: ns.UID, BindingName: c.Binding.Name, BindingUID: c.Binding.UID,
 			Revision: c.Revision, EnginePolicy: PolicyName(c), LogicalPolicy: c.Policy, Mode: c.Mode, Checks: []string{},
 			Resources: slices.Clone(resources), ProfileName: c.Profile.Name, ProfileUID: c.Profile.UID, ProfileGeneration: c.Profile.Generation,
-			BundleName: c.BundleName, BundleDigest: c.BundleDigest, ConfigurationDigest: c.ConfigurationDigest, SourceDigest: source,
+			BundleName: c.BundleName, BundleDigest: c.BundleDigest, Baseline: c.Baseline, ConfigurationDigest: c.ConfigurationDigest, SourceDigest: source,
 		})
 	}
 	return c, out, nil

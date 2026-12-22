@@ -268,3 +268,79 @@ func TestBaselineCaptureVersions(t *testing.T) {
 		}
 	}
 }
+
+// The final payload 4 shape (task 4.3): a subject records the baseline of
+// its contribution, which only payload 4 records; a baseline is a DNS
+// label, recorded parameters are a JSON object, and one contribution has
+// one baseline. A payload 4 with these joins round-trips through the
+// writer and the reader.
+func TestPayload4Joins(t *testing.T) {
+	p, _ := frozenPayload(t)
+	if len(p.Capture.Contributions) == 0 || len(p.Capture.Subjects) == 0 {
+		t.Fatal("fixture has no contributions or subjects")
+	}
+	named := func(edit func(c *CaptureV2)) CaptureV3 {
+		out := p
+		out.Version = CaptureV4Version
+		out.Capture = clone(p.Capture)
+		for i := range out.Capture.Contributions {
+			out.Capture.Contributions[i].Baseline = "custom"
+		}
+		for i := range out.Capture.Subjects {
+			out.Capture.Subjects[i].Baseline = "custom"
+		}
+		if edit != nil {
+			edit(&out.Capture)
+		}
+		return out
+	}
+	good := named(nil)
+	if err := good.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := EncodeCaptureV3(good, LegacyEvaluatorVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ReadCapture(raw, installedReaders)
+	if err != nil || doc.Header.PayloadVersion != CaptureV4Version {
+		t.Fatalf("written capture: %s %v", doc.Header, err)
+	}
+	if c, err := doc.KyvernoCapture(); err != nil || c.Subjects[0].Baseline != "custom" || c.Contributions[0].Baseline != "custom" {
+		t.Fatalf("read back: %v", err)
+	}
+	for name, tc := range map[string]struct {
+		edit func(c *CaptureV2)
+		want string
+	}{
+		"subject of another baseline": {func(c *CaptureV2) { c.Subjects[0].Baseline = "ccm" }, `records baseline "ccm", but its contribution records "custom"`},
+		"subject without a baseline":  {func(c *CaptureV2) { c.Subjects[0].Baseline = "" }, `records baseline "", but its contribution records "custom"`},
+		"baseline not a DNS label":    {func(c *CaptureV2) { c.Contributions[0].Baseline = "Custom_1" }, "is not a DNS label"},
+		"subject not a DNS label":     {func(c *CaptureV2) { c.Subjects[0].Baseline = "-x" }, "is not a DNS label"},
+		"parameters not an object":    {func(c *CaptureV2) { c.Contributions[0].Parameters = json.RawMessage(`["x"]`) }, "not a JSON object"},
+		"one contribution, two baselines": {func(c *CaptureV2) {
+			again := c.Contributions[0]
+			again.Baseline = "ccm"
+			c.Contributions = append(c.Contributions, again)
+		}, "is recorded with baselines"},
+	} {
+		bad := named(tc.edit)
+		if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := EncodeCaptureV3(bad, LegacyEvaluatorVersion); err == nil {
+			t.Errorf("%s: written", name)
+		}
+	}
+	// A subject baseline alone is a payload 4 field too.
+	subjectOnly := p
+	subjectOnly.Capture = clone(p.Capture)
+	subjectOnly.Capture.Subjects[0].Baseline = "custom"
+	if !subjectOnly.Capture.HasBaselines() || FrozenPayloadVersion(subjectOnly.Capture) != CaptureV4Version {
+		t.Fatal("a subject baseline does not select payload 4")
+	}
+	if _, err := ReadCapture(envelopeOf(t, CaptureV3Version, subjectOnly), installedReaders); !errors.Is(err, ErrUnsupportedCapture) ||
+		!strings.Contains(err.Error(), `records baseline "custom", which only konstapel-kyverno/v1 payload 4 records, not payload 3`) {
+		t.Fatalf("payload 3 with a subject baseline: %v", err)
+	}
+}

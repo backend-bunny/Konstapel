@@ -1,6 +1,10 @@
 package collector
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+)
 
 // Captures with policy parameters (owner decisions 2026-12-20).
 //
@@ -14,17 +18,17 @@ import "fmt"
 //
 //   - Payload 4 (CaptureV4Version) is a payload 3 (CaptureV3: the closed
 //     CaptureV2 and its frozen evaluation inputs) whose contributions may
-//     record parameters. It exists only inside an envelope (document
-//     version 3, unchanged). Format allocation: task 1.1 of the OpenSpec
+//     record parameters and named baselines. It exists only inside an
+//     envelope (document version 3, unchanged). Format allocation: task 1.1 of the OpenSpec
 //     change enable-independent-bundle-authoring (docs/policy-bundles.md,
 //     "Format versions").
-//   - Payloads 1, 2 and 3 never record parameters. This build refuses one
-//     that does (checkTypedParameters): a legacy version 2 document, an
+//   - Payloads 1, 2 and 3 never record parameters or baselines. This build
+//     refuses one that does (checkTypedParameters): a legacy version 2 document, an
 //     envelope payload 2 or a payload 3. Earlier readers would refuse it
 //     only by an unknown field, or (legacy version 2) read it without them.
 //   - The writer writes payload 4 exactly when the capture records
-//     parameters (FrozenPayloadVersion) and payload 3 otherwise, as before.
-//     A capture that records parameters is never written as a version 2
+//     parameters or a baseline (FrozenPayloadVersion) and payload 3
+//     otherwise, as before. Such a capture is never written as a version 2
 //     document, which records no evaluation inputs.
 //   - Released readers before this build read payloads 1 to 3 and refuse
 //     payload 4 as a payload version they do not read. 0.3.0 and earlier
@@ -32,13 +36,34 @@ import "fmt"
 //     payload 4 to ship together in 0.7.0 (one-time exception); that
 //     removes only the intervening release, not this versioning.
 //
-// Provisional shape: payload 4 is kept minimal here, the payload 3 fields
-// with the recorded contribution parameters. Task 4.3 of
-// enable-independent-bundle-authoring finalizes the payload 4 shape and the
-// writer condition (the generic variables.params contract of tasks 2.x and
-// the baseline identity of tasks 3.x) before 0.7.0. No release ships the
-// intermediate shape: release-please #559 (0.7.0) stays blocked until that
-// change passes its acceptance gates.
+// Final shape (task 4.3 of enable-independent-bundle-authoring, after the
+// generic parameter contract of tasks 2.x and the named baselines of tasks
+// 3.x): payload 4 has the fields of payload 3 (CaptureV3: the closed
+// CaptureV2 and its frozen evaluation inputs). Its capture records, and
+// only payload 4 records:
+//
+//   - contributions[].parameters: the frozen parameters of each delivered
+//     contribution. Under the generic parameter contract they are the
+//     canonical effective parameters (profile values with the defaults of
+//     the pinned schema); for content with typed parameters they are the
+//     canonical typed parameters.
+//   - contributions[].baseline and subjects[].baseline: the named baseline
+//     of each contribution and of each of its subjects (targeting contract
+//     2). The bundle digest pins what the name identifies: its profile,
+//     resolved catalog, resolution record and mappings.
+//
+// The package beside the capture freezes the content that gives these
+// values their meaning: the frozen copy (frozenVersion 2 for format v2
+// content) holds the parameter schemas and the baseline closure, and
+// package verification re-renders every engine policy from it
+// (VerifyPackage). The capture records no second copy of schema or closure
+// digests that could contradict the frozen content.
+//
+// checkPayload4 checks the joins inside a payload 4: a baseline is a DNS
+// label, parameters are a JSON object, and a subject records the baseline
+// of its contribution. The writer condition is RecordsPayload4. 0.7.0 ships
+// the readers and the writer of this shape together (one-time exception);
+// no release reads or writes an earlier payload 4 shape.
 //
 // A namespace projection of a payload 4 keeps payload 4, also when no
 // contribution of the namespace records parameters: it is an extract of the
@@ -59,15 +84,19 @@ func (c CaptureV2) HasTypedParameters() bool {
 	return false
 }
 
-// HasBaselines reports whether a contribution of the capture records a
-// named baseline (targeting.Contribution.Baseline, targeting contract 2).
-// Like parameters, a baseline is recorded only by payload 4: payloads 1 to
-// 3 never record one, and readers refuse one that does. Task 4.3 of
-// enable-independent-bundle-authoring finalizes the payload 4 shape of the
-// baseline identity.
+// HasBaselines reports whether a contribution or a subject of the capture
+// records a named baseline (targeting.Contribution.Baseline and
+// targeting.EvidenceSubject.Baseline, targeting contract 2). Like
+// parameters, a baseline is recorded only by payload 4: payloads 1 to 3
+// never record one, and readers refuse one that does.
 func (c CaptureV2) HasBaselines() bool {
 	for _, x := range c.Contributions {
 		if x.Baseline != "" {
+			return true
+		}
+	}
+	for _, s := range c.Subjects {
+		if s.Baseline != "" {
 			return true
 		}
 	}
@@ -100,6 +129,12 @@ func checkTypedParameters(c CaptureV2, payload int) error {
 	if payload >= CaptureV4Version {
 		return nil
 	}
+	for _, s := range c.Subjects {
+		if s.Baseline != "" {
+			return fmt.Errorf("the subject of engine policy %s in namespace %s records baseline %q, which only %s payload %d records, not payload %d",
+				s.EnginePolicy, s.NamespaceUID, s.Baseline, LegacyProvider, CaptureV4Version, payload)
+		}
+	}
 	for _, x := range c.Contributions {
 		if len(x.Parameters) > 0 {
 			return fmt.Errorf("the contribution of policy %q (revision %s) records typed parameters, which only %s payload %d records, not payload %d",
@@ -108,6 +143,47 @@ func checkTypedParameters(c CaptureV2, payload int) error {
 		if x.Baseline != "" {
 			return fmt.Errorf("the contribution of policy %q (revision %s) records baseline %q, which only %s payload %d records, not payload %d",
 				x.Policy, x.Revision, x.Baseline, LegacyProvider, CaptureV4Version, payload)
+		}
+	}
+	return nil
+}
+
+// baselineName is the form of a named baseline: a DNS label, as
+// ComplianceProfile.spec.baseline and the bundle descriptor require.
+var baselineName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// checkPayload4 checks the joins that a Kyverno payload 4 records inside
+// its capture: each recorded baseline is a DNS label, recorded parameters
+// are one JSON object, and each subject records exactly the baseline of
+// the contribution it belongs to (same binding UID, logical policy and
+// revision), when the capture records that contribution. The revision
+// covers the baseline (targeting contract 2), so one contribution never
+// has two baselines.
+func checkPayload4(c CaptureV2) error {
+	type key struct{ binding, policy, revision string }
+	recorded := map[key]string{}
+	for _, x := range c.Contributions {
+		if x.Baseline != "" && !baselineName.MatchString(x.Baseline) {
+			return fmt.Errorf("the contribution of policy %q (revision %s) records baseline %q, which is not a DNS label", x.Policy, x.Revision, x.Baseline)
+		}
+		if len(x.Parameters) > 0 {
+			var obj map[string]json.RawMessage
+			if err := json.Unmarshal(x.Parameters, &obj); err != nil || obj == nil {
+				return fmt.Errorf("the contribution of policy %q (revision %s) records parameters that are not a JSON object", x.Policy, x.Revision)
+			}
+		}
+		k := key{string(x.Binding.UID), x.Policy, x.Revision}
+		if b, ok := recorded[k]; ok && b != x.Baseline {
+			return fmt.Errorf("the contribution of policy %q (revision %s) is recorded with baselines %q and %q", x.Policy, x.Revision, b, x.Baseline)
+		}
+		recorded[k] = x.Baseline
+	}
+	for _, s := range c.Subjects {
+		if s.Baseline != "" && !baselineName.MatchString(s.Baseline) {
+			return fmt.Errorf("the subject of engine policy %s records baseline %q, which is not a DNS label", s.EnginePolicy, s.Baseline)
+		}
+		if b, ok := recorded[key{string(s.BindingUID), s.LogicalPolicy, s.Revision}]; ok && b != s.Baseline {
+			return fmt.Errorf("the subject of engine policy %s in namespace %s records baseline %q, but its contribution records %q", s.EnginePolicy, s.NamespaceUID, s.Baseline, b)
 		}
 	}
 	return nil

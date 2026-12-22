@@ -38,14 +38,21 @@ type EvidenceSubject struct {
 	Checks []string `json:"checks"`
 	// Resources are the matched "group/version/resource" entries, sorted,
 	// with "" for the core group (for example "/v1/pods").
-	Resources           []string  `json:"resources"`
-	ProfileName         string    `json:"profileName"`
-	ProfileUID          types.UID `json:"profileUID"`
-	ProfileGeneration   int64     `json:"profileGeneration"`
-	BundleName          string    `json:"bundleName"`
-	BundleDigest        string    `json:"bundleDigest"`
-	ConfigurationDigest string    `json:"configurationDigest"`
-	SourceDigest        string    `json:"sourceDigest"`
+	Resources         []string  `json:"resources"`
+	ProfileName       string    `json:"profileName"`
+	ProfileUID        types.UID `json:"profileUID"`
+	ProfileGeneration int64     `json:"profileGeneration"`
+	BundleName        string    `json:"bundleName"`
+	BundleDigest      string    `json:"bundleDigest"`
+	// Baseline is the named baseline of the subject's contribution
+	// (Contribution.Baseline, targeting contract 2): the baseline whose
+	// mappings attribute the subject's evidence. It is empty for content
+	// without named baselines, and then absent from the JSON, so subjects of
+	// such content encode exactly as before. Only Kyverno capture payload 4
+	// records it (task 4.3 of enable-independent-bundle-authoring).
+	Baseline            string `json:"baseline,omitempty"`
+	ConfigurationDigest string `json:"configurationDigest"`
+	SourceDigest        string `json:"sourceDigest"`
 }
 
 // StaleScope marks a binding, or one of its policies, whose current
@@ -105,6 +112,7 @@ func ExpectedEvidence(r Result, content map[v1alpha1.BundleReference]*Content) (
 					ProfileGeneration:   c.Profile.Generation,
 					BundleName:          c.BundleName,
 					BundleDigest:        c.BundleDigest,
+					Baseline:            c.Baseline,
 					ConfigurationDigest: c.ConfigurationDigest,
 					SourceDigest:        src.SourceDigest,
 				})
