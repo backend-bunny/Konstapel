@@ -127,10 +127,15 @@ func Differing(repo string, o Options) (*bundle.Archive, error) {
 }
 
 // Identity is the frozen identity of a crafted archive, with a synthetic
-// verification receipt naming the given source rule and trust revision.
+// verification receipt naming the given source rule and trust revision. Its
+// frozenVersion is the one of the archive's format (bundle.FrozenVersionOf).
 func Identity(a *bundle.Archive, sourceRule, trustRevision string, verifiedAt time.Time) bundle.FrozenIdentity {
 	d := a.Descriptor
-	id := bundle.FrozenIdentity{FrozenVersion: bundle.FrozenVersion, Name: d.Name, Version: d.Version, Source: d.Source,
+	version, err := bundle.FrozenVersionOf(d.Format)
+	if err != nil {
+		version = bundle.FrozenVersion
+	}
+	id := bundle.FrozenIdentity{FrozenVersion: version, Name: d.Name, Version: d.Version, Source: d.Source,
 		Digests: bundle.Digests{Revision: d.Source.Revision, Content: d.ContentDigest(), Archive: a.LayerDigest, OCI: a.ManifestDigest}}
 	id.Receipt.Version = bundle.HandleVersion
 	id.Receipt.VerifiedAt = verifiedAt

@@ -140,7 +140,7 @@ func TestReportingCaptureUsesFrozenSelection(t *testing.T) {
 	if err != nil || len(members) != 1 || members[0].Root != dir || members[0].Applied {
 		t.Fatalf("%+v %v", members, err)
 	}
-	if _, err := collector.FrozenContentSet(members[0].Frozen); err != nil {
+	if _, err := collector.FrozenContentSet(members[0].Frozen, ""); err != nil {
 		t.Fatal(err)
 	}
 	replayed := c

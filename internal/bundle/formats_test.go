@@ -308,7 +308,7 @@ func TestFormatTableDocumented(t *testing.T) {
 			t.Errorf("the Format versions table does not name `%s`", id)
 		}
 	}
-	if FrozenVersion != 1 || !strings.Contains(section, "| Frozen bundle | `bundle/identity.json` `frozenVersion` | 1 | 2 |") {
-		t.Errorf("the Format versions table does not record frozenVersion %d and its allocated successor 2", FrozenVersion)
+	if FrozenVersion != 1 || FrozenVersionV2 != 2 || !strings.Contains(section, "| Frozen bundle | `bundle/identity.json` `frozenVersion` | 1 | 2 |") {
+		t.Errorf("the Format versions table does not record frozenVersion %d and its successor %d", FrozenVersion, FrozenVersionV2)
 	}
 }

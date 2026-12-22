@@ -104,8 +104,9 @@ func (in EvaluationInputs) validate(c CaptureV2) error {
 
 // CaptureV3 is Kyverno payload 3: a closed CaptureV2 document, unchanged,
 // and the evaluation inputs its closure evaluation used. It is also payload
-// 4 (Version 4), which has the same fields and whose contributions may
-// record typed parameters (typed_payload.go).
+// 4 (Version 4), which has the same fields and whose capture also records
+// the frozen parameters and the named baselines of its contributions and
+// subjects (typed_payload.go).
 type CaptureV3 struct {
 	Version          int              `json:"version"`
 	Capture          CaptureV2        `json:"capture"`
@@ -113,8 +114,9 @@ type CaptureV3 struct {
 }
 
 // Validate checks the payload version (3 or 4), that the capture is a
-// valid, closed CaptureV2 that records typed parameters only in payload 4,
-// and that the inputs belong to it.
+// valid, closed CaptureV2 that records parameters and baselines only in
+// payload 4 and with consistent joins there (checkPayload4), and that the
+// inputs belong to it.
 func (p CaptureV3) Validate() error {
 	if !frozenInputsPayload(p.Version) {
 		return fmt.Errorf("payload version %d is not %d or %d", p.Version, CaptureV3Version, CaptureV4Version)
@@ -124,6 +126,11 @@ func (p CaptureV3) Validate() error {
 	}
 	if err := checkTypedParameters(p.Capture, p.Version); err != nil {
 		return fmt.Errorf("capture: %w", err)
+	}
+	if p.Version == CaptureV4Version {
+		if err := checkPayload4(p.Capture); err != nil {
+			return fmt.Errorf("capture: %w", err)
+		}
 	}
 	if p.Capture.Window.Closed.IsZero() {
 		return errors.New("capture: the window is not closed")

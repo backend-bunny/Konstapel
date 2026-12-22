@@ -7,11 +7,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 )
 
@@ -63,6 +65,12 @@ type RunContent struct {
 	Desired *v1alpha1.BundleReference
 	// DesiredVendored marks Desired as the image's vendored bundle.
 	DesiredVendored bool
+	// DesiredBaseline is the named baseline that the run's profile
+	// selected with Desired when the run started (format v2 content), or
+	// "". It is the baseline of a desired member from which nothing was
+	// applied; an applied member's baseline is the one its contributions
+	// record.
+	DesiredBaseline string
 	// Members are sorted by manifest digest.
 	Members []ContentMember
 	// Failure is a run-level content failure (an unreadable content
@@ -112,13 +120,26 @@ func (rc *RunContent) failure() *ContentFailure {
 	return &ContentFailure{Reason: first.Reason, Message: strings.Join(msgs, "; ")}
 }
 
-// memberContent returns a member's content set and checks that a frozen
-// bundle carries the controller's own OSCAL schemas.
-func memberContent(m ContentMember, trustedRoot string) (assessment.ContentSet, error) {
+// memberContent returns the content set of a member for baseline (the
+// named baseline of format v2 content, or ""). A frozen copy of format v1
+// content must carry the controller's own OSCAL schemas. Format v2 content
+// carries no OSCAL schemas: its documents are validated against the
+// controller's (NamedBaseline.SchemaRoot).
+func memberContent(m ContentMember, baseline, trustedRoot string) (assessment.ContentSet, error) {
 	if m.Vendored {
+		if baseline != "" {
+			return assessment.ContentSet{}, contentFailure(ReasonContentMismatch, "%s@%s: the vendored content has no named baselines, but the capture records the baseline %q", m.Ref.Name, m.Ref.Digest, baseline)
+		}
 		return assessment.Shipped, nil
 	}
 	id := m.Frozen.Identity
+	if m.Frozen.Descriptor.Format == bundle.FormatV2 {
+		set, err := FrozenContentSet(m.Frozen, baseline)
+		if err == nil {
+			set.Named.SchemaRoot = trustedRoot
+		}
+		return set, err
+	}
 	for _, p := range trustedSchemas {
 		want, err := os.ReadFile(filepath.Join(trustedRoot, filepath.FromSlash(p)))
 		if err != nil {
@@ -129,20 +150,30 @@ func memberContent(m ContentMember, trustedRoot string) (assessment.ContentSet, 
 			return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: %s is missing or differs from the controller's schema", id.Name, id.Version, p)
 		}
 	}
-	return FrozenContentSet(m.Frozen)
+	return FrozenContentSet(m.Frozen, baseline)
 }
 
-// FrozenContentSet is a frozen bundle's content set: the component
-// definitions it declares as OSCAL entry points, in declaration order,
-// each declared check's policy manifest, and the catalog and profile of
-// its format (V1Catalog and V1Profile for format v1, the only format a
-// frozen copy holds).
-func FrozenContentSet(f *bundle.Frozen) (assessment.ContentSet, error) {
+// FrozenContentSet is a frozen bundle's content set for baseline.
+//
+// For format v1 content (frozenVersion 1) baseline must be empty: the set
+// is the component definitions the bundle declares as OSCAL entry points,
+// in declaration order, each declared check's policy manifest, and the
+// fixed closure of that format (V1Catalog and V1Profile).
+//
+// For format v2 content (frozenVersion 2) baseline names one of its
+// baselines, which the baseline verifier checks again: the set is that
+// baseline's mapping documents, its resolved catalog and source profile
+// and its verified mappings (ContentSet.Named). Its SchemaRoot is left
+// empty for the caller. Content without that baseline is a mismatch, and
+// an empty baseline is incompatible: a format v2 export never guesses a
+// baseline.
+func FrozenContentSet(f *bundle.Frozen, baseline string) (assessment.ContentSet, error) {
 	d := f.Descriptor
 	if d.Format == bundle.FormatV2 {
-		// Named baselines replace the fixed closure; their export needs
-		// the selected baseline, which a frozen copy does not record yet.
-		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: format v2 content cannot be exported from a frozen copy yet", d.Name, d.Version)
+		return namedContentSet(f, baseline)
+	}
+	if baseline != "" {
+		return assessment.ContentSet{}, contentFailure(ReasonContentMismatch, "%s@%s: format %s content has no named baselines, but the capture records the baseline %q", d.Name, d.Version, d.Format, baseline)
 	}
 	// Format v1 content has the fixed OSCAL closure of that format.
 	set := assessment.ContentSet{Policies: map[string]string{}, Catalog: assessment.V1Catalog, Profile: assessment.V1Profile}
@@ -169,6 +200,63 @@ func FrozenContentSet(f *bundle.Frozen) (assessment.ContentSet, error) {
 	}
 	if len(set.Definitions) == 0 {
 		return set, contentFailure(ReasonContentIncompatible, "%s@%s declares no component definition", d.Name, d.Version)
+	}
+	return set, nil
+}
+
+// namedContentSet is FrozenContentSet for format v2 content.
+func namedContentSet(f *bundle.Frozen, name string) (assessment.ContentSet, error) {
+	d := f.Descriptor
+	if name == "" {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible,
+			"%s@%s: format v2 content is exported for one named baseline, and the run records none (no assessed contribution records a baseline and the run's profile selection names none)", d.Name, d.Version)
+	}
+	i := slices.IndexFunc(d.Baselines, func(b bundle.Baseline) bool { return b.Name == name })
+	if i < 0 {
+		return assessment.ContentSet{}, contentFailure(ReasonContentMismatch, "%s@%s declares no baseline %q", d.Name, d.Version, name)
+	}
+	b := d.Baselines[i]
+	if len(b.Mappings) == 0 {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: baseline %q has no mapping document", d.Name, d.Version, name)
+	}
+	verified, err := baselinecheck.Verify(d, f.Payload)
+	if err != nil {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: %v", d.Name, d.Version, err)
+	}
+	vb := verified[i]
+	if vb.Name != name {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: the verified baselines are not in descriptor order", d.Name, d.Version)
+	}
+	rec := vb.Record
+	profileSHA := ""
+	for _, s := range rec.Sources {
+		if s.Path == rec.Profile {
+			profileSHA = s.SHA256
+		}
+	}
+	named := &assessment.NamedBaseline{
+		Name:          name,
+		CatalogSHA256: rec.Catalog.SHA256,
+		ProfileSHA256: profileSHA,
+		Applies: func(definition, source string) (bool, error) {
+			closure, ok := strings.CutPrefix(definition, baselinecheck.ClosureRoot)
+			if !ok {
+				return false, fmt.Errorf("%s is not in the closure root %s", definition, baselinecheck.ClosureRoot)
+			}
+			return rec.SourceApplies(closure, source)
+		},
+	}
+	for _, m := range vb.Mappings {
+		named.Mappings = append(named.Mappings, assessment.Mapping{Rule: m.Rule, ControlID: m.ControlID, StatementID: m.StatementID,
+			Rationale: m.Rationale, Definition: baselinecheck.ClosureRoot + m.Definition})
+	}
+	set := assessment.ContentSet{Definitions: slices.Clone(b.Mappings), Policies: map[string]string{},
+		Catalog: b.Catalog, Profile: b.Profile, Named: named}
+	set.Provider, _, _ = strings.Cut(d.Compatibility.Provider, "/")
+	for _, p := range d.Policies {
+		for _, c := range p.Checks {
+			set.Policies[c.RuleID] = p.Path
+		}
 	}
 	return set, nil
 }

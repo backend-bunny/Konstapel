@@ -147,7 +147,7 @@ baseline also gets a new revision.
 > **Planned.** Task 6.1 of `enable-independent-bundle-authoring` makes
 > `spec.baseline` necessary in the schema. It gives named baselines to the
 > official and vendored content, and it stops the targeting of format v1
-> content. The controller cannot assess format v2 content yet (task 4.3).
+> content.
 
 ## Who controls scope
 
@@ -465,17 +465,16 @@ validation stays the authority.
 Controllers before this change do not render typed parameters. A bundle with
 typed parameters must state a minimum controller release that renders them.
 A capture that records typed parameters is Kyverno payload 4
-([Kyverno payload 4](../assessment-providers.md#kyverno-payload-4-typed-parameters)).
-Capture readers up to 0.6.0 refuse it explicitly. Task 4.3 of the
-`enable-independent-bundle-authoring` change sets the final shape of payload
-4 before 0.7.0.
+([Kyverno payload 4](../assessment-providers.md#kyverno-payload-4-parameters-and-baselines)).
+Capture readers up to 0.6.0 refuse it explicitly.
 
 ### Effective parameters
 
 > **Status.** Partial. Task 3.3 of `enable-independent-bundle-authoring`
 > implements the effective parameters in the resolver, the profile status,
-> the rendering and the policy-change preview. The controller cannot assess
-> format v2 content yet (task 4.3). No release contains this contract.
+> the rendering and the policy-change preview. An assessment of format v2
+> content records the effective parameters in Kyverno capture payload 4 (task
+> 4.3). No release contains this contract.
 
 A format v2 policy can declare a parameter schema under the generic parameter
 contract ([Parameter contract v1](../policy-bundles.md#parameter-contract-v1)).
@@ -967,10 +966,11 @@ one `EvidenceSubject` for each namespace UID × contribution. It carries:
   (the rendered name)
 - logical policy, mode, matched `resources` as `group/version/resource`
 - profile name, UID and generation, and bundle, configuration and source digests
+- `baseline`: the named baseline of the contribution, for content with named
+  baselines. A subject of other content does not have this field.
 
-A subject does not record the baseline yet. Task 4.3 of
-`enable-independent-bundle-authoring` adds the baseline identity to the
-evidence.
+Only Kyverno capture payload 4 records a subject with a `baseline`
+([Kyverno payload 4](../assessment-providers.md#kyverno-payload-4-parameters-and-baselines)).
 
 The rules:
 

@@ -24,8 +24,9 @@ list. It also never removes a control from the list.
 >
 > **Named baselines.** Partial. `internal/coverage` reads the named baselines
 > of format v2 content (task 4.2 of `enable-independent-bundle-authoring`,
-> [Named baselines](#named-baselines)). The controller cannot assess format v2
-> content yet, so no package carries a report of a named baseline (task 4.3).
+> [Named baselines](#named-baselines)). The package of an assessment of
+> format v2 content carries a report of the selected named baseline (task
+> 4.3). No release contains this function.
 
 ## Inputs
 

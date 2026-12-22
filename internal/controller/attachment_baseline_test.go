@@ -23,9 +23,9 @@ import (
 // (enable-independent-bundle-authoring task 4.2): the selected named
 // baseline's resolved catalog is the identity an association names.
 
-// v2Freezer serves the synthetic format v2 bundle as a frozen copy. The
-// runtime cannot write a frozen copy of format v2 content until task 4.3;
-// this stands in for it with the same descriptor and payload.
+// v2Freezer serves the synthetic format v2 bundle as a frozen copy with the
+// descriptor and payload that OCIContent freezes (frozenVersion 2, task
+// 4.3), without a cache.
 type v2Freezer struct {
 	calls   int
 	d       *bundle.Descriptor

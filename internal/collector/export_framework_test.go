@@ -192,17 +192,25 @@ func TestCombinedPackageRefusesMixedBaselines(t *testing.T) {
 	}
 }
 
-// A frozen copy states the fixed closure of format v1 only: format v2
-// content is refused rather than read with a catalog it does not use.
+// A frozen copy of format v1 content has the fixed closure of that format
+// and no named baselines. Format v2 content is read for one named baseline
+// only: never without one, never for a baseline it does not declare.
 func TestFrozenContentSetClosure(t *testing.T) {
-	d := &bundle.Descriptor{Format: bundle.FormatV2, Name: "custom", Version: "1.0.0"}
-	if _, err := FrozenContentSet(&bundle.Frozen{Descriptor: d}); err == nil || !strings.Contains(err.Error(), "format v2 content cannot be exported") {
-		t.Fatalf("format v2 frozen content: %v", err)
+	d := &bundle.Descriptor{Format: bundle.FormatV2, Name: "custom", Version: "1.0.0", Baselines: []bundle.Baseline{{Name: "custom"}}}
+	var failure *ContentFailure
+	if _, err := FrozenContentSet(&bundle.Frozen{Descriptor: d}, ""); !errors.As(err, &failure) || failure.Reason != ReasonContentIncompatible || !strings.Contains(err.Error(), "for one named baseline") {
+		t.Fatalf("format v2 frozen content without a baseline: %v", err)
+	}
+	if _, err := FrozenContentSet(&bundle.Frozen{Descriptor: d}, "ccm"); !errors.As(err, &failure) || failure.Reason != ReasonContentMismatch || !strings.Contains(err.Error(), `declares no baseline "ccm"`) {
+		t.Fatalf("format v2 frozen content for an undeclared baseline: %v", err)
 	}
 	d = &bundle.Descriptor{Name: "v1", Version: "1.0.0", OSCAL: []bundle.OSCALDocument{{Path: "content/component-definition.json", Version: "1.1.3"}}}
 	payload := fstest.MapFS{"content/component-definition.json": {Data: []byte(`{"component-definition":{}}`)}}
-	set, err := FrozenContentSet(&bundle.Frozen{Descriptor: d, Payload: payload})
-	if err != nil || set.Catalog != assessment.V1Catalog || set.Profile != assessment.V1Profile {
+	set, err := FrozenContentSet(&bundle.Frozen{Descriptor: d, Payload: payload}, "")
+	if err != nil || set.Catalog != assessment.V1Catalog || set.Profile != assessment.V1Profile || set.Named != nil {
 		t.Fatalf("format v1 frozen content set %+v: %v", set, err)
+	}
+	if _, err := FrozenContentSet(&bundle.Frozen{Descriptor: d, Payload: payload}, "custom"); !errors.As(err, &failure) || failure.Reason != ReasonContentMismatch || !strings.Contains(err.Error(), "has no named baselines") {
+		t.Fatalf("format v1 frozen content with a recorded baseline: %v", err)
 	}
 }

@@ -270,6 +270,14 @@ func (r *AssessmentRunReconciler) exportContent(run *v1alpha1.AssessmentRun, req
 		return nil
 	}
 	out := &collector.RunContent{Desired: rc.Desired, DesiredVendored: rc.Desired != nil && rc.Desired.Name == vendoredName(r.Assess.Content)}
+	// The named baseline that the run's profile selected with the desired
+	// bundle when the run started: the baseline of a desired member from
+	// which nothing was applied. A missing or other selection record
+	// leaves it empty, and such a format v2 member is then incompatible.
+	if sel, err := r.readSelection(run); err == nil && sel.Selection != nil && sel.Bundle != nil && rc.Desired != nil &&
+		sel.Bundle.Name == rc.Desired.Name && sel.Bundle.Digest == rc.Desired.Digest {
+		out.DesiredBaseline = sel.Selection.Baseline
+	}
 	for _, m := range rc.Members {
 		cm := collector.ContentMember{Ref: m.Ref, Applied: m.Applied, Vendored: m.Vendored, Failure: m.Failure}
 		switch {

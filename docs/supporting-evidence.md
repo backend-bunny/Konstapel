@@ -217,8 +217,8 @@ of the catalog file, the identity coverage qualifies controls with.
 
 > **Status.** Partial. The association uses the named baseline of format v2
 > content (task 4.2 of `enable-independent-bundle-authoring`). The controller
-> cannot freeze format v2 content yet (task 4.3). Until then, an association
-> to such content stays `Pending` (`BaselineUnavailable`).
+> reads the baseline from a frozen copy of the content, `frozenVersion` 2
+> (task 4.3). No release contains this function.
 
 A format v2 bundle declares named baselines
 ([Named baselines](policy-bundles.md#named-baselines)). The profile selects

@@ -35,9 +35,30 @@ import (
 // layer, descriptor and every content/ file from it and rejects any
 // difference, so a frozen copy cannot be edited without changing the digest
 // the assessment recorded.
+//
+// Each frozenVersion holds the content of one descriptor format, so a
+// reader of one version never reads the other format's content:
+//
+//   - frozenVersion 1 (FrozenVersion) holds format v1 content: the fixed
+//     OSCAL closure of that format.
+//   - frozenVersion 2 (FrozenVersionV2) holds format v2 content: the named
+//     baselines with their closure (source catalogs and profiles,
+//     build-resolved catalogs, resolution records and mappings) and the
+//     parameter schemas of the generic parameter contract, all under
+//     content/ (enable-independent-bundle-authoring task 4.3). The identity
+//     fields are those of version 1. A reader also validates the content
+//     (ValidateContent, which verifies the baseline closure without a
+//     resolver), so a frozen copy whose baselines do not verify is never
+//     read.
+//
+// Readers before frozenVersion 2 (0.6.0 and earlier) refuse it by its
+// version. The writer never records format v2 content as frozenVersion 1.
 const (
-	// FrozenVersion versions FrozenIdentity and the frozen layout.
+	// FrozenVersion versions FrozenIdentity and the frozen layout of
+	// format v1 content.
 	FrozenVersion = 1
+	// FrozenVersionV2 is the frozenVersion of format v2 content.
+	FrozenVersionV2 = 2
 	// FrozenDir holds the frozen proof files.
 	FrozenDir = "bundle"
 	// FrozenManifest, FrozenLayer, FrozenDescriptor and FrozenIdentityFile
@@ -75,11 +96,26 @@ type Frozen struct {
 	Payload fstest.MapFS
 }
 
+// FrozenVersions are the frozenVersions this build reads and writes.
+var FrozenVersions = []int{FrozenVersion, FrozenVersionV2}
+
+// FrozenVersionOf is the frozenVersion of content of descriptor format
+// format: 1 for format v1, 2 for format v2.
+func FrozenVersionOf(format string) (int, error) {
+	switch format {
+	case FormatV1:
+		return FrozenVersion, nil
+	case FormatV2:
+		return FrozenVersionV2, nil
+	}
+	return 0, fmt.Errorf("frozen bundle: no frozenVersion holds format %q content", format)
+}
+
 // verifyFrozen checks the chain manifest -> layer -> descriptor -> payload
 // and that id describes exactly that bundle.
 func verifyFrozen(manifest, layer []byte, id FrozenIdentity) (*Frozen, error) {
-	if id.FrozenVersion != FrozenVersion {
-		return nil, fmt.Errorf("frozen bundle: frozenVersion %d: want %d", id.FrozenVersion, FrozenVersion)
+	if !slices.Contains(FrozenVersions, id.FrozenVersion) {
+		return nil, fmt.Errorf("frozen bundle: frozenVersion %d is not supported: this build reads frozenVersion %d and %d", id.FrozenVersion, FrozenVersion, FrozenVersionV2)
 	}
 	if got := digestOf(manifest); got != id.Digests.OCI {
 		return nil, fmt.Errorf("frozen bundle: manifest hashes to %s, recorded %s", got, id.Digests.OCI)
@@ -101,14 +137,23 @@ func verifyFrozen(manifest, layer []byte, id FrozenIdentity) (*Frozen, error) {
 	if err := CheckManifestFormat(manifest, d); err != nil {
 		return nil, fmt.Errorf("frozen bundle: %w", err)
 	}
-	// frozenVersion 1 holds format v1 content only. Frozen format v2
-	// content, with its baseline closure, is frozenVersion 2
-	// (enable-independent-bundle-authoring task 4.3).
-	if d.Format != FormatV1 {
-		return nil, fmt.Errorf("frozen bundle: frozenVersion %d holds only format %s content, not %s", FrozenVersion, FormatV1, d.Format)
+	// Each frozenVersion holds the content of one format.
+	if want, err := FrozenVersionOf(d.Format); err != nil || want != id.FrozenVersion {
+		format := FormatV1
+		if id.FrozenVersion == FrozenVersionV2 {
+			format = FormatV2
+		}
+		return nil, fmt.Errorf("frozen bundle: frozenVersion %d holds only format %s content, not %s", id.FrozenVersion, format, d.Format)
 	}
 	if err := d.VerifyPayload(payload); err != nil {
 		return nil, fmt.Errorf("frozen bundle: %w", err)
+	}
+	if id.FrozenVersion == FrozenVersionV2 {
+		// The baseline closure and the parameter schemas verify again
+		// from the frozen bytes (the baseline verifier runs no resolver).
+		if err := ValidateContent(d, payload); err != nil {
+			return nil, fmt.Errorf("frozen bundle: format %s content: %w", FormatV2, err)
+		}
 	}
 	switch {
 	case d.Name != id.Name || d.Version != id.Version:
