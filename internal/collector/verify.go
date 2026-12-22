@@ -18,6 +18,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -144,6 +145,9 @@ func PackageSources(dir string, c CaptureV2) (map[string]targeting.PolicySource,
 		if x.BundleDigest != digest {
 			return nil, fmt.Errorf("packaged content %s is not bundle %s of %s", digest, x.BundleDigest, x.Policy)
 		}
+		if err := (packagedMember{digest: digest}).checkBaseline(x); err != nil {
+			return nil, err
+		}
 	}
 	return sources, nil
 }
@@ -191,6 +195,34 @@ type packagedMember struct {
 	digest string
 	// frozen is nil for the vendored member.
 	frozen *bundle.Frozen
+	// baselines are, for format v2 content, the logical policies that each
+	// named baseline maps (baselinecheck.CheckContent); nil otherwise.
+	baselines map[string][]string
+}
+
+// checkBaseline checks the named baseline that a contribution records
+// against the packaged content it was applied from: format v2 content must
+// declare the baseline and map the contribution's policy in it, and other
+// content (format v1, the vendored tree) has no named baselines, so the
+// contribution records none. The rendered policy's baseline annotation is
+// checked against the contribution by the re-render.
+func (m packagedMember) checkBaseline(x targeting.Contribution) error {
+	if m.baselines == nil {
+		if x.Baseline != "" {
+			return contentFailure(ReasonContentMismatch, "contribution %s records baseline %q, but %s@%s has no named baselines", x.Policy, x.Baseline, x.BundleName, x.BundleDigest)
+		}
+		return nil
+	}
+	policies, ok := m.baselines[x.Baseline]
+	switch {
+	case x.Baseline == "":
+		return contentFailure(ReasonContentMismatch, "contribution %s records no baseline, but %s@%s has named baselines", x.Policy, x.BundleName, x.BundleDigest)
+	case !ok:
+		return contentFailure(ReasonContentMismatch, "contribution %s records baseline %q, which %s@%s does not declare", x.Policy, x.Baseline, x.BundleName, x.BundleDigest)
+	case !slices.Contains(policies, x.Policy):
+		return contentFailure(ReasonContentMismatch, "contribution %s records baseline %q, which does not map policy %s in %s@%s", x.Policy, x.Baseline, x.Policy, x.BundleName, x.BundleDigest)
+	}
+	return nil
 }
 
 // packagedMembers verifies every directory under bundles/ and returns them
@@ -245,7 +277,32 @@ func packagedMembers(dir string, wanted map[string]bool) (map[string]packagedMem
 			if err != nil {
 				return nil, nil, fmt.Errorf("%s: %w", p.Path, err)
 			}
-			sources[sd] = targeting.PolicySource{Manifest: m, SourceDigest: sd}
+			src := targeting.PolicySource{Manifest: m, SourceDigest: sd}
+			if f.Descriptor.Format == bundle.FormatV2 {
+				// Format v2 content renders under its generic parameter
+				// contract, as OCIContent serves it: the effective
+				// parameters are recomputed from the frozen schema.
+				src.ParametersValidated, src.ParameterContract = true, f.Descriptor.ParameterContract
+				if p.ParameterSchema != "" {
+					schema, ok := f.Payload[p.ParameterSchema]
+					if !ok {
+						return nil, nil, fmt.Errorf("frozen bundle parameter schema %s is missing", p.ParameterSchema)
+					}
+					src.ParameterSchema = bytes.Clone(schema.Data)
+				}
+			}
+			if prev, ok := sources[sd]; ok && (prev.ParametersValidated != src.ParametersValidated || prev.ParameterContract != src.ParameterContract || !bytes.Equal(prev.ParameterSchema, src.ParameterSchema)) {
+				return nil, nil, contentFailure(ReasonContentMismatch, "the policy source %s is packaged by two bundles with different parameter contracts", sd)
+			}
+			sources[sd] = src
+		}
+		if f.Descriptor.Format == bundle.FormatV2 {
+			mapped, err := baselinecheck.CheckContent(f.Descriptor, f.Payload)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s/%s: %w", bundlesDir, e.Name(), err)
+			}
+			members[digest] = packagedMember{digest: digest, frozen: f, baselines: mapped}
+			continue
 		}
 		members[digest] = packagedMember{digest: digest, frozen: f}
 	}
@@ -278,6 +335,9 @@ func memberSources(dir string, c CaptureV2) (map[string]targeting.PolicySource, 
 	}
 	for _, x := range c.Contributions {
 		if err := check("contribution "+x.Policy, x.BundleName, x.BundleDigest); err != nil {
+			return nil, err
+		}
+		if err := members[x.BundleDigest].checkBaseline(x); err != nil {
 			return nil, err
 		}
 	}
