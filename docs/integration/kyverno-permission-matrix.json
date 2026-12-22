@@ -1,6 +1,6 @@
 {
   "task": "improve-kyverno-readiness-diagnostics 2.1",
-  "observed": "2026-12-18",
+  "observed": "2026-12-22",
   "command": "flock /tmp/konstapel-live-cluster.lock devbox run -- scripts/kyverno-permission-matrix.sh OUTPUT",
   "kyvernoChart": "3.9.2",
   "kyvernoVersion": "v1.19.2",
@@ -365,7 +365,7 @@
       },
       "forbiddenLogLines": {
         "admission": 0,
-        "reports": 234
+        "reports": 266
       }
     }
   ],
