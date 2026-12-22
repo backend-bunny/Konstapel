@@ -223,21 +223,53 @@ released version.
 
 ## Bundle projects
 
-> **Status.** Partial. Tasks 1.3, 5.1, 5.2 and 5.3 of
+> **Status.** Partial. Tasks 1.3, 3.4, 5.1, 5.2 and 5.3 of
 > `enable-independent-bundle-authoring` add the commands
 > `konstapel bundle init`, `konstapel bundle lock` (see
 > [OSCAL import lock](#oscal-import-lock)), `konstapel bundle validate`,
-> `konstapel bundle test`, `konstapel bundle build` and
-> `konstapel bundle push` to the standalone `konstapel` program. They also
-> add the load of a bundle project from a directory (`bundle.LoadProject`).
-> Planned: the other `bundle` command (`profile`). No release contains a
-> `bundle` command.
+> `konstapel bundle test`, `konstapel bundle build`,
+> `konstapel bundle push` and `konstapel bundle profile` to the standalone
+> `konstapel` program. They also add the load of a bundle project from a
+> directory (`bundle.LoadProject`). Task 5.4 adds the checks of the native
+> installation. No release contains a `bundle` command.
 
 A bundle project is a directory in your own repository. It holds the source
 of one bundle. You do not need the Konstapel source, a cluster or the
 controller to create it. The `bundle` commands are only in the standalone
 `konstapel` program. The kubectl plugin and the runtime image do not have
 them.
+
+### Native installation
+
+The `bundle` commands are in the native command-line archives and in the
+Nix package. Each of them installs the `konstapel` program. Refer to
+[Native archives](development.md#native-archives) and
+[Nix package](development.md#nix-package). The supported native platforms
+are Linux and macOS, each on amd64 and arm64. Windows is not a supported
+platform.
+
+The authoring workflow also needs these external tools. Install them
+yourself. Konstapel does not download them, and the runtime image does not
+contain them.
+
+| Tool | Version | Used by | Installation |
+| --- | --- | --- | --- |
+| Kyverno CLI (`kyverno`) | 1.19.2, exactly | `bundle test` | [Test toolchain](#test-toolchain) |
+| OSCAL CLI (`oscal-cli`) | 3.2.0, exactly | `bundle validate`, `bundle build` | [Install the resolver](#install-the-resolver) |
+| Java runtime | Tested: OpenJDK 21 | `oscal-cli` | Your operating system, a Java distribution or Nix |
+| Git | Your version | `bundle build` | Your operating system |
+
+Download the tools in a setup step. After this step, the workflow from
+`bundle init` to `bundle profile` does not need network access. Only
+`bundle lock` with remote imports and `bundle push` use the network.
+
+The `native-smoke` workflow examines each supported platform on a runner of
+that platform. It installs the archive and the tools with the documented
+steps. Then it runs the help of each `bundle` command and this workflow in
+a new directory: `init`, `lock`, `validate`, `test`, `build` two times and
+`profile`. The two builds must give the same digest. The check also makes
+sure that the kubectl plugin has no `bundle` command. Refer to
+[Native smoke checks](development.md#native-smoke-checks).
 
 ### Create a project
 
@@ -577,6 +609,37 @@ Kyverno CLI toolchain: kyverno not found: install exactly the Kyverno CLI 1.19.2
 In the Konstapel repository, Devbox installs this version. The Devbox
 environment also sets `KONSTAPEL_REQUIRE_KYVERNO`. With this variable, a
 missing Kyverno CLI fails the Go tests that run it.
+
+In an independent repository, install the Kyverno CLI manually:
+
+1. Find the archive for your platform in the table below.
+2. Download the archive from the Kyverno release v1.19.2:
+
+   ```sh
+   curl -fLO https://github.com/kyverno/kyverno/releases/download/v1.19.2/kyverno-cli_v1.19.2_linux_x86_64.tar.gz
+   ```
+
+3. Compare the SHA-256 of the archive with the value in the table:
+
+   ```sh
+   echo '357eaf1df8bc24ddd5a73979fadeaae6a032e8710f11af264229756e4956bf4a  kyverno-cli_v1.19.2_linux_x86_64.tar.gz' | sha256sum -c -
+   ```
+
+4. Extract the `kyverno` program into a directory in `PATH`, for example
+   `/usr/local/bin`.
+5. Run `kyverno version`. The output must show `Version: 1.19.2`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `kyverno-cli_v1.19.2_linux_x86_64.tar.gz` | `357eaf1df8bc24ddd5a73979fadeaae6a032e8710f11af264229756e4956bf4a` |
+| `kyverno-cli_v1.19.2_linux_arm64.tar.gz` | `250f2a02f143d5c6425e686b13c130d3a3ba7372dba6a7210d599d1b0dd12e92` |
+| `kyverno-cli_v1.19.2_darwin_x86_64.tar.gz` | `b645654ab8e65bd4aa64de9228e274b388bab19b3404a4e9af70174b3d5ad230` |
+| `kyverno-cli_v1.19.2_darwin_arm64.tar.gz` | `7915c03c613c22363a100adb3da8d06f2e2626d9d21a98b97f921795ffdc536f` |
+
+On macOS, use `shasum -a 256 -c -` in place of `sha256sum -c -`. The
+SHA-256 values come from the GitHub release of Kyverno v1.19.2. The
+`native-smoke` workflow installs the CLI with these steps on each supported
+platform (refer to [Native installation](#native-installation)).
 
 The command runs Kyverno with these limits:
 

@@ -3,6 +3,7 @@ package oscalresolve
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -709,6 +710,38 @@ func TestDevboxPinsTheSupportedVersion(t *testing.T) {
 	}
 	if !slices.Contains(cfg.Packages, "path:./nix/oscal-cli#oscal-cli") || cfg.Env["KONSTAPEL_REQUIRE_OSCAL_RESOLVER"] == "" {
 		t.Fatal("devbox.json must install nix/oscal-cli and require it in tests")
+	}
+}
+
+// TestSmokeAndDocsPinTheSupportedArchive: the native smoke check installs
+// the supported OSCAL CLI archive, and its SHA-256 is the one of
+// docs/policy-bundles.md and of the hash in nix/oscal-cli/flake.nix
+// (task 5.4).
+func TestSmokeAndDocsPinTheSupportedArchive(t *testing.T) {
+	read := func(p string) string {
+		raw, err := os.ReadFile("../../../" + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	script, docs, flake := read("scripts/native-smoke.sh"), read("docs/policy-bundles.md"), read("nix/oscal-cli/flake.nix")
+	if !strings.Contains(script, "\noscal_cli_version="+SupportedVersion+"\n") {
+		t.Errorf("scripts/native-smoke.sh does not install oscal-cli %s", SupportedVersion)
+	}
+	_, rest, ok := strings.Cut(script, "\noscal_cli_sha256=")
+	sum, _, _ := strings.Cut(rest, "\n")
+	if !ok || len(sum) != 64 {
+		t.Fatalf("scripts/native-smoke.sh has no oscal_cli_sha256: %q", sum)
+	}
+	if !strings.Contains(docs, "| Archive SHA-256 | `"+sum+"` |") || !strings.Contains(docs, "echo '"+sum+"  oscal-cli-enhanced-"+SupportedVersion+"-oscal-cli.zip'") {
+		t.Errorf("docs/policy-bundles.md does not give the archive SHA-256 %s", sum)
+	}
+	_, rest, ok = strings.Cut(flake, `hash = "sha256-`)
+	sri, _, _ := strings.Cut(rest, `"`)
+	raw, err := base64.StdEncoding.DecodeString(sri)
+	if !ok || err != nil || hex.EncodeToString(raw) != sum {
+		t.Errorf("nix/oscal-cli/flake.nix hash sha256-%s is not %s", sri, sum)
 	}
 }
 

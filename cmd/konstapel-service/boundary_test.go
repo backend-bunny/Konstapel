@@ -433,9 +433,12 @@ func TestServiceBuildHasNoAuthoring(t *testing.T) {
 	for _, args := range [][]string{{"bundle", "lock"}, {"bundle", "lock", "--refresh", "."}, {"bundle", "lock", "-h"},
 		{"bundle", "validate"}, {"bundle", "validate", "-h"}, {"bundle", "test"}, {"bundle", "test", "-h"},
 		{"bundle", "build", "--out", "out"}, {"bundle", "build", "-h"},
-		{"bundle", "push", "--repository", "registry.example.com/acme/labels", "out"}, {"bundle", "push", "-h"}} {
+		{"bundle", "push", "--repository", "registry.example.com/acme/labels", "out"}, {"bundle", "push", "-h"},
+		{"bundle", "profile", "--digest", "sha256:" + strings.Repeat("a", 64), "--baseline", "custom", "--out", "profile.yaml", "out"}, {"bundle", "profile", "-h"},
+		{"bundle", "--help"}} {
 		code, out, errOut := invoke(args...)
-		if code != 1 || strings.Contains(out+errOut, "konstapel bundle ") || strings.Contains(out+errOut, "bundle.lock") || strings.Contains(out+errOut, "test-result.json") {
+		if code != 1 || strings.Contains(out+errOut, "konstapel bundle ") || strings.Contains(out+errOut, "bundle.lock") || strings.Contains(out+errOut, "test-result.json") ||
+			strings.Contains(out+errOut, "ComplianceProfile") {
 			t.Errorf("%q: exit %d stdout %q stderr %q", args, code, out, errOut)
 		}
 	}

@@ -309,9 +309,9 @@ These checks enforce the boundary:
 - `TestServiceBuildCobraPaths` lists the closure of the image build with `go list -deps` for linux/amd64. It fails on each edge to Cobra that the file does not record. It also fails on each recorded edge that the build does not have.
 - `TestServiceBuildHasNoUserCLI` fails when the image build links a user CLI package or a completion package.
 - `TestServiceExecutableMetadata` builds the image entry point as the image does. It reads the build information with `go version -m`. The main package must be `cmd/konstapel-service`, and Cobra must have the `go.mod` version.
-- `TestServiceBuildHasNoAuthoring` and `TestServiceExecutableHasNoAuthoring` fail when the image build or the image executable contains a bundle authoring package (`internal/authorcmd`, `internal/bundle/scaffold`, `internal/bundle/importlock`, `internal/bundle/fixtures`, `internal/bundle/baseline` or `internal/bundle/oscalresolve`). As a control, the tests find these packages in the native CLI.
+- `TestServiceBuildHasNoAuthoring` and `TestServiceExecutableHasNoAuthoring` fail when the image build or the image executable contains a bundle authoring package (`internal/authorcmd`, `internal/bundle/scaffold`, `internal/bundle/importlock`, `internal/bundle/fixtures`, `internal/bundle/baseline`, `internal/bundle/oscalresolve`, `internal/bundle/projectbuild`, `internal/bundle/publish` or `internal/bundle/profilegen`). As a control, the tests find these packages in the native CLI. Each `bundle` command of the image fails and writes no file.
 - `TestChartInvocationsKeepTheirFlags` makes sure that the image build defines each flag that the chart gives to `controller` and `download-server`.
-- `task image:test` runs the two closure tests. It reads the build information of each Go executable in the image. It also checks the entrypoint, the `/usr/bin/konstapel` link, the version, the help of each command and the absence of completion files.
+- `task image:test` runs the two closure tests and `TestServiceBuildHasNoAuthoring`. It reads the build information of each Go executable in the image. It also checks the entrypoint, the `/usr/bin/konstapel` link, the version, the help of each command and the absence of completion files. It fails when the image or its SBOM contains an external authoring tool. These tools are a Kyverno CLI, an OSCAL CLI, a Java runtime and a Java archive.
 
 Do not search the bytes of the image for "cobra". That search also finds the approved path. To review a new path, find the importer in the test output. Record the edge only after the owner approves it.
 
@@ -365,10 +365,29 @@ The check extracts the archive to a relocated prefix with a space in its name. I
 - The adapter and the plugin give the same completion for `status --format`. This is true when the adapter runs the plugin next to it with an empty `PATH`. It is also true when the adapter runs through a link in another directory, with the plugin in `PATH`.
 - `konstapel __complete status --format ""` gives the same completion as the plugin, without a kubeconfig.
 - `replay --package` exits with status 0 in both programs. The reports show `Recomputed` and `equivalent: true`, and the two reports are the same.
+- `konstapel bundle --help` lists `init`, `lock`, `validate`, `test`, `build`, `push` and `profile`, and each of these commands prints a usage text for `-h`. `kubectl-konstapel --help` does not list `bundle`. The plugin rejects each `bundle` command as unknown and creates no project.
+- With an empty `PATH`, `bundle test` names the Kyverno CLI 1.19.2 and `bundle validate` names `oscal-cli` 3.2.0. The commands do not download a tool.
 
 The replay reads only the package. It does not read the packaged content. The content check shows that the archive has complete content at the relocated prefix. The preview commands that read the packaged content need a cluster. The Linux acceptance workflows run them (see below).
 
-The `native-smoke` workflow runs the check on four runners. One Linux job builds the archives and the package with the pinned tools, and it uploads them as one workflow artifact. Each target job downloads the artifact, checks that the runner has the platform of the target, and runs `scripts/native-smoke.sh check`.
+### Authoring workflow in the smoke check
+
+The `check` mode runs the offline bundle authoring workflow when you set `KONSTAPEL_SMOKE_TOOL_PATH`. This variable is the `PATH` for the workflow. It must give `kyverno`, `oscal-cli`, a Java runtime for `oscal-cli` and `git`. Set `JAVA_HOME` if the Java runtime is not in that `PATH`. Without the variable, the script prints that the workflow did not run.
+
+The workflow runs in a new directory outside the source tree with a new `HOME`. Each proxy variable and the kubeconfig name a closed local port. The workflow has these steps:
+
+1. `bundle init` creates a project. `bundle lock` reports that the project needs no lock file.
+2. `bundle validate` refuses the mapping placeholder. The script then replaces the placeholder and adds a `LICENSE` file.
+3. `bundle validate` and `bundle test` pass. `bundle test` writes `test-result.json`.
+4. The script commits the project to a new Git repository.
+5. `bundle build` runs two times. The two builds must give the same manifest digest.
+6. `bundle profile` writes a `ComplianceProfile` for that digest and the baseline `custom`.
+
+To install the tools as the [bundle authoring documentation](policy-bundles.md#native-installation) describes, run `scripts/native-smoke.sh tools /new/absolute/dir`. The mode downloads the Kyverno CLI archive and the OSCAL CLI archive for the host platform. It compares each archive with its pinned SHA-256 and writes `bin/kyverno` and `bin/oscal-cli` in the directory. It does not install a Java runtime. The pins in the script must agree with `fixtures.KyvernoVersion`, `oscalresolve.SupportedVersion`, `docs/policy-bundles.md` and `nix/oscal-cli/flake.nix`. Go tests in `internal/bundle/fixtures` and `internal/bundle/oscalresolve` compare them.
+
+To check the authoring commands of another installed prefix, run `scripts/native-smoke.sh authoring PREFIX`. The prefix must contain `bin/konstapel` and `bin/kubectl-konstapel`. The `nix` workflow uses this mode on the Nix package with the tools of the Devbox environment.
+
+The `native-smoke` workflow runs the check on four runners. One Linux job builds the archives and the package with the pinned tools, and it uploads them as one workflow artifact. Each target job downloads the artifact, checks that the runner has the platform of the target, and runs `scripts/native-smoke.sh check`. Before the check, the job installs a Java 21 runtime with `actions/setup-java` and the authoring tools with `scripts/native-smoke.sh tools`. The check then runs the authoring workflow. Only these setup steps download files.
 
 | Target | Runner label | Coverage |
 | --- | --- | --- |
@@ -388,6 +407,8 @@ The `flake.nix` file builds the `konstapel` and `kubectl-konstapel` programs as 
 `installShellCompletion` installs the scripts in `share/bash-completion/completions/konstapel.bash` and `share/zsh/site-functions/_konstapel`.
 
 The loader of `bash-completion` also finds the name `konstapel.bash`. For the activation, see [Shell completion](policy-preview.md#shell-completion). The build verifies the content against `SHA256SUMS` before it installs the content. The package is for users of Nix and NixOS. Development and `task check` use Devbox and Task, and they do not use the flake. The package build does not run the tests. `task check` runs them.
+
+The package contains the bundle authoring commands in `konstapel` and not in `kubectl-konstapel`. It does not contain the external authoring tools. The `nix` workflow runs `scripts/native-smoke.sh authoring` on the built package (refer to [Authoring workflow in the smoke check](#authoring-workflow-in-the-smoke-check)).
 
 To build the package, run `nix build github:backend-bunny/Konstapel`. The flake also gives the overlay `overlays.default`, which adds `konstapel` to `pkgs`.
 

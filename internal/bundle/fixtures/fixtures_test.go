@@ -536,6 +536,38 @@ func TestKyvernoPinEqualsDevbox(t *testing.T) {
 	}
 }
 
+// TestKyvernoPinEqualsSmokeAndDocs: the native smoke check installs the
+// supported Kyverno CLI, and each release archive SHA-256 that it checks is
+// the one that docs/policy-bundles.md tells a user to check (task 5.4).
+func TestKyvernoPinEqualsSmokeAndDocs(t *testing.T) {
+	script, err := os.ReadFile("../../../scripts/native-smoke.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs, err := os.ReadFile("../../../docs/policy-bundles.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), "\nkyverno_version="+KyvernoVersion+"\n") {
+		t.Errorf("scripts/native-smoke.sh does not install kyverno %s", KyvernoVersion)
+	}
+	archives := map[string]string{}
+	for _, line := range strings.Split(string(script), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 4 && f[1] == "echo" && f[3] == ";;" && strings.HasSuffix(f[0], ")") {
+			archives["kyverno-cli_v"+KyvernoVersion+"_"+strings.TrimSuffix(f[0], ")")+".tar.gz"] = f[2]
+		}
+	}
+	if len(archives) != 4 {
+		t.Fatalf("scripts/native-smoke.sh has %d Kyverno archives, want 4: %v", len(archives), archives)
+	}
+	for name, sum := range archives {
+		if !strings.Contains(string(docs), "| `"+name+"` | `"+sum+"` |") {
+			t.Errorf("docs/policy-bundles.md does not give %s with SHA-256 %s", name, sum)
+		}
+	}
+}
+
 // fakeKyverno writes an executable named kyverno into a new directory
 // and returns the directory. The script prints out for "version".
 func fakeKyverno(t *testing.T, script string) string {

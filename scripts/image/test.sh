@@ -31,7 +31,9 @@ done
 # The image build boundary: Cobra enters the service build only through the
 # reviewed Kubernetes library path, and no user CLI package is linked. The
 # executable metadata checks below rely on these closure checks.
-go test -count=1 -run '^TestServiceBuild(CobraPaths|HasNoUserCLI)$' ./cmd/konstapel-service
+# The image build also links no bundle authoring package
+# (enable-independent-bundle-authoring 5.4).
+go test -count=1 -run '^TestServiceBuild(CobraPaths|HasNoUserCLI|HasNoAuthoring)$' ./cmd/konstapel-service
 python3 - <<'PY'
 import json
 from pathlib import Path
@@ -118,5 +120,13 @@ assert mains == {'usr/share/konstapel/bin/konstapel': module + '/cmd/konstapel-s
     f'unexpected Go executables (the native CLI and the kubectl plugin must not ship): {mains}'
 assert all(not p['name'].startswith('github.com/spf13/cobra') or p.get('versionInfo') == cobra_version for p in sbom['packages']), \
     'the SBOM records Cobra at another version than go.mod'
+# The external bundle authoring tools stay in native installations
+# (enable-independent-bundle-authoring 5.4): no Kyverno CLI, OSCAL CLI,
+# Java runtime or Java archive in the image or its SBOM. The Go executable
+# check above already refuses a Kyverno CLI by its build information.
+tools = [p for p in names if Path(p).name in ('kyverno', 'oscal-cli', 'oscal-cli.bat', 'java') or p.endswith('.jar')]
+assert not tools, f'authoring tool files in the image: {tools}'
+tool_pkgs = [p['name'] for p in sbom['packages'] if any(t in p['name'].lower() for t in ('oscal-cli', 'openjdk', 'temurin', 'jdk', 'jre'))]
+assert not tool_pkgs, f'authoring tool packages in the SBOM: {tool_pkgs}'
 PY
 cp out/image/build.sha256 out/image/tested.sha256
