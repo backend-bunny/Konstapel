@@ -1531,6 +1531,13 @@ It checks the capture against the copy (`TestNamedBaselinePackageRefusesMismatch
 - The frozen copy must have the bytes of the bundle. This includes the
   baseline closure and the parameter schemas.
 
+A vendored run has no frozen copy. Its package holds the vendored `content/`
+tree. Verification reads the named baselines of that tree with the shared
+vendored reader (`internal/bundle/vendored`). Since task 6.1, a contribution
+of the vendored tree must record the baseline `nist-800-53-rev5-moderate`. A
+package of a vendored tree before task 6.1 records no baseline, and it
+verifies and replays as before.
+
 The rules for payload 4 are these (`TestTypedParameterCaptureVersions`,
 `TestTypedParameterCaptureWriter`, `TestBaselineCaptureVersions`,
 `TestPayload4Joins`):

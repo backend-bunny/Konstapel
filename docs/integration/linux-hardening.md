@@ -462,19 +462,27 @@ authorization.
 Task 6.1 of `enable-independent-bundle-authoring` changed 0.2.0 to format v2
 content with the named baseline `nist-800-53-rev5-moderate`. Thus 0.2.0 needs
 controller 0.7.0 or later. A profile that pins 0.2.0 must set
-`spec.baseline: nist-800-53-rev5-moderate`. A profile that pins the vendored
-bundle or 0.1.0 must not set `spec.baseline`.
+`spec.baseline: nist-800-53-rev5-moderate`. Task 6.1 also gave this named
+baseline to the vendored bundle. A profile that pins the vendored bundle must
+set `spec.baseline: nist-800-53-rev5-moderate`. A profile that pins 0.1.0
+must not set `spec.baseline`.
 
 **You get independent outcomes only if you select it.** The owner decided on
-2026-11-27 to keep the vendored bundle stable. The vendored content, its
-`content/SHA256SUMS` and its digest
-(`sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71`)
-do not change and still ship the original five policies. The same applies to
-the published 0.1.0 artifact. A profile that pins either one keeps the
-original identities and the missing sibling results described above. To get
-independent outcomes, pin a profile to the verified 0.2.0 digest after it is
-published. `internal/bundle` tests that the vendored digest, and the content
-digest of the released 0.1.0, are byte-unchanged.
+2026-11-27 to keep the vendored policies stable. The vendored content still
+ships the original five policies.
+
+Task 6.1 added only the named baseline
+`nist-800-53-rev5-moderate` to it. Thus the vendored digest changed from
+`sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71` to
+`sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245`. The published 0.1.0 artifact does not
+change.
+
+A profile that pins either one keeps the original identities and the
+missing sibling results described above. To get independent outcomes, pin a
+profile to the verified 0.2.0 digest after it is published. `internal/bundle`
+tests that only the four files of the named baseline changed the vendored
+digest. It also tests that the content digest of the released 0.1.0 is
+byte-unchanged.
 
 **Identity mapping.** The 0.2.0 check IDs map to the old ones as follows.
 `content/linux-hardening/split/variants.json` (`identities`) is the
@@ -512,8 +520,8 @@ uses the profile of this example with the published digest.
 **Retained runs are unchanged.** A retained package replays only against its
 own frozen content, which is the frozen OCI member or the vendored content
 that its capture records. Current vendored or OCI content is never
-substituted for it. Saved captures and rendered fixtures still name the
-vendored digest and keep their original identities and missing observations.
+substituted for it. Saved captures still name the earlier vendored digest and
+keep their original identities and missing observations.
 
 ### Migrating to 0.2.0
 
