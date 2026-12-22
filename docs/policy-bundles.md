@@ -2468,10 +2468,11 @@ resolved catalog. They do not set policy parameters. Refer to
 
 > **Status.** Implemented for the mapping validation and the C2P export in
 > `internal/assessment` and `internal/collector` (tasks 4.1 and 4.3 of
-> `enable-independent-bundle-authoring`). The vendored content and format v1
-> bundles use this function. The export of a frozen copy of format v2 content
-> uses the rules for a named baseline below (task 4.3). No release contains
-> the export of format v2 content.
+> `enable-independent-bundle-authoring`). Format v1 bundles and historical
+> trees of the vendored content use this function. The export of a frozen copy
+> of format v2 content uses the rules for a named baseline below (task 4.3).
+> The export of the vendored content also uses these rules (task 6.1). No
+> release contains the export of format v2 content.
 
 Konstapel converts mappings to an assessment plan and assessment results
 with C2P. The conversion has no built-in framework, catalog or identifier
@@ -2484,11 +2485,11 @@ convention. It uses only the content set of the assessed content:
 - The C2P framework is the `Framework_Short_Name` property of the assessed
   control implementations.
 
-The vendored content and format v1 bundles have a fixed closure. It is the
-NIST SP 800-53 Rev 5 catalog and the Moderate profile at their `content/`
-paths (`assessment.V1Catalog` and `assessment.V1Profile`). The export of this
-content does not change. Format v2 content uses the catalog and profile of
-its named baseline.
+Format v1 bundles and historical trees of the vendored content have a fixed
+closure. It is the NIST SP 800-53 Rev 5 catalog and the Moderate profile at
+their `content/` paths (`assessment.V1Catalog` and `assessment.V1Profile`).
+The export of this content does not change. Format v2 content and the
+vendored content use the catalog and profile of their named baseline.
 
 Konstapel supports these OSCAL versions:
 
