@@ -77,13 +77,25 @@ func TestOCIRunReplaysFromPackageAfterEviction(t *testing.T) {
 		!reflect.DeepEqual(m.Frozen.Identity, f.Identity) {
 		t.Fatalf("replay member %+v", m)
 	}
-	want, err := collector.FrozenContentSet(f, "")
+	want, err := collector.FrozenContentSet(f, stack.BaselineFor(w.Ref()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := collector.FrozenContentSet(m.Frozen, ""); err != nil || !reflect.DeepEqual(got, want) {
+	got, err := collector.FrozenContentSet(m.Frozen, stack.BaselineFor(w.Ref()))
+	if err != nil || !reflect.DeepEqual(comparableSet(got), comparableSet(want)) {
 		t.Fatalf("%+v %v", got, err)
 	}
+}
+
+// comparableSet is s without the function of its named baseline
+// (NamedBaseline.Applies), which reflect.DeepEqual cannot compare.
+func comparableSet(s assessment.ContentSet) assessment.ContentSet {
+	if s.Named != nil {
+		n := *s.Named
+		n.Applies = nil
+		s.Named = &n
+	}
+	return s
 }
 
 // A published OCI run converts and re-exports from its package alone
@@ -142,10 +154,13 @@ func TestOCIRunConvertsAndReExportsFromPackageAfterEviction(t *testing.T) {
 	if err != nil || len(members) != 1 {
 		t.Fatalf("%+v %v", members, err)
 	}
-	set, err := collector.FrozenContentSet(members[0].Frozen, "")
+	set, err := collector.FrozenContentSet(members[0].Frozen, stack.BaselineFor(w.Ref()))
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Format v2 component definitions are checked against the controller's
+	// trusted OSCAL schemas.
+	set.Named.SchemaRoot = stack.RepoRoot
 	var rules []string
 	for _, e := range snap.Capture.Expected {
 		if !slices.Contains(rules, e.Contribution.LogicalPolicy) {
@@ -171,9 +186,19 @@ func TestOCIRunConvertsAndReExportsFromPackageAfterEviction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A run of named-baseline content records its frozen evaluation inputs
+	// in the capture. The re-export replays them from the package.
+	var inputs *collector.EvaluationInputs
+	if doc.RecordsFrozenInputs() {
+		frozen, err := doc.Frozen()
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs = &frozen.EvaluationInputs
+	}
 	again := filepath.Join(t.TempDir(), "replayed")
 	d2, err := collector.Export(ctx, collector.ExportRequest{Root: root, TrustedRoot: root, Content: content, Out: again,
-		Run: d.Run, Scope: d.Scope, BindingConfiguration: d.Revisions.BindingConfiguration, Capture: snap.Capture, Evaluation: snap.Evaluation})
+		Run: d.Run, Scope: d.Scope, BindingConfiguration: d.Revisions.BindingConfiguration, Capture: snap.Capture, Evaluation: snap.Evaluation, Inputs: inputs})
 	if err != nil {
 		t.Fatal(err)
 	}

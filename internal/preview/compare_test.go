@@ -56,6 +56,11 @@ func (f fakeContent) add(b targeting.Bundle) {
 	f[b.Ref()] = c
 }
 
+// testBaseline is the named baseline of the content of the comparison
+// tests. It maps every policy of the content, and every profile selects it
+// (enable-independent-bundle-authoring 6.1).
+const testBaseline = "nist-800-53-rev5-moderate"
+
 // world is an observed cluster for comparison tests.
 type world struct {
 	t       *testing.T
@@ -79,9 +84,11 @@ func newWorld(t *testing.T) *world {
 		Live: Live{StoredSpecs: map[Identity]map[string]any{}}}}
 	w.content.add(targeting.Bundle{Name: "hardening", Digest: digestA, Policies: []targeting.BundlePolicy{
 		runAsNonRootPolicy(), {Name: "privileged", Scope: targeting.ScopeNamespaced},
-		{Name: "cluster-rbac", Scope: targeting.ScopeCluster}}})
+		{Name: "cluster-rbac", Scope: targeting.ScopeCluster}},
+		Baselines: []targeting.BundleBaseline{{Name: testBaseline, Policies: []string{"cluster-rbac", "privileged", "run-as-non-root"}}}})
 	w.content.add(targeting.Bundle{Name: "hardening", Digest: digestB, Policies: []targeting.BundlePolicy{
-		runAsNonRootPolicy(), {Name: "privileged", Scope: targeting.ScopeNamespaced}}})
+		runAsNonRootPolicy(), {Name: "privileged", Scope: targeting.ScopeNamespaced}},
+		Baselines: []targeting.BundleBaseline{{Name: testBaseline, Policies: []string{"privileged", "run-as-non-root"}}}})
 	return w
 }
 
@@ -197,7 +204,7 @@ func assertNoProvisionalValues(t *testing.T, w *world, proposed, before *Set, c 
 
 func profileWith(name, digest, policies string) string {
 	return "apiVersion: compliance.erenius.io/v1alpha1\nkind: ComplianceProfile\nmetadata:\n  name: " + name +
-		"\nspec:\n  bundle: {name: hardening, digest: " + digest + "}\n  policies:\n" + policies
+		"\nspec:\n  bundle: {name: hardening, digest: " + digest + "}\n  baseline: " + testBaseline + "\n  policies:\n" + policies
 }
 
 func bindingWith(name, profile, mode, selector string) string {
@@ -325,6 +332,7 @@ kind: ComplianceProfile
 metadata: {name: self-service}
 spec:
   bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+  baseline: nist-800-53-rev5-moderate
   policies:
     - {name: disallow-privileged-containers, exceptions: {eligibility: SelfService, maxLifetime: 168h}}
 `)
@@ -361,6 +369,7 @@ kind: ComplianceProfile
 metadata: {name: short}
 spec:
   bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+  baseline: nist-800-53-rev5-moderate
   policies:
     - {name: disallow-privileged-containers, exceptions: {eligibility: SelfService, maxLifetime: 24h}}
 ---

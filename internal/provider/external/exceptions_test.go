@@ -152,21 +152,25 @@ func TestExceptionValidationIsTheSameForInstalledAndRegisteredKinds(t *testing.T
 // Forbidden, or by removing the setting, resolves every check.
 func TestMixedProfilesRejectOnlyRegisteredSelfService(t *testing.T) {
 	const kyvPolicy = "disallow-privileged-containers"
+	// Both contents declare one named baseline that maps all their checks
+	// (enable-independent-bundle-authoring 6.1).
+	const baseline = "nist-800-53-rev5-moderate"
 	kyvRef := v1alpha1.BundleReference{Name: "pod-baseline", Digest: "sha256:" + strings.Repeat("4", 64)}
 	repRef := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
 	bundles := []targeting.Bundle{
 		{Name: kyvRef.Name, Digest: kyvRef.Digest, Provider: kyverno.Contract,
-			Policies: []targeting.BundlePolicy{{Name: kyvPolicy, Scope: targeting.ScopeNamespaced, Kind: kyverno.CheckKind}}},
+			Policies:  []targeting.BundlePolicy{{Name: kyvPolicy, Scope: targeting.ScopeNamespaced, Kind: kyverno.CheckKind}},
+			Baselines: []targeting.BundleBaseline{{Name: baseline, Policies: []string{kyvPolicy}}}},
 		{Name: repRef.Name, Digest: repRef.Digest, Provider: contract, Policies: []targeting.BundlePolicy{
 			{Name: "self", Scope: targeting.ScopeNamespaced, Kind: externaltest.CheckKindName},
 			{Name: "forbidden", Scope: targeting.ScopeNamespaced, Kind: externaltest.CheckKindName},
 			{Name: "unset", Scope: targeting.ScopeNamespaced, Kind: externaltest.CheckKindName},
-		}},
+		}, Baselines: []targeting.BundleBaseline{{Name: baseline, Policies: []string{"forbidden", "self", "unset"}}}},
 	}
 	kyvProfile := v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "kyv", UID: "uid-kyv", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: kyvRef, Policies: []v1alpha1.ProfilePolicy{{Name: kyvPolicy, Exceptions: selfService}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: kyvRef, Baseline: baseline, Policies: []v1alpha1.ProfilePolicy{{Name: kyvPolicy, Exceptions: selfService}}}}
 	repProfile := v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: repRef, Policies: []v1alpha1.ProfilePolicy{
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: repRef, Baseline: baseline, Policies: []v1alpha1.ProfilePolicy{
 			{Name: "self", Exceptions: selfService},
 			{Name: "forbidden", Exceptions: v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsForbidden}},
 			{Name: "unset"},

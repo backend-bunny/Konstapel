@@ -63,12 +63,13 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Audit",
         "namespaceSelector": {},
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:70915d234957d0f2b44d423155801ca2c6f53038a64f320d3cc24aa17977538d",
+        "desiredRevision": "sha256:7cd63c63a32d8f283929df888693110891998de01524e8bc0a5104671b338ca7",
         "targets": [
           {
             "name": "dev",
@@ -133,6 +134,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -144,7 +146,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:1a7746bd1897eb46e46d4b4c9a3c19ad61dbfaf2ac66403433bb6ac9df986ac5",
+        "desiredRevision": "sha256:df4f3a9eb086fa2e38a113d0b0b1a120b606a87d788175d23f5c3060bf3aac42",
         "targets": [
           {
             "name": "dev",
@@ -210,6 +212,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Deny",
         "namespaceSelector": {
           "matchLabels": {
@@ -219,7 +222,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:199427173e5d7615435eb48fc9bdcdd88815ca92b66db838cd0f754c3ebbfbea",
+        "desiredRevision": "sha256:8977f0038070ca57e3d950826cebefbebe93a3d73da205e9167784c0295e0b0b",
         "targets": [
           {
             "name": "prod",
@@ -234,6 +237,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Audit",
         "namespaceSelector": {
           "matchLabels": {
@@ -292,6 +296,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -307,7 +312,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:edd07893db0976f34d6e842cca8f1c431582feaeb5ff5d85ac9c97273ad5cfa0",
+        "desiredRevision": "sha256:205675de9fcd206bc8dea59332d68611cb5d3b63d00f399490b8d2b11d5cbb30",
         "targets": [
           {
             "name": "prod",
@@ -322,6 +327,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -507,6 +513,36 @@
       {
         "policy": {
           "resource": "policies.kyverno.io/v1/validatingpolicies",
+          "name": "konstapel-privileged-0995691a6e0d36e3",
+          "uid": "uid-konstapel-privileged-0995691a6e0d36e3",
+          "resourceVersion": ""
+        },
+        "binding": "audit-all",
+        "bindingUID": "b-audit",
+        "logicalPolicy": "privileged",
+        "revision": "sha256:7cd63c63a32d8f283929df888693110891998de01524e8bc0a5104671b338ca7",
+        "mode": "Audit",
+        "ready": false,
+        "condition": "current",
+        "proposed": "withdrawal-requested",
+        "scope": [
+          {
+            "name": "dev",
+            "uid": "dev-uid"
+          },
+          {
+            "name": "prod",
+            "uid": "prod-uid"
+          },
+          {
+            "name": "staging",
+            "uid": "staging-uid"
+          }
+        ]
+      },
+      {
+        "policy": {
+          "resource": "policies.kyverno.io/v1/validatingpolicies",
           "name": "konstapel-privileged-7be051b1bda806a4",
           "uid": "uid-konstapel-privileged-7be051b1bda806a4",
           "resourceVersion": ""
@@ -529,14 +565,14 @@
       {
         "policy": {
           "resource": "policies.kyverno.io/v1/validatingpolicies",
-          "name": "konstapel-privileged-b0de560d160abae2",
-          "uid": "uid-konstapel-privileged-b0de560d160abae2",
+          "name": "konstapel-privileged-bbb93932e0227627",
+          "uid": "uid-konstapel-privileged-bbb93932e0227627",
           "resourceVersion": ""
         },
         "binding": "deny-prod",
         "bindingUID": "b-deny",
         "logicalPolicy": "privileged",
-        "revision": "sha256:199427173e5d7615435eb48fc9bdcdd88815ca92b66db838cd0f754c3ebbfbea",
+        "revision": "sha256:8977f0038070ca57e3d950826cebefbebe93a3d73da205e9167784c0295e0b0b",
         "mode": "Deny",
         "ready": true,
         "condition": "current",
@@ -545,36 +581,6 @@
           {
             "name": "prod",
             "uid": "prod-uid"
-          }
-        ]
-      },
-      {
-        "policy": {
-          "resource": "policies.kyverno.io/v1/validatingpolicies",
-          "name": "konstapel-privileged-d6e495e4139be501",
-          "uid": "uid-konstapel-privileged-d6e495e4139be501",
-          "resourceVersion": ""
-        },
-        "binding": "audit-all",
-        "bindingUID": "b-audit",
-        "logicalPolicy": "privileged",
-        "revision": "sha256:70915d234957d0f2b44d423155801ca2c6f53038a64f320d3cc24aa17977538d",
-        "mode": "Audit",
-        "ready": false,
-        "condition": "current",
-        "proposed": "withdrawal-requested",
-        "scope": [
-          {
-            "name": "dev",
-            "uid": "dev-uid"
-          },
-          {
-            "name": "prod",
-            "uid": "prod-uid"
-          },
-          {
-            "name": "staging",
-            "uid": "staging-uid"
           }
         ]
       },
@@ -603,36 +609,14 @@
       {
         "policy": {
           "resource": "policies.kyverno.io/v1/validatingpolicies",
-          "name": "konstapel-run-as-non-root-a1c17f15c7832346",
-          "uid": "uid-konstapel-run-as-non-root-a1c17f15c7832346",
-          "resourceVersion": ""
-        },
-        "binding": "deny-prod",
-        "bindingUID": "b-deny",
-        "logicalPolicy": "run-as-non-root",
-        "revision": "sha256:edd07893db0976f34d6e842cca8f1c431582feaeb5ff5d85ac9c97273ad5cfa0",
-        "mode": "Deny",
-        "ready": true,
-        "condition": "current",
-        "proposed": "replacement-pending",
-        "scope": [
-          {
-            "name": "prod",
-            "uid": "prod-uid"
-          }
-        ]
-      },
-      {
-        "policy": {
-          "resource": "policies.kyverno.io/v1/validatingpolicies",
-          "name": "konstapel-run-as-non-root-b80802d87988f1f6",
-          "uid": "uid-konstapel-run-as-non-root-b80802d87988f1f6",
+          "name": "konstapel-run-as-non-root-995bc4898a154089",
+          "uid": "uid-konstapel-run-as-non-root-995bc4898a154089",
           "resourceVersion": ""
         },
         "binding": "audit-all",
         "bindingUID": "b-audit",
         "logicalPolicy": "run-as-non-root",
-        "revision": "sha256:1a7746bd1897eb46e46d4b4c9a3c19ad61dbfaf2ac66403433bb6ac9df986ac5",
+        "revision": "sha256:df4f3a9eb086fa2e38a113d0b0b1a120b606a87d788175d23f5c3060bf3aac42",
         "mode": "Audit",
         "ready": true,
         "condition": "current",
@@ -649,6 +633,28 @@
           {
             "name": "staging",
             "uid": "staging-uid"
+          }
+        ]
+      },
+      {
+        "policy": {
+          "resource": "policies.kyverno.io/v1/validatingpolicies",
+          "name": "konstapel-run-as-non-root-fa034e81a5eca77d",
+          "uid": "uid-konstapel-run-as-non-root-fa034e81a5eca77d",
+          "resourceVersion": ""
+        },
+        "binding": "deny-prod",
+        "bindingUID": "b-deny",
+        "logicalPolicy": "run-as-non-root",
+        "revision": "sha256:205675de9fcd206bc8dea59332d68611cb5d3b63d00f399490b8d2b11d5cbb30",
+        "mode": "Deny",
+        "ready": true,
+        "condition": "current",
+        "proposed": "replacement-pending",
+        "scope": [
+          {
+            "name": "prod",
+            "uid": "prod-uid"
           }
         ]
       },

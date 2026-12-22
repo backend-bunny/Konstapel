@@ -75,7 +75,7 @@ func signedRevisions(t testing.TB) revisions {
 	t.Helper()
 	revOnce.Do(func() {
 		build := func(version string, tighten bool) *bundle.Archive {
-			o := bundletest.OfficialOptions{Version: version}
+			o := bundletest.OfficialOptions{V2: true, Version: version}
 			if tighten {
 				o.Edit = map[string]func([]byte) ([]byte, error){bundletest.OfficialPolicy: bundletest.TightenPolicy}
 			}
@@ -184,7 +184,7 @@ func newUpgradeWorld(t *testing.T) *upgradeWorld {
 	f := &multiFetcher{}
 	f.serve(upgradeRepo, r.resA, r.resB, r.resC)
 	w := &stack.World{T: t, Client: c, Opts: stack.Options{SourcesConfigMap: stack.TestConfigMap, Namespace: stack.TestNamespace,
-		CacheDir: t.TempDir() + "/cache", ControllerVersion: "0.1.0"}}
+		CacheDir: t.TempDir() + "/cache", ControllerVersion: stack.ControllerVersion}}
 	w.Deps = stack.WithTestClock(stack.WithTestFetcher(stack.Deps{APIReader: c, Config: c}, f), func() time.Time { return stack.TestT0 })
 	u := &upgradeWorld{World: w, revisions: r, fetch: f}
 	w.SetSources(u.source(upgradeRepo, "publisher", nil))

@@ -50,6 +50,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Deny",
         "namespaceSelector": {
           "matchLabels": {
@@ -59,7 +60,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:199427173e5d7615435eb48fc9bdcdd88815ca92b66db838cd0f754c3ebbfbea",
+        "desiredRevision": "sha256:8977f0038070ca57e3d950826cebefbebe93a3d73da205e9167784c0295e0b0b",
         "targets": [
           {
             "name": "prod",
@@ -74,6 +75,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Deny",
         "namespaceSelector": {
           "matchLabels": {
@@ -156,6 +158,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -171,7 +174,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:edd07893db0976f34d6e842cca8f1c431582feaeb5ff5d85ac9c97273ad5cfa0",
+        "desiredRevision": "sha256:205675de9fcd206bc8dea59332d68611cb5d3b63d00f399490b8d2b11d5cbb30",
         "targets": [
           {
             "name": "prod",
@@ -186,6 +189,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },

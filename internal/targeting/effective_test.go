@@ -253,7 +253,7 @@ func TestNoBaselineWithoutNamedBaselines(t *testing.T) {
 	if obj, err = Render(c, src); err != nil || obj.GetAnnotations()[AnnotationBaseline] != "custom" {
 		t.Fatalf("source annotation overrides the contribution baseline: %v %v", err, obj.GetAnnotations())
 	}
-	br := resolveOne(testBundle(), profile("prof", v1alpha1.ProfilePolicy{Name: "p1"}), nil)
+	br := resolveOne(v1Bundle(), v1Profile("prof", v1alpha1.ProfilePolicy{Name: "p1"}), nil)
 	if len(br.Contributions) != 1 || br.Contributions[0].Baseline != "" {
 		t.Fatalf("format v1 contribution %+v", br.Contributions)
 	}

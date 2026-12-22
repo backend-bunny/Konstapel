@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -130,6 +131,12 @@ func TestTrivyBundleThroughTheStack(t *testing.T) {
 		}
 		if c.Bundle.Provider != trivy.Contract || len(c.Bundle.Policies) != 2 {
 			t.Fatalf("bundle %+v", c.Bundle)
+		}
+		// The bundle is format v2 content: its one named baseline maps both
+		// checks.
+		if len(c.Bundle.Baselines) != 1 || c.Bundle.Baselines[0].Name != provfixture.Baseline ||
+			!slices.Equal(c.Bundle.Baselines[0].Policies, []string{"trivy-image-scan-coverage", "trivy-image-vulnerability-exposure"}) {
+			t.Fatalf("baselines %+v", c.Bundle.Baselines)
 		}
 		want := map[string]string{"trivy-image-scan-coverage": trivy.CoverageKind, "trivy-image-vulnerability-exposure": trivy.ExposureKind}
 		for _, p := range c.Bundle.Policies {

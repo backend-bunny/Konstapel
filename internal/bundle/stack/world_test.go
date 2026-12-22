@@ -53,23 +53,27 @@ var (
 	fixErr  error
 )
 
+// fixtures is the signed official bundle with the named baseline
+// provfixture.Baseline (bundle format v2): the stack resolves content only
+// through a named baseline (enable-independent-bundle-authoring 6.1).
 func fixtures(t testing.TB) *provfixture.Fixtures {
 	t.Helper()
-	fixOnce.Do(func() { fix, fixErr = provfixture.Load() })
+	fixOnce.Do(func() { fix, fixErr = provfixture.LoadV2() })
 	if fixErr != nil {
 		t.Fatal(fixErr)
 	}
 	return fix
 }
 
-// BaselineFor is the baseline that a profile pinning ref selects in these
-// tests: the vendored content's named baseline (task 6.1) for the vendored
-// bundle, and none for the fixture bundles.
+// BaselineFor is the named baseline that a test profile pinning ref
+// selects: the vendored content's named baseline (task 6.1) for the vendored
+// bundle, and provfixture.Baseline, the one baseline of every OCI fixture of
+// these tests, for the fixture bundles.
 func BaselineFor(ref v1alpha1.BundleReference) string {
 	if ref.Name == VendoredName {
 		return vendored.BaselineName
 	}
-	return ""
+	return provfixture.Baseline
 }
 
 // LocalContent is the vendored content source the controller uses.
@@ -77,7 +81,11 @@ func LocalContent() targeting.LocalContent {
 	return bundlecontent.Vendored(filepath.Join(RepoRoot, "content"), VendoredName)
 }
 
-// FakeFetcher serves the Cosign-signed fixture bundle; it can be taken down.
+// ControllerVersion is the controller release of the test worlds: the
+// first release that reads format v2 content, the minimum of the fixture.
+const ControllerVersion = "0.7.0"
+
+// FakeFetcher serves the signed fixture bundle; it can be taken down.
 type FakeFetcher struct {
 	Res   *registry.Result
 	Down  atomic.Bool
@@ -131,7 +139,7 @@ func NewWorld(t testing.TB) *World {
 		keySecret("org", f.PubOrg), keySecret("other", f.PubOther)).Build()
 	w := &World{T: t, Fix: f, Client: c, Fetch: &FakeFetcher{Res: f.Result("sign-org", "prov-valid")},
 		Opts: Options{SourcesConfigMap: TestConfigMap, Namespace: TestNamespace, CacheDir: filepath.Join(t.TempDir(), "cache"),
-			ControllerVersion: "0.1.0"}}
+			ControllerVersion: ControllerVersion}}
 	w.Deps = WithTestClock(WithTestFetcher(Deps{APIReader: c, Config: c}, w.Fetch), func() time.Time { return TestT0 })
 	w.SetSources(w.OrgSource())
 	w.Open()

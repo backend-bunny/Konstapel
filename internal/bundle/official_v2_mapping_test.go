@@ -33,6 +33,17 @@ func TestHardeningNamedMappingIsTheVendoredMapping(t *testing.T) {
 	assertFrameworkFreeCopy(t, "content/linux-hardening/component-definition.json", "content/linux-hardening/named/component-definition.json")
 }
 
+// The unreleased Trivy bundle is format v2 content too
+// (enable-independent-bundle-authoring 6.1). Its mapping
+// bundles/konstapel-trivy-image-checks/content/trivy-image-checks/component-definition.json
+// is the reviewed format v1 mapping beside it without the
+// Framework_Short_Name property: the ra-5 mapping does not change in
+// substance.
+func TestTrivyV2MappingIsTheV1Mapping(t *testing.T) {
+	const dir = "bundles/konstapel-trivy-image-checks/content/"
+	assertFrameworkFreeCopy(t, dir+"component-definition.json", dir+"trivy-image-checks/component-definition.json")
+}
+
 // assertFrameworkFreeCopy checks that the component definition at copyPath
 // is the one at origPath without its Framework_Short_Name properties.
 func assertFrameworkFreeCopy(t *testing.T, origPath, copyPath string) {

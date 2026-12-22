@@ -46,10 +46,11 @@ func selfService(d time.Duration) v1alpha1.ExceptionSettings {
 // permits SelfService exceptions for its one policy.
 func kyvernoBeside(in targeting.Input) targeting.Input {
 	ref := v1alpha1.BundleReference{Name: "baseline", Digest: "sha256:" + strings.Repeat("4", 64)}
+	bp := []targeting.BundlePolicy{{Name: "disallow-privileged-containers", Scope: targeting.ScopeNamespaced, Kind: kyverno.CheckKind}}
 	in.Bundles = append(in.Bundles, targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: kyverno.Contract,
-		Policies: []targeting.BundlePolicy{{Name: "disallow-privileged-containers", Scope: targeting.ScopeNamespaced, Kind: kyverno.CheckKind}}})
+		Policies: bp, Baselines: namedBaseline(bp)})
 	in.Profiles = append(in.Profiles, v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "k", UID: "k-uid", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "disallow-privileged-containers", Exceptions: selfService(time.Hour)}}}})
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: testBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "disallow-privileged-containers", Exceptions: selfService(time.Hour)}}}})
 	in.Bindings = append(in.Bindings, v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: "k", UID: "k-b-uid", Generation: 1},
 		Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "k"}, NamespaceSelector: &v1alpha1.NamespaceSelector{}, Mode: v1alpha1.ModeDeny}})
 	return in

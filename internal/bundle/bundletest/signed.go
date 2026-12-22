@@ -39,8 +39,25 @@ const OfficialName = "konstapel-privileged-containers"
 // OfficialPolicy is the official bundle's policy source path.
 const OfficialPolicy = "content/upstream/kyverno/disallow-privileged-containers/disallow-privileged-containers.yaml"
 
+// OfficialBaseline is the one named baseline of the official format v2
+// definition (OfficialOptions.V2).
+const OfficialBaseline = "nist-800-53-rev5-moderate"
+
+// OfficialMapping is the archive path of the component definition of the
+// official format v2 definition and of the crafted format v2 bundle.
+const OfficialMapping = "content/oscal/privileged-containers/component-definition.json"
+
 // OfficialOptions adjust a build of the official bundle definition.
 type OfficialOptions struct {
+	// V2 builds bundles/<OfficialName>/definition.json, the format v2
+	// candidate with the named baseline OfficialBaseline, instead of the
+	// released format v1 definition. A consumer that validates the result
+	// must link the baseline verifier (internal/bundle/baselinecheck).
+	V2 bool
+	// Konstapel replaces compatibility.konstapel, the minimum controller
+	// release, when set. The format v2 definition requires 0.7.0; tests
+	// of a stack configured for an earlier release set it.
+	Konstapel string
 	// Version replaces the definition's version when set.
 	Version string
 	// Revision is the source commit recorded in the bundle (default
@@ -52,11 +69,16 @@ type OfficialOptions struct {
 }
 
 // Official builds bundles/<OfficialName>/released/0.1.0.json, the released
-// format v1 definition of the official bundle, from the repository at repo,
-// applying o. The result passes the same validation as a release
+// format v1 definition of the official bundle, or with o.V2 the format v2
+// definition bundles/<OfficialName>/definition.json, from the repository at
+// repo, applying o. The result passes the same validation as a release
 // build.
 func Official(repo string, o OfficialOptions) (*bundle.Archive, error) {
-	raw, err := os.ReadFile(filepath.Join(repo, "bundles", OfficialName, "released", "0.1.0.json"))
+	path := filepath.Join(repo, "bundles", OfficialName, "released", "0.1.0.json")
+	if o.V2 {
+		path = filepath.Join(repo, "bundles", OfficialName, "definition.json")
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -64,8 +86,14 @@ func Official(repo string, o OfficialOptions) (*bundle.Archive, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.V2 && (def.Format != bundle.FormatV2 || len(def.Baselines) != 1 || def.Baselines[0].Name != OfficialBaseline) {
+		return nil, fmt.Errorf("the official definition is not format %s with the one baseline %s; update bundletest.Official", bundle.FormatV2, OfficialBaseline)
+	}
 	if o.Version != "" {
 		def.Version = o.Version
+	}
+	if o.Konstapel != "" {
+		def.Compatibility.Konstapel = o.Konstapel
 	}
 	def.Source.Revision = o.Revision
 	if def.Source.Revision == "" {

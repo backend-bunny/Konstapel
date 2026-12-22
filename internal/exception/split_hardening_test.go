@@ -66,6 +66,11 @@ func (s shSource) Content(_ context.Context, ref v1alpha1.BundleReference) (*tar
 	return nil, targeting.ErrContentUnavailable
 }
 
+// shBaseline is the named baseline that a profile of each pin selects. The
+// released 0.1.0 declares none. The vendored content declares its named
+// baseline (task 6.1).
+var shBaseline = map[v1alpha1.BundleReference]string{}
+
 var (
 	shOnce sync.Once
 	shVal  *shPins
@@ -104,6 +109,13 @@ func buildPins() (*shPins, error) {
 			names = append(names, pol.Name)
 			c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: pol.Name, Scope: targeting.ScopeNamespaced})
 		}
+		// The format v2 definition (0.2.0) has one named baseline that maps
+		// every check (baselinecheck verifies it in internal/bundle,
+		// TestOfficialDefinitionsAreFormatV2); profiles of it select it.
+		for _, b := range a.Descriptor.Baselines {
+			c.Bundle.Baselines = append(c.Bundle.Baselines, targeting.BundleBaseline{Name: b.Name, Policies: slices.Sorted(slices.Values(names))})
+			shBaseline[ref] = b.Name
+		}
 		p.source[ref] = c
 		if a.Descriptor.Version == "0.1.0" {
 			p.v010, p.oldChecks = ref, names
@@ -118,6 +130,7 @@ func buildPins() (*shPins, error) {
 	sum := sha256.Sum256(sums)
 	vendored := targeting.LocalContent{Root: "../../content", Name: "konstapel-vendored", Policies: assessment.ShippedPolicies, Baselines: vendoredBaselines}
 	p.vendored = v1alpha1.BundleReference{Name: vendored.Name, Digest: "sha256:" + hex.EncodeToString(sum[:])}
+	shBaseline[p.vendored] = vendoredpkg.BaselineName
 	vc, err := vendored.Content(context.Background(), p.vendored)
 	if err != nil {
 		return nil, err
@@ -190,11 +203,7 @@ func vendoredBaselines(digest string) ([]targeting.BundleBaseline, error) {
 
 func shProfile(name string, pin v1alpha1.BundleReference, checks []string, setting func(string) v1alpha1.ExceptionSettings) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("p-" + name), Generation: 1}}
-	p.Spec.Bundle = pin
-	if pin.Name == "konstapel-vendored" {
-		// The vendored content declares its named baseline (task 6.1).
-		p.Spec.Baseline = vendoredpkg.BaselineName
-	}
+	p.Spec.Bundle, p.Spec.Baseline = pin, shBaseline[pin]
 	for _, c := range checks {
 		p.Spec.Policies = append(p.Spec.Policies, v1alpha1.ProfilePolicy{Name: c, Exceptions: setting(c)})
 	}
@@ -704,7 +713,10 @@ func TestSplitHardeningStagedRestrictionOrder(t *testing.T) {
 // again.
 func TestSplitHardeningRestrictionRemovedTooEarly(t *testing.T) {
 	p := shBuilt(t)
-	s := p.migration(t, p.v010)
+	// The original checks of the vendored content: the released 0.1.0 has
+	// no named baseline, and the migration order does not depend on the
+	// pin of the original checks (TestSplitHardeningStagedRestrictionOrder).
+	s := p.migration(t, p.vendored)
 	prod := func(checks ...string) []string {
 		var out []string
 		for _, c := range checks {

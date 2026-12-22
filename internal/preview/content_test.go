@@ -32,26 +32,33 @@ import (
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
 // Verified bundle resolution (tasks 4.1 to 4.3) through the real bundle
 // stack: the source watcher, the exact-digest resolver, the public-key and
 // provenance verifier, the content cache and the Secret-backed credential
-// and CA provider, with the checked-in organization-key fixture of
-// internal/bundle/verify/testdata/provenance served by an in-process TLS
-// registry that behaves like distribution registry 3 (no referrers API, the
-// referrers tag schema, htpasswd-style Basic authentication). Kubernetes is
-// the recording API server; every credential is generated per test.
+// and CA provider. The bundle is the official format v2 candidate with its
+// named baseline (bundletest.Official), signed and attested in memory by an
+// organization key and another key (bundletest.Signer, the proofs that
+// `cosign sign --key` and `cosign attest --key` produce), served by an
+// in-process TLS registry that behaves like distribution registry 3 (no
+// referrers API, the referrers tag schema, htpasswd-style Basic
+// authentication). Kubernetes is the recording API server; every credential
+// and key is generated per test binary.
 
 const (
-	provFixtures  = "../bundle/verify/testdata/provenance"
 	ociBundle     = "konstapel-privileged-containers"
 	ociPolicy     = "disallow-privileged-containers"
 	sourcesCMName = "konstapel-bundle-sources"
 	credSecret    = "acme-registry"
 	keySecret     = "acme-bundle-signing-key"
 	caConfigMap   = "acme-registry-ca"
+	// fixtureBuilder is the test organization builder that attests the
+	// provenance, and fixtureBuilderRevision its own revision.
+	fixtureBuilder         = "https://ci.example.test/konstapel/bundle-release@refs/heads/main"
+	fixtureBuilderRevision = "591d6fea5e6517bffc906540cec1e94c3def738a"
 )
 
 type provFixture struct {
@@ -63,40 +70,64 @@ type provFixture struct {
 	proofs, otherProofs [][2][]byte
 }
 
+var (
+	provOnce sync.Once
+	provFx   provFixture
+	provErr  error
+)
+
+// loadProvFixture builds the signed fixture once per test binary. The
+// minimum controller release of the bundle is the release that the preview
+// assumes (controllerVersion), so the comparison exercises resolution, not
+// compatibility.
 func loadProvFixture(t *testing.T) provFixture {
 	t.Helper()
-	read := func(n string) []byte {
-		b, err := os.ReadFile(filepath.Join(provFixtures, n))
+	minimum := controllerVersion(t)
+	provOnce.Do(func() { provFx, provErr = buildProvFixture(minimum) })
+	if provErr != nil {
+		t.Fatal(provErr)
+	}
+	return provFx
+}
+
+func buildProvFixture(minimum string) (provFixture, error) {
+	a, err := bundletest.Official("../..", bundletest.OfficialOptions{V2: true, Konstapel: minimum})
+	if err != nil {
+		return provFixture{}, err
+	}
+	org, err := bundletest.NewSigner()
+	if err != nil {
+		return provFixture{}, err
+	}
+	other, err := bundletest.NewSigner()
+	if err != nil {
+		return provFixture{}, err
+	}
+	f := provFixture{manifest: a.Manifest, layer: a.Layer, subject: a.ManifestDigest, fpOrg: org.Fingerprint, fpOther: other.Fingerprint,
+		builder: fixtureBuilder, pubOrg: org.PublicKey, pubOther: other.PublicKey}
+	for _, s := range []struct {
+		key *bundletest.Signer
+		dst *[][2][]byte
+	}{{org, &f.proofs}, {other, &f.otherProofs}} {
+		res, err := s.key.Result(a, "registry.example.test/"+ociBundle, fixtureBuilder, fixtureBuilderRevision)
 		if err != nil {
-			t.Fatal(err)
+			return provFixture{}, err
 		}
-		return b
-	}
-	f := provFixture{manifest: read("subject-manifest.json"), layer: read("subject-layer.tar.gz"), otherManifest: read("other-subject-manifest.json"),
-		pubOrg: read("org.pub"), pubOther: read("other.pub")}
-	f.subject = godigest.FromBytes(f.manifest).String()
-	for _, line := range strings.Split(string(read("facts.txt")), "\n") {
-		k, v, _ := strings.Cut(line, " ")
-		switch k {
-		case "subject":
-			if v != f.subject {
-				t.Fatalf("facts.txt subject %s, manifest hashes to %s", v, f.subject)
-			}
-		case "org":
-			f.fpOrg = v
-		case "other":
-			f.fpOther = v
-		case "builder":
-			f.builder = v
+		for _, p := range res.Proofs {
+			*s.dst = append(*s.dst, [2][]byte{p.Manifest, p.Bundle})
 		}
 	}
-	for _, n := range []string{"sign-org", "prov-valid"} {
-		f.proofs = append(f.proofs, [2][]byte{read(n + ".manifest.json"), read(n + ".bundle.json")})
+	// A second subject over the same layer: the manifest with one extra
+	// annotation.
+	var m map[string]any
+	if err := json.Unmarshal(a.Manifest, &m); err != nil {
+		return provFixture{}, err
 	}
-	for _, n := range []string{"sign-other", "prov-valid-other"} {
-		f.otherProofs = append(f.otherProofs, [2][]byte{read(n + ".manifest.json"), read(n + ".bundle.json")})
+	m["annotations"] = map[string]string{"org.example.test/other-subject": "true"}
+	if f.otherManifest, err = json.Marshal(m); err != nil {
+		return provFixture{}, err
 	}
-	return f
+	return f, nil
 }
 
 // testRegistry is an in-process TLS OCI registry: manifests and blobs by
@@ -335,9 +366,15 @@ func (w *bundleWorld) live(doc, uid string, gen int64) {
 	}
 }
 
+// bundleProfile pins bundleName at digest. A profile of the OCI fixture
+// selects its named baseline; the vendored content declares none.
 func bundleProfile(name, bundleName, digest string) string {
+	baselineLine := "  baseline: " + bundletest.OfficialBaseline + "\n"
+	if bundleName == "konstapel-vendored" {
+		baselineLine = ""
+	}
 	return "apiVersion: compliance.erenius.io/v1alpha1\nkind: ComplianceProfile\nmetadata:\n  name: " + name +
-		"\nspec:\n  bundle: {name: " + bundleName + ", digest: " + digest + "}\n  policies:\n    - name: " + ociPolicy + "\n"
+		"\nspec:\n  bundle: {name: " + bundleName + ", digest: " + digest + "}\n" + baselineLine + "  policies:\n    - name: " + ociPolicy + "\n"
 }
 
 // vendoredProfile pins the vendored content with its named baseline, as

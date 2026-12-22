@@ -1285,7 +1285,8 @@ CRDs and resolve them through the shared resolver
 binding.
 [`overlapping-kyverno-deny.yaml`](examples/trivy/overlapping-kyverno-deny.yaml)
 holds a Kyverno Deny binding and a Trivy Audit binding over the same
-namespaces. The bundle digests are placeholders. Do not use the manifests
+namespaces. Each profile selects the named baseline
+`nist-800-53-rev5-moderate`. The bundle digests are placeholders. Do not use the manifests
 until the controller registers Trivy.
 
 ## Captures

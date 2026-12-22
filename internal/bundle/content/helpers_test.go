@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/bundle/cache"
 	"github.com/backend-bunny/Konstapel/internal/bundle/internal/provfixture"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
@@ -42,6 +44,23 @@ func fixtures(t testing.TB) *provfixture.Fixtures {
 		t.Fatal(fixErr)
 	}
 	return fix
+}
+
+var (
+	fixV2Once sync.Once
+	fixV2     *provfixture.Fixtures
+	fixV2Err  error
+)
+
+// fixturesV2 is the signed official bundle with the named baseline
+// provfixture.Baseline (bundle format v2).
+func fixturesV2(t testing.TB) *provfixture.Fixtures {
+	t.Helper()
+	fixV2Once.Do(func() { fixV2, fixV2Err = provfixture.LoadV2() })
+	if fixV2Err != nil {
+		t.Fatal(fixV2Err)
+	}
+	return fixV2
 }
 
 // revs is a settable resolver configuration; changes follow the
@@ -200,10 +219,22 @@ func newEmptyWorld(t *testing.T) *world {
 }
 
 func baseWorld(t *testing.T, dir string) *world {
-	f := fixtures(t)
+	return fixtureWorld(t, dir, fixtures(t), "0.1.0")
+}
+
+// newV2World is newEmptyWorld over the signed official bundle with a named
+// baseline (fixturesV2), for a controller release that reads it.
+func newV2World(t *testing.T) *world {
+	t.Helper()
+	w := fixtureWorld(t, t.TempDir(), fixturesV2(t), "0.7.0")
+	w.open()
+	return w
+}
+
+func fixtureWorld(t *testing.T, dir string, f *provfixture.Fixtures, controller string) *world {
 	return &world{t: t, f: f, dir: dir, reader: f.Reader(), fetch: &fetcher{res: f.Result("sign-org", "prov-valid")},
 		revs: &revs{src: map[string]bundle.BundleSource{provfixture.Name: f.Source()}, trust: map[string]string{provfixture.Name: "trust-1"},
-			compat: Compatibility{Controller: "0.1.0"}}}
+			compat: Compatibility{Controller: controller}}}
 }
 
 var (
@@ -361,6 +392,9 @@ type crafted struct {
 	policies []bundle.Policy
 	files    map[string]string // archive path -> body
 	roles    map[string]string // archive path -> role
+	// v2 builds format v2 content whose one named baseline
+	// (bundletest.NamedBaselineFor) maps every policy.
+	v2 bool
 }
 
 func build(t testing.TB, c crafted) *bundle.Archive {
@@ -398,6 +432,17 @@ func build(t testing.TB, c crafted) *bundle.Archive {
 		from := "crafted/" + to
 		src[from] = &fstest.MapFile{Data: []byte(body)}
 		def.Include = append(def.Include, bundle.Include{From: from, To: to, Role: c.roles[to]})
+	}
+	if c.v2 {
+		def.OSCAL = nil
+		def.Include = slices.DeleteFunc(def.Include, func(in bundle.Include) bool { return in.From == "cd.json" })
+		nb, err := bundletest.NamedBaselineFor(repoRoot, DefaultProvider, def.Policies)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := nb.AddTo(&def, src); err != nil {
+			t.Fatal(err)
+		}
 	}
 	a, err := bundle.Build(def, src, time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC))
 	if err != nil {

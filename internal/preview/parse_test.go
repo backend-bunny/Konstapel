@@ -20,9 +20,10 @@ spec:
   bundle:
     name: hardening
     digest: %s
+  baseline: %s
   policies:
     - name: run-as-non-root
-`, name, digestA)
+`, name, digestA, testBaseline)
 }
 
 func bindingYAML(name, profile, mode string) string {

@@ -10,15 +10,20 @@ input:
         - {name: require-run-as-non-root, scope: Namespaced}
         - {name: restrict-capabilities, scope: Namespaced}
         - {name: restrict-cluster-role-bindings, scope: Cluster}
+      baselines:
+        - name: nist-800-53-rev5-moderate
+          policies: [disallow-privileged-containers, require-run-as-non-root, restrict-capabilities, restrict-cluster-role-bindings]
   profiles:
     - metadata: {name: month, uid: p-month, generation: 1}
       spec:
         bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+        baseline: nist-800-53-rev5-moderate
         policies:
           - {name: disallow-privileged-containers, exceptions: {eligibility: SelfService, maxLifetime: 720h}}
     - metadata: {name: week, uid: p-week, generation: 4}
       spec:
         bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+        baseline: nist-800-53-rev5-moderate
         policies:
           - {name: disallow-privileged-containers, exceptions: {eligibility: SelfService, maxLifetime: 168h}}
   bindings:

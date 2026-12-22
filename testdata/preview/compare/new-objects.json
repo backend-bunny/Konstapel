@@ -14,14 +14,14 @@
       "candidateConfigurationFingerprint": "sha256:cd642ade9216d184aea3484725799048356159ab4b27f47ed38d530121d01524",
       "source": "set.yaml",
       "document": 2,
-      "line": 10
+      "line": 11
     },
     {
       "identity": "ComplianceProfile/fresh",
       "disposition": "created",
       "pendingIdentity": true,
       "configurationChanged": true,
-      "candidateConfigurationFingerprint": "sha256:c7eb9bf6bddd9f0a02de64170ec1269660303f159aa9ab9e468d885663a078fe",
+      "candidateConfigurationFingerprint": "sha256:95f95e24d955ec18c1a253a5c72fe71293fde1a046bc90dd279ebf5ecf7d60c1",
       "source": "set.yaml",
       "document": 1,
       "line": 1
@@ -50,6 +50,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:16fd88f13030bf5f3e817ce34263b204e78e0571adb949bda46dc0831aa291f6",
+        "baseline": "nist-800-53-rev5-moderate",
         "effectiveParameters": {},
         "mode": "Deny",
         "namespaceSelector": {},
@@ -76,7 +77,7 @@
           "disposition": "created",
           "source": "set.yaml",
           "document": 2,
-          "line": 10
+          "line": 11
         },
         {
           "identity": "ComplianceProfile/fresh",

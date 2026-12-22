@@ -43,10 +43,11 @@ func overlapInput(sel targeting.ProviderSelector, threshold string, deny bool) t
 		return in
 	}
 	ref := v1alpha1.BundleReference{Name: "kyverno-baseline", Digest: "sha256:" + strings.Repeat("4", 64)}
+	bp := []targeting.BundlePolicy{{Name: kyvernoPolicy, Scope: targeting.ScopeNamespaced, Kind: kyverno.CheckKind}}
 	in.Bundles = append(in.Bundles, targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: kyverno.Contract,
-		Policies: []targeting.BundlePolicy{{Name: kyvernoPolicy, Scope: targeting.ScopeNamespaced, Kind: kyverno.CheckKind}}})
+		Policies: bp, Baselines: namedBaseline(bp)})
 	in.Profiles = append(in.Profiles, v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "kp", UID: "kp-uid", Generation: 4},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: kyvernoPolicy}}}})
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: testBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: kyvernoPolicy}}}})
 	in.Bindings = append(in.Bindings, v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: "deny", UID: "deny-uid", Generation: 3},
 		Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "kp"}, NamespaceSelector: &v1alpha1.NamespaceSelector{},
 			Mode: v1alpha1.ModeDeny, EnforcementEpoch: 2}})
@@ -82,7 +83,7 @@ func trivyRevisions(t *testing.T, in targeting.Input, evaluatorVersion int) map[
 		}
 		want := targeting.CheckRevision(targeting.CheckInput{Cluster: in.Cluster, BindingUID: b.UID, BindingEpoch: targeting.BindingEpoch(&b),
 			ProfileUID: p.UID, ProfileGeneration: p.Generation, Provider: trivy.Contract, EvaluatorVersion: evaluatorVersion, Kind: kind,
-			Policy: c.Policy, BundleName: c.BundleName, BundleDigest: c.BundleDigest, ConfigurationDigest: c.ConfigurationDigest})
+			Policy: c.Policy, BundleName: c.BundleName, BundleDigest: c.BundleDigest, Baseline: testBaseline, ConfigurationDigest: c.ConfigurationDigest})
 		if c.Revision != want {
 			t.Fatalf("%s: revision %s, want check revision %s", c.Policy, c.Revision, want)
 		}
@@ -210,7 +211,7 @@ func TestOverlappingKyvernoRevisionsUnchanged(t *testing.T) {
 	}
 	k := want.Contributions[0]
 	if k.Revision != targeting.EnforcementRevision(targeting.EnforcementInput{Cluster: k.Cluster, BindingUID: "deny-uid", BindingEpoch: 2,
-		ProfileUID: "kp-uid", ProfileGeneration: 4, Policy: kyvernoPolicy, BundleDigest: k.BundleDigest, ConfigurationDigest: k.ConfigurationDigest,
+		ProfileUID: "kp-uid", ProfileGeneration: 4, Policy: kyvernoPolicy, BundleDigest: k.BundleDigest, Baseline: testBaseline, ConfigurationDigest: k.ConfigurationDigest,
 		Mode: v1alpha1.ModeDeny, NamespaceSelector: v1alpha1.NamespaceSelector{}}) {
 		t.Fatalf("Kyverno revision is not its enforcement revision: %+v", k)
 	}

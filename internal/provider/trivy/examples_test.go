@@ -90,6 +90,9 @@ func exampleInput(t *testing.T, profiles []v1alpha1.ComplianceProfile, bindings 
 			b.Provider = kyverno.Contract
 			b.Policies = []targeting.BundlePolicy{{Name: "disallow-privileged-containers", Scope: targeting.ScopeNamespaced, Kind: kyverno.CheckKind}}
 		}
+		// The published bundles are format v2 content with the one named
+		// baseline that the example profiles select.
+		b.Baselines = namedBaseline(b.Policies)
 		bundles = append(bundles, b)
 	}
 	for i := range profiles {

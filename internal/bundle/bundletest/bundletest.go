@@ -46,7 +46,14 @@ type Options struct {
 	// Version defaults to Version.
 	Version string
 	// Schema113 replaces the packaged OSCAL 1.1.3 schema bytes when set.
+	// Format v2 content packages no OSCAL schema, so V2 refuses it.
 	Schema113 []byte
+	// V2 builds the crafted bundle from the official format v2 definition
+	// (OfficialOptions.V2) with its one named baseline OfficialBaseline:
+	// the crafted mapping is in the format v2 component definition and
+	// CatalogTitle is the title of the baseline's resolved catalog, whose
+	// resolution record pins the crafted bytes.
+	V2 bool
 }
 
 // Differing builds a valid bundle (it passes bundle.ValidateContent) around
@@ -54,6 +61,9 @@ type Options struct {
 // maps the check to Control/Statement with Rationale and whose catalog
 // carries CatalogTitle. repo is the repository root.
 func Differing(repo string, o Options) (*bundle.Archive, error) {
+	if o.V2 {
+		return differingV2(repo, o)
+	}
 	read := func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(repo, filepath.FromSlash(p))) }
 	src := fstest.MapFS{}
 	add := func(from string, data []byte) { src[from] = &fstest.MapFile{Data: data} }
@@ -142,4 +152,86 @@ func Identity(a *bundle.Archive, sourceRule, trustRevision string, verifiedAt ti
 	id.Receipt.SourceRule, id.Receipt.TrustRevision = sourceRule, trustRevision
 	id.Receipt.Subject.Name, id.Receipt.Subject.Version, id.Receipt.Subject.Digest = d.Name, d.Version, a.ManifestDigest
 	return id
+}
+
+// OfficialResolvedCatalog is the resolved catalog of OfficialBaseline: its
+// repository path and its archive path in format v2 content.
+const OfficialResolvedCatalog = "content/baseline-nist-800-53-rev5-moderate.catalog.json"
+
+// Repository files of the official format v2 definition that differingV2
+// edits.
+const (
+	v2Mapping         = "content/privileged-containers/component-definition.json"
+	v2ResolvedCatalog = OfficialResolvedCatalog
+	v2Resolution      = "content/baseline-nist-800-53-rev5-moderate.resolution.json"
+	v2CatalogTitle    = "Electronic (OSCAL) Version of NIST Special Publication 800-53 Revision 5.2.0 MODERATE IMPACT BASELINE"
+)
+
+// differingV2 is Differing for format v2 content: the official format v2
+// definition with the crafted mapping, rationale (the rule and the statement
+// description) and resolved catalog title.
+// The resolution record names the crafted resolved catalog by size and
+// digest, so the baseline verifier accepts it. The minimum controller is
+// 0.1.0, like the format v1 crafted bundle.
+func differingV2(repo string, o Options) (*bundle.Archive, error) {
+	if o.Schema113 != nil {
+		return nil, fmt.Errorf("format %s content packages no OSCAL schema", bundle.FormatV2)
+	}
+	version := o.Version
+	if version == "" {
+		version = Version
+	}
+	var catalog []byte
+	edit := map[string]func([]byte) ([]byte, error){
+		v2Mapping: func(cd []byte) ([]byte, error) {
+			vendoredDesc := "Partial AC-6 technical evidence: prohibiting privileged containers reduces unnecessary process privileges; does not assess authorization, all process privileges, organizational procedures, or full AC-6/Moderate satisfaction."
+			if !bytes.Contains(cd, []byte(vendoredDesc)) || bytes.Count(cd, []byte(`"control-id": "ac-6"`)) != 1 || bytes.Count(cd, []byte(`"statement-id": "ac-6_smt"`)) != 1 {
+				return nil, fmt.Errorf("the format v2 component definition changed; update bundletest")
+			}
+			// A format v2 mapping's rationale is the statement description
+			// (baselinecheck.Mapping), so it carries Rationale too.
+			const statementDesc = `"description": "Prohibit privileged containers; partial least-privilege coverage only."`
+			if bytes.Count(cd, []byte(statementDesc)) != 1 {
+				return nil, fmt.Errorf("the format v2 component definition changed; update bundletest")
+			}
+			s := strings.ReplaceAll(string(cd), vendoredDesc, Rationale)
+			s = strings.Replace(s, statementDesc, `"description": "`+Rationale+`"`, 1)
+			s = strings.Replace(s, `"control-id": "ac-6"`, `"control-id": "`+Control+`"`, 1)
+			s = strings.Replace(s, `"statement-id": "ac-6_smt"`, `"statement-id": "`+Statement+`"`, 1)
+			s = strings.Replace(s, `"title": "Konstapel privileged-container check"`, `"title": "Crafted privileged-container mapping"`, 1)
+			return []byte(s), nil
+		},
+		v2ResolvedCatalog: func(b []byte) ([]byte, error) {
+			old := []byte(`"title": "` + v2CatalogTitle + `"`)
+			if bytes.Count(b, old) != 1 {
+				return nil, fmt.Errorf("the resolved catalog title changed; update bundletest")
+			}
+			catalog = bytes.Replace(b, old, []byte(`"title": "`+CatalogTitle+`"`), 1)
+			return catalog, nil
+		},
+	}
+	// The record pins the resolved catalog, so it follows the crafted one.
+	edit[v2Resolution] = func(b []byte) ([]byte, error) {
+		if catalog == nil {
+			resolved, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(v2ResolvedCatalog)))
+			if err != nil {
+				return nil, err
+			}
+			if _, err := edit[v2ResolvedCatalog](resolved); err != nil {
+				return nil, err
+			}
+		}
+		var rec map[string]any
+		if err := json.Unmarshal(b, &rec); err != nil {
+			return nil, err
+		}
+		c, ok := rec["catalog"].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("the resolution record changed; update bundletest")
+		}
+		c["size"], c["sha256"] = len(catalog), sum(catalog)
+		out, err := json.MarshalIndent(rec, "", "  ")
+		return append(out, '\n'), err
+	}
+	return Official(repo, OfficialOptions{V2: true, Version: version, Revision: strings.Repeat("d", 40), Konstapel: "0.1.0", Edit: edit})
 }

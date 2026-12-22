@@ -49,12 +49,14 @@ func (trivyContent) Content(ctx context.Context, ref v1alpha1.BundleReference) (
 		Policies: []targeting.BundlePolicy{
 			{Name: trivyCoverage, Scope: targeting.ScopeNamespaced, Kind: trivyCoverageKind},
 			{Name: trivyExposure, Scope: targeting.ScopeNamespaced, Kind: trivyExposureKind},
-		}}}, nil
+		},
+		Baselines: []targeting.BundleBaseline{{Name: testBaseline, Policies: []string{trivyCoverage, trivyExposure}}}}}, nil
 }
 
 func trivyProfile(ex v1alpha1.ExceptionSettings) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "trivy", UID: types.UID("p-trivy"), Generation: 1}}
 	p.Spec.Bundle = v1alpha1.BundleReference{Name: "trivy-image-checks", Digest: trivyDigest}
+	p.Spec.Baseline = testBaseline
 	p.Spec.Policies = []v1alpha1.ProfilePolicy{{Name: trivyCoverage, Exceptions: ex}, {Name: trivyExposure, Exceptions: ex}}
 	return p
 }

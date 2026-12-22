@@ -3,8 +3,11 @@ package trivy_test
 // Task 5.4: the initial Trivy check bundle, bundles/konstapel-trivy-image-checks,
 // judged by the shared bundle tooling only. Nothing here is Trivy-specific
 // machinery: the definition is built by bundle.Build, validated by
-// bundle.ValidateContent, its mappings read by assessment.MappingsOf and its
-// compatibility judged by content.Compatibility. The bundle is unreleased:
+// bundle.ValidateContent, its mappings read by the baseline verifier
+// (baselinecheck.Verify) and its compatibility judged by
+// content.Compatibility. The bundle is format v2 content with the one named
+// baseline nist-800-53-rev5-moderate (enable-independent-bundle-authoring
+// 6.1). The bundle is unreleased:
 // nothing has been published, tagged or signed with a real key, no official
 // source rule names it, and konstapel-trivy/v1 is not registered.
 
@@ -21,8 +24,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/bundle/publish"
 	"github.com/backend-bunny/Konstapel/internal/bundle/reportfixture"
@@ -32,11 +35,24 @@ import (
 )
 
 const (
-	bundleName   = "konstapel-trivy-image-checks"
-	repoRoot     = "../../.."
+	bundleName = "konstapel-trivy-image-checks"
+	repoRoot   = "../../.."
+	// nistCatalog and nistModerate are the repository paths of the pinned
+	// NIST catalog and Moderate profile. The bundle packages them under
+	// content/oscal (packaged).
 	nistCatalog  = "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json"
 	nistModerate = "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"
+	// trivyBaseline is the one named baseline of the bundle, and
+	// trivyMapping its mapping document.
+	trivyBaseline = "nist-800-53-rev5-moderate"
+	trivyMapping  = "content/oscal/trivy-image-checks/component-definition.json"
 )
+
+// packaged is the archive path of a repository content file under
+// content/upstream: format v2 content carries its OSCAL under content/oscal.
+func packaged(repoPath string) string {
+	return "content/oscal/" + strings.TrimPrefix(repoPath, "content/")
+}
 
 // The source definition deliberately omits compatibility.konstapel: the first
 // controller release that supports and registers konstapel-trivy/v1 does not
@@ -94,8 +110,18 @@ func TestTrivyBundleBuildsAndValidates(t *testing.T) {
 	if a.ManifestDigest != b.ManifestDigest || a.LayerDigest != b.LayerDigest {
 		t.Error("the Trivy bundle is not reproducible")
 	}
-	if d.Name != bundleName || d.Version != "0.1.0" || d.Format != bundle.FormatV1 || d.Compatibility.Provider != trivy.Contract {
+	if d.Name != bundleName || d.Version != "0.1.0" || d.Format != bundle.FormatV2 || d.Compatibility.Provider != trivy.Contract {
 		t.Errorf("descriptor %s %s %s %s", d.Name, d.Version, d.Format, d.Compatibility.Provider)
+	}
+	if len(d.Baselines) != 1 || d.Baselines[0].Name != trivyBaseline || !slices.Equal(d.Baselines[0].Mappings, []string{trivyMapping}) {
+		t.Errorf("baselines %+v, want the one baseline %s mapped by %s", d.Baselines, trivyBaseline, trivyMapping)
+	}
+	// Format v2 content carries no OSCAL schemas: the controller validates
+	// its documents against its own trusted schemas.
+	for _, f := range d.Files {
+		if strings.HasPrefix(f.Path, "content/schemas/") {
+			t.Errorf("format v2 content carries the schema %s", f.Path)
+		}
 	}
 	var names []string
 	for _, p := range d.Policies {
@@ -122,49 +148,46 @@ func TestTrivyBundleBuildsAndValidates(t *testing.T) {
 	}
 }
 
-// Pinned OSCAL RA-5 mappings: both checks map partially to the single
-// statement ra-5_smt.a of the repository's pinned NIST SP 800-53 Rev 5
-// catalog, whose bytes are the repository's pinned vendored ones.
+// Pinned OSCAL RA-5 mappings: in the one named baseline, both checks map
+// partially to the single statement ra-5_smt.a of the repository's pinned
+// NIST SP 800-53 Rev 5 catalog, whose bytes are the repository's pinned
+// vendored ones.
 func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 	_, d, files := buildTrivyBundle(t)
-	root := t.TempDir()
-	for p, f := range files {
-		dst := filepath.Join(root, filepath.FromSlash(p))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(dst, f.Data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	policies := map[string]string{}
-	for _, p := range d.Policies {
-		policies[p.Checks[0].RuleID] = p.Path
-	}
-	got, err := assessment.MappingsOf(root, assessment.ContentSet{
-		Definitions: []string{"content/component-definition.json"}, Policies: policies, Provider: trivy.Name,
-		Catalog: assessment.V1Catalog, Profile: assessment.V1Profile})
+	verified, err := baselinecheck.Verify(d, files)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(verified) != 1 || verified[0].Name != trivyBaseline || !slices.Equal(verified[0].Policies, []string{coverageCheck, exposureCheck}) {
+		t.Fatalf("verified baselines %+v", verified)
+	}
+	got := map[string][]baselinecheck.Mapping{}
+	for _, m := range verified[0].Mappings {
+		got[m.Rule] = append(got[m.Rule], m)
 	}
 	if len(got) != 2 {
 		t.Fatalf("mapped rules %v", got)
 	}
 	for _, rule := range []string{coverageCheck, exposureCheck} {
 		ms := got[rule]
-		if len(ms) != 1 || ms[0].ControlID != "ra-5" || ms[0].StatementID != "ra-5_smt.a" {
-			t.Fatalf("%s mappings %+v, want exactly ra-5 ra-5_smt.a", rule, ms)
+		if len(ms) != 1 || ms[0].ControlID != "ra-5" || ms[0].StatementID != "ra-5_smt.a" || ms[0].Check != rule ||
+			ms[0].Definition != strings.TrimPrefix(trivyMapping, baselinecheck.ClosureRoot) {
+			t.Fatalf("%s mappings %+v, want exactly ra-5 ra-5_smt.a in %s", rule, ms, trivyMapping)
 		}
-		// The rationale pins the owner-decided contribution split and the
-		// exclusions: exact text, so a dropped exclusion or a blurred
-		// contribution fails here.
-		if got := ms[0].Rationale; got != wantRationale[rule] {
-			t.Errorf("%s rationale\n got %q\nwant %q", rule, got, wantRationale[rule])
+		// The rule description pins the owner-decided contribution split
+		// and the exclusions: exact text, so a dropped exclusion or a
+		// blurred contribution fails here. A format v2 mapping takes its
+		// rationale from the statement description, checked below.
+		if got := ms[0].RuleDescription; got != wantRationale[rule] {
+			t.Errorf("%s rule description\n got %q\nwant %q", rule, got, wantRationale[rule])
 		}
 		for _, want := range append([]string{"Partial RA-5 technical evidence", "Neither check proves full RA-5 implementation"}, exclusions...) {
-			if !strings.Contains(ms[0].Rationale, want) {
-				t.Errorf("%s rationale lacks %q", rule, want)
+			if !strings.Contains(ms[0].RuleDescription, want) {
+				t.Errorf("%s rule description lacks %q", rule, want)
 			}
+		}
+		if ms[0].Rationale != ms[0].StatementDescription || ms[0].Rationale == "" {
+			t.Errorf("%s rationale %q is not the statement description %q", rule, ms[0].Rationale, ms[0].StatementDescription)
 		}
 	}
 	if !strings.Contains(wantRationale[exposureCheck], "A pass does not imply that scanning or analysis satisfies the whole statement") ||
@@ -175,7 +198,7 @@ func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 
 	// Statement id AND wording are verified against the exact shipped catalog
 	// bytes: the component definition quotes the catalog's ra-5_smt.a prose.
-	prose := statementProse(t, files[nistCatalog].Data, "ra-5", "ra-5_smt.a")
+	prose := statementProse(t, files[packaged(nistCatalog)].Data, "ra-5", "ra-5_smt.a")
 	if prose != wantStatementProse {
 		t.Errorf("pinned catalog ra-5_smt.a prose %q, want %q", prose, wantStatementProse)
 	}
@@ -194,7 +217,7 @@ func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 			} `json:"components"`
 		} `json:"component-definition"`
 	}
-	if err := json.Unmarshal(files["content/component-definition.json"].Data, &cd); err != nil {
+	if err := json.Unmarshal(files[trivyMapping].Data, &cd); err != nil {
 		t.Fatal(err)
 	}
 	st := cd.CD.Components[0].CI[0].IR[0].Statements
@@ -209,12 +232,17 @@ func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 			t.Errorf("statement description lacks %q", want)
 		}
 	}
+	for _, rule := range []string{coverageCheck, exposureCheck} {
+		if got[rule][0].Rationale != strings.TrimSpace(st[0].Description) {
+			t.Errorf("%s rationale %q, want the statement description", rule, got[rule][0].Rationale)
+		}
+	}
 
 	// The catalog is the repository's pinned one: same bytes, the OSCAL 1.2.3
 	// document at NIST revision f0de6d8d (content/provenance.json), listed in
 	// content/SHA256SUMS, with the statement present in it.
 	for _, p := range []string{nistCatalog, nistModerate} {
-		if got, want := hex.EncodeToString(sum(files[p].Data)), sha(t, p); got != want {
+		if got, want := hex.EncodeToString(sum(files[packaged(p)].Data)), sha(t, p); got != want {
 			t.Errorf("%s: packaged digest %s != repository %s", p, got, want)
 		}
 		sums, err := os.ReadFile(filepath.Join(repoRoot, "content", "SHA256SUMS"))
@@ -230,13 +258,13 @@ func TestTrivyBundleRA5MappingsArePinnedAndPartial(t *testing.T) {
 			} `json:"metadata"`
 		} `json:"catalog"`
 	}
-	if err := json.Unmarshal(files[nistCatalog].Data, &cat); err != nil {
+	if err := json.Unmarshal(files[packaged(nistCatalog)].Data, &cat); err != nil {
 		t.Fatal(err)
 	}
 	if cat.Catalog.Metadata.Version != "5.2.0" || cat.Catalog.Metadata.OSCALVersion != "1.2.3" {
 		t.Errorf("catalog %+v", cat.Catalog.Metadata)
 	}
-	if !strings.Contains(string(files[nistCatalog].Data), `"id": "ra-5_smt.a"`) {
+	if !strings.Contains(string(files[packaged(nistCatalog)].Data), `"id": "ra-5_smt.a"`) {
 		t.Error("the pinned catalog has no statement ra-5_smt.a")
 	}
 
@@ -310,19 +338,20 @@ func statementProse(t *testing.T, catalog []byte, control, id string) string {
 
 func sum(b []byte) []byte { s := sha256.Sum256(b); return s[:] }
 
-// Mapping mistakes are the shared validator's rejections: a statement the
-// pinned catalog lacks, a mapped rule without a Check_Id in konstapel-trivy,
-// and a check missing from the mapping.
+// Mapping mistakes are the shared baseline verifier's rejections: a
+// statement the resolved baseline catalog lacks, a control outside it, a
+// validation component of another provider, and a check missing from the
+// mapping.
 func TestTrivyBundleMappingRejections(t *testing.T) {
 	cases := map[string]struct {
 		edit func(string) string
 		want string
 	}{
-		"statement not in the pinned catalog": {func(s string) string { return strings.Replace(s, `"ra-5_smt.a"`, `"ra-5_smt.z"`, 1) }, "invalid statement ra-5_smt.z"},
+		"statement not in the pinned catalog": {func(s string) string { return strings.Replace(s, `"ra-5_smt.a"`, `"ra-5_smt.z"`, 1) }, `"ra-5_smt.z" is not a statement of control "ra-5" in the resolved baseline catalog`},
 		"control outside the catalog":         {func(s string) string { return strings.Replace(s, `"control-id": "ra-5"`, `"control-id": "ra-99"`, 1) }, "ra-99"},
 		"validation component of another provider": {func(s string) string {
 			return strings.Replace(s, `"title": "konstapel-trivy"`, `"title": "konstapel-kyverno"`, 1)
-		}, "missing validation provider konstapel-trivy"},
+		}, `no validation component titled "konstapel-trivy"`},
 		"an unmapped check": {func(s string) string {
 			return strings.Replace(s, `{"name": "Rule_Id", "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes", "value": "`+exposureCheck+`"}`, "", 1)
 		}, ""},
@@ -330,7 +359,7 @@ func TestTrivyBundleMappingRejections(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			_, d, files := buildTrivyBundle(t)
-			cd := "content/component-definition.json"
+			cd := trivyMapping
 			before := string(files[cd].Data)
 			after := c.edit(before)
 			if name == "an unmapped check" {
@@ -344,7 +373,7 @@ func TestTrivyBundleMappingRejections(t *testing.T) {
 				st := ci["implemented-requirements"].([]any)[0].(map[string]any)["statements"].([]any)[0].(map[string]any)
 				st["props"] = st["props"].([]any)[:1]
 				raw, _ := json.Marshal(doc)
-				after, c.want = string(raw), "is not mapped to any statement"
+				after, c.want = string(raw), exposureCheck+" is declared but not mapped to a control or statement"
 			}
 			if after == before {
 				t.Fatal("the edit changed nothing")

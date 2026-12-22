@@ -6,6 +6,10 @@ profiles, bindings and namespaces; `expected` holds a projection of
 digests and revisions, so cases stay readable. Revision behaviour is covered by
 the contract tests in `internal/targeting`.
 
+The bundle of each case declares the named baseline
+`nist-800-53-rev5-moderate` (bundle format v2), which maps every policy of the
+bundle, and every profile selects it in `spec.baseline`.
+
 `scenarios` lists the `compliance-targeting` spec scenarios a case exercises.
 `internal/targeting` tests check that every scenario exists, that inputs decode
 strictly into the API types and pass CRD validation, and that resolving

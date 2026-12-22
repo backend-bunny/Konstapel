@@ -118,7 +118,7 @@ func TestLocalContentBaselineReader(t *testing.T) {
 	if hc.Bundle.Baselines != nil {
 		t.Fatalf("historical tree baselines %+v", hc.Bundle.Baselines)
 	}
-	hp := profile("prof", selfService("disallow-privileged-containers", time.Hour))
+	hp := v1Profile("prof", selfService("disallow-privileged-containers", time.Hour))
 	hp.Spec.Bundle = href
 	if br := resolveOne(hc.Bundle, hp, nil); len(br.Errors) != 0 || len(br.Contributions) != 1 || br.Contributions[0].Baseline != "" {
 		t.Fatalf("historical profile: errors %+v, contributions %+v", br.Errors, br.Contributions)

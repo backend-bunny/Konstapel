@@ -116,8 +116,8 @@ func TestResolverIdentifiesReportingChecksByCheckRevision(t *testing.T) {
 	c := Resolve(reportingInput(reportingSelector(ev, false), `{ "z": 1, "a": "x" }`)).Bindings[0].Contributions[0]
 	want := CheckRevision(CheckInput{Cluster: c.Cluster, BindingUID: c.Binding.UID, BindingEpoch: 1, ProfileUID: c.Profile.UID,
 		ProfileGeneration: c.Profile.Generation, Provider: ev.Provider, EvaluatorVersion: ev.Version, Kind: "reporting.example.test/v1/Check",
-		Policy: "p1", BundleName: c.BundleName, BundleDigest: c.BundleDigest, ConfigurationDigest: c.ConfigurationDigest})
-	if c.Revision != want || c.Check == nil {
+		Policy: "p1", BundleName: c.BundleName, BundleDigest: c.BundleDigest, Baseline: testBaseline, ConfigurationDigest: c.ConfigurationDigest})
+	if c.Baseline != testBaseline || c.Revision != want || c.Check == nil {
 		t.Fatalf("contribution %+v, want check revision %s", c, want)
 	}
 	if c.Check.Provider != ev.Provider || c.Check.EvaluatorVersion != 3 || c.Check.Kind != "reporting.example.test/v1/Check" ||
@@ -139,7 +139,7 @@ func TestResolverIdentifiesReportingChecksByCheckRevision(t *testing.T) {
 		c := br.Contributions[0]
 		b, p := in.Bindings[0], in.Profiles[0]
 		want := EnforcementRevision(EnforcementInput{Cluster: c.Cluster, BindingUID: b.UID, BindingEpoch: 1, ProfileUID: p.UID,
-			ProfileGeneration: p.Generation, Policy: "p1", BundleDigest: c.BundleDigest, ConfigurationDigest: c.ConfigurationDigest,
+			ProfileGeneration: p.Generation, Policy: "p1", BundleDigest: c.BundleDigest, Baseline: testBaseline, ConfigurationDigest: c.ConfigurationDigest,
 			Mode: v1alpha1.ModeAudit, NamespaceSelector: v1alpha1.NamespaceSelector{}})
 		if !br.ReportingOnly || c.Check != nil || c.Revision != want {
 			t.Errorf("%s: %+v, want enforcement revision %s", name, c, want)

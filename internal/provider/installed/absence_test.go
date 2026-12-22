@@ -222,7 +222,7 @@ func TestReferenceProviderIsNotInstalled(t *testing.T) {
 // built plugin through the pinned framework with this entry.
 func TestTrivyPluginManifestServesConversionOnly(t *testing.T) {
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, "bundles", "konstapel-trivy-image-checks", "content", "component-definition.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "bundles", "konstapel-trivy-image-checks", "content", "trivy-image-checks", "component-definition.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

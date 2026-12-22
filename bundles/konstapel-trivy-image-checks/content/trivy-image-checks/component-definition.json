@@ -1,0 +1,123 @@
+{
+  "component-definition": {
+    "uuid": "8320bfbf-f941-4927-92f2-9c8a73c19cb1",
+    "metadata": {
+      "title": "Konstapel Trivy image vulnerability checks",
+      "last-modified": "2026-12-22T00:00:00Z",
+      "version": "0.1.0",
+      "oscal-version": "1.1.3",
+      "remarks": "The mapping of content/component-definition.json for the format v2 bundle, which names the baseline as the framework: this copy has no Framework_Short_Name property. The rule, control and statement references are unchanged."
+    },
+    "components": [
+      {
+        "uuid": "7014beff-5c08-4402-bee7-41dd790d6091",
+        "type": "software",
+        "title": "Kubernetes workload container images",
+        "description": "Partial RA-5 technical evidence from Trivy Operator VulnerabilityReports for the container images of namespaced workloads. Unreleased: no Konstapel release supports Trivy.",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial RA-5 technical evidence. Scan coverage (ImageScanCoverage): evidence that the expected container images of the selected namespaced workloads have attributable, sufficiently fresh Trivy Operator vulnerability reports. It does not assess the vulnerabilities found. Neither check proves full RA-5 implementation. Exclusions: non-image assets (hosts, nodes, cluster configuration, source code, other hosted applications); scan-frequency requirements beyond the configured freshness policy; scanner and vulnerability-database updates; remediation; organizational analysis.",
+            "remarks": "rule_set_0"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_1"
+          },
+          {
+            "name": "Rule_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+            "value": "Partial RA-5 technical evidence. Vulnerability exposure (ImageVulnerabilityExposure): assessment of the reported vulnerabilities of the scanned container images against the configured minimumSeverity policy. A pass does not imply that scanning or analysis satisfies the whole statement. Absence of findings is unknown, not a pass, while scanner filtering provenance is unverified. Trivy is unregistered and unsupported. Neither check proves full RA-5 implementation. Exclusions: non-image assets (hosts, nodes, cluster configuration, source code, other hosted applications); scan-frequency requirements beyond the configured freshness policy; scanner and vulnerability-database updates; remediation; organizational analysis.",
+            "remarks": "rule_set_1"
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "94978344-bbe2-42c2-b9cb-aa8ea3a6b987",
+            "source": "../upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+            "description": "NIST r5",
+            "implemented-requirements": [
+              {
+                "uuid": "b04bd47d-a9fa-4c3c-8ef5-15b5f157dcb8",
+                "control-id": "ra-5",
+                "description": "Partial technical evidence only, mapped to ra-5_smt.a. Statements ra-5_smt.b to ra-5_smt.f (tooling standards, analysis, remediation, information sharing, updating the vulnerabilities scanned), the organization-defined parameters and remediation are not assessed. Additional mappings are deferred to a reviewed follow-up with explicit evidence requirements.",
+                "statements": [
+                  {
+                    "statement-id": "ra-5_smt.a",
+                    "uuid": "b56ecb69-ad80-4df1-ab8d-4d64d4b794b5",
+                    "description": "Partial evidence for ra-5_smt.a (\"Monitor and scan for vulnerabilities in the system and hosted applications {{ insert: param, ra-5_prm_1 }} and when new vulnerabilities potentially affecting the system are identified and reported;\"). Scan coverage evidences attributable, sufficiently fresh image scan reports; vulnerability exposure assesses reported image vulnerabilities against the configured severity policy. Neither proves the statement: non-image assets, scan frequency beyond the configured freshness policy, scanning when new vulnerabilities are identified and reported, and the organization-defined parameter are not assessed.",
+                    "props": [
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "trivy-image-scan-coverage"
+                      },
+                      {
+                        "name": "Rule_Id",
+                        "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+                        "value": "trivy-image-vulnerability-exposure"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "8abbf48e-03ff-4ae8-a9b7-8d0b51cf5642",
+        "type": "validation",
+        "title": "konstapel-trivy",
+        "description": "Konstapel konstapel-trivy/v1 reporting-only validation provider",
+        "props": [
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-scan-coverage",
+            "remarks": "rule_set_2"
+          },
+          {
+            "name": "Rule_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Check_Id",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_3"
+          },
+          {
+            "name": "Check_Description",
+            "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/trivy",
+            "value": "trivy-image-vulnerability-exposure",
+            "remarks": "rule_set_3"
+          }
+        ]
+      }
+    ]
+  }
+}

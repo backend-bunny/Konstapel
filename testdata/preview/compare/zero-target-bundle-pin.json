@@ -16,8 +16,8 @@
       "pendingIdentity": true,
       "configurationChanged": true,
       "storedSpec": "different",
-      "liveConfigurationFingerprint": "sha256:4d792c5b470feb0d551c264012f7ab0472085da6915060b0434180815f67a007",
-      "candidateConfigurationFingerprint": "sha256:cfe4497aeb1a0d77f0030e45371cd1ff62bfb44d1da1597bb062c4f45607bc3b",
+      "liveConfigurationFingerprint": "sha256:16ea04bc3bf5817a235e803c7ebc5a7eee6719e12d81d6190659c9bd6768fe1f",
+      "candidateConfigurationFingerprint": "sha256:9dba2a852fab25397ca1febd6c5df53641ee592b1259e36cd7736b0f4666cb6b",
       "source": "set.yaml",
       "document": 1,
       "line": 1
@@ -55,12 +55,13 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Audit",
         "namespaceSelector": {},
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:70915d234957d0f2b44d423155801ca2c6f53038a64f320d3cc24aa17977538d",
+        "desiredRevision": "sha256:7cd63c63a32d8f283929df888693110891998de01524e8bc0a5104671b338ca7",
         "targets": [
           {
             "name": "dev",
@@ -83,6 +84,7 @@
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Audit",
         "namespaceSelector": {},
         "exceptions": {
@@ -145,6 +147,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -156,7 +159,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:1a7746bd1897eb46e46d4b4c9a3c19ad61dbfaf2ac66403433bb6ac9df986ac5",
+        "desiredRevision": "sha256:df4f3a9eb086fa2e38a113d0b0b1a120b606a87d788175d23f5c3060bf3aac42",
         "targets": [
           {
             "name": "dev",
@@ -179,6 +182,7 @@
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -247,6 +251,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Deny",
         "namespaceSelector": {
           "matchLabels": {
@@ -256,7 +261,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:c39f545bfac827ff303f14f547fbbf701eac4c3adf5b4b9b8ae05e6d50eb35a9",
+        "desiredRevision": "sha256:3531b89920e8c41e71d2d81392f68815e17066e3bc11be2028b5066c65c2e07e",
         "targets": [],
         "targetCount": 0
       },
@@ -266,6 +271,7 @@
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Deny",
         "namespaceSelector": {
           "matchLabels": {
@@ -319,6 +325,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -334,7 +341,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:933139b408c1fbf2389cf9b8cb791e8b8bbcfaa097c23db661029e13208dd4d1",
+        "desiredRevision": "sha256:d453a2f0ae0ebf11d7efd2d8632ec5c55e03c9eceeebfcf13431a0d31b5d3c73",
         "targets": [],
         "targetCount": 0
       },
@@ -344,6 +351,7 @@
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -403,6 +411,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Deny",
         "namespaceSelector": {
           "matchLabels": {
@@ -412,7 +421,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:199427173e5d7615435eb48fc9bdcdd88815ca92b66db838cd0f754c3ebbfbea",
+        "desiredRevision": "sha256:8977f0038070ca57e3d950826cebefbebe93a3d73da205e9167784c0295e0b0b",
         "targets": [
           {
             "name": "prod",
@@ -427,6 +436,7 @@
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "baseline": "nist-800-53-rev5-moderate",
         "mode": "Deny",
         "namespaceSelector": {
           "matchLabels": {
@@ -485,6 +495,7 @@
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },
@@ -500,7 +511,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:edd07893db0976f34d6e842cca8f1c431582feaeb5ff5d85ac9c97273ad5cfa0",
+        "desiredRevision": "sha256:205675de9fcd206bc8dea59332d68611cb5d3b63d00f399490b8d2b11d5cbb30",
         "targets": [
           {
             "name": "prod",
@@ -515,6 +526,7 @@
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
         "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
+        "baseline": "nist-800-53-rev5-moderate",
         "parameters": {
           "runAsUser": 1000
         },

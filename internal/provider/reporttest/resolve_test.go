@@ -28,11 +28,20 @@ func reportingInput(mode v1alpha1.EnforcementMode, params string, extra ...targe
 		bp = append(bp, e)
 		policies = append(policies, v1alpha1.ProfilePolicy{Name: e.Name})
 	}
+	// The content's one named baseline maps every check, and the profile
+	// selects it (enable-independent-bundle-authoring 6.1).
+	const baseline = "nist-800-53-rev5-moderate"
+	var mapped []string
+	for _, p := range bp {
+		mapped = append(mapped, p.Name)
+	}
+	slices.Sort(mapped)
 	return targeting.Input{
 		Cluster: "kube-system:c",
-		Bundles: []targeting.Bundle{{Name: ref.Name, Digest: ref.Digest, Provider: reporttest.Contract, Policies: bp}},
+		Bundles: []targeting.Bundle{{Name: ref.Name, Digest: ref.Digest, Provider: reporttest.Contract, Policies: bp,
+			Baselines: []targeting.BundleBaseline{{Name: baseline, Policies: mapped}}}},
 		Profiles: []v1alpha1.ComplianceProfile{{ObjectMeta: metav1.ObjectMeta{Name: "p", UID: "p-uid", Generation: 1},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: policies}}},
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: baseline, Policies: policies}}},
 		Bindings: []v1alpha1.ComplianceBinding{{ObjectMeta: metav1.ObjectMeta{Name: "b", UID: "b-uid", Generation: 1},
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "p"}, NamespaceSelector: &v1alpha1.NamespaceSelector{}, Mode: mode}}},
 		Namespaces: []targeting.Namespace{{Name: "ns", UID: "ns-uid"}},

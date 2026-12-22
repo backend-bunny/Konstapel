@@ -44,6 +44,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/bundle/cache"
 	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/bundle/internal/provfixture"
@@ -544,12 +545,12 @@ func TestOCIGovernancePreserved(t *testing.T) {
 		},
 		"controller too old": {
 			break_: func(cl *cluster) {
-				cl.w.Opts.ControllerVersion = "0.0.9"
+				cl.w.Opts.ControllerVersion = "0.6.0"
 				cl.w.Restart()
 				cl.setRouter(cl.w.Stack.Router(stack.LocalContent(), stack.VendoredName))
 			},
 			fix: func(cl *cluster) {
-				cl.w.Opts.ControllerVersion = "0.1.0"
+				cl.w.Opts.ControllerVersion = stack.ControllerVersion
 				cl.w.Restart()
 				cl.setRouter(cl.w.Stack.Router(stack.LocalContent(), stack.VendoredName))
 			},
@@ -658,6 +659,10 @@ type crafted struct {
 	policies []bundle.Policy
 	files    map[string]string // archive path -> body
 	roles    map[string]string // archive path -> role
+	// v2 builds format v2 content whose one named baseline
+	// (bundletest.NamedBaselineFor) maps every policy, instead of format v1
+	// content with an empty component definition.
+	v2 bool
 }
 
 func buildCrafted(t *testing.T, c crafted) *bundle.Archive {
@@ -705,6 +710,17 @@ func buildCrafted(t *testing.T, c crafted) *bundle.Archive {
 		from := "crafted/" + to
 		src[from] = &fstest.MapFile{Data: []byte(c.files[to])}
 		def.Include = append(def.Include, bundle.Include{From: from, To: to, Role: c.roles[to]})
+	}
+	if c.v2 {
+		def.OSCAL = nil
+		def.Include = slices.DeleteFunc(def.Include, func(in bundle.Include) bool { return in.From == "cd.json" })
+		nb, err := bundletest.NamedBaselineFor(stack.RepoRoot, provider, def.Policies)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := nb.AddTo(&def, src); err != nil {
+			t.Fatal(err)
+		}
 	}
 	a, err := bundle.Build(def, src, time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC))
 	if err != nil {
@@ -761,6 +777,17 @@ func newCraftedCluster(t *testing.T, a *bundle.Archive, policies []v1alpha1.Prof
 	})
 	ref := v1alpha1.BundleReference{Name: a.Descriptor.Name, Digest: a.ManifestDigest}
 	cl := newClusterOver(t, nil, router, ref, policies)
+	if len(a.Descriptor.Baselines) == 0 {
+		// Content without named baselines refuses a baseline selection.
+		p := &v1alpha1.ComplianceProfile{}
+		if err := cl.c.Get(context.Background(), client.ObjectKey{Name: "org"}, p); err != nil {
+			t.Fatal(err)
+		}
+		p.Spec.Baseline = ""
+		if err := cl.c.Update(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Cleanup(func() {
 		if n := c.Stats().Leases; n != 0 {
 			t.Errorf("%d leases held after the test", n)
@@ -815,6 +842,7 @@ func TestOCIUnsupportedRequirementsAreNotAdopted(t *testing.T) {
 func TestOCIPolicyScopesAndFixtures(t *testing.T) {
 	t.Parallel()
 	a := buildCrafted(t, crafted{
+		v2:      true,
 		version: "0.6.0",
 		policies: []bundle.Policy{
 			craftedPolicy("cluster-scoped", "content/policies/cluster-scoped.yaml", ""),
