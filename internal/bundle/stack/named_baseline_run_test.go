@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -65,8 +66,9 @@ func (rc *runCluster) selectNamed(baseline, params string) {
 }
 
 // namedRun runs the binding once over the v2 bundle for the custom
-// baseline and returns the cluster, the world and the opened package.
-func namedRun(t *testing.T) (*runCluster, *craftedWorld, string, publication.Descriptor) {
+// baseline and returns the cluster, the world, the run and the opened
+// package.
+func namedRun(t *testing.T) (*runCluster, *craftedWorld, *v1alpha1.AssessmentRun, string, publication.Descriptor) {
 	t.Helper()
 	w := newNamedWorld(t)
 	rc := newRunCluster(t, w.router(), w.ref())
@@ -76,13 +78,26 @@ func namedRun(t *testing.T) (*runCluster, *craftedWorld, string, publication.Des
 	rc.report(runT0.Add(time.Minute))
 	run = rc.finish(run.Name)
 	dir, d := rc.pkg(run)
-	return rc, w, dir, d
+	return rc, w, run, dir, d
+}
+
+// published returns the run's stored package archive as the publisher
+// holds it.
+func (rc *runCluster) published(run *v1alpha1.AssessmentRun) []byte {
+	rc.t.Helper()
+	ref := publication.RunRef{ClusterID: run.Status.Scope.ClusterID, BindingUID: run.Status.Binding.UID, RunUID: string(run.UID)}
+	r, _, err := rc.pub.Open(context.Background(), ref)
+	rc.must(err)
+	raw, err := io.ReadAll(r)
+	rc.must(err)
+	return raw
 }
 
 func TestNamedBaselineRunPackagesFormatV2(t *testing.T) {
 	t.Parallel()
-	rc, w, dir, d := namedRun(t)
+	rc, w, run, dir, d := namedRun(t)
 	ref := w.ref()
+	stored := rc.published(run)
 	f := requireBundleExport(t, dir, d, ref)
 	if f.Identity.FrozenVersion != bundle.FrozenVersionV2 || f.Descriptor.Format != bundle.FormatV2 {
 		t.Fatalf("packaged frozen copy: frozenVersion %d, format %s", f.Identity.FrozenVersion, f.Descriptor.Format)
@@ -182,6 +197,23 @@ func TestNamedBaselineRunPackagesFormatV2(t *testing.T) {
 	if s := current(); s != v1alpha1.CoverageCurrent {
 		t.Fatalf("back to the assessed selection: %s", s)
 	}
+
+	// Immutable history: the selection changes did not rewrite the stored
+	// package, and it still verifies and replays offline under the
+	// baseline and parameters it recorded.
+	if !bytes.Equal(rc.published(run), stored) {
+		t.Fatal("a later selection change rewrote the stored package")
+	}
+	again, _ := rc.pkg(run)
+	if err := collector.VerifyPackage(again); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := c2p.ReplayPackage(again); err != nil || r.Status != c2p.Recomputed || !sameJSON(*r.Recomputed, r.Stored) {
+		t.Fatalf("replay after the selection changes %+v: %v", r, err)
+	}
+	if c := packagedCapture(t, again); c.Contributions[0].Baseline != bundletest.V2Custom || string(c.Contributions[0].Parameters) != `{"team":"payments"}` {
+		t.Fatalf("stored contribution baseline %q parameters %s", c.Contributions[0].Baseline, c.Contributions[0].Parameters)
+	}
 }
 
 func sameJSON(a, b any) bool {
@@ -197,7 +229,7 @@ func sameJSON(a, b any) bool {
 // the frozen schema, and the frozen copy must still be the bundle.
 func TestNamedBaselinePackageRefusesMismatchedCopies(t *testing.T) {
 	t.Parallel()
-	_, w, dir, _ := namedRun(t)
+	_, w, _, dir, _ := namedRun(t)
 	c := packagedCapture(t, dir)
 	edit := func(f func(x *targeting.Contribution)) collector.CaptureV2 {
 		out := c
