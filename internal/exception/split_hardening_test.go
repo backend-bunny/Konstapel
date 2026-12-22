@@ -23,8 +23,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
-	vendoredpkg "github.com/backend-bunny/Konstapel/internal/bundle/vendored"
+	"fmt"
 	"os"
 	"slices"
 	"strconv"
@@ -41,7 +40,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	vendoredpkg "github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -115,7 +116,7 @@ func buildPins() (*shPins, error) {
 		return nil, err
 	}
 	sum := sha256.Sum256(sums)
-	vendored := bundlecontent.Vendored("../../content", "konstapel-vendored")
+	vendored := targeting.LocalContent{Root: "../../content", Name: "konstapel-vendored", Policies: assessment.ShippedPolicies, Baselines: vendoredBaselines}
 	p.vendored = v1alpha1.BundleReference{Name: vendored.Name, Digest: "sha256:" + hex.EncodeToString(sum[:])}
 	vc, err := vendored.Content(context.Background(), p.vendored)
 	if err != nil {
@@ -165,6 +166,26 @@ func settingString(d time.Duration) string {
 		return string(v1alpha1.ExceptionsForbidden)
 	}
 	return string(v1alpha1.ExceptionsSelfService) + "/" + d.String()
+}
+
+// vendoredBaselines serves the named baselines of the vendored tree through
+// the shared vendored reader, as bundle/content.Vendored does for the
+// controller. This test does not import bundle/content: its tests reach the
+// storage packages, so the CI test scope (scripts/ci/classify.py) would
+// select this package for each storage change.
+func vendoredBaselines(digest string) ([]targeting.BundleBaseline, error) {
+	t, err := vendoredpkg.Read(os.DirFS("../.."))
+	if err != nil {
+		return nil, err
+	}
+	if t.Digest != digest {
+		return nil, fmt.Errorf("the vendored content changed from %s to %s while it was read", digest, t.Digest)
+	}
+	var out []targeting.BundleBaseline
+	for _, b := range t.Baselines {
+		out = append(out, targeting.BundleBaseline{Name: b.Name, Policies: append([]string{}, b.Policies...)})
+	}
+	return out, nil
 }
 
 func shProfile(name string, pin v1alpha1.BundleReference, checks []string, setting func(string) v1alpha1.ExceptionSettings) *v1alpha1.ComplianceProfile {
