@@ -2882,6 +2882,24 @@ v1. The privileged-containers definition moved to its `released/` path with
 its bytes unchanged. The released 0.1.0 artifacts of both bundles and their
 pins do not change.
 
+**Candidate freeze (2026-12-22).** A local run froze the four candidates at
+the `main` commit `876532015650f55c9324a2f3191b8ddd3bbb38aa`. For each
+candidate, `bundlerelease verify`, `task bundles:package` and
+`bundlerelease freeze` passed in a clean checkout. `freeze` reported the
+pinned content digest of each candidate:
+
+| Bundle | Content digest | Test files |
+| --- | --- | --- |
+| `konstapel-host-isolation` `0.1.0` | `sha256:21b352c5cae2e4a0e1c33d0e8de93ce983fd53b21173058e9ce26dab7aca5790` | 11 |
+| `konstapel-image-sources` `0.1.0` | `sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201` | 4 |
+| `konstapel-linux-hardening` `0.2.0` | `sha256:c1335ac6fd80684b10198a5baff300ea039365b83cf7e360334351f338290805` | 24 |
+| `konstapel-privileged-containers` `0.2.0` | `sha256:912321f5ebae4af844b6febedf37d8e3bebed0cde9659976d4f297e1eb63547e` | 3 |
+
+The manifest digests of these packages are not release pins, because they
+depend on the source commit and its time. Nobody tagged, signed or published
+the packages. The release checklist of each bundle freezes the content again
+on the release commit.
+
 ### First bundle: `konstapel-privileged-containers`
 
 The repository keeps the released 0.1.0 definition at
@@ -3098,9 +3116,10 @@ content digest. These records are historical. They are not evidence for the
 current content. Do not use their digests or test file counts as release
 inputs.
 
-`bundlerelease verify` and `freeze` accept only a commit on `main`. Thus nobody froze the format v2 content. Steps 3 to
-6 of the checklist freeze it on the release commit. Step 7 runs the live
-checks again on that commit.
+A local run froze the format v2 content at a `main` commit on 2026-12-22
+([Official definitions in format v2](#official-definitions-in-format-v2)).
+Steps 3 to 6 of the checklist freeze it again on the release commit. Step 7
+runs the live checks again on that commit.
 
 **Exception reacceptance (change task 2.2).** Acceptances and exception
 settings never carry over to renamed check IDs. See
@@ -3902,9 +3921,10 @@ The record is this:
 with the named baseline `nist-800-53-rev5-moderate`. The OSCAL documents are
 below `content/oscal/`. The OSCAL mappings and their qualifications do not
 change. `TestReleaseRehearsalHostIsolation` builds the pinned content digest
-from the changed files. `bundlerelease verify` and `freeze` accept only a
-commit on `main`. Thus nobody froze the format v2 content. Steps 4 to 6 of
-the checklist freeze it on the release commit.
+from the changed files. A local run froze the format v2 content at a `main`
+commit on 2026-12-22
+([Official definitions in format v2](#official-definitions-in-format-v2)).
+Steps 4 to 6 of the checklist freeze it again on the release commit.
 
 **Why the minimum controller is `0.7.0`.** The bundle is format v2 content.
 0.7.0 is the first controller release that reads format v2. The earlier
@@ -4140,8 +4160,10 @@ content:
   evaluate Windows Pod manifests. They do not validate a Windows node at
   runtime.
 - `TestReleaseRehearsalImageSources` builds the pinned content digest from
-  the changed files. Nobody froze the changed content. Steps 5 to 7 of the
-  checklist freeze it on the release commit.
+  the changed files. A local run froze the changed content at a `main` commit
+  on 2026-12-22
+  ([Official definitions in format v2](#official-definitions-in-format-v2)).
+  Steps 5 to 7 of the checklist freeze it again on the release commit.
 
 **Why the minimum controller is `0.7.0`.** The bundle is format v2 content,
 and the registry check needs the parameter `allowedRegistries` under the

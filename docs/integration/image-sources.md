@@ -251,6 +251,11 @@ A keyless rule in `bundles/official-sources.yaml` names the bundle. The
 A live run of `scripts/kyverno-permission-matrix.sh` on 2026-12-18 made that
 matrix. A test pins this state.
 
+Task 6.1 changed the two policy files after that run. It removed the Windows
+variables and changed the CEL variables and the descriptions. The match rules
+did not change. Nobody ran the probe again on the changed files. Thus the
+matrix records the earlier policy files.
+
 In that run, the probe set `allowedRegistries` to the registry of its own
 image, and the image has a digest. Thus the image checks pass on the probe
 Pods. The matrix shows the permission and readiness behavior of the policies.
