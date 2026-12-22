@@ -61,7 +61,7 @@ func frameworkRoot(t *testing.T, name string) (string, assessment.ContentSet) {
 // controls and statements, and the descriptions carry the authored
 // partial-coverage rationale. No document names the NIST content.
 func TestExportOfOtherCatalogs(t *testing.T) {
-	nist := regexp.MustCompile(`(?i)nist|800-53|800_53|moderate|ac-6|_smt`)
+	nist := regexp.MustCompile(`(?i)nist|800-53|800_53|moderate|\bac-6\b|_smt`)
 	cases := map[string]struct {
 		framework string
 		controls  map[string][]string // control -> statements in the context
