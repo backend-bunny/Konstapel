@@ -860,14 +860,14 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 	if x := r.Assess.External; x != nil {
 		// A registered reporting-only contract collects remotely
 		// (assessment_external.go); every other binding continues below.
-		p, serr, err := x.plan(ctx, r.Assess, b, runNamespaceUID(run))
+		p, profile, serr, err := x.plan(ctx, r.Assess, b, runNamespaceUID(run))
 		switch {
 		case err != nil:
 			return ctrl.Result{}, err
 		case serr != nil:
 			return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, ReasonProviderUnavailable, serr.Error())
 		case p != nil:
-			return r.startExternal(ctx, run, b, p, now)
+			return r.startExternal(ctx, run, b, p, profile, now)
 		}
 	}
 	// An in-tree reporting-only contract takes the shared record path

@@ -24,6 +24,13 @@ import (
 type Evidence struct {
 	Capture    collector.CaptureV2
 	Evaluation collector.Evaluation
+	// Selected: the capture is a reporting-only capture of the run's
+	// frozen selection (collector.CoveragePackage.Selected). It records no
+	// named baseline, and its contributions of the report's content are
+	// attributed under the selection's baseline, for which the package
+	// was exported. A baseline that a contribution records is used as
+	// recorded.
+	Selected bool
 }
 
 // States of a report's technical evidence.
@@ -277,6 +284,9 @@ func joinEvidence(r *Report, in Input) {
 	recorded := contribBaselines(c)
 	baselineOf := func(k contribKey) (string, bool) {
 		b, ok := recorded[[2]string{k.binding, k.revision}]
+		if (!ok || b == "") && ev.Selected && baseline != "" {
+			return baseline, true
+		}
 		return b, ok && b != ""
 	}
 	for _, k := range slices.Sorted(maps.Keys(obs)) {

@@ -152,7 +152,7 @@ func (r *AssessmentRunReconciler) coverageInputs(run *v1alpha1.AssessmentRun, sc
 // run's frozen supporting context (nil: no integration).
 func (r *AssessmentRunReconciler) coverageReport(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, scope publication.Scope,
 	c collector.CaptureV2, ev collector.Evaluation, p collector.CoveragePackage, supporting *coverage.SupportingEvidenceContext) *coverage.Report {
-	in := coverage.Input{Scope: coverageScope(b, scope, c), Evidence: &coverage.Evidence{Capture: c, Evaluation: ev},
+	in := coverage.Input{Scope: coverageScope(b, scope, c), Evidence: &coverage.Evidence{Capture: c, Evaluation: ev, Selected: p.Selected},
 		Packaging: &coverage.Packaging{}, Supporting: supporting}
 	for _, s := range []struct{ path, kind string }{{"capture.json", coverage.SourceCapture}, {"evaluation.json", coverage.SourceEvaluation}} {
 		raw, err := os.ReadFile(filepath.Join(p.Dir, s.path))

@@ -181,9 +181,9 @@ type externalResult struct {
 // reporting-only contract, freezes the registration and derives the
 // inventory. It returns nil for every other binding (the Kyverno path) and
 // a SelectionError when the contract cannot be selected for collection.
-func (x *ExternalCollection) plan(ctx context.Context, r *AssessmentReconciler, b *v1alpha1.ComplianceBinding, namespaceUID string) (*externalPlan, *provider.SelectionError, error) {
-	p, _, serr, err := x.resolvePlan(ctx, r, b, namespaceUID, false)
-	return p, serr, err
+// It also returns the binding's profile, whose selection the run freezes.
+func (x *ExternalCollection) plan(ctx context.Context, r *AssessmentReconciler, b *v1alpha1.ComplianceBinding, namespaceUID string) (*externalPlan, *v1alpha1.ComplianceProfile, *provider.SelectionError, error) {
+	return x.resolvePlan(ctx, r, b, namespaceUID, false)
 }
 
 // presentPlan is the plan a full-binding run of b starting now would
@@ -378,7 +378,7 @@ func (r *AssessmentReconciler) reportingInventory(ctx context.Context, br target
 
 // startExternal freezes a registered provider run: destination, frozen
 // registration and inventory are staged before anything is dispatched.
-func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, now time.Time) (ctrl.Result, error) {
+func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, profile *v1alpha1.ComplianceProfile, now time.Time) (ctrl.Result, error) {
 	if run.Spec.Scope == v1alpha1.RunScopeNamespace && len(p.Inventory.Scope.Namespaces) == 0 {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonNamespaceNotInScope, "the binding does not select the request's namespace at execution; no broader assessment is substituted")
 	}
@@ -414,6 +414,12 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 	// The selected reporting-only bundle is the run's content: frozen now,
 	// and exported and replayed only from this copy. Nothing is applied.
 	if err := r.freezeContent(ctx, run, collector.CaptureV2{}, &p.Bundle); err != nil {
+		return ctrl.Result{}, err
+	}
+	// The profile's selection is frozen with it: the package of format v2
+	// content is exported for the named baseline that the profile selected
+	// when the run started (a registered capture records none).
+	if err := r.freezeSelection(run, profile); err != nil {
 		return ctrl.Result{}, err
 	}
 	nsUID := runNamespaceUID(run)

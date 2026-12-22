@@ -395,6 +395,51 @@ func TestNamedBaselineSwitchingEvidence(t *testing.T) {
 	}
 }
 
+// A reporting-only capture of the run's frozen selection records no named
+// baseline: its contributions of the report's content are attributed under
+// the selection's baseline, for which the package was exported. A
+// baseline that a contribution records is still used as recorded, and a
+// capture that is not of the selection stays unresolved.
+func TestNamedSelectedCaptureEvidence(t *testing.T) {
+	c, _ := v2Content(t, bundletest.V2Options{})
+	team := bundletest.V2TeamPolicy
+	cap := capture(t, []contrib{{binding: "bind-a", revision: "r1", policy: team, bundle: c.Bundle}}, pod("p1"))
+	reportAll(&cap, evClosed.Add(-time.Minute), "pass")
+	cap.Contributions = nil
+	for _, tc := range []struct{ baseline, control string }{{bundletest.V2Custom, "lab-1"}, {bundletest.V2CCM, "ccm-1"}} {
+		ev := evaluated(t, cap, evMaxAge)
+		ev.Selected = true
+		r := Build(Input{Content: c, Selection: named(c, tc.baseline, team), Options: opts(t), Evidence: ev})
+		ch := row(t, r, tc.control).Checks[0]
+		if !ch.Evidence.Resolved || len(observationsOf(ch)) != 1 || hasCode(r.Limitations, CodeEvidenceBaselineUnknown) {
+			t.Fatalf("%s: check %+v limitations %+v", tc.baseline, ch.Evidence, r.Limitations)
+		}
+		for _, x := range r.TechnicalEvidence.Contributions {
+			if x.Attribution != AttributionAttributed {
+				t.Fatalf("%s: contribution %s attributed %s", tc.baseline, x.Revision, x.Attribution)
+			}
+		}
+	}
+
+	// A recorded baseline is used as recorded: another one is not
+	// attributed to the selection's baseline.
+	recorded := clone(cap)
+	recorded.Contributions = []targeting.Contribution{
+		{Binding: targeting.ObjectRevision{Name: "bind-a", UID: types.UID("bind-a")}, Policy: team, Revision: "r1", Baseline: bundletest.V2CCM}}
+	ev := evaluated(t, recorded, evMaxAge)
+	ev.Selected = true
+	r := Build(Input{Content: c, Selection: named(c, bundletest.V2Custom, team), Options: opts(t), Evidence: ev})
+	if ch := row(t, r, "lab-1").Checks[0]; len(observationsOf(ch)) != 0 || !hasCode(r.Limitations, CodeEvidenceOtherBaseline) {
+		t.Fatalf("recorded other baseline: check %+v limitations %+v", ch.Evidence, r.Limitations)
+	}
+
+	// Not of the selection: unresolved, as without recorded baselines.
+	r = Build(Input{Content: c, Selection: named(c, bundletest.V2Custom, team), Options: opts(t), Evidence: evaluated(t, cap, evMaxAge)})
+	if ch := row(t, r, "lab-1").Checks[0]; ch.Evidence.Resolved || !hasCode(r.Limitations, CodeEvidenceBaselineUnknown) {
+		t.Fatalf("not selected: check %+v limitations %+v", ch.Evidence, r.Limitations)
+	}
+}
+
 // A v1 report never carries a v2 field, and the package owner accepts
 // exactly the versions coverage writes.
 func TestNamedReportVersions(t *testing.T) {
