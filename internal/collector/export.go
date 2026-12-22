@@ -57,13 +57,13 @@ type ExportRequest struct {
 	Evaluation           Evaluation
 	// Inputs, when set, are the evaluation inputs frozen at the run's
 	// closure: the capture is then written as a Kyverno payload 3 envelope
-	// that records them, or payload 4 when its contributions record typed
-	// parameters, and Evaluation must be exactly their re-evaluation at the
-	// closure (CaptureV3.Reevaluate). Without them the capture is the
-	// version 2 document, exactly as before, and must record no typed
-	// parameters. Production sets them since 0.5.0 (the payload 3 readers
-	// shipped in 0.4.0). Payload 4 is provisional until task 4.3 of
-	// enable-independent-bundle-authoring (typed_payload.go).
+	// that records them, or payload 4 when it records parameters or named
+	// baselines (RecordsPayload4), and Evaluation must be exactly their
+	// re-evaluation at the closure (CaptureV3.Reevaluate). Without them the
+	// capture is the version 2 document, exactly as before, and must record
+	// neither. Production sets them since 0.5.0 (the payload 3 readers
+	// shipped in 0.4.0). The readers and the writer of payload 4 ship
+	// together in 0.7.0 (one-time exception, typed_payload.go).
 	Inputs *EvaluationInputs
 	// Coverage, when set, produces the package's control coverage summary
 	// (coverage.json and coverage.txt) once its kind and content are
@@ -488,7 +488,11 @@ func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 	}
 	var parts []*oscalPart
 	for _, m := range members {
-		set, err := memberContent(*m, req.TrustedRoot)
+		baseline, err := memberBaseline(req.Capture, rc, m)
+		if err != nil {
+			return nil, "", err
+		}
+		set, err := memberContent(*m, baseline, req.TrustedRoot)
 		if err != nil {
 			return nil, "", err
 		}
@@ -503,6 +507,39 @@ func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 		parts = append(parts, &oscalPart{prefix: prefix, root: m.Root, set: set, member: m, capture: sub, mapping: prefix + set.Definitions[0]})
 	}
 	return parts, req.TrustedRoot, nil
+}
+
+// memberBaseline is the named baseline that a member's part is exported
+// for: the one baseline that the contributions applied from the member,
+// and their subjects, record (targeting contract 2, Kyverno capture
+// payload 4). A member from which nothing was applied (the desired bundle
+// alone) uses the baseline that the run's profile selected with it. Each
+// part converts one baseline, so contributions of one member with
+// different baselines are refused.
+func memberBaseline(c CaptureV2, rc *RunContent, m *ContentMember) (string, error) {
+	names := map[string]bool{}
+	for _, k := range c.Contributions {
+		if k.BundleName == m.Ref.Name && k.BundleDigest == m.Ref.Digest {
+			names[k.Baseline] = true
+		}
+	}
+	for _, s := range c.Subjects {
+		if s.BundleName == m.Ref.Name && s.BundleDigest == m.Ref.Digest {
+			names[s.Baseline] = true
+		}
+	}
+	switch {
+	case len(names) > 1:
+		return "", contentFailure(ReasonContentIncompatible, "the contributions applied from %s@%s record the baselines %q: one package converts one baseline", m.Ref.Name, m.Ref.Digest, slices.Sorted(maps.Keys(names)))
+	case len(names) == 1:
+		for name := range names {
+			return name, nil
+		}
+	}
+	if !m.Applied && rc.Desired != nil && rc.Desired.Name == m.Ref.Name && rc.Desired.Digest == m.Ref.Digest {
+		return rc.DesiredBaseline, nil
+	}
+	return "", nil
 }
 
 // writeOSCAL writes the plan, results, and SSP plus the content they
@@ -1125,6 +1162,12 @@ func coverageFor(root string, set assessment.ContentSet, c CaptureV2, frozen *bu
 			if !slices.Contains(cov.controls[m.ControlID][m.StatementID], m.Rationale) {
 				cov.controls[m.ControlID][m.StatementID] = append(cov.controls[m.ControlID][m.StatementID], m.Rationale)
 			}
+			if m.StatementID == "" {
+				// A mapping of the whole control (a named baseline's
+				// requirement-level Rule_Id).
+				ids = append(ids, m.ControlID)
+				continue
+			}
 			ids = append(ids, m.StatementID)
 		}
 		parts = append(parts, fmt.Sprintf("%s (%s): %s", p, strings.Join(ids, ", "), ms[0].Rationale))
@@ -1163,7 +1206,9 @@ func coverageFor(root string, set assessment.ContentSet, c CaptureV2, frozen *bu
 }
 
 // requirements renders one implemented requirement per mapped control, with
-// its statements and their partial-coverage rationales.
+// its statements and their partial-coverage rationales. A mapping of the
+// whole control (no statement) has its rationale in the requirement's
+// remarks only.
 func (c coverage) requirements(id func() string) []any {
 	var out []any
 	for _, ctl := range slices.Sorted(maps.Keys(c.controls)) {
@@ -1171,10 +1216,16 @@ func (c coverage) requirements(id func() string) []any {
 		var remarks []string
 		for _, st := range slices.Sorted(maps.Keys(c.controls[ctl])) {
 			r := strings.Join(c.controls[ctl][st], " ")
-			stmts = append(stmts, assessment.Object{"statement-id": st, "uuid": id(), "remarks": r})
+			if st != "" {
+				stmts = append(stmts, assessment.Object{"statement-id": st, "uuid": id(), "remarks": r})
+			}
 			remarks = append(remarks, r)
 		}
-		out = append(out, assessment.Object{"uuid": id(), "control-id": ctl, "statements": stmts, "remarks": strings.Join(remarks, " ")})
+		req := assessment.Object{"uuid": id(), "control-id": ctl, "remarks": strings.Join(remarks, " ")}
+		if len(stmts) > 0 {
+			req["statements"] = stmts
+		}
+		out = append(out, req)
 	}
 	return out
 }
@@ -1184,8 +1235,9 @@ func (c coverage) requirements(id func() string) []any {
 // which only some catalogs use). A control whose mapping names one
 // statement part gets that part (for example cm-6_smt.b), so a finding
 // never names more of a control than was assessed. A control mapped to
-// several statements gets its statement part in the catalog (the part
-// named "statement"). A target that names no mapped control, or a control
+// several statements, or as a whole (a named baseline's requirement-level
+// mapping), gets its statement part in the catalog (the part named
+// "statement"). A target that names no mapped control, or a control
 // without a statement part, is an error rather than a dangling target.
 func retargetFindings(findings *[]oscal.Finding, cov coverage) error {
 	if findings == nil {
@@ -1198,7 +1250,7 @@ func retargetFindings(findings *[]oscal.Finding, cov coverage) error {
 		switch {
 		case !ok || len(stmts) == 0:
 			return fmt.Errorf("finding target %q names no mapped control", tgt.TargetId)
-		case len(stmts) == 1:
+		case len(stmts) == 1 && stmts[""] == nil:
 			for st := range stmts {
 				tgt.TargetId = st
 			}
@@ -1212,14 +1264,16 @@ func retargetFindings(findings *[]oscal.Finding, cov coverage) error {
 }
 
 // sameBaseline checks that every part of a package uses one baseline: the
-// same catalog and profile paths in their content and the same C2P
-// framework. The merged plan, results and generated context then name one
-// control source and import one profile, and never attribute a control of
-// one catalog to another catalog because its identifier is the same.
+// same catalog and profile paths in their content (for a named baseline,
+// the same name, resolved catalog and source profile bytes) and the same
+// C2P framework. The merged plan, results and generated context then name
+// one control source and import one profile, and never attribute a
+// control of one catalog to another catalog because its identifier is the
+// same.
 func sameBaseline(parts []*oscalPart) error {
 	first := parts[0]
 	for _, p := range parts[1:] {
-		if p.set.Catalog != first.set.Catalog || p.set.Profile != first.set.Profile || p.cov.framework != first.cov.framework {
+		if p.set.Identity() != first.set.Identity() || p.cov.framework != first.cov.framework {
 			return contentFailure(ReasonContentIncompatible, "the run's content set uses more than one baseline (%s: %s, %s, framework %q; %s: %s, %s, framework %q): one package converts one baseline",
 				first.label(), first.set.Catalog, first.set.Profile, first.cov.framework, p.label(), p.set.Catalog, p.set.Profile, p.cov.framework)
 		}

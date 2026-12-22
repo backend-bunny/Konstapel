@@ -546,6 +546,16 @@ func resolveSource(from, source string, r *Record) (target, error) {
 	return target{}, nil
 }
 
+// SourceApplies reports whether a control implementation with source in
+// the component definition at the closure path definition applies to the
+// baseline of r: its source is the baseline profile or a source catalog of
+// the baseline closure (ValidateMappings). An export converts only these
+// control implementations of a baseline.
+func (r *Record) SourceApplies(definition, source string) (bool, error) {
+	tg, err := resolveSource(definition, source, r)
+	return tg.ok, err
+}
+
 // validateImplementation checks one control implementation against one
 // baseline and returns its mappings.
 func validateImplementation(at string, b MappedBaseline, tg target, ci int, comp component, impl implementation, d *definition, fail func(string, ...any)) []Mapping {

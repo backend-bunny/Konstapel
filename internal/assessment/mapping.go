@@ -234,6 +234,51 @@ type ContentSet struct {
 	// a generated system context imports it. Both are required: no
 	// framework, catalog or profile is assumed.
 	Catalog, Profile string
+	// Named is set for one named baseline of format v2 content. Catalog is
+	// then the baseline's build-resolved catalog (every control of it is in
+	// the baseline) and Profile its source profile, which is identified,
+	// not applied again; Definitions are the baseline's mapping documents.
+	// The mappings are the ones the baseline verifier validated
+	// (internal/bundle/baselinecheck), not the format v1 rules of
+	// ValidateDefinition. Nil for the vendored set and format v1 content.
+	Named *NamedBaseline
+}
+
+// NamedBaseline is the named baseline of a content set of format v2
+// content (enable-independent-bundle-authoring task 4.3).
+type NamedBaseline struct {
+	// Name is the baseline name. It is the C2P framework of the
+	// conversion: the framework comes from the validated baseline, never
+	// from a provider or plugin selection.
+	Name string
+	// CatalogSHA256 and ProfileSHA256 are the sha256 of the resolved
+	// catalog and of the source profile. With Name they identify the
+	// baseline across content roots (two bundles can carry the same
+	// paths with other bytes).
+	CatalogSHA256, ProfileSHA256 string
+	// Mappings are the verified mappings of the baseline. Their Definition
+	// is root-relative, and StatementID is empty for a mapping of the
+	// whole control. MappingsOf sets ControlStatement (from the resolved
+	// catalog) and Framework (Name).
+	Mappings []Mapping
+	// Applies reports whether the control implementation with source in
+	// the component definition at the root-relative path definition
+	// applies to the baseline. Only those implementations are converted.
+	Applies func(definition, source string) (bool, error)
+	// SchemaRoot holds the controller's trusted OSCAL schemas
+	// (content/schemas/oscal-<version>.json). Format v2 content does not
+	// carry OSCAL schemas; its documents are validated against these.
+	SchemaRoot string
+}
+
+// Identity identifies the baseline of a content set: for a named baseline
+// its name and the digests of its resolved catalog and source profile, and
+// for other sets the catalog and profile paths of their fixed closure.
+func (s ContentSet) Identity() string {
+	if n := s.Named; n != nil {
+		return "named\x00" + n.Name + "\x00" + n.CatalogSHA256 + "\x00" + n.ProfileSHA256
+	}
+	return "closure\x00" + s.Catalog + "\x00" + s.Profile
 }
 
 // ProviderName is the set's validation provider: Provider, or ProviderID.
@@ -252,8 +297,14 @@ var Shipped = ContentSet{Definitions: ComponentDefinitions, Policies: ShippedPol
 // one definition, so composing them never duplicates a check.
 func Mappings(root string) (map[string][]Mapping, error) { return MappingsOf(root, Shipped) }
 
-// MappingsOf is Mappings for the content set of any content tree.
+// MappingsOf is Mappings for the content set of any content tree. For a
+// named baseline they are its verified mappings (NamedBaseline.Mappings)
+// with the statement parts of its resolved catalog and the baseline name
+// as their framework.
 func MappingsOf(root string, set ContentSet) (map[string][]Mapping, error) {
+	if set.Named != nil {
+		return namedMappings(root, set)
+	}
 	b, err := loadBaseline(root, set)
 	if err != nil {
 		return nil, err

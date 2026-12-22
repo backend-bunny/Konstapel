@@ -352,10 +352,8 @@ func setupAttachments(mgr manager.Manager, baselines BaselineSource, storage *At
 // (coverage.ReadBaseline): the image's vendored content tree for its own
 // digest (its Moderate profile), and a frozen copy of verified OCI content
 // otherwise (the bundle's declared baseline profile, or for format v2
-// content the selected named baseline's resolved catalog). The controller
-// cannot freeze format v2 content until its frozen format exists (task 4.3
-// of enable-independent-bundle-authoring), so until then such associations
-// stay pending. Documents are checked
+// content the selected named baseline's resolved catalog, from a
+// frozenVersion 2 copy). Documents are checked
 // against the controller's own OSCAL schemas. Content that does not resolve
 // keeps associations pending. Bundle content is immutable per digest, so
 // results are cached (bounded).

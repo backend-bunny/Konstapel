@@ -165,7 +165,7 @@ func TestResolveReportingOnlySelection(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Root != dir || got[0].Applied {
 		t.Fatalf("%+v %v", got, err)
 	}
-	set, err := memberContent(*got[0], repo(t))
+	set, err := memberContent(*got[0], "", repo(t))
 	if err != nil || len(set.Definitions) == 0 {
 		t.Fatalf("%+v %v", set, err)
 	}
@@ -241,7 +241,7 @@ func TestPackageContentReplaysAfterEviction(t *testing.T) {
 	if d.PackageKind != publication.KindAssessment {
 		t.Fatalf("%s %+v", d.PackageKind, d.Diagnostic)
 	}
-	want, err := FrozenContentSet(f)
+	want, err := FrozenContentSet(f, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func TestPackageContentReplaysAfterEviction(t *testing.T) {
 	if m.Root != filepath.Join(req.Out, publication.ContentPath(f.Identity.Digests.OCI)) || m.Vendored || !reflect.DeepEqual(m.Frozen.Identity, f.Identity) {
 		t.Fatalf("replay member %+v", m)
 	}
-	if got, err := memberContent(*m, repo(t)); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := memberContent(*m, "", repo(t)); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("replay content %+v %v", got, err)
 	}
 	retained, err := doc.V2()

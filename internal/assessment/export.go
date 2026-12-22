@@ -46,12 +46,14 @@ func InputFrom(root string, defs, rules []string) (*actions.InputContext, *oscal
 // is the one Framework_Short_Name of the assessed control implementations
 // (Framework); the plan's control source links to the set's catalog.
 func InputFromSet(root string, set ContentSet, rules []string) (*actions.InputContext, *oscal.AssessmentPlan, error) {
+	if set.Named != nil {
+		return namedInput(root, set, rules)
+	}
 	b, err := loadBaseline(root, set)
 	if err != nil {
 		return nil, nil, err
 	}
-	var merged *oscal.ComponentDefinition
-	byKey := map[string]int{}
+	var defs []indexedDefinition
 	for i, rel := range set.Definitions {
 		def, _, err := validateDefinition(root, rel, set.Policies, b, set.ProviderName())
 		if err != nil {
@@ -62,6 +64,32 @@ func InputFromSet(root string, set ContentSet, rules []string) (*actions.InputCo
 				continue
 			}
 		}
+		defs = append(defs, indexedDefinition{i, def})
+	}
+	merged, err := mergeDefinitions(defs)
+	if err != nil {
+		return nil, nil, err
+	}
+	return c2pInput(*merged, set.ProviderName(), set.Catalog)
+}
+
+// indexedDefinition is a component definition with its index in the
+// content set's Definitions.
+type indexedDefinition struct {
+	index int
+	def   *oscal.ComponentDefinition
+}
+
+// mergeDefinitions merges scoped component definitions into one.
+// Components with the same type and title in different definitions are
+// merged into one, so C2P attaches each check's subjects once; rule-set
+// identifiers of later definitions (index > 0) are suffixed so they stay
+// distinct.
+func mergeDefinitions(defs []indexedDefinition) (*oscal.ComponentDefinition, error) {
+	var merged *oscal.ComponentDefinition
+	byKey := map[string]int{}
+	for _, d := range defs {
+		i, def := d.index, d.def
 		if merged == nil {
 			copied := *def
 			copied.Components = &[]oscal.DefinedComponent{}
@@ -104,9 +132,9 @@ func InputFromSet(root string, set ContentSet, rules []string) (*actions.InputCo
 		}
 	}
 	if merged == nil {
-		return nil, nil, fmt.Errorf("no component definitions")
+		return nil, fmt.Errorf("no component definitions")
 	}
-	return c2pInput(*merged, set.ProviderName(), set.Catalog)
+	return merged, nil
 }
 
 // Framework returns the C2P framework of control implementations: the

@@ -77,11 +77,11 @@ func TestOCIRunReplaysFromPackageAfterEviction(t *testing.T) {
 		!reflect.DeepEqual(m.Frozen.Identity, f.Identity) {
 		t.Fatalf("replay member %+v", m)
 	}
-	want, err := collector.FrozenContentSet(f)
+	want, err := collector.FrozenContentSet(f, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := collector.FrozenContentSet(m.Frozen); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := collector.FrozenContentSet(m.Frozen, ""); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
@@ -142,7 +142,7 @@ func TestOCIRunConvertsAndReExportsFromPackageAfterEviction(t *testing.T) {
 	if err != nil || len(members) != 1 {
 		t.Fatalf("%+v %v", members, err)
 	}
-	set, err := collector.FrozenContentSet(members[0].Frozen)
+	set, err := collector.FrozenContentSet(members[0].Frozen, "")
 	if err != nil {
 		t.Fatal(err)
 	}
