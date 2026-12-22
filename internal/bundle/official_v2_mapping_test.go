@@ -3,9 +3,9 @@ package bundle
 import (
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -19,6 +19,24 @@ import (
 // the remarks that explain the copy) set aside, the two documents are equal.
 // The vendored file stays byte-unchanged (content/SHA256SUMS).
 func TestPrivilegedV2MappingIsTheVendoredMapping(t *testing.T) {
+	assertFrameworkFreeCopy(t, "content/component-definition.json", "content/privileged-containers/component-definition.json")
+}
+
+// The named baseline of the built-in vendored content (6.1) maps the Linux
+// hardening checks with content/linux-hardening/named/component-definition.json,
+// a copy of content/linux-hardening/component-definition.json without the
+// Framework_Short_Name property, under the same rules: apart from that
+// property, the catalog source made relative to the copy's directory and
+// the document identity, the two documents are equal. The original stays
+// byte-unchanged because the released hardening 0.1.0 ships it.
+func TestHardeningNamedMappingIsTheVendoredMapping(t *testing.T) {
+	assertFrameworkFreeCopy(t, "content/linux-hardening/component-definition.json", "content/linux-hardening/named/component-definition.json")
+}
+
+// assertFrameworkFreeCopy checks that the component definition at copyPath
+// is the one at origPath without its Framework_Short_Name properties.
+func assertFrameworkFreeCopy(t *testing.T, origPath, copyPath string) {
+	t.Helper()
 	read := func(p string) map[string]any {
 		t.Helper()
 		raw, err := os.ReadFile(filepath.Join("../..", p))
@@ -37,8 +55,9 @@ func TestPrivilegedV2MappingIsTheVendoredMapping(t *testing.T) {
 		}
 		return doc
 	}
-	vendored, copied := read("content/component-definition.json"), read("content/privileged-containers/component-definition.json")
+	vendored, copied := read(origPath), read(copyPath)
 	removed := 0
+	doc := ""
 	var normalize func(v any) any
 	normalize = func(v any) any {
 		switch x := v.(type) {
@@ -59,7 +78,8 @@ func TestPrivilegedV2MappingIsTheVendoredMapping(t *testing.T) {
 				}
 			}
 			if s, ok := x["source"].(string); ok {
-				x["source"] = strings.TrimPrefix(s, "../")
+				// The source, resolved against the document's directory.
+				x["source"] = path.Join(path.Dir(doc), s)
 			}
 			for k, e := range x {
 				x[k] = normalize(e)
@@ -71,18 +91,20 @@ func TestPrivilegedV2MappingIsTheVendoredMapping(t *testing.T) {
 		}
 		return v
 	}
+	doc = origPath
 	normalize(vendored)
 	if removed == 0 {
-		t.Fatal("the vendored component definition has no Framework_Short_Name property to remove")
+		t.Fatalf("%s has no Framework_Short_Name property to remove", origPath)
 	}
 	before := removed
+	doc = copyPath
 	normalize(copied)
 	if removed != before {
-		t.Error("the format v2 copy still carries a Framework_Short_Name property")
+		t.Errorf("%s still carries a Framework_Short_Name property", copyPath)
 	}
 	if !reflect.DeepEqual(vendored, copied) {
 		a, _ := json.MarshalIndent(vendored, "", " ")
 		b, _ := json.MarshalIndent(copied, "", " ")
-		t.Fatalf("the format v2 copy changes the vendored mapping\nvendored %s\ncopy     %s", a, b)
+		t.Fatalf("%s changes the mapping of %s\nvendored %s\ncopy     %s", copyPath, origPath, a, b)
 	}
 }
