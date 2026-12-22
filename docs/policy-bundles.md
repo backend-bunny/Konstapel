@@ -22,7 +22,7 @@ The controller resolves the bundle centrally and verifies it before use.
 > sources are off by default (see [charts](charts.md)). Assessment runs export
 > from the frozen content of the bundles that their policies were applied from.
 > The runs also record the desired bundle and any difference.
->
+
 > A reproducible end-to-end example is the
 > [Audit walkthrough](integration/bundle-audit-walkthrough.md). The
 > `add-policy-bundle-distribution` OpenSpec change tracks the remaining work.

@@ -713,13 +713,6 @@
   },
   {
    "file": "docs/policy-bundles.md",
-   "rule": "paragraph-long",
-   "line_starts_with": "> **Status.** Two official bundles are released, signed and verifiable",
-   "count": 1,
-   "reason": "prose-docs/policy-bundles.md-92"
-  },
-  {
-   "file": "docs/policy-bundles.md",
    "rule": "synonym-rotation",
    "line_starts_with": "- The packaged checksums verify and agree with `content/SHA256SUMS`.",
    "count": 1,
