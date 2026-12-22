@@ -51,6 +51,13 @@ type ReportingOptions struct {
 	// role "test"), for example reporting fixtures; nil packages one
 	// placeholder fixture per check that nothing runs.
 	Fixtures map[string][]byte
+	// V2 builds format v2 content with the one named baseline
+	// OfficialBaseline (the repository's NIST SP 800-53 Rev 5 Moderate
+	// profile, its resolved catalog and resolution record) that maps every
+	// check like the format v1 content. The component definition is the
+	// format v2 copy without Framework_Short_Name, and no OSCAL schema is
+	// packaged.
+	V2 bool
 }
 
 // ReportingDefinition is a valid check definition document.
@@ -83,15 +90,21 @@ func Reporting(repo string, o ReportingOptions) (*bundle.Archive, error) {
 	read := func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(repo, filepath.FromSlash(p))) }
 	src := fstest.MapFS{}
 	add := func(p string, b []byte) { src[p] = &fstest.MapFile{Data: b} }
-	for _, p := range []string{catalogPath, profilePath, "content/schemas/oscal-1.1.3.json", "content/schemas/oscal-1.2.3.json",
-		"content/upstream/nist/LICENSE.md", "LICENSE"} {
+	sources := []string{catalogPath, profilePath, "content/schemas/oscal-1.1.3.json", "content/schemas/oscal-1.2.3.json",
+		"content/upstream/nist/LICENSE.md", "LICENSE"}
+	mapping, cdPath := "content/component-definition.json", "content/component-definition.json"
+	if o.V2 {
+		sources = []string{catalogPath, profilePath, v2ResolvedCatalog, v2Resolution, "content/upstream/nist/LICENSE.md", "LICENSE"}
+		mapping, cdPath = v2Mapping, "content/oscal/checks/component-definition.json"
+	}
+	for _, p := range sources {
 		b, err := read(p)
 		if err != nil {
 			return nil, err
 		}
 		add(p, b)
 	}
-	cd, err := read("content/component-definition.json")
+	cd, err := read(mapping)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +121,7 @@ func Reporting(repo string, o ReportingOptions) (*bundle.Archive, error) {
 			return nil, err
 		}
 	}
-	add("content/component-definition.json", []byte(doc))
+	add(mapping, []byte(doc))
 	add("content/provenance.json", []byte(`{
   "checkDefinitions": "authored test content; no upstream policy",
   "nistRepository": "https://github.com/usnistgov/oscal-content",
@@ -135,6 +148,25 @@ func Reporting(repo string, o ReportingOptions) (*bundle.Archive, error) {
 			{From: "content/upstream/nist/LICENSE.md", To: "content/upstream/nist/LICENSE.md", Role: bundle.RoleLicense},
 			{From: "LICENSE", To: "LICENSE", Role: bundle.RoleLicense},
 		},
+	}
+	if o.V2 {
+		v2Catalog, v2Profile := "content/oscal/"+strings.TrimPrefix(catalogPath, "content/"), "content/oscal/"+strings.TrimPrefix(profilePath, "content/")
+		def.Format = bundle.FormatV2
+		def.OSCAL = []bundle.OSCALDocument{{Path: cdPath, Version: "1.1.3"}, {Path: v2Catalog, Version: "1.2.3"},
+			{Path: v2Profile, Version: "1.2.3"}, {Path: v2ResolvedCatalog, Version: "1.2.3"}}
+		def.Baselines = []bundle.Baseline{{Name: OfficialBaseline, Profile: v2Profile, Catalog: v2ResolvedCatalog, Resolution: v2Resolution,
+			Mappings: []string{cdPath}}}
+		def.Include = []bundle.Include{
+			{From: mapping, To: cdPath, Role: bundle.RoleComponentDefinition},
+			{From: "content/provenance.json", To: "content/provenance.json", Role: bundle.RoleProvenance},
+			{Generate: bundle.GenerateSHA256Sums, To: "content/SHA256SUMS", Role: bundle.RoleChecksums},
+			{From: catalogPath, To: v2Catalog, Role: bundle.RoleCatalog},
+			{From: profilePath, To: v2Profile, Role: bundle.RoleProfile},
+			{From: v2ResolvedCatalog, To: v2ResolvedCatalog, Role: bundle.RoleResolvedCatalog},
+			{From: v2Resolution, To: v2Resolution, Role: bundle.RoleResolution},
+			{From: "content/upstream/nist/LICENSE.md", To: "content/upstream/nist/LICENSE.md", Role: bundle.RoleLicense},
+			{From: "LICENSE", To: "LICENSE", Role: bundle.RoleLicense},
+		}
 	}
 	for _, c := range o.Checks {
 		body := c.Definition

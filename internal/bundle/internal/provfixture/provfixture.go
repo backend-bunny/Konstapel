@@ -1,7 +1,9 @@
 // Package provfixture loads the checked-in Cosign provenance fixtures
 // (internal/bundle/verify/testdata/provenance, see its README.md) for tests
 // of packages layered on the verifier: the real official bundle signed and
-// attested with an organization key. Only tests import it.
+// attested with an organization key. LoadV2 is the same for the official
+// format v2 candidate with its named baseline, signed in memory. Only tests
+// import it.
 package provfixture
 
 import (
