@@ -213,6 +213,11 @@ func newHMEnv(t *testing.T, from string) *hmEnv {
 func hmProfile(name string, pin v1alpha1.BundleReference, checks []string) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("uid-" + name), Generation: 1},
 		Spec: v1alpha1.ComplianceProfileSpec{Bundle: pin}}
+	if pin.Name == content.Name {
+		// The vendored content declares its named baseline: a profile of
+		// it selects that baseline.
+		p.Spec.Baseline = vendoredBaseline
+	}
 	for _, c := range checks {
 		p.Spec.Policies = append(p.Spec.Policies, v1alpha1.ProfilePolicy{Name: c})
 	}

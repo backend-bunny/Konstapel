@@ -51,18 +51,14 @@ type supportEnv struct {
 
 func newSupportEnv(t *testing.T, e *runEnv) *supportEnv {
 	t.Helper()
-	root, _ := filepath.Abs("../..")
-	raw, err := os.ReadFile(filepath.Join(root, assessment.NIST+"NIST_SP-800-53_rev5_catalog.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := sha256.Sum256(raw)
 	st := attfake.New(func() time.Time { return e.now })
 	e.rr.Attachments = &AttachmentStorage{Cluster: supportCluster, Stores: oneStore{st}}
 	// The deployed readers enforce document read (this build); tests of
 	// the reader check replace it.
 	e.rr.Runtime.ProtectedReaders = NoProtectedReaders
-	return &supportEnv{runEnv: e, store: st, catalog: "sha256:" + hex.EncodeToString(h[:])}
+	// The run's profile selects the vendored named baseline: documents
+	// associate with its resolved catalog.
+	return &supportEnv{runEnv: e, store: st, catalog: catalogDigest(t)}
 }
 
 type attOpt func(*v1alpha1.EvidenceAttachment)

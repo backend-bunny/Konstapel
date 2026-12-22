@@ -135,7 +135,7 @@ func TestBundlesDisabledConstructsNothing(t *testing.T) {
 				t.Fatalf("content %T", got)
 			}
 			if !tc.router {
-				if _, ok := got.(targeting.LocalContent); !ok || !reflect.DeepEqual(got, targeting.ContentSource(content)) {
+				if !isVendoredContent(t, got) {
 					t.Fatal("content was replaced")
 				}
 				return
@@ -307,9 +307,32 @@ func TestTargetingReconcilersValidateParameters(t *testing.T) {
 			t.Fatalf("%s: content without a contract checked: %v", name, err)
 		}
 	}
-	if !reflect.DeepEqual(br.Content, targeting.ContentSource(content)) || !reflect.DeepEqual(pr.Content, targeting.ContentSource(content)) {
+	if !isVendoredContent(t, br.Content) || !isVendoredContent(t, pr.Content) {
 		t.Fatal("reconcilers do not share the content source")
 	}
+}
+
+// isVendoredContent reports whether src is the test's vendored content
+// source itself. reflect.DeepEqual cannot compare LocalContent, whose
+// Baselines reader is a func: the fields are compared, the reader by its
+// code and by the baselines it serves for the vendored digest.
+func isVendoredContent(t *testing.T, src targeting.ContentSource) bool {
+	t.Helper()
+	got, ok := src.(targeting.LocalContent)
+	if !ok || got.Root != content.Root || got.Name != content.Name || !reflect.DeepEqual(got.Policies, content.Policies) ||
+		reflect.ValueOf(got.Scope).Pointer() != reflect.ValueOf(content.Scope).Pointer() ||
+		(got.Baselines == nil) != (content.Baselines == nil) || reflect.ValueOf(got.Baselines).Pointer() != reflect.ValueOf(content.Baselines).Pointer() {
+		return false
+	}
+	if content.Baselines == nil {
+		return true
+	}
+	want, err := content.Baselines(vendoredDigest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := got.Baselines(vendoredDigest(t))
+	return err == nil && len(want) == 1 && reflect.DeepEqual(served, want)
 }
 
 // confirming adds an adoption guard to the vendored content.
