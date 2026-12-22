@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -139,22 +139,48 @@ func TestFormatV2Refusals(t *testing.T) {
 	}
 }
 
-// Assessments freeze only format v1 content until frozenVersion 2 (task
-// 4.3): freezing v2 content is Incompatible and writes nothing.
-func TestFreezeRefusesFormatV2(t *testing.T) {
+// Assessments freeze format v2 content as frozenVersion 2 (task 4.3 of
+// enable-independent-bundle-authoring): the copy holds the named baselines
+// with their closure and the parameter schemas, and reads back verified.
+// Format v1 content stays frozenVersion 1.
+func TestFreezeFormatV2(t *testing.T) {
 	t.Parallel()
 	w := v2World(t)
-	a := v2Archive(t, bundletest.V2Options{})
+	a := v2Archive(t, bundletest.V2Options{TeamSchema: true})
 	if _, err := w.cache.Put(context.Background(), a.Manifest, a.Layer); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "frozen")
-	_, err := w.oci.Freeze(context.Background(), refOf(a), dir)
-	wantClass(t, err, targeting.ContentErrorIncompatible)
-	noLeases(t, w.cache)
-	if _, statErr := os.Lstat(dir); !errors.Is(statErr, fs.ErrNotExist) {
-		t.Fatalf("freeze left %s: %v", dir, statErr)
+	f, err := w.oci.Freeze(context.Background(), refOf(a), dir)
+	if err != nil {
+		t.Fatal(err)
 	}
+	noLeases(t, w.cache)
+	if f.Identity.FrozenVersion != bundle.FrozenVersionV2 || f.Descriptor.Format != bundle.FormatV2 {
+		t.Fatalf("frozen v2 content: frozenVersion %d, format %s", f.Identity.FrozenVersion, f.Descriptor.Format)
+	}
+	again, err := bundle.ReadFrozen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(again.Identity, f.Identity) {
+		t.Fatalf("read back %+v, froze %+v", again.Identity, f.Identity)
+	}
+	for _, b := range f.Descriptor.Baselines {
+		for _, p := range append([]string{b.Profile, b.Catalog, b.Resolution}, b.Mappings...) {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(p))); err != nil {
+				t.Errorf("baseline %s: the frozen copy lacks %s: %v", b.Name, p, err)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "content/schemas/team.json")); err != nil {
+		t.Errorf("the frozen copy lacks the parameter schema: %v", err)
+	}
+	// A second freeze into the same directory is refused, never replaced.
+	if _, err := w.oci.Freeze(context.Background(), refOf(a), dir); err == nil {
+		t.Fatal("an existing frozen copy was replaced")
+	}
+	noLeases(t, w.cache)
 }
 
 // Effective parameters (task 3.3) through the real content source, the

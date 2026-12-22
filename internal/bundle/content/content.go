@@ -191,14 +191,16 @@ func (o *OCIContent) Freeze(ctx context.Context, ref v1alpha1.BundleReference, d
 		return nil, unavailable("the cached layer is not intact", err)
 	}
 	d := entry.Descriptor
-	if d.Format != bundle.FormatV1 {
-		// A frozen copy of format v2 content needs frozenVersion 2 with its
-		// baseline closure (enable-independent-bundle-authoring task 4.3).
-		return nil, contentError(targeting.ContentErrorIncompatible, nil,
-			fmt.Sprintf("%s@%s: this controller cannot assess format %s content yet; only targeting reads it", ref.Name, ref.Digest, d.Format))
+	// Format v2 content is frozenVersion 2: the copy holds its named
+	// baselines with their closure and its parameter schemas, and
+	// bundle.WriteFrozen verifies them again (task 4.3 of
+	// enable-independent-bundle-authoring).
+	version, err := bundle.FrozenVersionOf(d.Format)
+	if err != nil {
+		return nil, contentError(targeting.ContentErrorIncompatible, nil, fmt.Sprintf("%s@%s: %v", ref.Name, ref.Digest, err))
 	}
 	id := bundle.FrozenIdentity{
-		FrozenVersion: bundle.FrozenVersion, Name: d.Name, Version: d.Version, Source: d.Source,
+		FrozenVersion: version, Name: d.Name, Version: d.Version, Source: d.Source,
 		Digests:       bundle.Digests{Revision: d.Source.Revision, Content: d.ContentDigest(), Archive: entry.LayerDigest, OCI: entry.Digest},
 		Compatibility: h.Compatibility, Receipt: h.Receipt,
 	}

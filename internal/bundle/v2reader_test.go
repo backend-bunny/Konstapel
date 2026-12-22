@@ -45,8 +45,12 @@ func TestCheckManifestFormat(t *testing.T) {
 	}
 }
 
-// frozenVersion 1 holds format v1 content only; a frozen copy of v2
-// content (task 4.3) is refused and nothing is written.
+// frozenVersion 1 holds format v1 content only: a frozen copy of v2
+// content under frozenVersion 1 is refused and nothing is written. A
+// frozenVersion 2 copy (task 4.3) verifies its baseline closure, so without
+// the baseline verifier linked (this test binary does not link
+// internal/bundle/baselinecheck) it fails closed. The accepted case is
+// tested in internal/bundle/baselinecheck (frozen_test.go).
 func TestFrozenRefusesFormatV2(t *testing.T) {
 	a, err := bundletest.V2(bundletest.V2Options{})
 	if err != nil {
@@ -57,11 +61,27 @@ func TestFrozenRefusesFormatV2(t *testing.T) {
 		FrozenVersion: bundle.FrozenVersion, Name: d.Name, Version: d.Version, Source: d.Source,
 		Digests: bundle.Digests{Revision: d.Source.Revision, Content: d.ContentDigest(), Archive: a.LayerDigest, OCI: a.ManifestDigest},
 	}
-	dir := filepath.Join(t.TempDir(), "frozen")
-	if _, err := bundle.WriteFrozen(dir, a.Manifest, a.Layer, id); err == nil || !strings.Contains(err.Error(), "holds only format") {
-		t.Fatalf("got %v", err)
+	for version, want := range map[int]string{
+		bundle.FrozenVersion:   "frozenVersion 1 holds only format konstapel.policy.bundle/v1 content",
+		bundle.FrozenVersionV2: "needs the baseline verifier",
+		3:                      "frozenVersion 3 is not supported: this build reads frozenVersion 1 and 2",
+	} {
+		id.FrozenVersion = version
+		dir := filepath.Join(t.TempDir(), "frozen")
+		if _, err := bundle.WriteFrozen(dir, a.Manifest, a.Layer, id); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("frozenVersion %d: got %v, want %q", version, err, want)
+		}
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("WriteFrozen left %s: %v", dir, err)
+		}
 	}
-	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("WriteFrozen left %s: %v", dir, err)
+	if v, err := bundle.FrozenVersionOf(bundle.FormatV2); err != nil || v != bundle.FrozenVersionV2 {
+		t.Fatalf("FrozenVersionOf(v2) = %d, %v", v, err)
+	}
+	if v, err := bundle.FrozenVersionOf(bundle.FormatV1); err != nil || v != bundle.FrozenVersion {
+		t.Fatalf("FrozenVersionOf(v1) = %d, %v", v, err)
+	}
+	if _, err := bundle.FrozenVersionOf("konstapel.policy.bundle/v3"); err == nil {
+		t.Fatal("FrozenVersionOf accepted an unknown format")
 	}
 }
