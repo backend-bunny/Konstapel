@@ -52,7 +52,7 @@ func rollout(t *testing.T, u *upgradeWorld, next v1alpha1.BundleReference, deliv
 	rc.ready.Store(&ready)
 	p := &v1alpha1.ComplianceProfile{}
 	rc.must(rc.c.Get(context.Background(), client.ObjectKey{Name: "org"}, p))
-	p.Spec.Bundle = next
+	p.Spec.Bundle, p.Spec.Baseline = next, stack.BaselineFor(next)
 	p.Generation++
 	rc.must(rc.c.Update(context.Background(), p))
 	rc.ref = ref(u.a)
@@ -459,7 +459,7 @@ func TestRunVendoredAppliedContent(t *testing.T) {
 		rc.deliver()
 		p := &v1alpha1.ComplianceProfile{}
 		rc.must(rc.c.Get(context.Background(), client.ObjectKey{Name: "org"}, p))
-		p.Spec.Bundle = w.ref()
+		p.Spec.Bundle, p.Spec.Baseline = w.ref(), stack.BaselineFor(w.ref())
 		p.Generation++
 		rc.must(rc.c.Update(context.Background(), p))
 		run := rc.start()

@@ -293,7 +293,7 @@ func (cl *cluster) editBundle(r v1alpha1.BundleReference) {
 	if err := cl.c.Get(context.Background(), client.ObjectKey{Name: "org"}, p); err != nil {
 		cl.t.Fatal(err)
 	}
-	p.Spec.Bundle = r
+	p.Spec.Bundle, p.Spec.Baseline = r, stack.BaselineFor(r)
 	p.Generation++
 	if err := cl.c.Update(context.Background(), p); err != nil {
 		cl.t.Fatal(err)

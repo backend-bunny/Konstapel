@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -52,7 +53,7 @@ func renderBundle(t *testing.T) []renderedInstance {
 		policies = append(policies, v1alpha1.ProfilePolicy{Name: name})
 	}
 	profile := v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "linux-hardening", UID: "p-hardening", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: policies}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: vendored.BaselineName, Policies: policies}}
 	var bindings []v1alpha1.ComplianceBinding
 	for _, b := range bundleBindings {
 		sel := b.sel

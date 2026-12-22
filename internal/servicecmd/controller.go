@@ -15,12 +15,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 
-	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/bundle/stack"
 	"github.com/backend-bunny/Konstapel/internal/controller"
 	"github.com/backend-bunny/Konstapel/internal/observability"
 	"github.com/backend-bunny/Konstapel/internal/provider"
-	"github.com/backend-bunny/Konstapel/internal/targeting"
 	"github.com/backend-bunny/Konstapel/internal/usercmd"
 )
 
@@ -244,8 +243,7 @@ func runController(args []string, version string) error {
 	// Readiness fails from the termination signal on, while shutdown drains.
 	ctx := ctrl.SetupSignalHandler()
 	mgr, err := controller.NewManager(cfg, controller.Options{
-		Content: targeting.LocalContent{Root: *root, Name: VendoredBundle,
-			Policies: assessment.ShippedPolicies},
+		Content:                 content.Vendored(*root, VendoredBundle),
 		MetricsAddr:             *metrics,
 		MetricsTLS:              &controller.MetricsTLS{CertDir: *metricsCertDir, ServerName: *metricsServerName},
 		ProbeAddr:               *probes,

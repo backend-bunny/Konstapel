@@ -66,9 +66,11 @@ type Bundle struct {
 	// such content.
 	Provider string `json:"provider,omitempty"`
 	// Baselines are the named baselines of content that declares them
-	// (bundle format v2), each with the policies it maps. Empty for content
-	// without named baselines (format v1, LocalContent). SelectBaseline
-	// applies a profile's spec.baseline to them.
+	// (bundle format v2, and the vendored LocalContent whose reader
+	// verifies its named baseline), each with the policies it maps. Empty
+	// for content without named baselines (format v1, a historical
+	// vendored tree). SelectBaseline applies a profile's spec.baseline to
+	// them.
 	Baselines []BundleBaseline `json:"baselines,omitempty"`
 }
 

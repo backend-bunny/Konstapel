@@ -109,7 +109,7 @@ func newClusterOver(t *testing.T, w *stack.World, router *stack.Router, ref v1al
 	}
 	for _, o := range []client.Object{
 		&v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "org", UID: "uid-org", Generation: 1},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: policies}},
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: stack.BaselineFor(ref), Policies: policies}},
 		&v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: "org", UID: "uid-binding", Generation: 1},
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "org"}, Mode: v1alpha1.ModeAudit,
 				NamespaceSelector: &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "a"}}}},

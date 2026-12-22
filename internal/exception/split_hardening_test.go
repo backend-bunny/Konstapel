@@ -23,6 +23,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"os"
 	"slices"
 	"strconv"
@@ -39,7 +40,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
-	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -114,7 +114,7 @@ func buildPins() (*shPins, error) {
 		return nil, err
 	}
 	sum := sha256.Sum256(sums)
-	vendored := targeting.LocalContent{Root: "../../content", Name: "konstapel-vendored", Policies: assessment.ShippedPolicies}
+	vendored := bundlecontent.Vendored("../../content", "konstapel-vendored")
 	p.vendored = v1alpha1.BundleReference{Name: vendored.Name, Digest: "sha256:" + hex.EncodeToString(sum[:])}
 	vc, err := vendored.Content(context.Background(), p.vendored)
 	if err != nil {

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -338,6 +340,14 @@ func bundleProfile(name, bundleName, digest string) string {
 		"\nspec:\n  bundle: {name: " + bundleName + ", digest: " + digest + "}\n  policies:\n    - name: " + ociPolicy + "\n"
 }
 
+// vendoredProfile pins the vendored content with its named baseline, as
+// every profile that pins the vendored content must since task 6.1.
+func vendoredProfile(name, digest string) string {
+	return "apiVersion: compliance.erenius.io/v1alpha1\nkind: ComplianceProfile\nmetadata:\n  name: " + name +
+		"\nspec:\n  bundle: {name: konstapel-vendored, digest: " + digest + "}\n  baseline: " + vendored.BaselineName +
+		"\n  policies:\n    - name: " + ociPolicy + "\n"
+}
+
 func bundleBinding(name, profile, mode, env string) string {
 	return bindingWith(name, profile, mode, "{matchLabels: {env: "+env+"}}")
 }
@@ -359,7 +369,7 @@ func controllerVersion(t *testing.T) string {
 }
 
 func vendoredContent() targeting.LocalContent {
-	return targeting.LocalContent{Root: "../../content", Name: "konstapel-vendored", Policies: assessment.ShippedPolicies}
+	return bundlecontent.Vendored("../../content", "konstapel-vendored")
 }
 
 func (w *bundleWorld) open(s *Snapshot, cacheDir string) *BundleContent {
@@ -632,7 +642,7 @@ func TestBundleContentVendoredChecksumTree(t *testing.T) {
 	f.remove(pathBindings, "b-prod")
 	f.remove(pathProfiles, "shared")
 	w := &bundleWorld{t: t, api: f}
-	w.live(bundleProfile("vendored", "konstapel-vendored", vendoredDigest), "uid-vendored", 1)
+	w.live(vendoredProfile("vendored", vendoredDigest), "uid-vendored", 1)
 	w.live(bundleBinding("deny-prod", "vendored", "Deny", "production"), "uid-deny-prod", 1)
 	s, err := observe(t, f, nil)
 	mustComplete(t, s, err)
@@ -680,7 +690,7 @@ func TestBundleContentVendoredChecksumTree(t *testing.T) {
 	other.api.remove(pathBindings, "b-dev")
 	other.api.remove(pathBindings, "b-prod")
 	other.api.remove(pathProfiles, "shared")
-	other.live(bundleProfile("vendored", "konstapel-vendored", "sha256:"+strings.Repeat("9", 64)), "uid-vendored", 1)
+	other.live(vendoredProfile("vendored", "sha256:"+strings.Repeat("9", 64)), "uid-vendored", 1)
 	other.live(bundleBinding("deny-prod", "vendored", "Deny", "production"), "uid-deny-prod", 1)
 	os2, err := observe(t, other.api, nil)
 	mustComplete(t, os2, err)
@@ -692,7 +702,7 @@ func TestBundleContentVendoredChecksumTree(t *testing.T) {
 	// A corrupted copy of the tree: SHA256SUMS still hashes to the pin,
 	// one listed file does not match it.
 	root := corruptCopy(t, "../../content", assessment.SourcePolicy)
-	corrupt := targeting.LocalContent{Root: root, Name: "konstapel-vendored", Policies: assessment.ShippedPolicies}
+	corrupt := bundlecontent.Vendored(root, "konstapel-vendored")
 	bad, err := OpenContent(context.Background(), s, ContentOptions{Vendored: corrupt})
 	if err != nil {
 		t.Fatal(err)

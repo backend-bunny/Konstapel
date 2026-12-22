@@ -36,12 +36,13 @@ type BaselineSelection struct {
 // content. These rules hold during the 0.7.0 transition
 // (enable-independent-bundle-authoring):
 //
-//   - Content with named baselines (bundle.Baselines not empty, format v2)
-//     requires an explicit baseline that the content declares. Nothing is
-//     chosen for the profile: not a first-listed, a single or a NIST
-//     baseline.
-//   - Content without named baselines (format v1, LocalContent) refuses a
-//     baseline, and resolves a profile without one exactly as before.
+//   - Content with named baselines (bundle.Baselines not empty: format
+//     v2, and the vendored LocalContent since task 6.1) requires an
+//     explicit baseline that the content declares. Nothing is chosen for
+//     the profile: not a first-listed, a single or a NIST baseline.
+//   - Content without named baselines (format v1, a historical vendored
+//     tree) refuses a baseline, and resolves a profile without one exactly
+//     as before.
 //
 // Selecting a baseline never adds a target, a policy or an exception
 // eligibility: it only restricts the selectable policies (Unmapped). The

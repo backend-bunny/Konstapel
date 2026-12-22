@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	vendoredpkg "github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"os"
 	"path/filepath"
 	"slices"
@@ -453,8 +455,7 @@ func (s substituting) Content(_ context.Context, ref v1alpha1.BundleReference) (
 // resolved by exact name and digest, and a pin it does not serve leaves the
 // affected binding unresolved and the comparison incomplete.
 func TestCompareThroughTheVendoredContentSource(t *testing.T) {
-	src := targeting.LocalContent{Root: "../../content", Name: "konstapel-vendored",
-		Policies: map[string]string{"disallow-privilege-escalation": "content/linux-hardening/variants/disallow-privilege-escalation.yaml"}}
+	src := bundlecontent.Vendored("../../content", "konstapel-vendored")
 	sums, err := os.ReadFile("../../content/SHA256SUMS")
 	if err != nil {
 		t.Fatal(err)
@@ -465,7 +466,7 @@ func TestCompareThroughTheVendoredContentSource(t *testing.T) {
 	}
 	profile := func(digest string) string {
 		return "apiVersion: compliance.erenius.io/v1alpha1\nkind: ComplianceProfile\nmetadata:\n  name: vendored\nspec:\n  bundle: {name: konstapel-vendored, digest: " +
-			digest + "}\n  policies:\n    - name: disallow-privilege-escalation\n"
+			digest + "}\n  baseline: " + vendoredpkg.BaselineName + "\n  policies:\n    - name: disallow-privilege-escalation\n"
 	}
 	w := newWorld(t).ns("prod", "prod-uid", map[string]string{"env": "production"}).
 		live(profile(vendored.Bundle.Digest), "p-vendored", 1, 0).

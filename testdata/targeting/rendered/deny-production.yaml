@@ -2,9 +2,10 @@ apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   annotations:
+    compliance.erenius.io/baseline: nist-800-53-rev5-moderate
     compliance.erenius.io/binding: deny-production
     compliance.erenius.io/bundle: konstapel-vendored
-    compliance.erenius.io/bundle-digest: sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71
+    compliance.erenius.io/bundle-digest: sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245
     compliance.erenius.io/cluster: kube-system:fixture
     compliance.erenius.io/configuration-digest: sha256:ea47d8a6f23e50ae6b15cad4609f8084484f783afae792d25a79569e049a91ed
     compliance.erenius.io/mode: Deny
@@ -12,7 +13,7 @@ metadata:
     compliance.erenius.io/profile: baseline
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-baseline
-    compliance.erenius.io/revision: sha256:675f54bb2882a6fbab1e5be58404b89ad09e8e1c3397a5fb953fc117bdf9afdb
+    compliance.erenius.io/revision: sha256:4124526d37894d633106bc5080bc08439a5dea92c8721211b46322f773ab7c27
     compliance.erenius.io/source-digest: sha256:6f59a347fde2c56a0a8c68cecef2ae43b29c5543bdcebdb388e480f5a6dd688e
     kyverno.io/kubernetes-version: 1.30+
     kyverno.io/kyverno-version: 1.14.0
@@ -28,7 +29,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-deny-production
     compliance.erenius.io/policy-hash: ee99f03214bb69c15e4845c5af409ef4278477dc
-  name: konstapel-disallow-privileged-containers-fcd7a8f4c386dd95
+  name: konstapel-disallow-privileged-containers-359e81cab47855d3
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true

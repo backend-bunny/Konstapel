@@ -19,8 +19,8 @@ resources:
   - resources.yaml
 variables: values.yaml
 results:
-  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-1ad25c56a5492da2, kind: Pod, resources: [shop-prod/privileged-in-production, shop-dev/privileged-in-development], result: fail}
-  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-1ad25c56a5492da2, kind: Pod, resources: [shop-prod/unprivileged-in-production], result: pass}
-  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-fcd7a8f4c386dd95, kind: Pod, resources: [shop-prod/privileged-in-production], result: fail}
-  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-fcd7a8f4c386dd95, kind: Pod, resources: [shop-prod/unprivileged-in-production], result: pass}
-  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-fcd7a8f4c386dd95, kind: Pod, resources: [shop-dev/privileged-in-development], result: skip}
+  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-3d3a3140f99aa743, kind: Pod, resources: [shop-prod/privileged-in-production, shop-dev/privileged-in-development], result: fail}
+  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-3d3a3140f99aa743, kind: Pod, resources: [shop-prod/unprivileged-in-production], result: pass}
+  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-359e81cab47855d3, kind: Pod, resources: [shop-prod/privileged-in-production], result: fail}
+  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-359e81cab47855d3, kind: Pod, resources: [shop-prod/unprivileged-in-production], result: pass}
+  - {isValidatingPolicy: true, policy: konstapel-disallow-privileged-containers-359e81cab47855d3, kind: Pod, resources: [shop-dev/privileged-in-development], result: skip}

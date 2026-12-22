@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -35,10 +36,24 @@ const (
 	hardeningReleasedContent = "sha256:fa46e726523e4625a065519da71c6211876cdb860044d4841514aa76657d2542"
 	// vendoredDigest is the vendored bundle's identity, the sha256 of
 	// content/SHA256SUMS. Owner decision 2026-11-27: the split ships only in
-	// the OCI bundle, and the vendored content stays byte-unchanged.
-	vendoredDigest = "sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71"
-	splitSums      = "content/linux-hardening/split/SHA256SUMS"
+	// the OCI bundle. Task 6.1 of enable-independent-bundle-authoring gives
+	// the vendored content its named baseline: SHA256SUMS lists the files
+	// of vendoredNamedFiles in addition, and nothing else changes.
+	vendoredDigest = "sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245"
+	// vendoredHistoricalDigest is the vendored digest before the named
+	// baseline, which saved historical fixtures pin.
+	vendoredHistoricalDigest = "sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71"
+	splitSums                = "content/linux-hardening/split/SHA256SUMS"
 )
+
+// vendoredNamedFiles are the files of the vendored named baseline that
+// task 6.1 added to content/SHA256SUMS (internal/bundle/vendored).
+var vendoredNamedFiles = []string{
+	"content/baseline-nist-800-53-rev5-moderate.catalog.json",
+	"content/baseline-nist-800-53-rev5-moderate.resolution.json",
+	"content/privileged-containers/component-definition.json",
+	"content/linux-hardening/named/component-definition.json",
+}
 
 // A hardening edition is one version of the hardening bundle and its
 // accepted inputs. They are written out here on purpose: a policy dropped
@@ -304,9 +319,11 @@ func TestHardeningReleasedContentIsUnchanged(t *testing.T) {
 	}
 }
 
-// The vendored bundle is byte-unchanged by the split revision: its digest is
-// still the one saved captures and rendered fixtures pin, it lists none of
-// the revision's files, and the revision's own checksums cover those.
+// The vendored bundle is unchanged by the split revision: its digest is
+// the one the current rendered fixtures pin, it lists none of the
+// revision's files, and the revision's own checksums cover those. Its only
+// change since the historical digest is the named baseline of task 6.1:
+// without those lines its SHA256SUMS is the historical one, byte for byte.
 func TestHardeningRevisionLeavesVendoredContentUnchanged(t *testing.T) {
 	raw, err := os.ReadFile("../../content/SHA256SUMS")
 	if err != nil {
@@ -316,17 +333,39 @@ func TestHardeningRevisionLeavesVendoredContentUnchanged(t *testing.T) {
 	if got := "sha256:" + hex.EncodeToString(sum[:]); got != vendoredDigest {
 		t.Fatalf("vendored digest %s, want %s: vendored content must not change for the split revision", got, vendoredDigest)
 	}
+	var historical strings.Builder
+	added := 0
+	for _, l := range strings.SplitAfter(string(raw), "\n") {
+		_, f, _ := strings.Cut(strings.TrimSuffix(l, "\n"), "  ")
+		if slices.Contains(vendoredNamedFiles, f) {
+			added++
+			continue
+		}
+		historical.WriteString(l)
+	}
+	hsum := sha256.Sum256([]byte(historical.String()))
+	if got := "sha256:" + hex.EncodeToString(hsum[:]); added != len(vendoredNamedFiles) || got != vendoredHistoricalDigest {
+		t.Fatalf("without the %d named-baseline lines (%d found) the vendored digest is %s, want the historical %s", len(vendoredNamedFiles), added, got, vendoredHistoricalDigest)
+	}
 	vendored, split := sumsOf(t, raw), sumsOf(t, readRepo(t, splitSums))
 	for f := range split {
 		if _, ok := vendored[f]; ok {
 			t.Errorf("%s is listed in content/SHA256SUMS", f)
 		}
 	}
-	// Saved historical fixtures still name the vendored digest they were
-	// recorded against, so they keep replaying against this content.
-	fixtures := []string{
+	// Saved historical fixtures still name the historical vendored digest
+	// they were recorded against; they replay against a reconstruction of
+	// that tree (internal/bundle/vendored/vendoredtest).
+	for _, f := range []string{
 		"testdata/assessments/kyverno-1.19.2-background/capture.json",
 		"testdata/providers/conformance/v1/konstapel-kyverno/windows-not-applicable/capture.json",
+	} {
+		if !bytes.Contains(readRepo(t, f), []byte(strings.TrimPrefix(vendoredHistoricalDigest, "sha256:"))) {
+			t.Errorf("%s no longer names the historical vendored digest", f)
+		}
+	}
+	// The generated current-behaviour fixtures name the current digest.
+	fixtures := []string{
 		"testdata/targeting/contract/evidence.json",
 		"testdata/targeting/rendered/audit-all.yaml",
 		"testdata/targeting/rendered/deny-production.yaml",
