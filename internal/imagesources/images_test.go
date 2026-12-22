@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/name"
-
-	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
 const (
 	hex64  = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	digest = "@sha256:" + hex64
+	// dockerHub is the registry that the image reference parser reports for
+	// Docker Hub images, including unqualified ones.
+	dockerHub = "index.docker.io"
 )
 
 // imageCase is one image reference and what the pinned engine (Kyverno
@@ -48,8 +49,8 @@ var images = []imageCase{
 	{"lookalike-uppercase", "TRUSTED.EXAMPLE/app" + digest, "TRUSTED.EXAMPLE", true, ""},
 	{"lookalike-scheme", "https://trusted.example/app" + digest, "https:", true,
 		"go-containerregistry v0.22 rejects a URL scheme; v0.21.8 in Kyverno 1.19.2 parses the registry \"https:\""},
-	{"lookalike-repo-port", "trusted.example:5000", targeting.DockerHubRegistry, false, ""},
-	{"lookalike-repo-digest", "trusted.example" + digest, targeting.DockerHubRegistry, true, ""},
+	{"lookalike-repo-port", "trusted.example:5000", dockerHub, false, ""},
+	{"lookalike-repo-digest", "trusted.example" + digest, dockerHub, true, ""},
 	{"untrusted-tag", "evil.example/app:1", "evil.example", false, ""},
 	// Explicit ports are part of the authority.
 	{"port-allowed-tag", "registry.example.com:5000/app:1", "registry.example.com:5000", false, ""},
@@ -61,16 +62,16 @@ var images = []imageCase{
 	{"localhost-port", "localhost:5000/app" + digest, "localhost:5000", true, ""},
 	{"ip-port", "10.0.0.1:5000/app" + digest, "10.0.0.1:5000", true, ""},
 	// Docker Hub: unqualified references resolve to index.docker.io.
-	{"hub-short", "nginx", targeting.DockerHubRegistry, false, ""},
-	{"hub-short-tag", "nginx:1.27", targeting.DockerHubRegistry, false, ""},
-	{"hub-short-digest", "nginx" + digest, targeting.DockerHubRegistry, true, ""},
-	{"hub-short-tag-digest", "nginx:1.27" + digest, targeting.DockerHubRegistry, true, ""},
-	{"hub-library", "library/nginx:1.27", targeting.DockerHubRegistry, false, ""},
-	{"hub-user", "team/app:1", targeting.DockerHubRegistry, false, ""},
-	{"hub-one-label", "registry/app:1", targeting.DockerHubRegistry, false, ""},
-	{"hub-docker-io", "docker.io/library/nginx" + digest, targeting.DockerHubRegistry, true, ""},
-	{"hub-docker-io-tag", "docker.io/team/app:1", targeting.DockerHubRegistry, false, ""},
-	{"hub-index", "index.docker.io/library/nginx:1.27" + digest, targeting.DockerHubRegistry, true, ""},
+	{"hub-short", "nginx", dockerHub, false, ""},
+	{"hub-short-tag", "nginx:1.27", dockerHub, false, ""},
+	{"hub-short-digest", "nginx" + digest, dockerHub, true, ""},
+	{"hub-short-tag-digest", "nginx:1.27" + digest, dockerHub, true, ""},
+	{"hub-library", "library/nginx:1.27", dockerHub, false, ""},
+	{"hub-user", "team/app:1", dockerHub, false, ""},
+	{"hub-one-label", "registry/app:1", dockerHub, false, ""},
+	{"hub-docker-io", "docker.io/library/nginx" + digest, dockerHub, true, ""},
+	{"hub-docker-io-tag", "docker.io/team/app:1", dockerHub, false, ""},
+	{"hub-index", "index.docker.io/library/nginx:1.27" + digest, dockerHub, true, ""},
 	{"hub-registry-1", "registry-1.docker.io/library/nginx" + digest, "registry-1.docker.io", true, ""},
 	// Malformed and unsupported digests: the reference does not parse.
 	{"digest-short", "trusted.example/app@sha256:0123456789abcdef", "", false, ""},
@@ -99,18 +100,21 @@ var (
 
 var sha256Digest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-func canonical(t *testing.T, entries []string) []string {
-	t.Helper()
-	var out []string
+// allowedInCEL is the list that the registry check's allowedRegistries
+// variable evaluates to for a profile allowlist: the entries in profile
+// order, with the alias docker.io written as index.docker.io. Nothing else
+// is normalized (no hidden normalizer: the parameter schema refuses every
+// other spelling). TestAllowlistVariableMatchesItsModel checks this model
+// against the policy's own CEL.
+func allowedInCEL(entries []string) []string {
+	out := []string{}
 	for _, e := range entries {
-		c, err := targeting.CanonicalRegistryAuthority(e)
-		if err != nil {
-			t.Fatal(err)
+		if e == "docker.io" {
+			e = dockerHub
 		}
-		out = append(out, c)
+		out = append(out, e)
 	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return out
 }
 
 func registryPasses(c imageCase, allowed []string) bool {
@@ -127,8 +131,7 @@ func imageByLabel(label string) imageCase {
 }
 
 // The hand-written table agrees with the go-containerregistry parser that
-// the controller links (the registry canonicalization of the typed
-// parameter uses it). The CLI fixtures then check the table against the
+// the module links. The CLI fixtures then check the table against the
 // pinned engine.
 func TestImageTableMatchesTheReferenceParser(t *testing.T) {
 	seen := map[string]bool{}
@@ -169,9 +172,9 @@ func TestImageTableMatchesTheReferenceParser(t *testing.T) {
 
 // The spec scenarios hold for the table under the fixture allowlists.
 func TestImageTableCoversTheScenarios(t *testing.T) {
-	with, without := canonical(t, allowlistWithHub), canonical(t, allowlistWithoutHub)
-	if !slices.Equal(with, []string{targeting.DockerHubRegistry, "registry.example.com:5000", "trusted.example"}) {
-		t.Fatalf("canonical allowlist %v", with)
+	with, without := allowedInCEL(allowlistWithHub), allowedInCEL(allowlistWithoutHub)
+	if !slices.Equal(with, []string{"trusted.example", "registry.example.com:5000", dockerHub}) {
+		t.Fatalf("allowlist in CEL %v", with)
 	}
 	combos := map[[2]bool]int{}
 	for _, c := range images {
@@ -184,7 +187,7 @@ func TestImageTableCoversTheScenarios(t *testing.T) {
 			// Deceptive or different authorities never pass, except a
 			// Docker Hub repository whose name looks like a host, which
 			// passes only because Docker Hub itself is allowed.
-			if reg != (c.registry == targeting.DockerHubRegistry) || registryPasses(c, without) {
+			if reg != (c.registry == dockerHub) || registryPasses(c, without) {
 				t.Errorf("%s: registry passes %v / %v", c.label, reg, registryPasses(c, without))
 			}
 		case strings.HasPrefix(c.label, "hub-"):

@@ -50,7 +50,8 @@ type PolicySource struct {
 	// parameter contract for the policy: ParameterSchema then holds its
 	// schema, and nil means the policy accepts no parameters. Sources that
 	// declare no contract (LocalContent) leave it false; parameters for their
-	// policies are governed by BundlePolicy.Parameters alone, as before.
+	// policies are governed by BundlePolicy.GenericParameters alone, which
+	// is false there, so they are rejected.
 	ParametersValidated bool
 	// ParameterSchema is the policy's verified JSON Schema for profile
 	// parameters, when ParametersValidated is true and the policy declares one.
@@ -209,11 +210,10 @@ func (l LocalContent) Content(_ context.Context, ref v1alpha1.BundleReference) (
 		if err != nil {
 			return nil, fmt.Errorf("%w: policy %s: %v", ErrContentUnavailable, name, err)
 		}
-		typed, err := PolicyParameterTypes(m)
-		if err != nil {
+		if err := CheckSourceAnnotations(m); err != nil {
 			return nil, fmt.Errorf("%w: policy %s: %v", ErrContentUnavailable, name, err)
 		}
-		c.Bundle.Policies = append(c.Bundle.Policies, BundlePolicy{Name: name, Scope: s, Parameters: len(typed) > 0, ParameterTypes: typed})
+		c.Bundle.Policies = append(c.Bundle.Policies, BundlePolicy{Name: name, Scope: s})
 		c.Policies[name] = PolicySource{Manifest: m, SourceDigest: "sha256:" + sum}
 	}
 	return c, nil

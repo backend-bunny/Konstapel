@@ -112,8 +112,18 @@ func TestTypedParameterCaptureVersions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v3Typed := typed
+		// The image-source fixture records its named baseline too, which
+		// payload 3 refuses first; without it the parameters are refused.
+		v3Typed := clone(typed)
 		v3Typed.Version = CaptureV3Version
+		for i := range v3Typed.Capture.Subjects {
+			v3Typed.Capture.Subjects[i].Baseline = ""
+		}
+		for i := range v3Typed.Capture.Contributions {
+			v3Typed.Capture.Contributions[i].Baseline = ""
+		}
+		v3Baseline := clone(typed)
+		v3Baseline.Version = CaptureV3Version
 		v4Untyped := p
 		v4Untyped.Version = CaptureV4Version
 		mislabelled := typed
@@ -126,6 +136,8 @@ func TestTypedParameterCaptureVersions(t *testing.T) {
 			"Kyverno payload 5":  {envelopeOf(t, 5, typed), "konstapel-kyverno/v1 reads payloads [1 2 3 4], not 5"},
 			"payload 3 with typed parameters": {envelopeOf(t, CaptureV3Version, v3Typed),
 				`records typed parameters, which only konstapel-kyverno/v1 payload 4 records, not payload 3`},
+			"payload 3 with a named baseline": {envelopeOf(t, CaptureV3Version, v3Baseline),
+				`records baseline "nist-800-53-rev5-moderate", which only konstapel-kyverno/v1 payload 4 records, not payload 3`},
 			"payload 2 envelope with typed parameters": {envelopeOf(t, CaptureV2Version, legacyTyped),
 				"which only konstapel-kyverno/v1 payload 4 records, not payload 2"},
 			"payload 4 header over a payload 3": {envelopeOf(t, CaptureV4Version, mislabelled), "the payload records version 3"},

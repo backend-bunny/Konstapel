@@ -141,7 +141,7 @@ type ContributionSide struct {
 	// EffectiveParameters are the parameters the policy is rendered with
 	// (targeting.Contribution.Parameters): the canonical effective
 	// parameters under the generic parameter contract (profile values with
-	// the pinned schema's defaults), or the canonical typed parameters.
+	// the pinned schema's defaults).
 	// Absent when the policy renders none.
 	EffectiveParameters any                        `json:"effectiveParameters,omitempty"`
 	Mode                v1alpha1.EnforcementMode   `json:"mode"`

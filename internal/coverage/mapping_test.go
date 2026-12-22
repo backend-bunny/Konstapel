@@ -3,6 +3,7 @@ package coverage
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -154,7 +155,7 @@ func TestHandles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Frozen copy of the official bundle.
-	raw, _ := os.ReadFile(repo + "/bundles/" + privileged + "/definition.json")
+	raw, _ := os.ReadFile(filepath.Join(repo, officialDefinition(privileged)))
 	def, err := bundle.LoadDefinition(raw)
 	if err != nil {
 		t.Fatal(err)

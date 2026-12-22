@@ -16,25 +16,31 @@ package main
 // release commit (sources, licenses, local variants and suites), that the
 // vendored upstream policy is the reviewed revision and checksum, the
 // declared and judged controller compatibility (0.7.0, the first release
-// that renders the typed allowlist), the typed parameter contract (the
-// registry check's schema is exactly the generated one and its source
-// allowlist is empty, the digest check has no parameter), and that nothing
-// in the bundle enables a native exception: the upstream PolicyException
-// fixtures ship only as CLI test inputs.
+// that reads format v2 content), the named baseline (it verifies against its
+// build-resolved catalog and maps both checks), the generic parameter
+// contract (the registry check's schema is the shipped one, its source
+// params placeholder is empty and its own CEL compares the Docker Hub
+// alias; the digest check has no parameter), and that nothing in the bundle
+// enables a native exception: the upstream PolicyException fixtures ship
+// only as CLI test inputs.
 
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -44,6 +50,7 @@ const (
 	// vendored registry source comes from (content/image-sources/sources.json).
 	isUpstreamRevision = "39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27"
 	isRegistry         = "restrict-image-registries"
+	isBaseline         = "nist-800-53-rev5-moderate"
 )
 
 // isChecks are the two logical checks of the bundle, sorted.
@@ -121,7 +128,7 @@ func TestReleaseRehearsalImageSources(t *testing.T) {
 				t.Errorf("license %s is missing or has role %q", p, roles[p])
 			}
 		}
-		if roles["content/image-sources/provenance.json"] != bundle.RoleProvenance || roles["content/image-sources/component-definition.json"] != bundle.RoleComponentDefinition {
+		if roles["content/image-sources/provenance.json"] != bundle.RoleProvenance || roles["content/oscal/image-sources/component-definition.json"] != bundle.RoleComponentDefinition {
 			t.Errorf("provenance or component definition missing: %v", roles)
 		}
 		// The vendored upstream policy is the reviewed revision, under
@@ -161,8 +168,9 @@ func TestReleaseRehearsalImageSources(t *testing.T) {
 	})
 
 	t.Run("controller compatibility", func(t *testing.T) {
-		// 0.7.0 is the first release that renders the typed allowlist; an
-		// older controller would render the empty source allowlist.
+		// 0.7.0 is the first release that reads format v2 content and
+		// renders parameters under the generic contract; an older
+		// controller would render the empty source allowlist.
 		if d.Compatibility.Provider != content.DefaultProvider || d.Compatibility.Konstapel != "0.7.0" {
 			t.Fatalf("compatibility %+v", d.Compatibility)
 		}
@@ -173,40 +181,56 @@ func TestReleaseRehearsalImageSources(t *testing.T) {
 		}
 	})
 
-	t.Run("typed parameter", func(t *testing.T) {
+	t.Run("named baseline", func(t *testing.T) {
+		if d.Format != bundle.FormatV2 || len(d.Baselines) != 1 || d.Baselines[0].Name != isBaseline {
+			t.Fatalf("format %s, baselines %+v", d.Format, d.Baselines)
+		}
+		verified, err := baselinecheck.Verify(d, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(verified) != 1 || verified[0].Name != isBaseline || !slices.Equal(verified[0].Policies, isChecks) {
+			t.Errorf("verified baselines %+v, want %s mapping %v", verified, isBaseline, isChecks)
+		}
+	})
+
+	t.Run("generic parameter contract", func(t *testing.T) {
+		if d.ParameterContract != parameters.ContractV1 {
+			t.Fatalf("parameter contract %q", d.ParameterContract)
+		}
 		for _, p := range d.Policies {
 			var m map[string]any
 			if err := yaml.Unmarshal(files[p.Path].Data, &m); err != nil {
 				t.Fatal(err)
 			}
-			typed, err := targeting.PolicyParameterTypes(m)
-			if err != nil {
-				t.Fatal(err)
+			if err := targeting.CheckSourceAnnotations(m); err != nil {
+				t.Errorf("%s: %v", p.Name, err)
+			}
+			vars, _ := m["spec"].(map[string]any)["variables"].([]any)
+			expr := map[string]any{}
+			for _, v := range vars {
+				vm, _ := v.(map[string]any)
+				expr[fmt.Sprint(vm["name"])] = vm["expression"]
 			}
 			if p.Name != isRegistry {
-				if len(typed) != 0 || p.ParameterSchema != "" {
-					t.Errorf("%s declares parameters %v (schema %q)", p.Name, typed, p.ParameterSchema)
+				if _, ok := expr[parameters.ParamsVariable]; ok || p.ParameterSchema != "" {
+					t.Errorf("%s declares parameters (schema %q)", p.Name, p.ParameterSchema)
 				}
 				continue
 			}
-			if len(typed) != 1 || typed[0].Name != "allowedRegistries" || p.ParameterSchema == "" ||
-				!targeting.ParameterSchemaMatches(typed, files[p.ParameterSchema].Data) {
-				t.Errorf("%s: typed %v, schema %q is not the generated schema", p.Name, typed, p.ParameterSchema)
+			want := rhRun(t, r.src, r.env, "git", "cat-file", "blob", c+":content/image-sources/schemas/"+isRegistry+".json")
+			if p.ParameterSchema == "" || !bytes.Equal(files[p.ParameterSchema].Data, []byte(want)) {
+				t.Errorf("%s: schema %q is not the shipped schema", p.Name, p.ParameterSchema)
 			}
-			// No usable default: the shipped allowlist is empty until
-			// Konstapel renders the profile value.
-			vars, _ := m["spec"].(map[string]any)["variables"].([]any)
-			found := false
-			for _, v := range vars {
-				if vm, _ := v.(map[string]any); vm["name"] == "allowedRegistries" {
-					found = true
-					if vm["expression"] != "[]" {
-						t.Errorf("the shipped allowlist is %v, want []", vm["expression"])
-					}
-				}
+			// No usable default: the shipped params object is empty, so
+			// the allowlist allows nothing until Konstapel renders the
+			// profile value.
+			if expr[parameters.ParamsVariable] != "{}" {
+				t.Errorf("the shipped params placeholder is %v, want {}", expr[parameters.ParamsVariable])
 			}
-			if !found {
-				t.Error("the registry check has no allowedRegistries variable")
+			if a, _ := expr["allowedRegistries"].(string); !strings.Contains(a, "variables.params.?allowedRegistries.orValue([])") ||
+				!strings.Contains(a, "registry == 'docker.io' ? 'index.docker.io' : registry") {
+				t.Errorf("the allowlist variable is %q", a)
 			}
 		}
 	})

@@ -15,7 +15,9 @@ package main
 // documented content pin, that every shipped file equals its source at the
 // release commit (sources, licenses, local variants and suites), that the
 // vendored upstream policies are the reviewed revision and checksums, the
-// declared and judged controller compatibility, and that the bundle
+// declared and judged controller compatibility (0.7.0, the first release
+// that reads format v2 content), the named baseline (it verifies against
+// its build-resolved catalog and maps all five checks), and that the bundle
 // delivers only single-validation ValidatingPolicies with no parameters:
 // the upstream PolicyException fixtures ship only as CLI test inputs, so
 // nothing in the bundle enables a native exception.
@@ -34,6 +36,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/content"
 )
 
@@ -42,6 +45,7 @@ const (
 	// hiUpstreamRevision is the reviewed kyverno/policies revision the
 	// vendored host sources come from (content/host-isolation/sources.json).
 	hiUpstreamRevision = "39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27"
+	hiBaseline         = "nist-800-53-rev5-moderate"
 )
 
 // hiChecks are the five logical checks of the bundle.
@@ -119,7 +123,7 @@ func TestReleaseRehearsalHostIsolation(t *testing.T) {
 				t.Errorf("license %s is missing or has role %q", p, roles[p])
 			}
 		}
-		if roles["content/host-isolation/provenance.json"] != bundle.RoleProvenance || roles["content/host-isolation/component-definition.json"] != bundle.RoleComponentDefinition {
+		if roles["content/host-isolation/provenance.json"] != bundle.RoleProvenance || roles["content/oscal/host-isolation/component-definition.json"] != bundle.RoleComponentDefinition {
 			t.Errorf("provenance or component definition missing: %v", roles)
 		}
 		// The vendored upstream policies are the reviewed revision, under
@@ -157,13 +161,26 @@ func TestReleaseRehearsalHostIsolation(t *testing.T) {
 	})
 
 	t.Run("controller compatibility", func(t *testing.T) {
-		if d.Compatibility.Provider != content.DefaultProvider || d.Compatibility.Konstapel != "0.2.0" {
+		if d.Compatibility.Provider != content.DefaultProvider || d.Compatibility.Konstapel != "0.7.0" {
 			t.Fatalf("compatibility %+v", d.Compatibility)
 		}
-		for v, want := range map[string]bool{"0.1.0": false, "0.2.0-rc.1": false, "0.2.0": true, "0.6.0": true} {
+		for v, want := range map[string]bool{"0.2.0": false, "0.6.0": false, "0.7.0-rc.1": false, "0.7.0": true, "0.8.0": true} {
 			if got := (content.Compatibility{Controller: v}).Check(d); got.Compatible != want {
 				t.Errorf("controller %s: %+v, want compatible=%v", v, got, want)
 			}
+		}
+	})
+
+	t.Run("named baseline", func(t *testing.T) {
+		if d.Format != bundle.FormatV2 || len(d.Baselines) != 1 || d.Baselines[0].Name != hiBaseline || d.ParameterContract != "" {
+			t.Fatalf("format %s, baselines %+v, parameter contract %q", d.Format, d.Baselines, d.ParameterContract)
+		}
+		verified, err := baselinecheck.Verify(d, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(verified) != 1 || verified[0].Name != hiBaseline || !slices.Equal(verified[0].Policies, hiChecks) {
+			t.Errorf("verified baselines %+v, want %s mapping %v", verified, hiBaseline, hiChecks)
 		}
 	})
 

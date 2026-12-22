@@ -67,7 +67,17 @@ func LoadDefinition(data []byte) (Definition, error) {
 // inventory, plus the files to include. Composition happens here, at build
 // time, by reference to existing sources; nothing is copied into the
 // repository and no rule identity is invented.
+//
+// A definition builds a format v1 descriptor unless Format names FormatV2.
+// Only a format v2 definition declares ParameterContract and Baselines;
+// they are omitted when empty, so a format v1 definition (every released
+// one) decodes and builds exactly as before they existed. The resolved
+// catalog and resolution record of each baseline are repository files that
+// the definition includes like any other file: the build never runs the
+// resolver (enable-independent-bundle-authoring task 6.1).
 type Definition struct {
+	// Format is FormatV2 or empty (FormatV1).
+	Format        string          `json:"format,omitempty"`
 	Name          string          `json:"name"`
 	Version       string          `json:"version"`
 	Source        Source          `json:"source"`
@@ -75,7 +85,10 @@ type Definition struct {
 	Scope         Scope           `json:"scope"`
 	Compatibility Compatibility   `json:"compatibility"`
 	OSCAL         []OSCALDocument `json:"oscal"`
-	Include       []Include       `json:"include"`
+	// ParameterContract and Baselines are the format v2 descriptor fields.
+	ParameterContract string     `json:"parameterContract,omitempty"`
+	Baselines         []Baseline `json:"baselines,omitempty"`
+	Include           []Include  `json:"include"`
 }
 
 // Archive is a frozen, content-addressed bundle ready to publish.
@@ -99,11 +112,23 @@ func digestOf(b []byte) string {
 // identical digests: paths are sorted, ownership and modes are fixed, entry
 // times are the source commit time, JSON is stable and the gzip header carries
 // no name or time. The descriptor never contains the OCI digest. The result is
-// re-read and verified before it is returned.
+// re-read and verified before it is returned. A format v2 definition builds
+// a format v2 descriptor with the manifest artifact type of format v2.
 func Build(def Definition, root fs.FS, sourceTime time.Time) (*Archive, error) {
+	// A format v1 definition names no format, so that every released
+	// definition keeps its bytes.
+	format := FormatV1
+	switch def.Format {
+	case "":
+	case FormatV2:
+		format = FormatV2
+	default:
+		return nil, fmt.Errorf("definition: %w %q: a definition omits the format (%s) or names %q", ErrUnsupportedFormat, def.Format, FormatV1, FormatV2)
+	}
 	d := &Descriptor{
-		Format: FormatV1, Name: def.Name, Version: def.Version, Source: def.Source,
+		Format: format, Name: def.Name, Version: def.Version, Source: def.Source,
 		Policies: def.Policies, Scope: def.Scope, Compatibility: def.Compatibility, OSCAL: def.OSCAL,
+		ParameterContract: def.ParameterContract, Baselines: def.Baselines,
 	}
 	return buildArchive(d, def.Include, root, sourceTime)
 }

@@ -7,14 +7,13 @@
     "detail": "Covers the vendored source directory, the shared license, the two inventories and the two variants. They are deliberately not listed in content/SHA256SUMS: its sha256 is the identity of the vendored bundle (konstapel-vendored), which does not ship these checks."
   },
   "convention": {
-    "windows": "A Pod or template with spec.os.name: windows is outside the Linux scope: every validation short-circuits through variables.isWindowsPod. The raw pass is not Linux coverage; assessment must record it as not applicable.",
-    "omittedOs": "A Pod or template without spec.os.name is evaluated with the Linux rules. This is a configuration convention; it does not attest the observed node OS.",
+    "os": "Neither check tests spec.os. A Pod or template with spec.os.name windows, linux or no operating system gets the same rules, because an image reference does not depend on the operating system (task 6.1 of enable-independent-bundle-authoring removed the earlier isWindowsPod guard). The CLI fixtures evaluate Windows Pod manifests with passing and failing cases; they are manifest tests, not Windows-node runtime validation.",
     "templates": "The unchanged source variable podSpec reads the CronJob jobTemplate, a controller template or the Pod spec, and allContainers joins regular, init and ephemeral containers, so both checks apply to every container of every matched workload form.",
     "operations": "The unchanged source rules: CREATE and UPDATE of Pods and the seven controller kinds, and UPDATE of pods/ephemeralcontainers. An ephemeral-container update is evaluated against the whole Pod, so every container image of that Pod counts.",
     "namespaces": "No variant has a namespaceSelector, objectSelector, matchConditions, excludeResourceRules or a namespace test in an expression. Bindings select namespaces; no namespace, including kube-system, is excluded by the content.",
     "exceptionHooks": "The source exception reference (has(exceptions.allowedImages) && container.image in exceptions.allowedImages) remains unchanged in both validations. It takes effect only through a Kyverno PolicyException; content grants no image, registry or namespace by default, and Konstapel renders no exception.",
     "imageReferences": "Both checks parse each image with the engine function parseImageReference (go-containerregistry name.ParseReference with default options in the pinned Kyverno). isImage guards the parse, so an unparsable reference is an explicit fail, not an evaluation error. Neither check queries a registry or uses credentials.",
-    "parameters": "Only restrict-image-registries declares a typed parameter: allowedRegistries of type RegistryAuthorities (annotation compliance.erenius.io/parameter-types). Its source expression is the empty list, which allows no registry; Konstapel replaces it with the canonical CEL list literal of the profile parameter (internal/targeting). require-image-digest declares no parameter and rejects any."
+    "parameters": "Only restrict-image-registries declares parameters, under the generic parameter contract konstapel.policy.parameters/v1. Its schema (content/image-sources/schemas/restrict-image-registries.json) requires allowedRegistries, a list of 1 to 64 lowercase registry authorities. The reserved params variable comes first; its source expression is the empty object, and Konstapel renders the canonical effective parameters into it as a CEL literal (internal/targeting). The allowedRegistries variable reads the list in profile order and compares the alias docker.io as index.docker.io, the registry that the parser reports for Docker Hub; nothing else normalizes it. Unrendered, the list is empty and allows no registry. require-image-digest declares no parameter and rejects any."
   },
   "strictDefaults": {
     "restrict-image-registries": "The registry that parseImageReference reports for every container image must equal one entry of the required allowlist exactly, including any port. An image without a registry resolves to index.docker.io, which passes only when the allowlist contains docker.io or index.docker.io. There is no default allowlist, no prefix, suffix or wildcard match and no implied port.",
@@ -28,7 +27,7 @@
     {
       "check": "restrict-image-registries",
       "file": "content/image-sources/variants/restrict-image-registries.yaml",
-      "sha256": "89bc3b78b4fb5a20b1e0a8cf0ce5fae98daede307a824fedc205042a0f6e811c",
+      "sha256": "de6bb7c191a28c85b9873c9553838265569cfd924e4ca679a8843bc00b73e954",
       "source": "content/upstream/kyverno/restrict-image-registries/restrict-image-registries.yaml",
       "sourceSha256": "70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347",
       "setting": "spec.containers[*].image, initContainers and ephemeralContainers: the parsed registry",
@@ -39,13 +38,12 @@
       },
       "changes": [
         {
-          "id": "typed-allowlist",
+          "id": "parameter-allowlist",
           "paths": [
-            "metadata.annotations.compliance.erenius.io/parameter-types",
             "spec.variables",
             "spec.validations[0].expression"
           ],
-          "detail": "Replaces the two hardcoded example prefix tests with an exact comparison of the parsed registry against the allowedRegistries variable, declared as a RegistryAuthorities parameter. The source example registries are removed and are not defaults."
+          "detail": "Replaces the two hardcoded example prefix tests with an exact comparison of the parsed registry against the allowedRegistries variable. The variable reads the allowedRegistries parameter from the reserved params variable (generic parameter contract, first in spec.variables) and compares the alias docker.io as index.docker.io. The source example registries are removed and are not defaults."
         },
         {
           "id": "parse-guard",
@@ -55,27 +53,19 @@
           "detail": "isImage guards parseImageReference, so an unparsable image reference fails the check instead of making the evaluation an error."
         },
         {
-          "id": "windows-out-of-scope",
-          "detail": "Adds the isWindowsPod variable and puts it first in the validation, as the Linux hardening and host-isolation checks do: an explicit spec.os.name windows is outside scope; an omitted OS gets the Linux rules.",
-          "paths": [
-            "spec.variables",
-            "spec.validations[0].expression"
-          ]
-        },
-        {
           "id": "documentation",
           "paths": [
             "metadata.annotations.policies.kyverno.io/description",
             "spec.validations[0].message"
           ],
-          "detail": "The description and message name the parsed-registry rule, the required parameter, the Docker Hub default, the evidence limits and the Windows scope instead of the example registries."
+          "detail": "The description and message name the parsed-registry rule, the required parameter, the Docker Hub default, the evidence limits and that the check applies to Windows Pods instead of the example registries."
         }
       ]
     },
     {
       "check": "require-image-digest",
       "file": "content/image-sources/variants/require-image-digest.yaml",
-      "sha256": "6ab722954bf7fb8f28d0f5f6e07eec347256d811d49f718990c028cec7dd2c9a",
+      "sha256": "569d199104a92a99aec2e7f4c8611254cb400c4ec80e67ed969b862bfae26f50",
       "source": "content/upstream/kyverno/restrict-image-registries/restrict-image-registries.yaml",
       "sourceSha256": "70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347",
       "setting": "spec.containers[*].image, initContainers and ephemeralContainers: the parsed digest",
@@ -101,21 +91,13 @@
           "detail": "isImage guards parseImageReference, so an unparsable image reference, including one with a malformed or unsupported digest, fails the check instead of making the evaluation an error."
         },
         {
-          "id": "windows-out-of-scope",
-          "detail": "Adds the isWindowsPod variable and puts it first in the validation, as the Linux hardening and host-isolation checks do: an explicit spec.os.name windows is outside scope; an omitted OS gets the Linux rules.",
-          "paths": [
-            "spec.variables",
-            "spec.validations[0].expression"
-          ]
-        },
-        {
           "id": "documentation",
           "paths": [
             "metadata.annotations.policies.kyverno.io/title",
             "metadata.annotations.policies.kyverno.io/description",
             "spec.validations[0].message"
           ],
-          "detail": "Title, description and message name the digest rule, the evidence limits and the Windows scope."
+          "detail": "Title, description and message name the digest rule, the evidence limits and that the check applies to Windows Pods."
         }
       ]
     }

@@ -10,8 +10,9 @@ package controller
 // konstapel-host-isolation is built from this checkout, signed with a
 // per-run in-memory key and served from a disposable TLS registry through
 // the production verifier (hiPublish, as in
-// TestLiveBundlesHostIsolationMatrix). The controller runs in process with
-// assessments that publish to the test S3 store. Every marked command block
+// TestLiveBundlesHostIsolationMatrix). The controller runs in process at
+// the bundle's minimum controller version, with assessments that publish to
+// the test S3 store. Every marked command block
 // of the page runs once, in page order, with bash from the repository root,
 // after the page's variables block and with DIGEST set to the disposable
 // build; each documented output must equal the real standard output. The
@@ -70,6 +71,11 @@ func TestLiveBundlesHostIsolationWalkthrough(t *testing.T) {
 	t.Cleanup(func() { ConfigureAssessments(AssessmentRuntime{}) })
 
 	hi := hiPublish(t, l, s, "konstapel-bundles-hostiso-walk")
+	// The page's profile selects liveBaseline, and the page requires the
+	// controller 0.7.0 or later.
+	if hi.konstapel != "0.7.0" || hi.baseline != liveBaseline {
+		t.Fatalf("the bundle declares the minimum controller %s and the profile baseline %q, want 0.7.0 and %s (the page's)", hi.konstapel, hi.baseline, liveBaseline)
+	}
 	stop := l.startBundleManagerAt(hi.namespace, t.TempDir(), hi.konstapel)
 	// The page's own resources: its cleanup block removes them; on a
 	// failure, the teardown does, and verifyClean checks they are gone.

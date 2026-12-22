@@ -43,8 +43,8 @@ func TestBundleServesTheVariants(t *testing.T) {
 	var names []string
 	for _, p := range c.Bundle.Policies {
 		names = append(names, p.Name)
-		if p.Scope != targeting.ScopeNamespaced || p.Parameters {
-			t.Errorf("%s: scope %s, parameters %v", p.Name, p.Scope, p.Parameters)
+		if p.Scope != targeting.ScopeNamespaced || p.GenericParameters {
+			t.Errorf("%s: scope %s, parameters %v", p.Name, p.Scope, p.GenericParameters)
 		}
 	}
 	slices.Sort(names)

@@ -59,8 +59,13 @@ func effectiveParameters(t *testing.T, schema []byte, supplied string) json.RawM
 
 func paramsContribution(t *testing.T, supplied string) Contribution {
 	t.Helper()
-	c := typedContribution(t, "")
-	c.Binding.Name, c.Profile.Name, c.Policy = "labels", "labels", "require-labels"
+	c := Contribution{
+		Cluster: "kube-system:cluster-uid", Binding: ObjectRevision{Name: "labels", UID: "binding-uid", Generation: 1},
+		Profile: ObjectRevision{Name: "labels", UID: "profile-uid", Generation: 1}, Policy: "require-labels",
+		BundleName: "fixture", BundleDigest: testDigest, ConfigurationDigest: "sha256:" + strings.Repeat("c", 64),
+		Mode: v1alpha1.ModeAudit, NamespaceSelector: v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "shop"}},
+		Revision: "sha256:" + strings.Repeat("d", 64),
+	}
 	if supplied != "" {
 		c.Parameters = effectiveParameters(t, paramsSource(t).ParameterSchema, supplied)
 	}
@@ -353,4 +358,16 @@ func TestRenderGenericParametersErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func variableExpression(t *testing.T, obj map[string]any, name string) string {
+	t.Helper()
+	vars, _, _ := unstructured.NestedSlice(obj, "spec", "variables")
+	for _, v := range vars {
+		if m := v.(map[string]any); m["name"] == name {
+			return m["expression"].(string)
+		}
+	}
+	t.Fatalf("no variable %s", name)
+	return ""
 }

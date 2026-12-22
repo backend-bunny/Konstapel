@@ -105,7 +105,7 @@ func official(t *testing.T) *bundle.Archive {
 	t.Helper()
 	archOnce.Do(func() {
 		root := "../../../.."
-		raw, err := os.ReadFile(filepath.Join(root, "bundles/konstapel-privileged-containers/definition.json"))
+		raw, err := os.ReadFile(filepath.Join(root, "bundles/konstapel-privileged-containers/released/0.1.0.json"))
 		if err != nil {
 			archErr = err
 			return

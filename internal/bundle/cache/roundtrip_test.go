@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	// The format v2 bundles (linux-hardening 0.2.0) pass the content check
+	// only with the baseline verifier linked, as in the controller.
+	_ "github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 )
 
 // The official bundle round-trips: Put extracts exactly what the in-memory

@@ -18,6 +18,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/capability"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider"
@@ -177,6 +178,20 @@ func TestDefaultSelectionMatchesTheResolver(t *testing.T) {
 	}
 }
 
+// checkedSchema is the parameter schema of the matrix check when content
+// renders its parameters (the generic parameter contract).
+const checkedSchema = `{"type":"object","additionalProperties":false,"properties":{"allowed":{"type":"array","items":{"type":"string"}}}}`
+
+// checkedPolicy is the matrix check; rendered gives it a parameter schema
+// under the generic parameter contract.
+func checkedPolicy(scope targeting.PolicyScope, rendered bool) targeting.BundlePolicy {
+	bp := targeting.BundlePolicy{Name: "checked", Scope: scope}
+	if rendered {
+		bp.GenericParameters, bp.ParameterContract, bp.ParameterSchema = true, parameters.ContractV1, []byte(checkedSchema)
+	}
+	return bp
+}
+
 func matrixInput(mode v1alpha1.EnforcementMode, scope targeting.PolicyScope, rendered bool, params string) targeting.Input {
 	ref := v1alpha1.BundleReference{Name: "b", Digest: "sha256:" + strings.Repeat("1", 64)}
 	pol := v1alpha1.ProfilePolicy{Name: "checked"}
@@ -186,7 +201,7 @@ func matrixInput(mode v1alpha1.EnforcementMode, scope targeting.PolicyScope, ren
 	return targeting.Input{
 		Cluster: "kube-system:c",
 		Bundles: []targeting.Bundle{{Name: ref.Name, Digest: ref.Digest, Policies: []targeting.BundlePolicy{
-			{Name: "checked", Scope: scope, Parameters: rendered}, {Name: "plain", Scope: targeting.ScopeNamespaced}}}},
+			checkedPolicy(scope, rendered), {Name: "plain", Scope: targeting.ScopeNamespaced}}}},
 		Profiles: []v1alpha1.ComplianceProfile{{ObjectMeta: metav1.ObjectMeta{Name: "p", UID: "p-uid", Generation: 1},
 			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{pol, {Name: "plain"}}}}},
 		Bindings: []v1alpha1.ComplianceBinding{{ObjectMeta: metav1.ObjectMeta{Name: "b", UID: "b-uid", Generation: 1},
@@ -240,7 +255,7 @@ func agree(t *testing.T, name string, in targeting.Input) int {
 			if bp.Scope == targeting.ScopeUnsupported {
 				kind = provider.KindOf("kyverno.io/v1", "ClusterPolicy")
 			}
-			sel.Checks = append(sel.Checks, provider.CheckSelection{Name: pol.Name, Kind: kind, Parameters: pol.Parameters, Content: provider.ContentParameters{Rendered: bp.Parameters}})
+			sel.Checks = append(sel.Checks, provider.CheckSelection{Name: pol.Name, Kind: kind, Parameters: pol.Parameters, Content: provider.ContentParameters{Rendered: bp.GenericParameters}})
 		}
 		if len(sel.Checks) == 0 {
 			continue // every policy is unknown to the content: a targeting error

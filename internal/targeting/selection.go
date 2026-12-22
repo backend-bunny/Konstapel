@@ -38,7 +38,7 @@ type SelectedCheck struct {
 	Kind string
 	// Parameters are the profile's parameters for the check.
 	Parameters *apiextensionsv1.JSON
-	// Rendered is BundlePolicy.Parameters.
+	// Rendered is BundlePolicy.GenericParameters.
 	Rendered bool
 	// Exceptions is the profile's exception eligibility for the check as
 	// set: the provider rejects SelfService for a kind that does not accept

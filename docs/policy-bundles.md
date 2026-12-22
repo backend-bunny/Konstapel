@@ -12,13 +12,17 @@ The controller resolves the bundle centrally and verifies it before use.
 > The next version of `konstapel-linux-hardening`, 0.2.0, reports each
 > hardening validation independently. It is prepared but not published
 > ([Next version 0.2.0](#next-version-020-independently-reported-checks)).
->
+
+> The current definitions of the four official bundles are format v2
+> candidates. They need Konstapel 0.7.0 or later, and nobody released them
+> ([Official definitions in format v2](#official-definitions-in-format-v2)).
+
 > The controller resolves, verifies and caches bundles by digest. It serves
 > them to profiles when central bundle sources are enabled. Central bundle
 > sources are off by default (see [charts](charts.md)). Assessment runs export
 > from the frozen content of the bundles that their policies were applied from.
 > The runs also record the desired bundle and any difference.
->
+
 > A reproducible end-to-end example is the
 > [Audit walkthrough](integration/bundle-audit-walkthrough.md). The
 > `add-policy-bundle-distribution` OpenSpec change tracks the remaining work.
@@ -158,6 +162,11 @@ official one. It differs only in who publishes and signs it.
 > supporting evidence context keeps
 > version 1. For a named baseline, its catalog digest is the digest of the
 > resolved catalog.
+
+> **Official content.** The four official bundle definitions in `bundles/`
+> use the descriptor format `konstapel.policy.bundle/v2` (task 6.1). No
+> release contains them. The released definitions stay format v1
+> ([Official definitions in format v2](#official-definitions-in-format-v2)).
 
 > **0.7.0 blocker.** The owner holds 0.7.0 until the change passes its
 > acceptance gates.
@@ -1584,8 +1593,9 @@ convention. These rules apply:
   not declare a variable with this name.
 - A policy under this contract must not have the annotation
   `compliance.erenius.io/parameter-types` or
-  `compliance.erenius.io/parameters`. These annotations are for the typed
-  parameters of format v1 content.
+  `compliance.erenius.io/parameters`. Konstapel does not support typed
+  parameters. A source with one of these annotations makes the content
+  unavailable, in format v1 and in format v2.
 - Only a `policies.kyverno.io/v1` `ValidatingPolicy` can have parameters.
 
 ```yaml
@@ -2751,10 +2761,60 @@ makes the builder write a `sha256sum -c` compatible list of every `content/`
 file. Upstream test fixtures stay beside the policy they exercise, so their
 relative paths keep working when the archive is unpacked and tested.
 
+### Official definitions in format v2
+
+Task 6.1 of `enable-independent-bundle-authoring` changed the four official
+definitions `bundles/<name>/definition.json` to the descriptor format
+`konstapel.policy.bundle/v2`. Nobody released, tagged, signed or published
+them. Each candidate needs a separate release authorization of the owner.
+
+| Bundle | Candidate version | Minimum controller | Released format v1 definition |
+| --- | --- | --- | --- |
+| `konstapel-host-isolation` | `0.1.0` | `0.7.0` (earlier `0.2.0`) | None |
+| `konstapel-image-sources` | `0.1.0` | `0.7.0` | None |
+| `konstapel-linux-hardening` | `0.2.0` | `0.7.0` (earlier `0.2.0`) | `bundles/konstapel-linux-hardening/released/0.1.0.json` |
+| `konstapel-privileged-containers` | `0.2.0` (new) | `0.7.0` | `bundles/konstapel-privileged-containers/released/0.1.0.json` |
+
+Each definition declares one named baseline, `nist-800-53-rev5-moderate`.
+Its profile is the vendored NIST SP 800-53 Rev 5 Moderate profile. Its
+resolved catalog is `content/baseline-nist-800-53-rev5-moderate.catalog.json`.
+Its resolution record is
+`content/baseline-nist-800-53-rev5-moderate.resolution.json`
+([Named baselines](#named-baselines)).
+
+The format v2 payload puts each authored and upstream OSCAL document below
+`content/oscal/`. Examples are
+`content/oscal/host-isolation/component-definition.json` and
+`content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json`.
+The component definitions do not have the `Framework_Short_Name` property,
+because the baseline name is the C2P framework
+([OSCAL versions and the C2P conversion](#oscal-versions-and-the-c2p-conversion)).
+The payload does not contain the `content/schemas/oscal-*.json` files. The
+controller checks the OSCAL documents against its own schemas. The scope stays
+`os: ["linux"]` for the four bundles.
+
+Format v2 content needs controller 0.7.0 or later. `VERSION` is `0.6.0`, and
+0.7.0 is the first release that reads format v2. Until the release 0.7.0
+exists, each released controller reports these candidates `Incompatible` and
+delivers nothing from them.
+
+A ComplianceProfile that pins a format v2 candidate must set
+`spec.baseline: nist-800-53-rev5-moderate`. Without it, Konstapel refuses the
+selection
+([Baseline selection at runtime](#baseline-selection-at-runtime)). A
+profile that pins a released format v1 bundle or the vendored content must
+not set `spec.baseline`.
+
+The released definitions do not change. They stay byte-identical and format
+v1. The privileged-containers definition moved to its `released/` path with
+its bytes unchanged. The released 0.1.0 artifacts of both bundles and their
+pins do not change.
+
 ### First bundle: `konstapel-privileged-containers`
 
-`bundles/konstapel-privileged-containers/definition.json` packages the existing
-Kyverno `disallow-privileged-containers` policy with its upstream tests,
+The repository keeps the released 0.1.0 definition at
+`bundles/konstapel-privileged-containers/released/0.1.0.json`. It packages
+the existing Kyverno `disallow-privileged-containers` policy with its upstream tests,
 licenses and provenance. It also packages the pinned NIST catalog and Moderate
 profile, the OSCAL 1.1.3 and 1.2.3 schemas, and the existing bounded AC-6
 component definition. The component definition is partial technical evidence
@@ -2768,6 +2828,17 @@ check these points:
 - The upstream Kyverno fixtures pass.
 
 The bundle is published as [0.1.0](#first-official-release-konstapel-privileged-containers-010).
+
+**Candidate 0.2.0.** `bundles/konstapel-privileged-containers/definition.json`
+is a new format v2 candidate, version `0.2.0`. It packages the same policy
+with the named baseline `nist-800-53-rev5-moderate`. Its component definition
+is `content/privileged-containers/component-definition.json`. This file is a
+copy of the AC-6 component definition without the `Framework_Short_Name`
+property.
+
+The minimum controller of the candidate is `0.7.0`. Nobody released, tagged
+or signed it. The pin is this:
+`konstapel-privileged-containers` 0.2.0 candidate content digest `sha256:912321f5ebae4af844b6febedf37d8e3bebed0cde9659976d4f297e1eb63547e`.
 
 ### Second bundle: `konstapel-linux-hardening`
 
@@ -2860,8 +2931,16 @@ What ships:
 - The split CLI suites at `tests/linux-hardening/split/`. They run the
   original and both replacements on every resource. Everything 0.1.0 ships
   that is not superseded also ships.
-- Compatibility is unchanged: minimum Konstapel `0.2.0`, provider
-  `konstapel-kyverno/v1`, scope `linux`.
+- The definition is format v2 content with the named baseline
+  `nist-800-53-rev5-moderate` (task 6.1 of
+  `enable-independent-bundle-authoring`). The component definitions are at
+  `content/oscal/linux-hardening/split/component-definition.json` and
+  `content/oscal/privileged-containers/component-definition.json`. The second
+  file is the AC-6 component definition without the `Framework_Short_Name`
+  property.
+- The minimum Konstapel is `0.7.0`, because 0.7.0 is the first release that
+  reads format v2. The earlier candidate declared `0.2.0`. The provider
+  `konstapel-kyverno/v1` and the scope `linux` do not change.
 
 **The vendored bundle does not change.** The owner decided on 2026-11-27 to
 ship the split only through this separately versioned OCI bundle. The
@@ -2921,9 +3000,25 @@ export the 3.1 outcome matrix from a frozen 0.2.0 member through C2P.
 runs the `bundle-release` steps for 0.1.0 and then 0.2.0 against a disposable
 registry with a per-run key. Nothing is published. The 0.2.0 manifest digest
 depends on the release commit, so the content is pinned instead:
-0.2.0 release input: content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0`.
+0.2.0 release input: content digest `sha256:c1335ac6fd80684b10198a5baff300ea039365b83cf7e360334351f338290805`.
 The real release must report this content digest. Change it only together
 with a reviewed change to the files 0.2.0 ships.
+
+Task 6.1 of
+`enable-independent-bundle-authoring` changed the shipped files to format v2.
+The superseded content digest of the format v1 candidate is
+`sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0`.
+
+**Format v2 candidate (task 6.1), supersedes the 2026-12-19 records.** The
+candidate reconciliation, the candidate live run and the publication
+preparation below examined the format v1 candidate with the superseded
+content digest. These records are historical. They are not evidence for the
+current content. Do not use their digests or test file counts as release
+inputs.
+
+`bundlerelease verify` and `freeze` accept only a commit on `main`. Thus nobody froze the format v2 content. Steps 3 to
+6 of the checklist freeze it on the release commit. Step 7 runs the live
+checks again on that commit.
 
 **Exception reacceptance (change task 2.2).** Acceptances and exception
 settings never carry over to renamed check IDs. See
@@ -2940,9 +3035,9 @@ ships changed. The results are these:
 
 - The definition did not change after #404. The files that 0.2.0 ships did
   not change after the archive commit (#437).
-- A local build of `main` at `113d85e` gives the same content digest as the
-  pin above. `bundlerelease freeze` reports the same content digest and
-  24 test files.
+- A local build of `main` at `113d85e` gave the content digest that was the
+  pin at that time. `bundlerelease freeze` reported the same content digest
+  and 24 test files.
 - At that commit, the manifest digest is
   `sha256:9f10f9bc6fa71fdbac3b9c179613932b561751ce1e2d19068f12d1deaca0f49b`.
   A second build is byte-identical. This digest is not a release pin, because
@@ -2971,7 +3066,7 @@ are these:
 
 - The environment was kind with Kubernetes v1.37.0 and Kyverno v1.19.2
   (chart 3.9.2).
-- The 0.2.0 build had the pinned content digest
+- The 0.2.0 build had the content digest that was the pin at that time,
   `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0`.
   Its manifest digest was
   `sha256:d9acb2ca714cb0a34470a2cc9e0ce0493ddb8438ae2930c2ad448554bd53b6cf`.
@@ -3014,9 +3109,10 @@ authorization. It does not close #362.
 | Checks | The seven checks above. Each check has one policy with one validation |
 | Parameters | None |
 | Provider | `konstapel-kyverno/v1` |
-| Minimum controller | `0.2.0` ([Minimum controller release](#minimum-controller-release)) |
+| Format | `konstapel.policy.bundle/v2`, named baseline `nist-800-53-rev5-moderate` |
+| Minimum controller | `0.7.0` ([Minimum controller release](#minimum-controller-release)) |
 | Scope | Pod, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and CronJob. Operating system `linux` |
-| OSCAL | `content/linux-hardening/split/component-definition.json` and `content/component-definition.json`, the NIST SP 800-53 Rev. 5 catalog and the Moderate profile |
+| OSCAL | `content/oscal/linux-hardening/split/component-definition.json` and `content/oscal/privileged-containers/component-definition.json`, the NIST SP 800-53 Rev. 5 Moderate profile and its resolved catalog |
 | Fixtures | 24 Kyverno test files (`kyverno test --require-tests`) |
 | Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
 | Previous release | `0.1.0` at `sha256:9f7eb0c411a48abac34d6fdf626bd9a7b3deb5fc4874add9e3427109450b27e3`. The release of 0.2.0 does not change it |
@@ -3026,7 +3122,8 @@ authorization. It does not close #362.
 rehearsal of the release in a disposable local environment. The results are
 these:
 
-- A clean checkout of `main` at `4302d81` gave the pinned content digest.
+- A clean checkout of `main` at `4302d81` gave the content digest that was
+  the pin at that time.
   `bundlerelease verify` named the tag
   `bundle/konstapel-linux-hardening/v0.2.0`. `bundlerelease freeze` reported
   the same content digest and 24 test files. `verify -package` accepted the
@@ -3082,6 +3179,7 @@ authorization.
    [identity mapping](integration/linux-hardening.md#independently-reported-revision-oci-020),
    the minimum controller and the
    [items that the release does not cover](#hardening-020-items-not-covered).
+   Decide if this release waits for the controller release `0.7.0`.
 9. **Owner.** Give the release authorization for this bundle, the commit and
    the content digest.
 10. **Owner.** Dispatch the workflow with
@@ -3122,7 +3220,7 @@ cosign verify "$ref" --certificate-identity "$id" --certificate-oidc-issuer "$is
 jq -e --arg digest "${ref#*@}" 'type == "array" and any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1" and .critical.image."docker-manifest-digest" == $digest)' signature.json > /dev/null
 cosign verify-attestation "$ref" --type slsaprovenance1 --certificate-identity "$id" --certificate-oidc-issuer "$iss" > attestation.json
 devbox run -- go run ./cmd/bundlerelease verify-release -name konstapel-linux-hardening -digest "${ref#*@}" | tee verify-release.txt
-grep -x -e 'version=0.2.0' -e 'content=sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0' -e 'status=complete' verify-release.txt
+grep -x -e 'version=0.2.0' -e 'content=sha256:c1335ac6fd80684b10198a5baff300ea039365b83cf7e360334351f338290805' -e 'status=complete' verify-release.txt
 ```
 
 Make sure that each command passes. The last command must show three lines.
@@ -3167,7 +3265,7 @@ migration with a disposable registry. Refer to the
 expected output below comes from these tests. Nobody ran this walkthrough
 with a published digest.
 
-You need a cluster with a Konstapel controller at version 0.2.0 or later and
+You need a cluster with a Konstapel controller at version 0.7.0 or later and
 the Kyverno version of `scripts/runtime.env`. The controller must use
 `bundles/official-sources.yaml` as its source configuration. An
 `EvidenceDestination` must be `Ready`. Steps 2 to 7 of the
@@ -3183,7 +3281,7 @@ cluster. Run the commands from the repository root in `devbox shell`. Use one
    W=$PWD/out/hardening-020
    mkdir "$W"
    export DIGEST=sha256:<hex>
-   CONTENT=sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0
+   CONTENT=sha256:c1335ac6fd80684b10198a5baff300ea039365b83cf7e360334351f338290805
    DEST=walkthrough
    DEST_UID=$(kubectl get evidencedestination "$DEST" -o jsonpath='{.metadata.uid}')
    ASSESS='{"spec":{"assessment":{"interval":"24h","collectionTimeout":"3m","destinationRef":{"name":"'"$DEST"'","uid":"'"$DEST_UID"'"}}}}'
@@ -3377,14 +3475,14 @@ the owner must cover them.
   do not add control credit.
 - **Released controllers.** The live tests use the controller of the
   checkout. The one-time check of the released `v0.2.0` controller used the
-  0.1.0 bundle only.
+  0.1.0 bundle only. No released controller reads format v2 content.
 - **Keyless signing and release notes.** The release rehearsal signs with a
   key for one run. Only the real release workflow signs keyless and writes
   the release notes.
 
 #### Minimum controller release
 
-The definition declares `compatibility.konstapel: "0.2.0"`. Konstapel v0.1.0
+The released 0.1.0 definition declares `compatibility.konstapel: "0.2.0"`. Konstapel v0.1.0
 (2026-11-09) came before OCI bundle consumption. OCI bundle consumption was
 added to `main` on 2026-11-12. Therefore no 0.1.x controller can consume any
 bundle. 0.2.0 is the first controller release that will contain it. A lower
@@ -3406,13 +3504,22 @@ The controller's version comes from `VERSION` through `-ldflags -X main.version`
 (`scripts/build.sh`). A controller with version `dev`, which a plain `go build`
 keeps, rejects every OCI bundle as a configuration error. After the 0.2.0
 release, `VERSION` on `main` is 0.2.0 or later. Therefore a build of `main`
-satisfies the minimum of this bundle. Each controller release from 0.2.0 also
-satisfies it. `TestRepositoryBundleMinimums` (`internal/bundle/content`) pins both
-outcomes for 0.1.0, 0.2.0-rc.1, 0.2.0 and a later patch.
+satisfies the minimum of the released 0.1.0. Each controller release from
+0.2.0 also satisfies it.
+
+The format v2 candidate 0.2.0 declares `compatibility.konstapel: "0.7.0"`.
+The other format v2 candidates declare the same minimum
+([Official definitions in format v2](#official-definitions-in-format-v2)).
+0.7.0 is the first release that reads format v2. `VERSION` on `main` is
+`0.6.0`. Thus a build of `main` with that version does not satisfy this
+minimum. `TestRepositoryBundleMinimums` (`internal/bundle/content`) pins the
+outcomes of the released definitions and of the format v2 candidates. It
+uses 0.1.0, 0.2.0-rc.1, 0.2.0, a later patch, 0.6.0, 0.7.0-rc.1, 0.7.0 and
+0.8.0.
 
 #### Release readiness
 
-Verified for this definition:
+Verified for the released 0.1.0 definition:
 
 - Build, reproducibility, content validation, inventory, variant digests,
   mappings and every shipped Kyverno CLI suite (above), and a cache round trip.
@@ -3622,8 +3729,11 @@ the checks and the partial OSCAL mappings.
 The [release rehearsal](#release-rehearsal-konstapel-host-isolation-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:057ba88d46413ba0c3d3340feaa0effc032d586dd9b357acbef00f04c36d8749`.
-The minimum controller is `0.2.0`
+`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:21b352c5cae2e4a0e1c33d0e8de93ce983fd53b21173058e9ce26dab7aca5790`.
+The superseded content digest of the format v1 candidate is
+`sha256:057ba88d46413ba0c3d3340feaa0effc032d586dd9b357acbef00f04c36d8749`.
+The definition is format v2 content with the named baseline
+`nist-800-53-rev5-moderate`. The minimum controller is `0.7.0`
 ([Release preparation](integration/host-isolation.md#release-preparation)).
 The [Audit-to-Deny walkthrough](integration/host-isolation-walkthrough.md)
 uses the digest of a disposable build until a release exists.
@@ -3656,9 +3766,10 @@ The changes to the component definition changed the content digest.
 | Checks | `disallow-host-network`, `disallow-host-pid`, `disallow-host-ipc`, `disallow-host-path` and `disallow-host-ports`. Each check has one policy with one validation |
 | Parameters | None |
 | Provider | `konstapel-kyverno/v1` |
-| Minimum controller | `0.2.0` |
+| Format | `konstapel.policy.bundle/v2`, named baseline `nist-800-53-rev5-moderate` |
+| Minimum controller | `0.7.0` |
 | Scope | Pod, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and CronJob. Operating system `linux` |
-| OSCAL | `content/host-isolation/component-definition.json`, the NIST SP 800-53 Rev. 5 catalog and the Moderate profile |
+| OSCAL | `content/oscal/host-isolation/component-definition.json`, the NIST SP 800-53 Rev. 5 Moderate profile and its resolved catalog |
 | Fixtures | 11 Kyverno test files (`kyverno test --require-tests`) |
 | Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
 
@@ -3674,7 +3785,10 @@ On 2026-12-20 the OSCAL review changed the component definition. Thus that
 freeze is not evidence for the current content. Do not use it as a release
 input.
 
-**Content after the OSCAL review (2026-12-20).** The results are these:
+**Content after the OSCAL review (2026-12-20), superseded.** Task 6.1 of
+`enable-independent-bundle-authoring` changed the content to format v2. Thus
+the record below is historical. It is not evidence for the current content.
+The record is this:
 
 - `TestReleaseRehearsalHostIsolation` built the pinned content digest from the
   changed files. This page,
@@ -3695,11 +3809,23 @@ input.
 - `content/SHA256SUMS` and the checksum list of the bundle verify.
 - The change published nothing.
 
-**Why the minimum controller is `0.2.0`.** No 0.1.x controller can consume
+**Format v2 content (task 6.1).** The definition is now format v2 content
+with the named baseline `nist-800-53-rev5-moderate`. The OSCAL documents are
+below `content/oscal/`. The OSCAL mappings and their qualifications do not
+change. `TestReleaseRehearsalHostIsolation` builds the pinned content digest
+from the changed files. `bundlerelease verify` and `freeze` accept only a
+commit on `main`. Thus nobody froze the format v2 content. Steps 4 to 6 of
+the checklist freeze it on the release commit.
+
+**Why the minimum controller is `0.7.0`.** The bundle is format v2 content.
+0.7.0 is the first controller release that reads format v2. The earlier
+format v1 candidate declared `0.2.0`, because no 0.1.x controller can consume
 an OCI bundle (see [Minimum controller release](#minimum-controller-release)).
+
 The bundle has no parameter. On 2026-12-18 the code of the released
-controller `v0.2.0` read, verified and rendered a layer of this bundle. It
-refused the layer for the controller version `0.1.0`. Refer to
+controller `v0.2.0` read, verified and rendered a layer of the format v1
+candidate. It refused the layer for the controller version `0.1.0`. That
+check does not apply to the format v2 content. Refer to
 [Release preparation](integration/host-isolation.md#release-preparation).
 
 **Release candidate checklist.** Do the steps in sequence. Do not start a
@@ -3728,6 +3854,7 @@ authorization.
 7. **Owner.** Review the release manifest, the
    [OSCAL mappings](integration/host-isolation.md#oscal-mappings), the minimum
    controller and the [items that the release does not cover](#host-isolation-items-not-covered).
+   Decide if this release waits for the controller release `0.7.0`.
 8. **Owner.** Give the release authorization for this bundle, the commit and
    the content digest.
 9. **Owner.** Dispatch the workflow with
@@ -3802,8 +3929,9 @@ the owner must cover them.
   the isolation of the running container.
 - **Control coverage.** The OSCAL mappings are partial.
 - **Released controllers.** A person ran the check of the released `v0.2.0`
-  code one time. No CI workflow repeats it. The live tests use the controller
-  of the checkout.
+  code one time with the format v1 candidate. No CI workflow repeats it. No
+  released controller reads format v2 content. The live tests use the
+  controller of the checkout.
 - **Keyless signing and release notes.** The release rehearsal signs with a
   key for one run. Only the real release workflow signs keyless and writes
   the release notes.
@@ -3814,9 +3942,12 @@ the owner must cover them.
 definition of the bundle `konstapel-image-sources`, version `0.1.0`. It has
 two single-validation checks. One check restricts the registry of container
 images to an allowlist. The other check requires a digest in each image
-reference. The registry check has a typed parameter schema. The minimum
-controller version is `0.7.0`, the first release that renders the typed
-parameter.
+reference.
+
+The registry check has a parameter schema under the generic
+parameter contract. The definition is format v2 content with the named
+baseline `nist-800-53-rev5-moderate`. The minimum controller version is
+`0.7.0`, the first release that reads format v2 and renders the parameter.
 
 A keyless rule in `bundles/official-sources.yaml` names the bundle, and the
 Kyverno permission matrix covers its policies.
@@ -3829,7 +3960,9 @@ partial OSCAL mappings and the parameter use.
 The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201`.
+The superseded content digest of the candidate with the typed parameter is
+`sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
 The minimum controller is `0.7.0`
 ([Release preparation](integration/image-sources.md#release-preparation)).
 The [walkthrough](integration/image-sources-walkthrough.md) uses the digest
@@ -3860,11 +3993,12 @@ The changes to the component definition changed the content digest.
 | Publisher rule | Keyless, `bundle-release.yml` on `main` (`bundles/official-sources.yaml`) |
 | Content digest | The pin above |
 | Checks | `restrict-image-registries` and `require-image-digest`. Each check has one policy with one validation |
-| Parameters | `allowedRegistries` on `restrict-image-registries` only. The shipped allowlist is empty |
+| Parameters | `allowedRegistries` on `restrict-image-registries` only, under the parameter contract `konstapel.policy.parameters/v1`. The schema requires it and gives no default |
 | Provider | `konstapel-kyverno/v1` |
+| Format | `konstapel.policy.bundle/v2`, named baseline `nist-800-53-rev5-moderate` |
 | Minimum controller | `0.7.0` |
-| Scope | Pod, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and CronJob. Operating system `linux` |
-| OSCAL | `content/image-sources/component-definition.json`, the NIST SP 800-53 Rev. 5 catalog and the Moderate profile |
+| Scope | Pod, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job and CronJob. Operating system `linux` in `scope.os`. The checks also evaluate Windows workloads ([Scope](integration/image-sources.md#scope)) |
+| OSCAL | `content/oscal/image-sources/component-definition.json`, the NIST SP 800-53 Rev. 5 Moderate profile and its resolved catalog |
 | Fixtures | 4 Kyverno test files (`kyverno test --require-tests`) |
 | Tools | Go `go1.27.3`, Kyverno `v1.19.2` |
 
@@ -3880,7 +4014,10 @@ On 2026-12-20 the OSCAL review changed the component definition. Thus that
 freeze is not evidence for the current content. Do not use it as a release
 input.
 
-**Content after the OSCAL review (2026-12-20).** The results are these:
+**Content after the OSCAL review (2026-12-20), superseded.** Task 6.1 of
+`enable-independent-bundle-authoring` changed the content. Thus the record
+below is historical. It is not evidence for the current content. The record
+is this:
 
 - `TestReleaseRehearsalImageSources` built the pinned content digest from the
   changed files. This page,
@@ -3901,11 +4038,27 @@ input.
 - `content/SHA256SUMS` and the checksum list of the bundle verify.
 - The change published nothing.
 
-**Why the minimum controller is `0.7.0`.** The registry check needs the
-typed parameter `allowedRegistries`. The first controller release that renders
-it is `0.7.0`. A controller of release `0.6.0` or older rejects a profile that
-sets the parameter. Without the parameter, it delivers the empty allowlist
-`[]`, and every image fails the registry check.
+**Format v2 content (task 6.1).** These changes apply to the current
+content:
+
+- The definition is format v2 content with the named baseline
+  `nist-800-53-rev5-moderate`. The OSCAL documents are below
+  `content/oscal/`.
+- The registry check uses the generic parameter contract. The typed
+  parameter path does not exist now. Refer to
+  [Image-registry allowlist](integration/targeting-api.md#image-registry-allowlist).
+- The two checks apply to Windows workloads as to Linux workloads. The tests
+  evaluate Windows Pod manifests. They do not validate a Windows node at
+  runtime.
+- `TestReleaseRehearsalImageSources` builds the pinned content digest from
+  the changed files. Nobody froze the changed content. Steps 5 to 7 of the
+  checklist freeze it on the release commit.
+
+**Why the minimum controller is `0.7.0`.** The bundle is format v2 content,
+and the registry check needs the parameter `allowedRegistries` under the
+generic parameter contract. The first controller release that reads format v2
+and renders the parameter is `0.7.0`. A controller of release `0.6.0` or older
+cannot use the bundle.
 
 On 2026-12-19 the code of the
 released controller `v0.6.0` refused the bundle for the version `0.6.0`.
@@ -4020,11 +4173,16 @@ the owner must cover them.
   The excluded admission paths stay limitations, not passes. Konstapel does
   not change these filters. Refer to [Scope](integration/image-sources.md#scope) and
   [Kyverno resource filters](charts.md#kyverno-resource-filters).
-- **Windows.** A workload with `spec.os.name: windows` is not applicable. It
-  is not a pass.
-- **Released controllers.** No released controller renders the parameter.
-  Capture readers before the parameter change reject a capture with
-  contribution `parameters`. Refer to
+- **Windows nodes.** The checks apply to Windows workloads. The tests
+  evaluate Windows Pod manifests with passing and failing cases. They do not
+  validate a Windows node at runtime.
+- **Registry entries.** Konstapel does not sort the allowlist and does not
+  remove duplicate entries. The schema does not check the 253-character host
+  limit or the 63-character label limit. Refer to
+  [Changes from typed parameters](integration/targeting-api.md#changes-from-typed-parameters).
+- **Released controllers.** No released controller reads format v2 content or
+  renders the parameter. Capture readers before the parameter change reject a
+  capture with contribution `parameters`. Refer to
   [Revisions and replay](integration/targeting-api.md#revisions-and-replay).
 - **Control coverage.** The OSCAL mappings are partial.
 - **Keyless signing and release notes.** The release rehearsal signs with a
@@ -6859,13 +7017,14 @@ A changed `Revision` drops acceptances recorded under the old contract.
 
 ### Parameters
 
-The renderer renders only typed parameters. A source policy declares them in
-the annotation `compliance.erenius.io/parameter-types`. For such a policy,
-`BundlePolicy.Parameters` is `true` and `BundlePolicy.ParameterTypes` lists the
-declaration. The policy must have a `parameterSchema` that is equal to
-`targeting.TypedParameterSchema` of the declaration. If not, the content is
-`Malformed`. Refer to
-[Typed parameters](integration/targeting-api.md#typed-parameters).
+The renderer renders parameters only under the generic parameter contract
+([Parameter contract v1](#parameter-contract-v1)). Konstapel does not support
+typed parameters. A source that sets the annotation
+`compliance.erenius.io/parameter-types` or `compliance.erenius.io/parameters`
+makes the content unavailable. Refer to
+[Effective parameters](integration/targeting-api.md#effective-parameters)
+and to
+[Image-registry allowlist](integration/targeting-api.md#image-registry-allowlist).
 
 For every other policy, `BundlePolicy.Parameters` stays `false` for OCI content
 exactly as for `LocalContent`. The targeting resolver keeps rejecting any
@@ -8654,8 +8813,9 @@ verifies these items:
   present. `sources.json` names `kyverno/policies` at the reviewed revision,
   with Apache-2.0. Each upstream policy has the recorded checksum.
 - **Compatibility.** The descriptor names `konstapel-kyverno/v1` and the
-  minimum controller `0.2.0`. The current code refuses the bundle for
-  `0.1.0` and `0.2.0-rc.1`. It accepts the bundle for `0.2.0` and `0.6.0`.
+  minimum controller `0.7.0`. The current code refuses the bundle for
+  `0.2.0`, `0.6.0` and `0.7.0-rc.1`. It accepts the bundle for `0.7.0` and
+  `0.8.0`.
 - **No exception.** Each of the five policies is a `ValidatingPolicy` with
   one validation and no parameters. A `PolicyException` occurs only in test
   files.
@@ -8683,9 +8843,10 @@ environment. It runs in `task test`. It verifies these items:
   minimum controller `0.7.0`. The current code refuses the bundle for
   `0.2.0`, `0.6.0` and `0.7.0-rc.1`. It accepts the bundle for `0.7.0` and
   `0.8.0`.
-- **Typed parameter.** The registry check declares only
-  `allowedRegistries`, and its parameter schema is the generated schema.
-  The shipped allowlist is empty. The digest check has no parameter.
+- **Parameter.** The descriptor names the parameter contract
+  `konstapel.policy.parameters/v1`. The registry check has the shipped
+  schema, and its `allowedRegistries` variable reads `variables.params`. The
+  digest check has no parameter.
 - **No exception.** Each of the two policies is a `ValidatingPolicy` with
   one validation. A `PolicyException` occurs only in test files.
 

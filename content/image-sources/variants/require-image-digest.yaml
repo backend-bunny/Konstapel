@@ -17,8 +17,8 @@ metadata:
       container image contains a sha256 digest of 64 lowercase hexadecimal characters. A tag
       alone fails; a tag with a digest passes. Other digest algorithms and unparsable
       references fail. The check does not verify that the digest exists, nor signatures,
-      provenance or vulnerabilities. It has no registry parameter. Windows Pods are out of
-      scope.
+      provenance or vulnerabilities. It has no registry parameter. It applies to Windows Pods
+      as to other Pods, because an image reference does not depend on the operating system.
 spec:
   validationActions: [Audit]
   evaluation: 
@@ -53,11 +53,8 @@ spec:
               (has(object.spec.template) ? object.spec.template.spec : object.spec)
           - name: allContainers
             expression: "variables.podSpec.containers + variables.podSpec.?initContainers.orValue([]) + variables.podSpec.?ephemeralContainers.orValue([])"
-          - name: isWindowsPod
-            expression: "variables.podSpec.?os.?name.orValue('') == 'windows'"
   validations:
           - expression: >-
-              variables.isWindowsPod ||
               variables.allContainers.all(container,
               (has(exceptions.allowedImages) && container.image in exceptions.allowedImages) ||
               (isImage(container.image) &&

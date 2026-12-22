@@ -45,7 +45,7 @@ func (p *passRunner) Run(_ context.Context, root string, dirs []string) error {
 
 func officialDefinition(t *testing.T) bundle.Definition {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles/konstapel-privileged-containers/definition.json"))
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles/konstapel-privileged-containers/released/0.1.0.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

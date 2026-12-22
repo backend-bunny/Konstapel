@@ -13,7 +13,7 @@ resources:
 results:
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - ref-trusted-tag
   - ref-trusted-untagged
@@ -45,7 +45,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - ref-trusted-tag
   - ref-trusted-untagged
@@ -71,7 +71,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-5bbe931f070414d8
+  policy: konstapel-restrict-image-registries-16defd7d4d26dc82
   resources:
   - ref-trusted-tag
   - ref-trusted-untagged
@@ -85,7 +85,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-7c7d9cba43895040
+  policy: konstapel-require-image-digest-0bb123127cb6e5d4
   resources:
   - ref-trusted-tag
   - ref-trusted-untagged
@@ -204,7 +204,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - ref-trusted-digest
   - ref-trusted-tag-digest
@@ -232,7 +232,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-7c7d9cba43895040
+  policy: konstapel-require-image-digest-0bb123127cb6e5d4
   resources:
   - ref-trusted-digest
   - ref-trusted-tag-digest
@@ -288,7 +288,7 @@ results:
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - ref-lookalike-suffix
   - ref-lookalike-hyphen
@@ -322,7 +322,7 @@ results:
   result: fail
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-5bbe931f070414d8
+  policy: konstapel-restrict-image-registries-16defd7d4d26dc82
   resources:
   - ref-lookalike-suffix
   - ref-lookalike-hyphen

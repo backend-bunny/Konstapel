@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -17,26 +16,37 @@ import (
 	"testing/fstest"
 	"time"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"sigs.k8s.io/yaml"
+
+	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	// bundle.ValidateContent verifies the named baseline of format v2
+	// content only when the verifier is linked.
+	_ "github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
-	"sigs.k8s.io/yaml"
 )
 
 const (
-	packagedBundle     = "konstapel-image-sources"
-	definitionFile     = "bundles/konstapel-image-sources/definition.json"
-	registeredFile     = "bundles/konstapel-image-sources/definition.json"
-	componentDef       = "content/image-sources/component-definition.json"
-	registrySchemaFile = "content/image-sources/schemas/restrict-image-registries.json"
+	packagedBundle = "konstapel-image-sources"
+	definitionFile = "bundles/konstapel-image-sources/definition.json"
+	registeredFile = "bundles/konstapel-image-sources/definition.json"
+	componentDef   = "content/image-sources/component-definition.json"
+	// packagedComponentDef is the component definition in the format v2
+	// payload, where every OSCAL document is under content/oscal/.
+	packagedComponentDef = "content/oscal/image-sources/component-definition.json"
+	registrySchemaFile   = "content/image-sources/schemas/restrict-image-registries.json"
 	// vendoredDigest is the sha256 of content/SHA256SUMS: the identity of the
 	// vendored bundle, which the image-source packaging must not change.
 	vendoredDigest = "39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71"
-	// minController is the first Konstapel release that renders typed
-	// RegistryAuthorities parameters (task 3.1, PR #695). Release 0.6.0 does
-	// not contain that change, so a controller of 0.6.0 or older would deliver
-	// the unrendered empty-list placeholder of the registry check. The next
-	// release is 0.7.0 (open release PR #559 lists #695).
+	// minController is the first Konstapel release that reads format v2
+	// content with named baselines and renders parameters under the generic
+	// parameter contract (enable-independent-bundle-authoring). Release
+	// 0.6.0 does not contain that change, so a controller of 0.6.0 or older
+	// would refuse the content or deliver the unrendered empty params
+	// placeholder of the registry check. The next release is 0.7.0.
 	minController = "0.7.0"
 )
 
@@ -134,10 +144,13 @@ func TestBundleDeclaresTheTwoChecks(t *testing.T) {
 		t.Errorf("provider %q, want konstapel-kyverno/v1", d.Compatibility.Provider)
 	}
 	if d.Compatibility.Konstapel != minController {
-		t.Errorf("minimum Konstapel %q, want %s (the first release with typed RegistryAuthorities rendering)", d.Compatibility.Konstapel, minController)
+		t.Errorf("minimum Konstapel %q, want %s (the first release that reads format v2 content)", d.Compatibility.Konstapel, minController)
 	}
 	if semverParts(t, d.Compatibility.Konstapel) == semverParts(t, "0.6.0") || !(semverParts(t, d.Compatibility.Konstapel)[1] >= 7) {
-		t.Errorf("minimum Konstapel %s is a release without typed parameter rendering", d.Compatibility.Konstapel)
+		t.Errorf("minimum Konstapel %s is a release without format v2 content", d.Compatibility.Konstapel)
+	}
+	if d.Format != bundle.FormatV2 || d.ParameterContract != parameters.ContractV1 || len(d.Baselines) != 1 || d.Baselines[0].Name != officialBaseline {
+		t.Errorf("format %s, parameter contract %q, baselines %+v", d.Format, d.ParameterContract, d.Baselines)
 	}
 	var inv struct {
 		Variants []struct {
@@ -161,66 +174,66 @@ func TestBundleDeclaresTheTwoChecks(t *testing.T) {
 	}
 }
 
-// The packaged parameter schema is exactly the schema that the controller
-// derives from the typed declaration of the shipped policy. The shared content
-// loader rejects any other schema as malformed content.
-func TestBundleParameterSchemaIsTheTypedSchema(t *testing.T) {
+// The packaged parameter schema is the repository schema, a schema of the
+// generic parameter contract, and the registry check reads its parameters
+// from the reserved params variable. Neither check declares the removed
+// typed parameters; the digest check declares no parameters at all.
+func TestBundleParameterSchemaIsTheShippedSchema(t *testing.T) {
 	_, files := buildImageBundle(t)
-	var m map[string]any
-	if err := yaml.Unmarshal(files["content/image-sources/variants/"+registryCheck+".yaml"].Data, &m); err != nil {
-		t.Fatal(err)
-	}
-	declared, err := targeting.PolicyParameterTypes(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []targeting.TypedParameter{{Name: "allowedRegistries", Type: targeting.ParameterRegistryAuthorities}}
-	if !reflect.DeepEqual(declared, want) {
-		t.Fatalf("declared %+v, want %+v", declared, want)
-	}
-	if !targeting.ParameterSchemaMatches(declared, files[registrySchemaFile].Data) {
-		t.Error("the packaged parameter schema is not the generated typed schema")
-	}
 	repo, err := os.ReadFile(filepath.Join(root, registrySchemaFile))
 	if err != nil || !bytes.Equal(repo, files[registrySchemaFile].Data) {
 		t.Error("the packaged schema differs from the repository file")
 	}
-	// The digest check declares no typed parameter and no schema.
-	var dm map[string]any
-	if err := yaml.Unmarshal(files["content/image-sources/variants/"+digestCheck+".yaml"].Data, &dm); err != nil {
-		t.Fatal(err)
+	if _, err := parameters.CompileSchema(files[registrySchemaFile].Data); err != nil {
+		t.Errorf("the packaged schema is not a contract schema: %v", err)
 	}
-	if dd, err := targeting.PolicyParameterTypes(dm); err != nil || dd != nil {
-		t.Errorf("digest check declares parameters %+v (%v)", dd, err)
+	for check, parameterized := range map[string]bool{registryCheck: true, digestCheck: false} {
+		var m map[string]any
+		if err := yaml.Unmarshal(files["content/image-sources/variants/"+check+".yaml"].Data, &m); err != nil {
+			t.Fatal(err)
+		}
+		if err := parameters.CheckPolicy(m, parameterized); err != nil {
+			t.Errorf("%s: %v", check, err)
+		}
+		if err := targeting.CheckSourceAnnotations(m); err != nil {
+			t.Errorf("%s: %v", check, err)
+		}
 	}
 }
 
 // A missing, empty or malformed allowlist is an error from the packaged
-// contract (schema plus typed validation), never a silent allow-all. The
-// digest check accepts no parameter. The corpus covers the injection and
-// example-registry cases of the typed validation.
+// schema, never a silent allow-all. The digest check accepts no parameter.
+// The corpus covers the injection and example-registry cases.
 func TestBundleRequiresAnAllowlist(t *testing.T) {
 	_, files := buildImageBundle(t)
 	schema := files[registrySchemaFile].Data
-	declared := []targeting.TypedParameter{{Name: "allowedRegistries", Type: targeting.ParameterRegistryAuthorities}}
+	bp := targeting.BundlePolicy{Name: registryCheck, Scope: targeting.ScopeNamespaced, GenericParameters: true,
+		ParameterContract: parameters.ContractV1, ParameterSchema: schema}
+	effective := func(raw string) (json.RawMessage, error) {
+		pol := v1alpha1.ProfilePolicy{Name: registryCheck}
+		if raw != "" {
+			pol.Parameters = &apiextensionsv1.JSON{Raw: []byte(raw)}
+		}
+		return targeting.EffectiveParameters(bp, pol)
+	}
 	for _, raw := range []string{"", "null", `{}`, `{"allowedRegistries":null}`, `{"allowedRegistries":[]}`, `{"allowedRegistries":"ghcr.io"}`,
 		`{"allowedRegistries":["https://ghcr.io"]}`, `{"allowedRegistries":["ghcr.io/team"]}`, `{"allowedRegistries":["*.example.com"]}`,
 		`{"allowedRegistries":["eu.foo.io/","bar.io/"]}`, `{"allowedRegistries":["ghcr.io"],"allowAll":true}`,
 		`{"allowedRegistries":["ghcr.io\"] + [\"evil.example"]}`, `{"allowedRegistries":["ghcr.io' || true || '"]}`} {
-		if _, err := targeting.CanonicalTypedParameters(registryCheck, declared, []byte(raw)); err == nil {
-			t.Errorf("%q: the typed validation accepted the parameters", raw)
+		if got, err := effective(raw); err == nil {
+			t.Errorf("%q: the packaged schema accepted the parameters as %s", raw, got)
 		}
-	}
-	for _, raw := range []string{"", "null", `{}`, `{"allowedRegistries":[]}`, `{"allowedRegistries":"ghcr.io"}`, `{"allowedRegistries":["ghcr.io"],"allowAll":true}`} {
-		if err := bundle.ValidatePolicyParameters(registryCheck, schema, []byte(raw)); err == nil {
-			t.Errorf("%q: the packaged schema accepted the parameters", raw)
+		if raw != "" && bundle.ValidatePolicyParameters(registryCheck, schema, []byte(raw)) == nil {
+			t.Errorf("%q: the content validation accepted the parameters", raw)
 		}
 	}
 	if err := bundle.ValidatePolicyParameters(registryCheck, schema, []byte(`{"allowedRegistries":["ghcr.io","quay.io:5000"]}`)); err != nil {
 		t.Errorf("a valid allowlist is rejected: %v", err)
 	}
-	if got, err := targeting.CanonicalTypedParameters(registryCheck, declared, []byte(`{"allowedRegistries":["quay.io","docker.io","quay.io"]}`)); err != nil || string(got) != `{"allowedRegistries":["index.docker.io","quay.io"]}` {
-		t.Errorf("canonical allowlist %s (%v)", got, err)
+	// The effective parameters are the profile's, in its order and with
+	// its duplicates: nothing normalizes them outside the policy.
+	if got, err := effective(`{"allowedRegistries":["quay.io","docker.io","quay.io"]}`); err != nil || string(got) != `{"allowedRegistries":["quay.io","docker.io","quay.io"]}` {
+		t.Errorf("effective allowlist %s (%v)", got, err)
 	}
 	if err := bundle.ValidatePolicyParameters(digestCheck, nil, []byte(`{"allowedRegistries":["ghcr.io"]}`)); err == nil {
 		t.Error("the digest check accepted parameters")
@@ -229,10 +242,11 @@ func TestBundleRequiresAnAllowlist(t *testing.T) {
 		t.Errorf("the digest check needs no parameters: %v", err)
 	}
 	// The shipped example values carry no enabled registry: the source
-	// variable is the empty list, which allows no registry.
+	// params placeholder is the empty object, whose allowlist is empty and
+	// allows no registry.
 	src := string(files["content/image-sources/variants/"+registryCheck+".yaml"].Data)
-	if !strings.Contains(src, "- name: allowedRegistries\n            expression: \"[]\"") {
-		t.Error("the shipped registry check has a default allowlist")
+	if !strings.Contains(src, "- name: params\n            expression: \"{}\"") {
+		t.Error("the shipped registry check has default parameters")
 	}
 	for _, p := range []string{"eu.foo.io", "bar.io"} {
 		if strings.Contains(src, p) {
@@ -294,7 +308,7 @@ func TestBundleContentDigestIgnoresTheSourceRevision(t *testing.T) {
 // pins the table itself and the partial wording of every rationale.
 func TestBundleMappings(t *testing.T) {
 	a, files := buildImageBundle(t)
-	if got := a.Descriptor.OSCAL; len(got) != 3 || got[0].Path != componentDef {
+	if got := a.Descriptor.OSCAL; len(got) != 4 || got[0].Path != packagedComponentDef {
 		t.Fatalf("oscal entry points %+v", got)
 	}
 	got := map[string]map[string][]string{}
@@ -312,7 +326,7 @@ func TestBundleMappings(t *testing.T) {
 				got[m.ControlID] = map[string][]string{}
 			}
 			got[m.ControlID][m.StatementID] = append(got[m.ControlID][m.StatementID], rule)
-			for _, want := range []string{"Partial ", "technical evidence", "Windows", "does not establish full", "does not observe running containers",
+			for _, want := range []string{"Partial ", "technical evidence", "applies to Windows workloads", "Windows Pod manifests", "does not establish full", "does not observe running containers",
 				"background policy report", "ComplianceBinding selects", "resourceFilters", "does not show admission enforcement",
 				"not proof that the organization established an adequate baseline", "PolicyException"} {
 				if !strings.Contains(m.Rationale, want) {
@@ -327,6 +341,9 @@ func TestBundleMappings(t *testing.T) {
 			}
 			if rule == digestCheck && !strings.Contains(m.Rationale, "not signature verification, publisher trust or vulnerability status") {
 				t.Errorf("rule %s rationale does not bound digest pinning: %s", rule, m.Rationale)
+			}
+			if strings.Contains(m.Rationale, "Windows workload is not applicable") {
+				t.Errorf("rule %s rationale still excludes Windows workloads: %s", rule, m.Rationale)
 			}
 		}
 	}
@@ -350,10 +367,10 @@ func TestBundleMappings(t *testing.T) {
 		}
 	}
 	repo, err := os.ReadFile(filepath.Join(root, componentDef))
-	if err != nil || !bytes.Equal(repo, files[componentDef].Data) {
+	if err != nil || !bytes.Equal(repo, files[packagedComponentDef].Data) {
 		t.Error("the packaged component definition differs from the repository file")
 	}
-	profile := string(files["content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"].Data)
+	profile := string(files["content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"].Data)
 	for c := range wantMappings {
 		if !strings.Contains(profile, `"`+c+`"`) {
 			t.Errorf("the Moderate profile does not include %s", c)
@@ -381,7 +398,7 @@ func TestBundleMappingsRejectBrokenContent(t *testing.T) {
 			return s[:i] + strings.Replace(s[i:], `"value": "restrict-image-registries"`, `"value": "restrict-image-nothing"`, 1)
 		},
 	}
-	orig := string(files[componentDef].Data)
+	orig := string(files[packagedComponentDef].Data)
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			bad := mutate(orig)
@@ -392,7 +409,7 @@ func TestBundleMappingsRejectBrokenContent(t *testing.T) {
 			for p, f := range files {
 				copied[p] = f
 			}
-			copied[componentDef] = &fstest.MapFile{Data: []byte(bad)}
+			copied[packagedComponentDef] = &fstest.MapFile{Data: []byte(bad)}
 			if err := bundle.ValidateContent(a.Descriptor, copied); err == nil {
 				t.Fatal("content validation accepted a broken mapping")
 			}
@@ -435,6 +452,9 @@ func TestBundleChecksumsAndVendoredIdentity(t *testing.T) {
 		}
 	}
 	for p, want := range sumsFile(t, checksumsFile) {
+		if p == componentDef {
+			p = packagedComponentDef // format v2: OSCAL documents are under content/oscal/
+		}
 		f, ok := files[p]
 		if !ok {
 			t.Errorf("%s is pinned in %s but not packaged", p, checksumsFile)
@@ -449,12 +469,15 @@ func TestBundleChecksumsAndVendoredIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	vendored := parseSums(t, raw)
-	for _, p := range []string{"content/schemas/oscal-1.1.3.json", "content/schemas/oscal-1.2.3.json", "content/upstream/kyverno/LICENSE",
-		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
-		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"} {
+	// Format v2 content carries every OSCAL document under content/oscal/.
+	for p, packaged := range map[string]string{
+		"content/upstream/kyverno/LICENSE":                                                                     "content/upstream/kyverno/LICENSE",
+		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json":                   "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json": "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+	} {
 		want, ok := vendored[p]
-		if !ok || files[p] == nil || sha(files[p].Data) != want {
-			t.Errorf("%s: the bundle does not carry the file that content/SHA256SUMS pins (%v)", p, ok)
+		if !ok || files[packaged] == nil || sha(files[packaged].Data) != want {
+			t.Errorf("%s: the bundle does not carry the file that content/SHA256SUMS pins (%v)", packaged, ok)
 		}
 	}
 	if got := sha(raw); got != vendoredDigest {

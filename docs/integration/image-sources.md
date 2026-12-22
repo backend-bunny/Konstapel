@@ -1,8 +1,9 @@
 # Image-source checks
 
 This page tracks the image-source part (track 3) of the OpenSpec change
-`expand-workload-policy-bundles`. The status is partial. Task 3.1 adds the
-typed registry parameter. Task 3.2 adds the vendored upstream source, two
+`expand-workload-policy-bundles`. The status is partial. Task 3.1 added a
+typed registry parameter. Task 6.1 of `enable-independent-bundle-authoring`
+replaced it with the generic parameter contract. Task 3.2 adds the vendored upstream source, two
 local checks and their tests. Task 3.3 packages the checks as the bundle
 `konstapel-image-sources` and adds the partial OSCAL mappings.
 
@@ -11,6 +12,11 @@ Task 3.4 adds the live Audit and Deny tests. Task 3.5 adds the
 release rehearsal. The release has the status planned. Nobody published the
 bundle, so no profile can pin a released digest yet. See the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
+
+Task 6.1 of `enable-independent-bundle-authoring` changed the bundle to
+format v2 content with the named baseline `nist-800-53-rev5-moderate`. The
+two checks now also apply to Windows workloads. The bundle needs controller
+0.7.0 or later.
 
 ## Checks
 
@@ -42,8 +48,9 @@ matches only images from that port. It does not match `registry.example.com` or
 
 **Docker Hub.** An image without a registry has the registry `index.docker.io`.
 Examples are `nginx`, `nginx:1.27`, `library/nginx` and `team/app:1`. To allow
-these images, put `docker.io` or `index.docker.io` in the allowlist. The entry
-`registry-1.docker.io` is a different registry.
+these images, put `docker.io` or `index.docker.io` in the allowlist. A CEL
+expression of the policy changes the entry `docker.io` to `index.docker.io`.
+The entry `registry-1.docker.io` is a different registry.
 
 A first part without a dot, a port or the name `localhost` is a Docker Hub
 repository. Thus the image `trusted.example:5000` is the Docker Hub repository
@@ -57,10 +64,19 @@ are lowercase. Thus an image from `TRUSTED.EXAMPLE` does not match the entry
 reference that the engine cannot parse gives the result `fail`, not an
 evaluation error.
 
-The [targeting API](targeting-api.md#registry-authorities) gives the syntax and
-the canonical form of the allowlist entries. The source policy has an empty
-allowlist. Thus the check allows no registry until Konstapel renders the
-profile value. The content has no default registry and no example registry.
+The [targeting API](targeting-api.md#registry-authorities) gives the syntax of
+the allowlist entries. The parameter schema
+`content/image-sources/schemas/restrict-image-registries.json` checks them.
+The source policy has the reserved variable `params` with the expression
+`"{}"`, so an unrendered policy allows no registry. Konstapel renders the
+effective parameters of the profile into `params`. The content has no default
+registry and no example registry.
+
+Konstapel does not sort the entries and does not remove duplicate entries.
+The entries as written are part of the configuration identity. Thus a
+different order or an added duplicate gives a new configuration digest and a
+new revision. Refer to
+[Changes from typed parameters](targeting-api.md#changes-from-typed-parameters).
 
 A change of the allowlist gives a new configuration digest and a new
 revision of the registry check. The configuration digest of the digest check
@@ -91,9 +107,10 @@ profile sets parameters for this check.
 ## Parser versions
 
 The engine is Kyverno 1.19.2. It parses image references with
-`go-containerregistry` v0.21.8. The controller uses `go-containerregistry`
-v0.22.1 for the canonical form of allowlist entries. The two versions do not
-parse these references in the same way:
+`go-containerregistry` v0.21.8. The tests in `internal/imagesources` compare
+it with `go-containerregistry` v0.22.1. The controller does not parse
+allowlist entries. The parameter schema checks them. The two parser
+versions do not parse these references in the same way:
 
 | Reference | Kyverno 1.19.2 | Result |
 | --- | --- | --- |
@@ -135,17 +152,21 @@ ReplicaSet admission, see
 **Containers.** Both checks read all regular, init and ephemeral containers.
 Pod templates cannot have ephemeral containers.
 
-**Linux and Windows.** A Pod or template with `spec.os.name: windows` is
-outside the Linux scope. Each check then gives a raw `pass`. An assessment must
-record this result as not applicable, not as Linux coverage.
+**Linux and Windows.** The two checks apply to Windows workloads as to Linux
+workloads, because an image reference does not depend on the operating
+system. A Pod or template with `spec.os.name: windows`, with
+`spec.os.name: linux` or without `spec.os.name` gets the same rules. No check
+reads `spec.os`. Task 6.1 of `enable-independent-bundle-authoring` removed
+the earlier `isWindowsPod` guard.
 
-The collector reads this rule from the captured policy. A validation that uses
-`variables.isWindowsPod` is Linux only, and both checks do so. A test in
-`internal/collector` keeps this true. The bundle registers no other rule for
-Windows.
+An assessment records the outcome of a Windows subject as applicable
+evidence. A test in `internal/collector` keeps this true. The Kyverno CLI
+suites and the unit tests evaluate Windows Pod manifests with passing and
+failing cases. These tests are manifest tests. They do not validate a
+Windows node at runtime.
 
-A Pod or template without `spec.os.name` gets the Linux rules. This is a configuration convention. It
-does not attest the operating system of the node.
+The bundle keeps `scope.os` `["linux"]`. The
+[host-isolation checks](host-isolation.md) stay Linux only.
 
 **Namespaces.** The content has no namespace exclusion. No check has a
 `namespaceSelector`, an `objectSelector`, `matchConditions` or a namespace test
@@ -194,24 +215,32 @@ Only the registry check has a parameter schema. The bundle carries the
 unchanged upstream source, the licenses, the local CLI suites, the OSCAL
 component definition and the pinned NIST catalog and Moderate profile.
 
-**Minimum controller version.** The bundle declares the minimum Konstapel
-version `0.7.0`. This is the first release that renders the typed parameter
-`allowedRegistries`. Release 0.6.0 does not contain this change (task 3.1).
+The definition is format v2 content (`konstapel.policy.bundle/v2`). It
+declares one named baseline, `nist-800-53-rev5-moderate`. The payload puts
+the OSCAL documents below `content/oscal/`, for example
+`content/oscal/image-sources/component-definition.json`. The component
+definition has no `Framework_Short_Name` property, because the baseline name
+is the C2P framework. A profile that pins this bundle must set
+`spec.baseline: nist-800-53-rev5-moderate`.
 
-A controller of release 0.6.0 or older cannot render the parameter. It
-rejects a profile that sets `allowedRegistries` with `InvalidConfiguration`.
-Without the parameter, it would deliver the placeholder `[]`, an empty
-allowlist. Thus the bundle must not declare an older version.
+**Minimum controller version.** The bundle declares the minimum Konstapel
+version `0.7.0`. This is the first release that reads format v2 content and
+renders the parameter `allowedRegistries` under the generic parameter
+contract. Release 0.6.0 does not contain these changes.
+
+A controller of release 0.6.0 or older cannot use the bundle. Thus the bundle
+must not declare an older version.
 
 On 2026-12-19 the code of the released controller `v0.6.0` (commit
-`8f26032`) read a layer that the current code built. That code verified the
-layer and its content.
+`8f26032`) read a layer of the earlier candidate with the typed parameter.
+That code verified the layer and its content.
 
 It refused the compatibility for the controller
 version `0.6.0` ("requires Konstapel 0.7.0 or later"). The same code rejected
 the allowlist parameter, and it rendered the registry check with the empty
 allowlist `[]` when the profile set no parameter. A person ran this check one
-time. No CI workflow repeats it.
+time. No CI workflow repeats it. That check does not apply to the format v2
+content.
 
 No release `0.7.0` exists yet. Thus no
 released controller renders the parameter. The live tests run the controller
@@ -239,9 +268,12 @@ the shared fixture of the host-isolation rehearsal. See
 
 The manifest digest depends on the release commit. Thus the release input
 is the content digest:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201`.
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
+
+The superseded content digest of the candidate with the typed parameter is
+`sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
 
 The [release candidate](../policy-bundles.md#image-sources-release-candidate-010) gives the release
 manifest, the freeze results, the checklist and the verification commands.
@@ -329,7 +361,10 @@ Each rationale in the component definition states these limits:
   admission enforcement (see [Scope](#scope)).
 - The check keeps the upstream exception reference. Konstapel creates no
   `PolicyException`, and no test observed one.
-- An explicit Windows workload is not applicable.
+- The check applies to Windows workloads as to Linux workloads, because an
+  image reference does not depend on the operating system. The tests
+  evaluate Windows Pod manifests and do not validate a Windows node at
+  runtime.
 - The check does not establish a full control or the Moderate baseline.
 
 The number of checks is not control credit. Each check keeps its own result.
@@ -351,6 +386,7 @@ spec:
   bundle:
     name: konstapel-image-sources
     digest: <digest of a released bundle>
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: restrict-image-registries
       parameters:
@@ -364,6 +400,9 @@ mode `Audit`. Change the mode to `Deny` after you review the evidence. A
 missing, empty or malformed allowlist makes the registry check invalid. The
 binding reports the error. It does not allow all registries.
 
+The errors are the generic messages of the schema validation, for example
+`does not match the pattern`.
+
 ## Source layout
 
 | Path | Content |
@@ -373,7 +412,7 @@ binding reports the error. It does not allow all registries.
 | `content/image-sources/sources.json` | The source repository, revision, URLs, license, policy checksum and the checks that come from the source. |
 | `content/image-sources/variants.json` | The local changes to the source, with the changed paths, the scope conventions and the rules of each check. |
 | `content/image-sources/variants/` | The two checks. The annotations `compliance.erenius.io/variant-of` and `compliance.erenius.io/source-sha256` identify the source of each check. |
-| `content/image-sources/schemas/restrict-image-registries.json` | The parameter schema of the registry check. It is the schema that the controller generates for the typed parameter. |
+| `content/image-sources/schemas/restrict-image-registries.json` | The parameter schema of the registry check under the parameter contract `konstapel.policy.parameters/v1`. |
 | `content/image-sources/component-definition.json` | The OSCAL component definition with the partial mappings. |
 | `content/image-sources/provenance.json` | The provenance record of the bundle. |
 | `content/image-sources/SHA256SUMS` | The checksums of all the preceding files. |
@@ -391,9 +430,8 @@ scope, the variables and the exception reference of the source. Its digest test
 is local. `sources.json` records this in `unsourcedSemantics`.
 
 Each local check differs from its source only at the paths that
-`variants.json` declares. The local changes are the Windows guard, the parse
-guard, the registry or digest test, the parameter declaration and the policy
-name. Some titles, descriptions and messages also change.
+`variants.json` declares. The local changes are the parse guard, the
+registry or digest test, the `params` variable and the policy name. Some titles, descriptions and messages also change.
 
 `content/SHA256SUMS` does not list the image-source files. Its sha256 is the
 identity of the vendored bundle, and that bundle does not include these checks.
@@ -441,8 +479,8 @@ sha256sum -c content/image-sources/SHA256SUMS
 - The bundle builds again to the same digests. It passes the shared content
   validation, which resolves each control and statement in the packaged
   catalog and Moderate profile.
-- The packaged parameter schema equals the generated typed schema. A missing,
-  empty or malformed allowlist gives an error. The digest check accepts no
+- The packaged parameter schema is the shipped schema. A missing, empty or
+  malformed allowlist gives an error. The digest check accepts no
   parameter.
 - Each mapped statement ID is a part of the pinned catalog. It belongs to
   the mapped control and has the text that the owner accepted. Each mapped
@@ -474,7 +512,9 @@ the renderer make for three bindings.
 - `forms`: all eight workload forms with an omitted, a Linux and a Windows OS.
   The suite puts the image in a regular, init or ephemeral container. The cases
   are both checks pass, each check as the only failure and both checks fail.
-  The suite also has subjects in `kube-system`.
+  A Windows manifest passes and fails as a Linux manifest. The suite also has
+  subjects in `kube-system`. These suites do not validate a Windows node at
+  runtime.
 
 Go models in `internal/imagesources` give the expected results. To make the
 fixtures again after a change, run this command:
@@ -515,13 +555,13 @@ the checks with Kyverno in a disposable cluster:
   updates. Each case exists as each workload form before the policies. An
   ephemeral case exists as a Pod. The test makes sure that Audit does not
   remove or change these objects.
-- Each rendered registry policy has the canonical allowlist
-  `["registry.example.com:5000", "trusted.example"]` and records it. The
-  digest policies have no parameter. Each check has its own revision.
+- Each rendered registry policy has the effective parameters of the profile
+  in `variables.params` and records them. The digest policies have no
+  parameter. Each check has its own revision.
 - The scheduled run attributes each check on each subject to its own report
-  result, policy, binding and revision. The result of a Windows subject is not
-  applicable. The run is complete, and the counts are exact.
-- The package freezes the canonical allowlist with the registry check. Each
+  result, policy, binding and revision. The run is complete, and the counts
+  are exact.
+- The package freezes the effective parameters with the registry check. Each
   engine policy renders again from the packaged content. The test changes the
   frozen allowlist in a copy of the capture, and Konstapel rejects that copy.
   The package replays to the same
@@ -552,8 +592,8 @@ test in step without a cluster.
 `TestReleaseRehearsalImageSources` runs the release steps with a
 disposable registry and a key for one run only. It checks the provenance,
 the signatures, a second build, the content pin, the sources and the
-licenses. It also checks the controller compatibility, the typed parameter
-and the absence of exception settings.
+licenses. It also checks the controller compatibility, the parameter
+contract, the shipped parameter schema and the absence of exception settings.
 
 `go test ./internal/collector -run ImageSources` exports the same outcomes
 without a cluster. The packages record their evaluation inputs and the frozen

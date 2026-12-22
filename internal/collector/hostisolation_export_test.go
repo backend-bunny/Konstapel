@@ -146,7 +146,7 @@ func TestExportHostIsolationMixedOutcomes(t *testing.T) {
 	}
 
 	member := filepath.Join(req.Out, filepath.FromSlash(publication.ContentPath(x.frozen.Identity.Digests.OCI)))
-	mapped := controlStatements(t, mustRead(t, filepath.Join(member, "content/host-isolation/component-definition.json")))
+	mapped := controlStatements(t, mustRead(t, filepath.Join(member, "content/oscal/host-isolation/component-definition.json")))
 	byStatement := map[string][]string{}
 	for check, sts := range mapped {
 		for _, st := range sts {

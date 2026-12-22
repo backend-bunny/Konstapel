@@ -5,12 +5,15 @@ package collector
 //
 // konstapel-image-sources is built from this checkout's definition.json and
 // frozen exactly as a run freezes an applied OCI bundle. One Audit binding
-// contributes its two single-validation policies; the registry check is
-// delivered with a typed allowedRegistries profile parameter, the digest
-// check without parameters. The subjects are the outcome matrix of
+// contributes its two single-validation policies under the named baseline
+// of the content; the registry check is delivered with its allowedRegistries
+// profile parameter under the generic parameter contract, the digest check
+// without parameters. The subjects are the outcome matrix of
 // TestLiveBundlesImageSourcesMatrix (both pass, each check as the sole
-// failure, both fail and an explicitly Windows workload) as a Pod and a
-// Deployment. Their reports carry the per-check outcomes that the live test
+// failure, both fail) and an explicitly Windows workload that passes and one
+// that fails both checks, as a Pod and a Deployment. The checks apply to
+// Windows workloads (task 6.1 of enable-independent-bundle-authoring), so
+// the Windows subjects are applicable and attributable like the others. Their reports carry the per-check outcomes that the live test
 // shows Kyverno producing: one PolicyReport per subject, one unindexed result
 // per engine policy. The package records its frozen evaluation inputs and
 // its frozen parameters, so replay re-evaluates it offline and re-renders
@@ -26,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -34,13 +38,25 @@ const (
 	imageDefinition = "bundles/konstapel-image-sources/definition.json"
 	imageRegistry   = "restrict-image-registries"
 	imageDigest     = "require-image-digest"
+	imageBaseline   = "nist-800-53-rev5-moderate"
 	// imageProfileParameters is the allowlist as a profile writes it:
-	// unsorted and with a duplicate. Delivery renders its canonical form.
+	// unsorted and with a duplicate. Delivery renders its effective
+	// parameters, which keep the profile order and the duplicate (no
+	// hidden normalizer).
 	imageProfileParameters   = `{"allowedRegistries":["trusted.example","registry.example.com:5000","trusted.example"]}`
-	imageCanonicalParameters = `{"allowedRegistries":["registry.example.com:5000","trusted.example"]}`
-	// imageAllowlistLiteral is the CEL literal delivery renders.
-	imageAllowlistLiteral = `["registry.example.com:5000", "trusted.example"]`
+	imageEffectiveParameters = imageProfileParameters
 )
+
+// imageParamsLiteral is the CEL literal of the params variable that
+// delivery renders.
+func imageParamsLiteral(t *testing.T) string {
+	t.Helper()
+	lit, err := parameters.Literal(map[string]any{"allowedRegistries": []any{"trusted.example", "registry.example.com:5000", "trusted.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lit
+}
 
 var imageChecks = []string{imageRegistry, imageDigest}
 
@@ -57,6 +73,7 @@ func imageCases() []splitCase {
 		{name: "digest-fail", fails: []string{imageDigest}},
 		{name: "both-fail", fails: slices.Clone(imageChecks)},
 		{name: "windows", windows: true},
+		{name: "windows-fail", windows: true, fails: slices.Clone(imageChecks)},
 	}
 }
 
@@ -72,12 +89,12 @@ func newImageFixture(t *testing.T) splitFixture {
 	return x
 }
 
-// allowlistVariable is the allowedRegistries variable expression of an
-// engine policy, and whether it has one.
-func allowlistVariable(p assessment.Object) (string, bool) {
+// policyVariable is the expression of the named variable of an engine
+// policy, and whether it has one.
+func policyVariable(p assessment.Object, name string) (string, bool) {
 	vs, _ := assessment.At(p, "spec", "variables").([]any)
 	for _, v := range vs {
-		if vm := assessment.Map(v); vm["name"] == "allowedRegistries" {
+		if vm := assessment.Map(v); vm["name"] == name {
 			return assessment.Str(vm["expression"]), true
 		}
 	}
@@ -85,17 +102,18 @@ func allowlistVariable(p assessment.Object) (string, bool) {
 }
 
 // A stable mixed-outcome run exports one independently attributable
-// observation per check and Linux subject, the reviewed mapping table and one
-// finding per failing statement. The package freezes the canonical registry
-// allowlist with the registry contribution and its rendered engine policy,
-// and none with the digest check; replay re-renders both from the packaged
-// content, and an edited frozen allowlist does not verify.
+// observation per check and subject, Windows subjects included, the
+// reviewed mapping table and one finding per failing statement. The package
+// freezes the effective registry allowlist with the registry contribution
+// and its rendered engine policy, and none with the digest check; replay
+// re-renders both from the packaged content, and an edited frozen allowlist
+// does not verify.
 func TestExportImageSourcesMixedOutcomes(t *testing.T) {
 	x := newImageFixture(t)
-	// 2 checks x 10 subjects (5 cases as a Pod and a Deployment). Fails: two
-	// subjects per case x (1 + 1 + 2). The two Windows subjects are not
-	// applicable to both checks.
-	const subjects, fails, notApplicable = 10, 8, 4
+	// 2 checks x 12 subjects (6 cases as a Pod and a Deployment). Fails: two
+	// subjects per case x (1 + 1 + 2 + 2). The Windows subjects are
+	// applicable: one Windows case passes and one fails both checks.
+	const subjects, fails, notApplicable = 12, 12, 0
 	const expected = 2 * subjects
 	ev, req, _ := hostExport(t, x, x.capture, nil)
 	want := publication.OutcomeCounts{Pass: expected - fails - notApplicable, Fail: fails, NotApplicable: notApplicable}
@@ -104,7 +122,7 @@ func TestExportImageSourcesMixedOutcomes(t *testing.T) {
 	}
 
 	member := filepath.Join(req.Out, filepath.FromSlash(publication.ContentPath(x.frozen.Identity.Digests.OCI)))
-	mapped := controlStatements(t, mustRead(t, filepath.Join(member, "content/image-sources/component-definition.json")))
+	mapped := controlStatements(t, mustRead(t, filepath.Join(member, "content/oscal/image-sources/component-definition.json")))
 	byStatement := map[string][]string{}
 	for check, sts := range mapped {
 		for _, st := range sts {
@@ -130,19 +148,19 @@ func TestExportImageSourcesMixedOutcomes(t *testing.T) {
 	results := map[string]int{} // report / result index -> subjects
 	for _, ch := range x.checks {
 		c := x.contrib[ch]
-		if len(by[ch]) != subjects-2 {
-			t.Errorf("%s: %d subjects, want %d", ch, len(by[ch]), subjects-2)
+		if len(by[ch]) != subjects {
+			t.Errorf("%s: %d subjects, want %d", ch, len(by[ch]), subjects)
 		}
-		if !strings.Contains(desc[ch], "out of scope (declares Windows)") {
-			t.Errorf("%s does not state that the Windows subjects are out of scope", ch)
+		if strings.Contains(desc[ch], "out of scope (declares Windows)") {
+			t.Errorf("%s states that the Windows subjects are out of scope", ch)
 		}
 		seen := map[string]bool{}
 		for _, s := range by[ch] {
 			p := func(name string) string { v, _ := prop(s, name); return v }
 			uid := p("resource-uid")
 			sc, ok := x.caseOf[uid]
-			if !ok || seen[uid] || sc.windows {
-				t.Errorf("%s: unexpected, repeated or Windows subject %s", ch, uid)
+			if !ok || seen[uid] {
+				t.Errorf("%s: unexpected or repeated subject %s", ch, uid)
 				continue
 			}
 			seen[uid] = true
@@ -204,12 +222,15 @@ func TestExportImageSourcesMixedOutcomes(t *testing.T) {
 			t.Fatalf("the capture has no engine policy %s", targeting.PolicyName(cb))
 		}
 		annotation, recorded := assessment.Map(assessment.At(policy, "metadata", "annotations"))[targeting.AnnotationParameters]
-		variable, hasVariable := allowlistVariable(policy)
+		variable, hasVariable := policyVariable(policy, parameters.ParamsVariable)
+		if cb.Baseline != imageBaseline {
+			t.Errorf("%s: frozen baseline %q, want %s", cb.Policy, cb.Baseline, imageBaseline)
+		}
 		switch cb.Policy {
 		case imageRegistry:
-			if string(cb.Parameters) != imageCanonicalParameters || annotation != imageCanonicalParameters || variable != imageAllowlistLiteral {
-				t.Errorf("registry check freezes parameters %s, annotation %v and variable %q, want %s rendered as %s",
-					cb.Parameters, annotation, variable, imageCanonicalParameters, imageAllowlistLiteral)
+			if string(cb.Parameters) != imageEffectiveParameters || annotation != imageEffectiveParameters || variable != imageParamsLiteral(t) {
+				t.Errorf("registry check freezes parameters %s, annotation %v and params %q, want %s rendered as %s",
+					cb.Parameters, annotation, variable, imageEffectiveParameters, imageParamsLiteral(t))
 			}
 		case imageDigest:
 			if len(cb.Parameters) != 0 || recorded || hasVariable {
@@ -232,12 +253,22 @@ func TestExportImageSourcesMixedOutcomes(t *testing.T) {
 				}
 			}
 		},
-		"a widened rendered allowlist": func(c *CaptureV2) {
+		"widened rendered params": func(c *CaptureV2) {
+			for _, p := range c.EnginePolicies {
+				vs, _ := assessment.At(p, "spec", "variables").([]any)
+				for _, v := range vs {
+					if vm := assessment.Map(v); vm["name"] == parameters.ParamsVariable {
+						vm["expression"] = `{"allowedRegistries": dyn(["evil.example", "registry.example.com:5000", "trusted.example"])}`
+					}
+				}
+			}
+		},
+		"an edited allowlist variable": func(c *CaptureV2) {
 			for _, p := range c.EnginePolicies {
 				vs, _ := assessment.At(p, "spec", "variables").([]any)
 				for _, v := range vs {
 					if vm := assessment.Map(v); vm["name"] == "allowedRegistries" {
-						vm["expression"] = `["evil.example", "registry.example.com:5000", "trusted.example"]`
+						vm["expression"] = `["evil.example"]`
 					}
 				}
 			}
@@ -245,7 +276,7 @@ func TestExportImageSourcesMixedOutcomes(t *testing.T) {
 		"parameters on the digest check": func(c *CaptureV2) {
 			for i := range c.Contributions {
 				if c.Contributions[i].Policy == imageDigest {
-					c.Contributions[i].Parameters = json.RawMessage(imageCanonicalParameters)
+					c.Contributions[i].Parameters = json.RawMessage(imageEffectiveParameters)
 				}
 			}
 		},

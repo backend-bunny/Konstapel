@@ -21,7 +21,9 @@ import (
 
 const (
 	// hardeningDef is the next version of the hardening bundle: the
-	// single-validation split revision (split-hardening-policy-validations).
+	// single-validation split revision (split-hardening-policy-validations),
+	// format v2 content with the named Moderate baseline
+	// (enable-independent-bundle-authoring 6.1).
 	hardeningDef = "bundles/konstapel-linux-hardening/definition.json"
 	// hardeningReleasedDef is the released 0.1.0 definition, kept
 	// byte-identical to the bundle/konstapel-linux-hardening/v0.1.0 tag.
@@ -44,16 +46,24 @@ const (
 // the definition itself.
 type hardeningEdition struct {
 	name, def, version string
+	// format is the descriptor format and minimum the Konstapel release
+	// the edition requires.
+	format, minimum string
 	// checks are the shipped policies, sorted; each has one rule and check
 	// ID equal to its name.
 	checks []string
 	// variants are the checks shipped from content/linux-hardening/variants/;
 	// every other check ships its vendored upstream policy.
 	variants []string
-	// cd is the hardening component definition and mappings its bounded
-	// Moderate mappings: control -> statement -> rules.
-	cd       string
-	mappings map[string]map[string][]string
+	// cd is the hardening component definition in the payload, cdSource
+	// its repository file, and mappings its bounded Moderate mappings:
+	// control -> statement -> rules.
+	cd, cdSource string
+	mappings     map[string]map[string][]string
+	// privilegedCD is the privileged check's component definition in the
+	// payload, and oscal the payload directory of the vendored OSCAL
+	// documents ("content/" in format v1, "content/oscal/" in format v2).
+	privilegedCD, oscal string
 	// inventories are the variant manifests that record the shipped variants.
 	inventories []string
 	// suites are the local suites shipped under tests/linux-hardening/.
@@ -65,6 +75,7 @@ var (
 	// decisions 1, 3 and 4) plus the privileged check the first loop owns.
 	hardening010 = hardeningEdition{
 		name: "0.1.0", def: hardeningReleasedDef, version: "0.1.0",
+		format: FormatV1, minimum: "0.2.0",
 		checks: []string{
 			"disallow-capabilities-strict",
 			"disallow-privilege-escalation",
@@ -78,7 +89,10 @@ var (
 			"require-run-as-nonroot",
 			"restrict-seccomp-strict",
 		},
-		cd: "content/linux-hardening/component-definition.json",
+		cd:           "content/linux-hardening/component-definition.json",
+		cdSource:     "content/linux-hardening/component-definition.json",
+		privilegedCD: "content/component-definition.json",
+		oscal:        "content/",
 		mappings: map[string]map[string][]string{
 			"ac-6": {"ac-6_smt": {"disallow-capabilities-strict", "disallow-privilege-escalation", "require-run-as-nonroot"}},
 			"cm-6": {"cm-6_smt.b": {"disallow-capabilities-strict", "disallow-privilege-escalation", "require-run-as-nonroot", "restrict-seccomp-strict"}},
@@ -92,6 +106,7 @@ var (
 	// policies, keeping every original check's statements.
 	hardening020 = hardeningEdition{
 		name: "0.2.0", def: hardeningDef, version: "0.2.0",
+		format: FormatV2, minimum: "0.7.0",
 		checks: []string{
 			"disallow-privilege-escalation",
 			"disallow-privileged-containers",
@@ -109,7 +124,10 @@ var (
 			"restrict-added-capabilities",
 			"restrict-pod-seccomp-profile",
 		},
-		cd: "content/linux-hardening/split/component-definition.json",
+		cd:           "content/oscal/linux-hardening/split/component-definition.json",
+		cdSource:     "content/linux-hardening/split/component-definition.json",
+		privilegedCD: "content/oscal/privileged-containers/component-definition.json",
+		oscal:        "content/oscal/",
 		mappings: map[string]map[string][]string{
 			"ac-6": {"ac-6_smt": {"disallow-privilege-escalation", "require-drop-all-capabilities", "require-run-as-nonroot", "restrict-added-capabilities"}},
 			"cm-6": {"cm-6_smt.b": {"disallow-privilege-escalation", "require-container-seccomp-profile", "require-drop-all-capabilities", "require-run-as-nonroot", "restrict-added-capabilities", "restrict-pod-seccomp-profile"}},
@@ -164,6 +182,33 @@ func buildHardeningFrom(t *testing.T, def Definition) (*Archive, fstest.MapFS, e
 	}
 	_, files, err := Unpack(a.Layer)
 	return a, files, err
+}
+
+// validateHardening is ValidateContent as this package can run it. Format
+// v2 content needs the baseline verifier, which this package cannot link
+// (internal/bundle/baselinecheck imports it), and ValidateContent fails
+// closed without it only after every other check passed. So for format v2
+// that single refusal means the checks before the baselines passed; the
+// verifier itself runs on the same definitions in
+// internal/bundle/baselinecheck (TestOfficialDefinitionsAreFormatV2 and
+// TestOfficialDefinitionHandBreaks).
+func validateHardening(e hardeningEdition, d *Descriptor, files fstest.MapFS) error {
+	err := ValidateContent(d, files)
+	if e.format == FormatV2 && err != nil && err.Error() == fmt.Sprintf("format %s content needs the baseline verifier (internal/bundle/baselinecheck), which this program does not link", FormatV2) {
+		return nil
+	}
+	return err
+}
+
+// sourceOf maps a payload path of e to the repository file it is built from.
+func sourceOf(t *testing.T, e hardeningEdition, p string) string {
+	t.Helper()
+	for _, in := range hardeningDefinition(t, e).Include {
+		if in.To == p && in.From != "" {
+			return in.From
+		}
+	}
+	return p
 }
 
 func buildHardening(t *testing.T, e hardeningEdition) (*Archive, fstest.MapFS) {
@@ -299,31 +344,56 @@ func TestHardeningRevisionLeavesVendoredContentUnchanged(t *testing.T) {
 			t.Errorf("%s no longer names the vendored digest", f)
 		}
 	}
-	// Every content file the split revision packages verifies against the
-	// vendored checksums, the revision's own SHA256SUMS, or (for files
-	// neither lists, such as the provenance record) is byte-identical to
-	// what the released 0.1.0 ships.
+	// Every content file the split revision packages is its repository file
+	// (format v2 packages the OSCAL documents under content/oscal/), and
+	// that file verifies against the vendored checksums, the revision's own
+	// SHA256SUMS, or (for files neither lists, such as the provenance
+	// record) is byte-identical to what the released 0.1.0 ships. The format
+	// v2 inputs that no checksum list pins are pinned by their own tests:
+	// the resolved baseline by internal/bundle/baseline
+	// (TestOfficialBaselineIsTheResolverOutput) and the privileged mapping
+	// by TestPrivilegedV2MappingIsTheVendoredMapping.
 	_, files := buildHardening(t, hardening020)
 	_, released := buildHardening(t, hardening010)
+	formatV2Inputs := map[string]bool{
+		"content/baseline-nist-800-53-rev5-moderate.catalog.json":    true,
+		"content/baseline-nist-800-53-rev5-moderate.resolution.json": true,
+		"content/privileged-containers/component-definition.json":    true,
+	}
+	packagedSources := map[string]bool{}
 	for p, f := range files {
 		if !strings.HasPrefix(p, "content/") || p == "content/SHA256SUMS" {
 			continue
 		}
-		want, ok := vendored[p]
+		src := sourceOf(t, hardening020, p)
+		packagedSources[src] = true
+		if !bytes.Equal(readRepo(t, src), f.Data) {
+			t.Errorf("%s: packaged bytes are not the repository file %s", p, src)
+			continue
+		}
+		want, ok := vendored[src]
 		if !ok {
-			want, ok = split[p]
+			want, ok = split[src]
 		}
 		if !ok {
-			if r := released[p]; r != nil {
+			if r := released[src]; r != nil {
 				want, ok = sha(r.Data), true
 			}
+		}
+		if !ok && formatV2Inputs[src] {
+			continue
 		}
 		if !ok || want != sha(f.Data) {
 			t.Errorf("%s: packaged bytes are not the checksummed repository file", p)
 		}
 	}
+	for f := range formatV2Inputs {
+		if !packagedSources[f] {
+			t.Errorf("format v2 input %s is not packaged", f)
+		}
+	}
 	for p := range split {
-		if p != splitSums && files[p] == nil && !strings.HasSuffix(p, "SHA256SUMS") {
+		if p != splitSums && !packagedSources[p] && !strings.HasSuffix(p, "SHA256SUMS") {
 			t.Errorf("revision file %s is not packaged", p)
 		}
 	}
@@ -363,8 +433,11 @@ func TestHardeningBundleRoundTrip(t *testing.T) {
 		if err := d.VerifyPayload(payload); err != nil {
 			t.Fatal(err)
 		}
-		if err := ValidateContent(d, files); err != nil {
+		if err := validateHardening(e, d, files); err != nil {
 			t.Fatal(err)
+		}
+		if d.Format != e.format {
+			t.Fatalf("format %q, want %q", d.Format, e.format)
 		}
 	})
 }
@@ -502,9 +575,11 @@ func TestHardeningBundleScope(t *testing.T) {
 		// 0.2.0 is the first controller release that consumes OCI bundles at
 		// all (docs/policy-bundles.md, "Second bundle"); an earlier minimum
 		// would claim a compatibility no released controller has. The split
-		// needs nothing newer: its policies use the same engine features.
-		if a.Descriptor.Compatibility.Provider != "konstapel-kyverno/v1" || a.Descriptor.Compatibility.Konstapel != "0.2.0" {
-			t.Fatalf("compatibility %+v, want konstapel-kyverno/v1 and minimum Konstapel 0.2.0", a.Descriptor.Compatibility)
+		// policies use the same engine features, but the split revision is
+		// format v2 content (named baseline), which 0.7.0 is the first
+		// release to read.
+		if a.Descriptor.Compatibility.Provider != "konstapel-kyverno/v1" || a.Descriptor.Compatibility.Konstapel != e.minimum {
+			t.Fatalf("compatibility %+v, want konstapel-kyverno/v1 and minimum Konstapel %s", a.Descriptor.Compatibility, e.minimum)
 		}
 	})
 }
@@ -539,18 +614,18 @@ func TestHardeningBundleMappings(t *testing.T) {
 				cds = append(cds, o.Path)
 			}
 		}
-		if strings.Join(cds, ",") != "content/component-definition.json,"+e.cd {
-			t.Fatalf("component definitions %v, want the privileged one and %s", cds, e.cd)
+		if strings.Join(cds, ",") != e.privilegedCD+","+e.cd {
+			t.Fatalf("component definitions %v, want %s and %s", cds, e.privilegedCD, e.cd)
 		}
 		got := mappingsOf(t, files[e.cd].Data)
 		if fmt.Sprint(got) != fmt.Sprint(e.mappings) {
 			t.Fatalf("hardening mappings\n got  %v\n want %v", got, e.mappings)
 		}
-		priv := mappingsOf(t, files["content/component-definition.json"].Data)
+		priv := mappingsOf(t, files[e.privilegedCD].Data)
 		if fmt.Sprint(priv) != fmt.Sprint(map[string]map[string][]string{"ac-6": {"ac-6_smt": {"disallow-privileged-containers"}}}) {
 			t.Fatalf("privileged mapping %v", priv)
 		}
-		profile := files["content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"].Data
+		profile := files[e.oscal+"upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"].Data
 		for c := range e.mappings {
 			if !bytes.Contains(profile, []byte(`"`+c+`"`)) {
 				t.Errorf("Moderate profile does not include %s", c)
@@ -673,12 +748,20 @@ func TestHardeningBundleHandBreaks(t *testing.T) {
 				d.Policies[policyIdx(t, d, "restrict-added-capabilities")].Path = "content/linux-hardening/variants/disallow-capabilities-strict.yaml"
 			}
 			cases["superseded mapping"] = func(t *testing.T, d *Definition) {
+				superseded := e.oscal + strings.TrimPrefix(hardening010.cdSource, "content/")
 				for i := range d.OSCAL {
 					if d.OSCAL[i].Path == e.cd {
-						d.OSCAL[i].Path = hardening010.cd
+						d.OSCAL[i].Path = superseded
 					}
 				}
-				d.Include = append(d.Include, Include{From: hardening010.cd, To: hardening010.cd, Role: RoleComponentDefinition})
+				for i := range d.Baselines {
+					for j := range d.Baselines[i].Mappings {
+						if d.Baselines[i].Mappings[j] == e.cd {
+							d.Baselines[i].Mappings[j] = superseded
+						}
+					}
+				}
+				d.Include = append(d.Include, Include{From: hardening010.cdSource, To: superseded, Role: RoleComponentDefinition})
 			}
 		}
 		for name, mutate := range cases {
@@ -687,7 +770,7 @@ func TestHardeningBundleHandBreaks(t *testing.T) {
 				mutate(t, &def)
 				a, files, err := buildHardeningFrom(t, def)
 				if err == nil {
-					err = ValidateContent(a.Descriptor, files)
+					err = validateHardening(e, a.Descriptor, files)
 				}
 				if err == nil {
 					err = assertHardeningInputs(t, e, a, files)
@@ -708,6 +791,9 @@ func assertHardeningInputs(t *testing.T, e hardeningEdition, a *Archive, files f
 		if src := hardeningSource(e, p.Name); p.Path != src {
 			return fmt.Errorf("policy %s ships %s, want %s", p.Name, p.Path, src)
 		}
+		if len(p.Checks) != 1 || p.Checks[0].RuleID != p.Name || p.Checks[0].CheckID != p.Name {
+			return fmt.Errorf("policy %s checks %+v", p.Name, p.Checks)
+		}
 		got = append(got, p.Name)
 	}
 	sort.Strings(got)
@@ -718,7 +804,7 @@ func assertHardeningInputs(t *testing.T, e hardeningEdition, a *Archive, files f
 		return fmt.Errorf("scope %v", a.Descriptor.Scope.OS)
 	}
 	for _, o := range a.Descriptor.OSCAL {
-		if strings.HasPrefix(o.Path, "content/linux-hardening/") && o.Path != e.cd {
+		if strings.HasPrefix(o.Path, e.oscal+"linux-hardening/") && o.Path != e.cd {
 			return fmt.Errorf("component definition %s, want %s", o.Path, e.cd)
 		}
 	}

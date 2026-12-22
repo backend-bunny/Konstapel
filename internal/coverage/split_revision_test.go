@@ -6,8 +6,8 @@ import (
 )
 
 // The split revision (konstapel-linux-hardening 0.2.0, the next version of
-// bundles/konstapel-linux-hardening/definition.json) resolves its inventory
-// and mappings like the released 0.1.0: every single-validation check maps
+// bundles/konstapel-linux-hardening/definition.json, format v2) resolves its
+// named baseline's inventory and mappings like the released 0.1.0: every single-validation check maps
 // to its original check's controls, the superseded combined checks map
 // nothing, and the control inventory is the same Moderate selection.
 func TestSplitRevisionCoverage(t *testing.T) {
@@ -17,7 +17,9 @@ func TestSplitRevisionCoverage(t *testing.T) {
 	for _, p := range next.Policies {
 		all = append(all, p.Name)
 	}
-	r := Build(Input{Content: next, Selection: selecting(next, all...), Options: opts(t)})
+	sel := selecting(next, all...)
+	sel.Baseline = "nist-800-53-rev5-moderate"
+	r := Build(Input{Content: next, Selection: sel, Options: opts(t)})
 	if !r.Inventory.Resolved || !r.Mappings.Resolved || len(r.Controls) != moderateCount || len(r.Limitations) != 0 {
 		t.Fatalf("inventory %+v mappings %+v limitations %v", r.Inventory, r.Mappings, r.Limitations)
 	}

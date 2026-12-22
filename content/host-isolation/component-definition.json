@@ -3,8 +3,8 @@
     "uuid": "31bdd7b9-2c63-534b-b426-391a47c30064",
     "metadata": {
       "title": "Konstapel host isolation bundle",
-      "last-modified": "2026-12-20T00:00:00Z",
-      "version": "1.0.0",
+      "last-modified": "2026-12-22T00:00:00Z",
+      "version": "1.1.0",
       "oscal-version": "1.1.3",
       "remarks": "Five single-validation host-isolation checks (expand-workload-policy-bundles, task 2.2). The mappings are partial, configuration-level evidence at the statements AC-6 ac-6_smt, CM-6 cm-6_smt.b and CM-7 cm-7_smt.b of the pinned NIST SP 800-53 Rev 5.2.0 catalog. The owner confirmed each mapping on 2026-12-20 after a review of the exact statement text. Every mapped control is in the Moderate baseline that this bundle selects. The definition sets no organization-defined parameter: CM-6 b is evidence that a selected setting is implemented, not proof that the organization established an adequate baseline, and each CM-7 b mapping applies only when the organization lists the function or port use in cm-7_prm_2. The checks are independent and map separately, so the number of checks is not control credit."
     },
@@ -80,13 +80,6 @@
           {
             "uuid": "afc3e3ad-e55b-5faf-9e5d-36b35bb24820",
             "source": "../upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
-            "props": [
-              {
-                "name": "Framework_Short_Name",
-                "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal",
-                "value": "nist_800_53"
-              }
-            ],
             "description": "NIST r5",
             "implemented-requirements": [
               {

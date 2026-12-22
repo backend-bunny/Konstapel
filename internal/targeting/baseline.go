@@ -108,7 +108,6 @@ func (b Bundle) Clone() Bundle {
 	out := b
 	out.Policies = slices.Clone(b.Policies)
 	for i := range out.Policies {
-		out.Policies[i].ParameterTypes = slices.Clone(out.Policies[i].ParameterTypes)
 		out.Policies[i].ParameterSchema = slices.Clone(out.Policies[i].ParameterSchema)
 	}
 	out.Baselines = cloneBaselines(b.Baselines)

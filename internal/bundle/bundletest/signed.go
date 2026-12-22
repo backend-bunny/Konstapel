@@ -51,11 +51,12 @@ type OfficialOptions struct {
 	Edit map[string]func([]byte) ([]byte, error)
 }
 
-// Official builds bundles/<OfficialName>/definition.json from the repository
-// at repo, applying o. The result passes the same validation as a release
+// Official builds bundles/<OfficialName>/released/0.1.0.json, the released
+// format v1 definition of the official bundle, from the repository at repo,
+// applying o. The result passes the same validation as a release
 // build.
 func Official(repo string, o OfficialOptions) (*bundle.Archive, error) {
-	raw, err := os.ReadFile(filepath.Join(repo, "bundles", OfficialName, "definition.json"))
+	raw, err := os.ReadFile(filepath.Join(repo, "bundles", OfficialName, "released", "0.1.0.json"))
 	if err != nil {
 		return nil, err
 	}

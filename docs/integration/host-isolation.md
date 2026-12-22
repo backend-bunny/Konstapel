@@ -12,6 +12,11 @@ rehearsal. The release has the status planned. Nobody published the bundle,
 so no profile can pin a released digest yet. See the
 [implementation tasks](../../openspec/changes/expand-workload-policy-bundles/tasks.md).
 
+Task 6.1 of `enable-independent-bundle-authoring` changed the bundle to
+format v2 content with the named baseline `nist-800-53-rev5-moderate`. The
+bundle now needs controller 0.7.0 or later. The checks and their OSCAL
+mappings do not change. The checks stay Linux only.
+
 ## Checks
 
 | Check | Setting | Result `fail` when |
@@ -182,13 +187,21 @@ sha256sum -c content/host-isolation/SHA256SUMS
 
 `bundles/konstapel-host-isolation/definition.json` is the source
 definition of the bundle `konstapel-host-isolation`, version `0.1.0`. It uses
-the provider contract `konstapel-kyverno/v1` and the same minimum controller
-version as `konstapel-linux-hardening`, `0.2.0`. The bundle has five
+the provider contract `konstapel-kyverno/v1` and the minimum controller
+version `0.7.0`. The bundle has five
 policies with one check each. The rule ID and the check ID of a policy are
 the name of the policy. The bundle has no parameter schema. The bundle
 carries the unchanged upstream sources, the licenses, the local CLI suites,
 the OSCAL component definition and the pinned NIST catalog and Moderate
 profile.
+
+The definition is format v2 content (`konstapel.policy.bundle/v2`). It
+declares one named baseline, `nist-800-53-rev5-moderate`. The payload puts
+the OSCAL documents below `content/oscal/`, for example
+`content/oscal/host-isolation/component-definition.json`. The component
+definition has no `Framework_Short_Name` property, because the baseline name
+is the C2P framework. A profile that pins this bundle must set
+`spec.baseline: nist-800-53-rev5-moderate`.
 
 A keyless rule in `bundles/official-sources.yaml` names the bundle. The
 [permission matrix](kyverno-permission-matrix.json) covers its five policies.
@@ -210,25 +223,32 @@ the release workflow for version `0.1.0` with disposable items only. See
 [Release rehearsal](../policy-bundles.md#release-rehearsal-konstapel-host-isolation-010).
 The manifest digest depends on the release commit. Thus the release input
 is the content digest:
-`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:057ba88d46413ba0c3d3340feaa0effc032d586dd9b357acbef00f04c36d8749`.
+`konstapel-host-isolation` 0.1.0 release input: content digest `sha256:21b352c5cae2e4a0e1c33d0e8de93ce983fd53b21173058e9ce26dab7aca5790`.
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
+
+The superseded content digest of the format v1 candidate is
+`sha256:057ba88d46413ba0c3d3340feaa0effc032d586dd9b357acbef00f04c36d8749`.
 
 The [release candidate](../policy-bundles.md#host-isolation-release-candidate-010) gives the release
 manifest, the freeze results, the checklist and the verification commands.
 Publication is pending until the owner authorizes it.
 
 **Minimum controller.** The bundle declares the minimum controller version
-`0.2.0`. On 2026-12-18 the code of the released controller `v0.2.0`
-(commit `9515d61`) read a layer that the current release tool built. That
+`0.7.0`. 0.7.0 is the first release that reads format v2 content. The earlier
+format v1 candidate declared `0.2.0`. No release `0.7.0` exists yet. Thus no
+released controller can use the format v2 content.
+
+On 2026-12-18 the code of the released controller `v0.2.0`
+(commit `9515d61`) read a layer of the format v1 candidate. That
 code verified the layer and its content and accepted the compatibility. It
 found each of the five policies in the namespaced workload scope. It
 rendered each policy in `Audit` and `Deny` with a namespace selector.
 
 The same code refused the layer for a controller version `0.1.0`. A person
-ran this check one time. No CI workflow repeats it. The rehearsal checks the
-compatibility decision of the current code for `0.1.0`, `0.2.0-rc.1`,
-`0.2.0` and `0.6.0`.
+ran this check one time. No CI workflow repeats it. That check does not apply
+to the format v2 content. The rehearsal checks the compatibility decision of
+the current code for `0.2.0`, `0.6.0`, `0.7.0-rc.1`, `0.7.0` and `0.8.0`.
 
 **Exceptions.** The release does not enable native exceptions. The
 upstream `PolicyException` files are only test input of the Kyverno CLI

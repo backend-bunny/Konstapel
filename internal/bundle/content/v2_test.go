@@ -69,8 +69,8 @@ func TestFormatV2Content(t *testing.T) {
 	}
 	for _, bp := range c.Bundle.Policies {
 		src := c.Policies[bp.Name]
-		if src.ParameterContract != bundle.ParameterContractV1 || bp.Parameters || len(bp.ParameterTypes) > 0 {
-			t.Errorf("%s: contract %q, typed %t %v", bp.Name, src.ParameterContract, bp.Parameters, bp.ParameterTypes)
+		if src.ParameterContract != bundle.ParameterContractV1 {
+			t.Errorf("%s: contract %q", bp.Name, src.ParameterContract)
 		}
 		if bp.GenericParameters != (bp.Name == bundletest.V2TeamPolicy) {
 			t.Errorf("%s: GenericParameters %t", bp.Name, bp.GenericParameters)

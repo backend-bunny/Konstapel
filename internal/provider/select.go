@@ -139,7 +139,7 @@ type ContentParameters struct {
 	Declared bool
 	Schema   []byte
 	// Rendered is true when delivery renders the parameters
-	// (targeting.BundlePolicy.Parameters). Unrendered parameters are
+	// (targeting.BundlePolicy.GenericParameters). Unrendered parameters are
 	// rejected, never dropped.
 	Rendered bool
 }

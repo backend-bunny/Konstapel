@@ -16,10 +16,14 @@ import (
 	"time"
 )
 
-const officialDef = "bundles/konstapel-privileged-containers/definition.json"
+// officialDef is the definition of the released privileged-container bundle
+// 0.1.0 (format v1), kept beside its format v2 successor definition.json
+// (task 6.1 of enable-independent-bundle-authoring). Its bytes are the
+// released ones, so it still builds the released content.
+const officialDef = "bundles/konstapel-privileged-containers/released/0.1.0.json"
 
-// buildOfficial builds the checked-in privileged-container bundle from this
-// repository's real content, as the release workflow will.
+// buildOfficial builds the released privileged-container bundle from this
+// repository's real content, as the release workflow did.
 var (
 	officialOnce  sync.Once
 	officialArch  *Archive

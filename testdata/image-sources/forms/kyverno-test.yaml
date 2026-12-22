@@ -11,7 +11,7 @@ resources:
 results:
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - pod-pass-regular-os-unset
   - pod-registry-regular-os-unset
@@ -27,24 +27,15 @@ results:
   - pod-registry-ephemeral-os-linux
   - pod-pass-regular-os-windows
   - pod-registry-regular-os-windows
-  - pod-digest-regular-os-windows
-  - pod-both-regular-os-windows
-  - pod-split-regular-os-windows
   - pod-pass-init-os-windows
   - pod-registry-init-os-windows
-  - pod-digest-init-os-windows
-  - pod-both-init-os-windows
-  - pod-split-init-os-windows
   - pod-pass-ephemeral-os-windows
   - pod-registry-ephemeral-os-windows
-  - pod-digest-ephemeral-os-windows
-  - pod-both-ephemeral-os-windows
-  - pod-split-ephemeral-os-windows
   - pod-kube-system-pass
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - pod-pass-regular-os-unset
   - pod-digest-regular-os-unset
@@ -59,25 +50,16 @@ results:
   - pod-pass-ephemeral-os-linux
   - pod-digest-ephemeral-os-linux
   - pod-pass-regular-os-windows
-  - pod-registry-regular-os-windows
   - pod-digest-regular-os-windows
-  - pod-both-regular-os-windows
-  - pod-split-regular-os-windows
   - pod-pass-init-os-windows
-  - pod-registry-init-os-windows
   - pod-digest-init-os-windows
-  - pod-both-init-os-windows
-  - pod-split-init-os-windows
   - pod-pass-ephemeral-os-windows
-  - pod-registry-ephemeral-os-windows
   - pod-digest-ephemeral-os-windows
-  - pod-both-ephemeral-os-windows
-  - pod-split-ephemeral-os-windows
   - pod-kube-system-pass
   result: pass
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - pod-registry-regular-os-unset
   - pod-both-regular-os-unset
@@ -97,11 +79,20 @@ results:
   - pod-registry-ephemeral-os-linux
   - pod-both-ephemeral-os-linux
   - pod-split-ephemeral-os-linux
+  - pod-registry-regular-os-windows
+  - pod-both-regular-os-windows
+  - pod-split-regular-os-windows
+  - pod-registry-init-os-windows
+  - pod-both-init-os-windows
+  - pod-split-init-os-windows
+  - pod-registry-ephemeral-os-windows
+  - pod-both-ephemeral-os-windows
+  - pod-split-ephemeral-os-windows
   - pod-kube-system-both
   result: fail
 - isValidatingPolicy: true
   kind: Pod
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - pod-digest-regular-os-unset
   - pod-both-regular-os-unset
@@ -121,11 +112,20 @@ results:
   - pod-digest-ephemeral-os-linux
   - pod-both-ephemeral-os-linux
   - pod-split-ephemeral-os-linux
+  - pod-digest-regular-os-windows
+  - pod-both-regular-os-windows
+  - pod-split-regular-os-windows
+  - pod-digest-init-os-windows
+  - pod-both-init-os-windows
+  - pod-split-init-os-windows
+  - pod-digest-ephemeral-os-windows
+  - pod-both-ephemeral-os-windows
+  - pod-split-ephemeral-os-windows
   - pod-kube-system-both
   result: fail
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - deployment-pass-regular-os-unset
   - deployment-registry-regular-os-unset
@@ -137,18 +137,12 @@ results:
   - deployment-registry-init-os-linux
   - deployment-pass-regular-os-windows
   - deployment-registry-regular-os-windows
-  - deployment-digest-regular-os-windows
-  - deployment-both-regular-os-windows
-  - deployment-split-regular-os-windows
   - deployment-pass-init-os-windows
   - deployment-registry-init-os-windows
-  - deployment-digest-init-os-windows
-  - deployment-both-init-os-windows
-  - deployment-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - deployment-pass-regular-os-unset
   - deployment-digest-regular-os-unset
@@ -159,19 +153,13 @@ results:
   - deployment-pass-init-os-linux
   - deployment-digest-init-os-linux
   - deployment-pass-regular-os-windows
-  - deployment-registry-regular-os-windows
   - deployment-digest-regular-os-windows
-  - deployment-both-regular-os-windows
-  - deployment-split-regular-os-windows
   - deployment-pass-init-os-windows
-  - deployment-registry-init-os-windows
   - deployment-digest-init-os-windows
-  - deployment-both-init-os-windows
-  - deployment-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - deployment-registry-regular-os-unset
   - deployment-both-regular-os-unset
@@ -185,10 +173,16 @@ results:
   - deployment-registry-init-os-linux
   - deployment-both-init-os-linux
   - deployment-split-init-os-linux
+  - deployment-registry-regular-os-windows
+  - deployment-both-regular-os-windows
+  - deployment-split-regular-os-windows
+  - deployment-registry-init-os-windows
+  - deployment-both-init-os-windows
+  - deployment-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: Deployment
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - deployment-digest-regular-os-unset
   - deployment-both-regular-os-unset
@@ -202,10 +196,16 @@ results:
   - deployment-digest-init-os-linux
   - deployment-both-init-os-linux
   - deployment-split-init-os-linux
+  - deployment-digest-regular-os-windows
+  - deployment-both-regular-os-windows
+  - deployment-split-regular-os-windows
+  - deployment-digest-init-os-windows
+  - deployment-both-init-os-windows
+  - deployment-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - daemonset-pass-regular-os-unset
   - daemonset-registry-regular-os-unset
@@ -217,19 +217,13 @@ results:
   - daemonset-registry-init-os-linux
   - daemonset-pass-regular-os-windows
   - daemonset-registry-regular-os-windows
-  - daemonset-digest-regular-os-windows
-  - daemonset-both-regular-os-windows
-  - daemonset-split-regular-os-windows
   - daemonset-pass-init-os-windows
   - daemonset-registry-init-os-windows
-  - daemonset-digest-init-os-windows
-  - daemonset-both-init-os-windows
-  - daemonset-split-init-os-windows
   - daemonset-kube-system-pass
   result: pass
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - daemonset-pass-regular-os-unset
   - daemonset-digest-regular-os-unset
@@ -240,20 +234,14 @@ results:
   - daemonset-pass-init-os-linux
   - daemonset-digest-init-os-linux
   - daemonset-pass-regular-os-windows
-  - daemonset-registry-regular-os-windows
   - daemonset-digest-regular-os-windows
-  - daemonset-both-regular-os-windows
-  - daemonset-split-regular-os-windows
   - daemonset-pass-init-os-windows
-  - daemonset-registry-init-os-windows
   - daemonset-digest-init-os-windows
-  - daemonset-both-init-os-windows
-  - daemonset-split-init-os-windows
   - daemonset-kube-system-pass
   result: pass
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - daemonset-registry-regular-os-unset
   - daemonset-both-regular-os-unset
@@ -267,11 +255,17 @@ results:
   - daemonset-registry-init-os-linux
   - daemonset-both-init-os-linux
   - daemonset-split-init-os-linux
+  - daemonset-registry-regular-os-windows
+  - daemonset-both-regular-os-windows
+  - daemonset-split-regular-os-windows
+  - daemonset-registry-init-os-windows
+  - daemonset-both-init-os-windows
+  - daemonset-split-init-os-windows
   - daemonset-kube-system-both
   result: fail
 - isValidatingPolicy: true
   kind: DaemonSet
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - daemonset-digest-regular-os-unset
   - daemonset-both-regular-os-unset
@@ -285,11 +279,17 @@ results:
   - daemonset-digest-init-os-linux
   - daemonset-both-init-os-linux
   - daemonset-split-init-os-linux
+  - daemonset-digest-regular-os-windows
+  - daemonset-both-regular-os-windows
+  - daemonset-split-regular-os-windows
+  - daemonset-digest-init-os-windows
+  - daemonset-both-init-os-windows
+  - daemonset-split-init-os-windows
   - daemonset-kube-system-both
   result: fail
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - statefulset-pass-regular-os-unset
   - statefulset-registry-regular-os-unset
@@ -301,18 +301,12 @@ results:
   - statefulset-registry-init-os-linux
   - statefulset-pass-regular-os-windows
   - statefulset-registry-regular-os-windows
-  - statefulset-digest-regular-os-windows
-  - statefulset-both-regular-os-windows
-  - statefulset-split-regular-os-windows
   - statefulset-pass-init-os-windows
   - statefulset-registry-init-os-windows
-  - statefulset-digest-init-os-windows
-  - statefulset-both-init-os-windows
-  - statefulset-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - statefulset-pass-regular-os-unset
   - statefulset-digest-regular-os-unset
@@ -323,19 +317,13 @@ results:
   - statefulset-pass-init-os-linux
   - statefulset-digest-init-os-linux
   - statefulset-pass-regular-os-windows
-  - statefulset-registry-regular-os-windows
   - statefulset-digest-regular-os-windows
-  - statefulset-both-regular-os-windows
-  - statefulset-split-regular-os-windows
   - statefulset-pass-init-os-windows
-  - statefulset-registry-init-os-windows
   - statefulset-digest-init-os-windows
-  - statefulset-both-init-os-windows
-  - statefulset-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - statefulset-registry-regular-os-unset
   - statefulset-both-regular-os-unset
@@ -349,10 +337,16 @@ results:
   - statefulset-registry-init-os-linux
   - statefulset-both-init-os-linux
   - statefulset-split-init-os-linux
+  - statefulset-registry-regular-os-windows
+  - statefulset-both-regular-os-windows
+  - statefulset-split-regular-os-windows
+  - statefulset-registry-init-os-windows
+  - statefulset-both-init-os-windows
+  - statefulset-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: StatefulSet
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - statefulset-digest-regular-os-unset
   - statefulset-both-regular-os-unset
@@ -366,10 +360,16 @@ results:
   - statefulset-digest-init-os-linux
   - statefulset-both-init-os-linux
   - statefulset-split-init-os-linux
+  - statefulset-digest-regular-os-windows
+  - statefulset-both-regular-os-windows
+  - statefulset-split-regular-os-windows
+  - statefulset-digest-init-os-windows
+  - statefulset-both-init-os-windows
+  - statefulset-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - replicaset-pass-regular-os-unset
   - replicaset-registry-regular-os-unset
@@ -381,18 +381,12 @@ results:
   - replicaset-registry-init-os-linux
   - replicaset-pass-regular-os-windows
   - replicaset-registry-regular-os-windows
-  - replicaset-digest-regular-os-windows
-  - replicaset-both-regular-os-windows
-  - replicaset-split-regular-os-windows
   - replicaset-pass-init-os-windows
   - replicaset-registry-init-os-windows
-  - replicaset-digest-init-os-windows
-  - replicaset-both-init-os-windows
-  - replicaset-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - replicaset-pass-regular-os-unset
   - replicaset-digest-regular-os-unset
@@ -403,19 +397,13 @@ results:
   - replicaset-pass-init-os-linux
   - replicaset-digest-init-os-linux
   - replicaset-pass-regular-os-windows
-  - replicaset-registry-regular-os-windows
   - replicaset-digest-regular-os-windows
-  - replicaset-both-regular-os-windows
-  - replicaset-split-regular-os-windows
   - replicaset-pass-init-os-windows
-  - replicaset-registry-init-os-windows
   - replicaset-digest-init-os-windows
-  - replicaset-both-init-os-windows
-  - replicaset-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - replicaset-registry-regular-os-unset
   - replicaset-both-regular-os-unset
@@ -429,10 +417,16 @@ results:
   - replicaset-registry-init-os-linux
   - replicaset-both-init-os-linux
   - replicaset-split-init-os-linux
+  - replicaset-registry-regular-os-windows
+  - replicaset-both-regular-os-windows
+  - replicaset-split-regular-os-windows
+  - replicaset-registry-init-os-windows
+  - replicaset-both-init-os-windows
+  - replicaset-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: ReplicaSet
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - replicaset-digest-regular-os-unset
   - replicaset-both-regular-os-unset
@@ -446,10 +440,16 @@ results:
   - replicaset-digest-init-os-linux
   - replicaset-both-init-os-linux
   - replicaset-split-init-os-linux
+  - replicaset-digest-regular-os-windows
+  - replicaset-both-regular-os-windows
+  - replicaset-split-regular-os-windows
+  - replicaset-digest-init-os-windows
+  - replicaset-both-init-os-windows
+  - replicaset-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - rc-pass-regular-os-unset
   - rc-registry-regular-os-unset
@@ -461,18 +461,12 @@ results:
   - rc-registry-init-os-linux
   - rc-pass-regular-os-windows
   - rc-registry-regular-os-windows
-  - rc-digest-regular-os-windows
-  - rc-both-regular-os-windows
-  - rc-split-regular-os-windows
   - rc-pass-init-os-windows
   - rc-registry-init-os-windows
-  - rc-digest-init-os-windows
-  - rc-both-init-os-windows
-  - rc-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - rc-pass-regular-os-unset
   - rc-digest-regular-os-unset
@@ -483,19 +477,13 @@ results:
   - rc-pass-init-os-linux
   - rc-digest-init-os-linux
   - rc-pass-regular-os-windows
-  - rc-registry-regular-os-windows
   - rc-digest-regular-os-windows
-  - rc-both-regular-os-windows
-  - rc-split-regular-os-windows
   - rc-pass-init-os-windows
-  - rc-registry-init-os-windows
   - rc-digest-init-os-windows
-  - rc-both-init-os-windows
-  - rc-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - rc-registry-regular-os-unset
   - rc-both-regular-os-unset
@@ -509,10 +497,16 @@ results:
   - rc-registry-init-os-linux
   - rc-both-init-os-linux
   - rc-split-init-os-linux
+  - rc-registry-regular-os-windows
+  - rc-both-regular-os-windows
+  - rc-split-regular-os-windows
+  - rc-registry-init-os-windows
+  - rc-both-init-os-windows
+  - rc-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: ReplicationController
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - rc-digest-regular-os-unset
   - rc-both-regular-os-unset
@@ -526,10 +520,16 @@ results:
   - rc-digest-init-os-linux
   - rc-both-init-os-linux
   - rc-split-init-os-linux
+  - rc-digest-regular-os-windows
+  - rc-both-regular-os-windows
+  - rc-split-regular-os-windows
+  - rc-digest-init-os-windows
+  - rc-both-init-os-windows
+  - rc-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - job-pass-regular-os-unset
   - job-registry-regular-os-unset
@@ -541,18 +541,12 @@ results:
   - job-registry-init-os-linux
   - job-pass-regular-os-windows
   - job-registry-regular-os-windows
-  - job-digest-regular-os-windows
-  - job-both-regular-os-windows
-  - job-split-regular-os-windows
   - job-pass-init-os-windows
   - job-registry-init-os-windows
-  - job-digest-init-os-windows
-  - job-both-init-os-windows
-  - job-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - job-pass-regular-os-unset
   - job-digest-regular-os-unset
@@ -563,19 +557,13 @@ results:
   - job-pass-init-os-linux
   - job-digest-init-os-linux
   - job-pass-regular-os-windows
-  - job-registry-regular-os-windows
   - job-digest-regular-os-windows
-  - job-both-regular-os-windows
-  - job-split-regular-os-windows
   - job-pass-init-os-windows
-  - job-registry-init-os-windows
   - job-digest-init-os-windows
-  - job-both-init-os-windows
-  - job-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - job-registry-regular-os-unset
   - job-both-regular-os-unset
@@ -589,10 +577,16 @@ results:
   - job-registry-init-os-linux
   - job-both-init-os-linux
   - job-split-init-os-linux
+  - job-registry-regular-os-windows
+  - job-both-regular-os-windows
+  - job-split-regular-os-windows
+  - job-registry-init-os-windows
+  - job-both-init-os-windows
+  - job-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: Job
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - job-digest-regular-os-unset
   - job-both-regular-os-unset
@@ -606,10 +600,16 @@ results:
   - job-digest-init-os-linux
   - job-both-init-os-linux
   - job-split-init-os-linux
+  - job-digest-regular-os-windows
+  - job-both-regular-os-windows
+  - job-split-regular-os-windows
+  - job-digest-init-os-windows
+  - job-both-init-os-windows
+  - job-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - cronjob-pass-regular-os-unset
   - cronjob-registry-regular-os-unset
@@ -621,18 +621,12 @@ results:
   - cronjob-registry-init-os-linux
   - cronjob-pass-regular-os-windows
   - cronjob-registry-regular-os-windows
-  - cronjob-digest-regular-os-windows
-  - cronjob-both-regular-os-windows
-  - cronjob-split-regular-os-windows
   - cronjob-pass-init-os-windows
   - cronjob-registry-init-os-windows
-  - cronjob-digest-init-os-windows
-  - cronjob-both-init-os-windows
-  - cronjob-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - cronjob-pass-regular-os-unset
   - cronjob-digest-regular-os-unset
@@ -643,19 +637,13 @@ results:
   - cronjob-pass-init-os-linux
   - cronjob-digest-init-os-linux
   - cronjob-pass-regular-os-windows
-  - cronjob-registry-regular-os-windows
   - cronjob-digest-regular-os-windows
-  - cronjob-both-regular-os-windows
-  - cronjob-split-regular-os-windows
   - cronjob-pass-init-os-windows
-  - cronjob-registry-init-os-windows
   - cronjob-digest-init-os-windows
-  - cronjob-both-init-os-windows
-  - cronjob-split-init-os-windows
   result: pass
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-restrict-image-registries-367d945e8c40b589
+  policy: konstapel-restrict-image-registries-7bb93a20c9dedd28
   resources:
   - cronjob-registry-regular-os-unset
   - cronjob-both-regular-os-unset
@@ -669,10 +657,16 @@ results:
   - cronjob-registry-init-os-linux
   - cronjob-both-init-os-linux
   - cronjob-split-init-os-linux
+  - cronjob-registry-regular-os-windows
+  - cronjob-both-regular-os-windows
+  - cronjob-split-regular-os-windows
+  - cronjob-registry-init-os-windows
+  - cronjob-both-init-os-windows
+  - cronjob-split-init-os-windows
   result: fail
 - isValidatingPolicy: true
   kind: CronJob
-  policy: konstapel-require-image-digest-7af24f44a7a66e58
+  policy: konstapel-require-image-digest-d05c572bad461fbc
   resources:
   - cronjob-digest-regular-os-unset
   - cronjob-both-regular-os-unset
@@ -686,5 +680,11 @@ results:
   - cronjob-digest-init-os-linux
   - cronjob-both-init-os-linux
   - cronjob-split-init-os-linux
+  - cronjob-digest-regular-os-windows
+  - cronjob-both-regular-os-windows
+  - cronjob-split-regular-os-windows
+  - cronjob-digest-init-os-windows
+  - cronjob-both-init-os-windows
+  - cronjob-split-init-os-windows
   result: fail
 variables: values.yaml

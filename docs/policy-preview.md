@@ -95,8 +95,7 @@ Version 2 replaces version 1 (task 3.3 of
 - Each side of a contribution has `effectiveParameters`, the parameters that
   the policy is rendered with. For a policy under the generic parameter
   contract, they are the profile values with the defaults of the pinned
-  schema. For a policy with typed parameters, they are the canonical typed
-  parameters. `parameters` stays the profile value as written.
+  schema. `parameters` stays the profile value as written.
 - The impact category `baseline-changed`.
 - Under the generic parameter contract, `parameters-changed` compares the
   effective parameters. A written default is not a change. A changed default

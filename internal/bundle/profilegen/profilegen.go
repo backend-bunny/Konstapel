@@ -228,8 +228,6 @@ func Generate(o Options) (*Result, error) {
 				continue
 			}
 			pol.Parameters = &apiextensionsv1.JSON{Raw: eff}
-		case len(bp.ParameterTypes) > 0:
-			problems = append(problems, fmt.Sprintf("check %q declares typed parameters; generation supports only the generic parameter contract", p))
 		case has:
 			problems = append(problems, fmt.Sprintf("check %q has no parameter schema, so it accepts no parameters", p))
 		}

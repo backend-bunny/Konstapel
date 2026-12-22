@@ -159,9 +159,10 @@ func newCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []splitCas
 }
 
 // newParamCaseFixture is newCaseFixture with profile parameters by policy,
-// as a profile writes them: the configuration digest covers them as
-// written, and a policy that declares typed parameters is delivered and
-// rendered with their canonical form, as delivery does.
+// as a profile writes them. A policy with a parameter schema under the
+// generic parameter contract is delivered and rendered with its canonical
+// effective parameters, which its configuration digest covers, as delivery
+// does.
 func newParamCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []splitCase, params map[string]json.RawMessage) splitFixture {
 	t.Helper()
 	x := splitFixture{dir: dir, frozen: f, contrib: map[string]targeting.Contribution{}, caseOf: map[string]splitCase{}}
@@ -172,6 +173,16 @@ func newParamCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []spl
 	selector := v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"env": "sm-audit"}}
 	var subjects []targeting.EvidenceSubject
 	var rendered []assessment.Object
+	// Content with named baselines is applied under the one baseline that
+	// it declares, as a profile names it.
+	var baseline string
+	switch len(f.Descriptor.Baselines) {
+	case 0:
+	case 1:
+		baseline = f.Descriptor.Baselines[0].Name
+	default:
+		t.Fatalf("frozen bundle declares %d baselines; the fixture applies one", len(f.Descriptor.Baselines))
+	}
 	for _, p := range f.Descriptor.Policies {
 		if len(p.Checks) != 1 || p.Checks[0].RuleID != p.Name {
 			t.Fatalf("%s policy %s declares checks %+v, want exactly itself", f.Identity.Version, p.Name, p.Checks)
@@ -185,30 +196,42 @@ func newParamCaseFixture(t *testing.T, dir string, f *bundle.Frozen, cases []spl
 			t.Fatal(err)
 		}
 		pp := v1alpha1.ProfilePolicy{Name: p.Name}
-		var canonical json.RawMessage
+		src := targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + assessment.Hash(file.Data)}
+		var effective json.RawMessage
+		var cfg string
+		if f.Descriptor.ParameterContract != "" {
+			src.ParametersValidated, src.ParameterContract = true, f.Descriptor.ParameterContract
+		}
 		if raw, ok := params[p.Name]; ok {
 			pp.Parameters = &apiextensionsv1.JSON{Raw: raw}
-			declared, err := targeting.PolicyParameterTypes(m)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if canonical, err = targeting.CanonicalTypedParameters(p.Name, declared, raw); err != nil {
-				t.Fatal(err)
-			}
 		}
-		cfg, err := targeting.ConfigurationDigest(pp)
-		if err != nil {
+		if p.ParameterSchema != "" {
+			// The generic parameter contract: delivery renders the
+			// canonical effective parameters, which the configuration
+			// digest covers.
+			schema, ok := f.Payload[p.ParameterSchema]
+			if !ok {
+				t.Fatalf("frozen bundle lacks %s", p.ParameterSchema)
+			}
+			src.ParameterSchema = schema.Data
+			bp := targeting.BundlePolicy{Name: p.Name, Scope: targeting.ScopeNamespaced, GenericParameters: true,
+				ParameterContract: src.ParameterContract, ParameterSchema: schema.Data}
+			if effective, err = targeting.EffectiveParameters(bp, pp); err != nil {
+				t.Fatal(err)
+			}
+			cfg = targeting.EffectiveConfigurationDigest(src.ParameterContract, effective, pp.Exceptions)
+		} else if cfg, err = targeting.ConfigurationDigest(pp); err != nil {
 			t.Fatal(err)
 		}
 		c := targeting.Contribution{Cluster: splitCluster, Policy: p.Name,
 			Binding:    targeting.ObjectRevision{Name: "sm-audit", UID: splitBinding, Generation: 1},
 			Profile:    targeting.ObjectRevision{Name: "sm-split", UID: "uid-sm-split", Generation: 1},
-			BundleName: f.Identity.Name, BundleDigest: f.Identity.Digests.OCI, ConfigurationDigest: cfg,
-			Mode: v1alpha1.ModeAudit, NamespaceSelector: selector, Parameters: canonical}
+			BundleName: f.Identity.Name, BundleDigest: f.Identity.Digests.OCI, Baseline: baseline, ConfigurationDigest: cfg,
+			Mode: v1alpha1.ModeAudit, NamespaceSelector: selector, Parameters: effective}
 		c.Revision = targeting.EnforcementRevision(targeting.EnforcementInput{Cluster: c.Cluster, BindingUID: c.Binding.UID, BindingEpoch: 1,
 			ProfileUID: c.Profile.UID, ProfileGeneration: 1, Policy: p.Name, BundleDigest: c.BundleDigest, ConfigurationDigest: cfg,
 			Mode: c.Mode, NamespaceSelector: selector})
-		u, err := targeting.Render(c, targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + assessment.Hash(file.Data)})
+		u, err := targeting.Render(c, src)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -295,12 +318,18 @@ func (x splitFixture) reports(skip map[string]bool) []assessment.Object {
 	return out
 }
 
-func (x splitFixture) export(t *testing.T, c CaptureV2, ev Evaluation) (ExportRequest, publication.Descriptor) {
+func (x splitFixture) export(t *testing.T, c CaptureV2, ev Evaluation, bs []Boundary) (ExportRequest, publication.Descriptor) {
 	t.Helper()
 	m := frozenMember(x.dir, x.frozen, true)
 	req := exportReq(t, c, ev, repo(t))
 	req.Run.BindingUID, req.Scope.BindingUID = splitBinding, splitBinding
 	req.Content, req.TrustedRoot = &RunContent{Desired: &m.Ref, Members: []ContentMember{m}}, repo(t)
+	if c.RecordsPayload4() {
+		// Format v2 content records its named baseline, which only payload 4
+		// records, with the frozen evaluation inputs of this evaluation.
+		in := FreezeEvaluationInputs(maxAge, bs)
+		req.Inputs = &in
+	}
 	d, err := Export(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -443,7 +472,7 @@ func testSplitMixedOutcomes(t *testing.T, x splitFixture) {
 	if ev.Evidence.Completeness != publication.Complete || ev.Evidence.Expected != expected || ev.Evidence.Missing != 0 || ev.Outcomes != want {
 		t.Fatalf("evidence %+v outcomes %+v, want complete %d with %+v", ev.Evidence, ev.Outcomes, expected, want)
 	}
-	req, d := x.export(t, x.capture, ev)
+	req, d := x.export(t, x.capture, ev, nil)
 	if d.Evidence != ev.Evidence || d.Outcomes != ev.Outcomes {
 		t.Fatalf("descriptor %+v %+v, evaluation %+v %+v", d.Evidence, d.Outcomes, ev.Evidence, ev.Outcomes)
 	}
@@ -451,27 +480,35 @@ func testSplitMixedOutcomes(t *testing.T, x splitFixture) {
 		t.Fatalf("content %+v", d.Revisions.Content)
 	}
 
-	// The frozen package retains exactly this snapshot.
-	var pc CaptureV2
-	var pe Evaluation
-	if err := assessment.Read(filepath.Join(req.Out, CaptureFile), &pc); err != nil {
+	// The frozen package retains exactly this snapshot, in the payload the
+	// capture needs (payload 4 for format v2 content with its baseline).
+	doc, err := ReadCapture(mustRead(t, filepath.Join(req.Out, CaptureFile)), installedReaders)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := assessment.Read(filepath.Join(req.Out, EvaluationFile), &pe); err != nil {
+	if want := FrozenPayloadVersion(x.capture); doc.Header.PayloadVersion != want {
+		t.Fatalf("capture %s, want payload %d", doc.Header, want)
+	}
+	snap, err := ReadSnapshot(doc, installedReaders, mustRead(t, filepath.Join(req.Out, EvaluationFile)))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (Snapshot{Capture: pc, Evaluation: pe}).Validate(); err != nil {
+	if err := snap.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	pc, pe := snap.Capture, snap.Evaluation
 	if !SameEvaluation(pe, ev) || len(pc.Expected) != expected {
 		t.Fatal("the package does not retain the run's capture and evaluation")
+	}
+	if again, err := doc.Reevaluate(installedReaders); err != nil || !SameEvaluation(again, ev) {
+		t.Fatalf("replay does not reproduce the stored evaluation: %v", err)
 	}
 
 	// Provenance: each exported check's source is the variant variants.json
 	// records, its engine policy keeps the recorded upstream source, and it
 	// maps exactly the statements its original validation mapped.
 	member := filepath.Join(req.Out, filepath.FromSlash(publication.ContentPath(x.frozen.Identity.Digests.OCI)))
-	splitMap := controlStatements(t, mustRead(t, filepath.Join(member, "content/linux-hardening/split/component-definition.json")))
+	splitMap := controlStatements(t, mustRead(t, filepath.Join(member, "content/oscal/linux-hardening/split/component-definition.json")))
 	originalMap := controlStatements(t, mustRead(t, filepath.Join(repo(t), splitOriginalMapping)))
 	sourceOf := map[string]string{}
 	for _, v := range readSplitVariants(t) {
@@ -678,7 +715,7 @@ func testSplitIncompleteEvidence(t *testing.T, x splitFixture) {
 			if ev.Evidence.Completeness != publication.Incomplete || ev.Evidence.Expected != len(c.Expected) || ev.Outcomes.Pass+ev.Outcomes.Fail+ev.Outcomes.NotApplicable != len(c.Expected)-n {
 				t.Fatalf("evidence %+v outcomes %+v: want incomplete with %d unattributed", ev.Evidence, ev.Outcomes, n)
 			}
-			req, d := x.export(t, c, ev)
+			req, d := x.export(t, c, ev, bs)
 			if d.Evidence.Completeness != publication.Incomplete || d.Outcomes != ev.Outcomes {
 				t.Fatalf("descriptor %+v %+v", d.Evidence, d.Outcomes)
 			}

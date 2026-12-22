@@ -49,7 +49,7 @@ func official(t *testing.T) *bundle.Archive {
 }
 
 func loadOfficialDefinition() (bundle.Definition, error) {
-	raw, err := os.ReadFile(filepath.Join("../../..", "bundles/konstapel-privileged-containers/definition.json"))
+	raw, err := os.ReadFile(filepath.Join("../../..", "bundles/konstapel-privileged-containers/released/0.1.0.json"))
 	if err != nil {
 		return bundle.Definition{}, err
 	}

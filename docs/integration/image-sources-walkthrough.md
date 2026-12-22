@@ -226,9 +226,12 @@ pod/worker created
 ## 2. Apply the checks in Audit mode
 
 The profile pins the bundle by its digest and selects the two checks. The
-registry check gets the allowlist `registry.example`. The digest check has no
-parameter. The profile does not set `exceptions`, so each check keeps the
-default eligibility `Forbidden`. Do not change it.
+bundle declares one named baseline, `nist-800-53-rev5-moderate`. The profile
+must select it in `spec.baseline` ([Targeting API](targeting-api.md)).
+
+The registry check gets the allowlist `registry.example`. The digest check
+has no parameter. The profile does not set `exceptions`, so each check keeps
+the default eligibility `Forbidden`. Do not change it.
 
 The binding applies the
 profile in `Audit` mode to the namespaces with the label. It also schedules
@@ -242,6 +245,7 @@ kind: ComplianceProfile
 metadata: {name: image-sources}
 spec:
   bundle: {name: $BUNDLE, digest: $DIGEST}
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: restrict-image-registries
       parameters:
@@ -352,13 +356,15 @@ echo "revisions shared with the first run: $(shared first approved)"
 ```text
 complianceprofile.compliance.erenius.io/image-sources patched
 require-image-digest Audit -
-restrict-image-registries Audit {"allowedRegistries":["mirror.example","registry.example"]}
+restrict-image-registries Audit {"allowedRegistries":["registry.example","mirror.example"]}
 {"phase":"Completed","completeness":"Complete","expected":6,"missing":0,"pass":6,"fail":0}
 revisions shared with the first run: 0
 ```
 
-The policy records the allowlist in canonical form: sorted, without
-duplicates. The new run uses only the new revisions. The earlier runs keep
+The policy records the allowlist in the order of the profile. Konstapel
+does not sort the entries, and it does not remove duplicates. Thus a
+different order is a different configuration, and it gives new revisions.
+The new run uses only the new revisions. The earlier runs keep
 their revisions and their allowlist. Exception acceptances of an earlier
 revision do not apply to a new revision.
 
@@ -382,7 +388,7 @@ policies
 ```text
 compliancebinding.compliance.erenius.io/image-sources patched
 require-image-digest Deny -
-restrict-image-registries Deny {"allowedRegistries":["mirror.example","registry.example"]}
+restrict-image-registries Deny {"allowedRegistries":["registry.example","mirror.example"]}
 ```
 
 Kyverno can need some seconds to apply a new policy. If the API server

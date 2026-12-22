@@ -238,14 +238,12 @@ func TestBaselineChangeInvalidatesRevisions(t *testing.T) {
 
 func TestBundleCloneIsDeep(t *testing.T) {
 	b := baselineBundle()
-	b.Policies[0].ParameterTypes = []TypedParameter{{Name: "x"}}
 	b.Policies[0].ParameterSchema = []byte(`{}`)
 	c := b.Clone()
 	c.Baselines[0].Policies[0] = "changed"
-	c.Policies[0].ParameterTypes[0].Name = "changed"
 	c.Policies[0].ParameterSchema[0] = 'x'
 	c.Baselines = append(c.Baselines, BundleBaseline{Name: "extra"})
-	if b.Baselines[0].Policies[0] != "p1" || b.Policies[0].ParameterTypes[0].Name != "x" || string(b.Policies[0].ParameterSchema) != "{}" || len(b.Baselines) != 2 {
+	if b.Baselines[0].Policies[0] != "p1" || string(b.Policies[0].ParameterSchema) != "{}" || len(b.Baselines) != 2 {
 		t.Fatalf("clone shares memory with the original: %+v", b)
 	}
 }
