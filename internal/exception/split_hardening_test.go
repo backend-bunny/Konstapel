@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	vendoredpkg "github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"os"
 	"slices"
 	"strconv"
@@ -169,6 +170,10 @@ func settingString(d time.Duration) string {
 func shProfile(name string, pin v1alpha1.BundleReference, checks []string, setting func(string) v1alpha1.ExceptionSettings) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("p-" + name), Generation: 1}}
 	p.Spec.Bundle = pin
+	if pin.Name == "konstapel-vendored" {
+		// The vendored content declares its named baseline (task 6.1).
+		p.Spec.Baseline = vendoredpkg.BaselineName
+	}
 	for _, c := range checks {
 		p.Spec.Policies = append(p.Spec.Policies, v1alpha1.ProfilePolicy{Name: c, Exceptions: setting(c)})
 	}
