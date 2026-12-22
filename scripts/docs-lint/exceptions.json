@@ -17,7 +17,6 @@
   "prose-docs/integration/s3-evidence.md-424": "Batch 3.16: One condition and its consequence. A split needs a new modal or subject, so it stays whole.",
   "prose-docs/policy-bundles.md-113": "Batch 3.22: The sentence \"A builder change that crosses ...\" has 23 words. A split would separate the condition from the build record that the provenance must carry.",
   "prose-docs/policy-bundles.md-114": "Batch 3.22: The 26-word sentence needs a decision on whether \"it\" means Cosign or the instance, so it stays whole.",
-  "prose-docs/policy-bundles.md-92": "Batch 3.21: The status blockquote is a status notice kept byte-identical. The lint counts it as one paragraph. It has quote paragraphs of at most five sentences.",
   "prose-docs/policy-bundles.md-94": "Batch 3.21: Quoted controller message (literal output) that must stay as it is.",
   "prose-docs/policy-bundles.md-98": "Batch 3.21: Quoted NIST statement text of ra-5_smt.a. A test compares it with the shipped catalog bytes.",
   "prose-docs/policy-bundles.md-99": "Batch 3.21: Quoted NIST statement text of ra-5_smt.a. A test compares it with the shipped catalog bytes.",
