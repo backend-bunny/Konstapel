@@ -103,8 +103,16 @@ type ExportRequest struct {
 	// (add-narrow-scan-combined-evidence design Decision 5). It changes
 	// nothing else; without it the package is exactly as before.
 	Sources map[string]EvidenceSource
-	// vendored replaces assessment.Shipped as the content set of a run
-	// without Content: a test seam for content trees of other catalogs.
+	// VendoredBaseline is the named baseline that the run's profile
+	// selected with the vendored bundle when the run started, or "". It is
+	// the baseline of a run without Content from which nothing was
+	// applied; when contributions were applied, the baseline is the one
+	// they record. Content with named baselines is never exported for a
+	// guessed baseline (VendoredContentSet).
+	VendoredBaseline string
+	// vendored replaces the vendored content set of a run without Content
+	// (VendoredContentSet): a test seam for content trees of other
+	// catalogs.
 	vendored *assessment.ContentSet
 }
 
@@ -463,6 +471,19 @@ func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 		set := assessment.Shipped
 		if req.vendored != nil {
 			set = *req.vendored
+		} else {
+			// Every contribution of a run without Content was applied
+			// from the vendored content.
+			baseline, err := recordedBaseline(req.Capture, func(string, string) bool { return true }, "the vendored content")
+			if err != nil {
+				return nil, "", err
+			}
+			if baseline == nil {
+				baseline = &req.VendoredBaseline
+			}
+			if set, err = VendoredContentSet(req.Root, "the vendored content", *baseline, req.Root); err != nil {
+				return nil, "", err
+			}
 		}
 		return []*oscalPart{{root: req.Root, set: set, capture: req.Capture, mapping: set.Definitions[0]}}, req.Root, nil
 	}
@@ -517,29 +538,44 @@ func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 // part converts one baseline, so contributions of one member with
 // different baselines are refused.
 func memberBaseline(c CaptureV2, rc *RunContent, m *ContentMember) (string, error) {
-	names := map[string]bool{}
-	for _, k := range c.Contributions {
-		if k.BundleName == m.Ref.Name && k.BundleDigest == m.Ref.Digest {
-			names[k.Baseline] = true
-		}
-	}
-	for _, s := range c.Subjects {
-		if s.BundleName == m.Ref.Name && s.BundleDigest == m.Ref.Digest {
-			names[s.Baseline] = true
-		}
-	}
+	baseline, err := recordedBaseline(c, func(name, digest string) bool { return name == m.Ref.Name && digest == m.Ref.Digest }, m.Ref.Name+"@"+m.Ref.Digest)
 	switch {
-	case len(names) > 1:
-		return "", contentFailure(ReasonContentIncompatible, "the contributions applied from %s@%s record the baselines %q: one package converts one baseline", m.Ref.Name, m.Ref.Digest, slices.Sorted(maps.Keys(names)))
-	case len(names) == 1:
-		for name := range names {
-			return name, nil
-		}
+	case err != nil:
+		return "", err
+	case baseline != nil:
+		return *baseline, nil
 	}
 	if !m.Applied && rc.Desired != nil && rc.Desired.Name == m.Ref.Name && rc.Desired.Digest == m.Ref.Digest {
 		return rc.DesiredBaseline, nil
 	}
 	return "", nil
+}
+
+// recordedBaseline is the one baseline that the contributions and subjects
+// of the capture whose bundle matches record (possibly ""), or nil when
+// none matches: nothing was applied from that content. Several baselines
+// are refused, because each part converts one baseline.
+func recordedBaseline(c CaptureV2, match func(name, digest string) bool, label string) (*string, error) {
+	names := map[string]bool{}
+	for _, k := range c.Contributions {
+		if match(k.BundleName, k.BundleDigest) {
+			names[k.Baseline] = true
+		}
+	}
+	for _, s := range c.Subjects {
+		if match(s.BundleName, s.BundleDigest) {
+			names[s.Baseline] = true
+		}
+	}
+	switch {
+	case len(names) > 1:
+		return nil, contentFailure(ReasonContentIncompatible, "the contributions applied from %s record the baselines %q: one package converts one baseline", label, slices.Sorted(maps.Keys(names)))
+	case len(names) == 1:
+		for name := range names {
+			return &name, nil
+		}
+	}
+	return nil, nil
 }
 
 // writeOSCAL writes the plan, results, and SSP plus the content they

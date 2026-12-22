@@ -2,6 +2,8 @@ package collector
 
 import (
 	"context"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,9 +29,24 @@ func exportReq(t *testing.T, c CaptureV2, ev Evaluation, root string) ExportRequ
 		nsUIDs = []string{}
 	}
 	run := publication.RunRef{ClusterID: c.Cluster, BindingUID: "uid-audit-all", RunUID: "run-1"}
-	return ExportRequest{Root: root, Out: filepath.Join(t.TempDir(), "pkg"), Run: run,
+	req := ExportRequest{Root: root, Out: filepath.Join(t.TempDir(), "pkg"), Run: run,
 		Scope:                publication.Scope{Kind: publication.ScopeBinding, ClusterID: run.ClusterID, BindingUID: run.BindingUID, NamespaceUIDs: nsUIDs, Revision: "scope-1"},
 		BindingConfiguration: "binding-config-1", Capture: c, Evaluation: ev}
+	req.Inputs = frozenInputs(c)
+	return req
+}
+
+// frozenInputs are the evaluation inputs that a test export of c freezes.
+// A capture that records the vendored named baseline is written only as
+// payload 4, with the inputs frozen at its closure: the tests evaluate at
+// the closure with maxAge and no boundary, and Export refuses inputs that
+// do not reproduce the evaluation. Other captures freeze none, as before.
+func frozenInputs(c CaptureV2) *EvaluationInputs {
+	if !c.RecordsPayload4() {
+		return nil
+	}
+	in := FreezeEvaluationInputs(maxAge, []Boundary{})
+	return &in
 }
 
 func results(t *testing.T, dir string) assessment.Object {
@@ -157,15 +174,30 @@ func TestExportZeroTargetsIsNotAPass(t *testing.T) {
 	}
 }
 
+// A conversion failure is a typed ExportFailed Diagnostic. It is shown on
+// the historical vendored tree, whose export reads the mapping without the
+// shared vendored reader. On the named tree the reader re-checks every
+// listed file first, so the same edit is ContentIncompatible.
 func TestExportFailureIsATypedDiagnostic(t *testing.T) {
-	root := t.TempDir()
-	if err := os.CopyFS(filepath.Join(root, "content"), os.DirFS(filepath.Join(repo(t), "content"))); err != nil {
+	named := t.TempDir()
+	if err := os.CopyFS(filepath.Join(named, "content"), os.DirFS(filepath.Join(repo(t), "content"))); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(named, vendored.MappingPaths[0]), []byte(`{"component-definition": {}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nc := freshCapture(t)
+	nc.Reports = reportsAt(nc, nc.Window.Started.Add(time.Minute), failProd)
+	if d, err := Export(context.Background(), exportReq(t, nc, evaluate(t, nc, nil, maxAge), named)); err != nil ||
+		d.PackageKind != publication.KindDiagnostic || d.Diagnostic == nil || d.Diagnostic.Reason != ReasonContentIncompatible {
+		t.Fatalf("an edited mapping of the named tree: %v %+v", err, d.Diagnostic)
+	}
+
+	root := vendoredtest.HistoricalRoot(t, repo(t))
 	if err := os.WriteFile(filepath.Join(root, "content/component-definition.json"), []byte(`{"component-definition": {}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := freshCapture(t)
+	c := historicalFreshCapture(t)
 	c.Reports = reportsAt(c, c.Window.Started.Add(time.Minute), failProd)
 	ev := evaluate(t, c, nil, maxAge)
 	req := exportReq(t, c, ev, root)

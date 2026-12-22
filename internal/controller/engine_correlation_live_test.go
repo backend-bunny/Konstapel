@@ -51,7 +51,7 @@ func TestLiveEngineCorrelation(t *testing.T) {
 	l.installCRDs()
 	l.setNamespace("corr-prod", "corr-production")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "corr-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	b := bindingObj("corr-audit", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "corr-production"})
 	yes := true
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "subject", Namespace: "corr-prod", Labels: map[string]string{"state": "a"}},

@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"encoding/json"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	oscal "github.com/defenseunicorns/go-oscal/src/types/oscal-1-1-3"
 	"os"
 	"path/filepath"
@@ -90,7 +91,9 @@ func TestExportLinksContributingMappings(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(mappings, []string{"content/component-definition.json"}) {
+	// The vendored named baseline maps the privileged check with its
+	// framework-free mapping document (task 6.1).
+	if !slices.Equal(mappings, []string{vendored.MappingPaths[0]}) {
 		t.Fatalf("privileged package mapping links: %v", mappings)
 	}
 }

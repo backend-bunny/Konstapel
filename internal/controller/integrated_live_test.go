@@ -82,7 +82,7 @@ func TestLiveIntegratedAssessments(t *testing.T) {
 		l.setNamespace(ns, "it-production")
 	}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "it-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	// Overlapping bindings: "wide" selects both team namespaces, "team-a"
 	// selects it-a again by name label.
 	wide := bindingObj("it-wide", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "it-production"})

@@ -22,6 +22,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 )
 
 // add-supporting-evidence-attachments 1.2: associations apply only to the
@@ -39,11 +40,24 @@ func vendoredDigest(t *testing.T) string {
 
 func catalogDigest(t *testing.T) string {
 	t.Helper()
-	b, err := attachments.ReadVendoredBaseline(os.DirFS("../.."))
+	b, err := attachments.ReadVendoredBaseline(os.DirFS("../.."), vendored.BaselineName)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b.CatalogDigest
+}
+
+// nistCatalogDigest is the catalog digest of format v1 content that ships
+// the NIST catalog and Moderate profile: its baseline profile resolves
+// against the catalog itself.
+func nistCatalogDigest(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../../" + attachments.CatalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(h[:])
 }
 
 type attachmentFixture struct {
@@ -60,7 +74,8 @@ var attachmentClock = time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 func baselineProfile(digest string) *v1alpha1.ComplianceProfile {
 	return &v1alpha1.ComplianceProfile{
 		ObjectMeta: metav1.ObjectMeta{Name: "baseline", UID: "profile-uid", Generation: 1},
-		Spec:       v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: "linux-workload-hardening", Digest: digest}, Policies: []v1alpha1.ProfilePolicy{{Name: "p"}}},
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: "linux-workload-hardening", Digest: digest}, Baseline: vendored.BaselineName,
+			Policies: []v1alpha1.ProfilePolicy{{Name: "p"}}},
 	}
 }
 
@@ -69,7 +84,7 @@ func resolvedBinding(name, uid string, profileGen int64, digest string) *v1alpha
 		ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID(uid), Generation: 1},
 		Spec:       v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "baseline"}, Mode: v1alpha1.ModeAudit},
 		Status: v1alpha1.ComplianceBindingStatus{ObservedGeneration: 1,
-			Profile:    &v1alpha1.ResolvedProfile{Name: "baseline", UID: "profile-uid", Generation: profileGen, BundleDigest: digest},
+			Profile:    &v1alpha1.ResolvedProfile{Name: "baseline", UID: "profile-uid", Generation: profileGen, BundleDigest: digest, Baseline: vendored.BaselineName},
 			Conditions: []metav1.Condition{{Type: v1alpha1.ConditionResolved, Status: metav1.ConditionTrue, Reason: v1alpha1.ReasonResolutionSucceeded, LastTransitionTime: metav1.Now()}}},
 	}
 }
@@ -338,7 +353,7 @@ func TestContentBaselinesReadFrozenOCIContent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if b.CatalogDigest != catalogDigest(t) {
+		if b.CatalogDigest != nistCatalogDigest(t) {
 			t.Fatalf("catalog %s", b.CatalogDigest)
 		}
 	}
@@ -373,8 +388,19 @@ func TestContentBaselinesVendoredDigestIsExact(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := sha256.Sum256(sums)
-	if _, err := c.Baseline(context.Background(), v1alpha1.BundleReference{Name: "vendored", Digest: "sha256:" + hex.EncodeToString(h[:])}, ""); err != nil {
+	own := v1alpha1.BundleReference{Name: "vendored", Digest: "sha256:" + hex.EncodeToString(h[:])}
+	b, err := c.Baseline(context.Background(), own, vendored.BaselineName)
+	if err != nil {
 		t.Fatalf("own digest: %v", err)
+	}
+	// The named baseline's build-resolved catalog qualifies the controls.
+	if b.Name != vendored.BaselineName || b.CatalogDigest != catalogDigest(t) || b.CatalogDigest == nistCatalogDigest(t) {
+		t.Fatalf("own digest: baseline %q catalog %s", b.Name, b.CatalogDigest)
+	}
+	// The tree declares a named baseline: a selection without one is not
+	// guessed.
+	if _, err := c.Baseline(context.Background(), own, ""); err == nil {
+		t.Fatal("the vendored tree's baseline was guessed")
 	}
 	if _, err := c.Baseline(context.Background(), v1alpha1.BundleReference{Name: "vendored", Digest: "sha256:" + strings.Repeat("0", 64)}, ""); err == nil {
 		t.Fatal("another digest was served from the vendored tree")

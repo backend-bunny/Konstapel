@@ -23,7 +23,7 @@ func TestLiveAssessmentStatus(t *testing.T) {
 	l.installCRDs()
 	l.setNamespace("assess-prod", "assess-production")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "assess-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	audit := bindingObj("assess-audit", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "assess-production"})
 	empty := bindingObj("assess-empty", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "assess-nowhere"})
 	yes := true

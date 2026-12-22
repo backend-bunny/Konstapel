@@ -267,6 +267,14 @@ func (r *AssessmentRunReconciler) exportContent(run *v1alpha1.AssessmentRun, req
 			Message: truncateMsg("the run's content record is unreadable; content is never re-resolved: " + err.Error())}}
 		return nil
 	case rc == nil:
+		// A vendored run: the vendored content is exported for the
+		// baseline its contributions record, or, when nothing was
+		// applied, for the one the run's profile selected with the
+		// vendored bundle when the run started.
+		if sel, err := r.readSelection(run); err == nil && sel.Selection != nil && sel.Bundle != nil &&
+			sel.Bundle.Name == vendoredName(r.Assess.Content) {
+			req.VendoredBaseline = sel.Selection.Baseline
+		}
 		return nil
 	}
 	out := &collector.RunContent{Desired: rc.Desired, DesiredVendored: rc.Desired != nil && rc.Desired.Name == vendoredName(r.Assess.Content)}

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"io"
 	"os"
 	"path/filepath"
@@ -100,11 +101,24 @@ func TestRunPackageCarriesCoverage(t *testing.T) {
 		!slices.Contains(d.Producer.Checks, "coverage-references") || d.PackageKind != publication.KindAssessment {
 		t.Fatalf("descriptor %+v %+v", d.Producer, d.Files)
 	}
-	// The vendored run: the Moderate inventory resolves from the packaged
-	// content/ tree; the shipped mappings are outside its SHA256SUMS
-	// closure, so they are unresolved, never assumed absent.
-	if !r.Inventory.Resolved || r.Inventory.Controls != 287 || len(r.Controls) != 287 || r.Mappings.Resolved || r.Inputs.ContentPath != "" {
+	// The vendored run: since task 6.1 the packaged content/ tree declares
+	// the named baseline, so the Moderate inventory resolves from its
+	// build-resolved catalog and its mappings resolve from the verified
+	// mapping documents of that baseline.
+	if !r.Inventory.Resolved || r.Inventory.Controls != 287 || len(r.Controls) != 287 || !r.Mappings.Resolved || r.Inputs.ContentPath != "" ||
+		r.Inventory.Baseline == nil || r.Inventory.Baseline.Name != vendored.BaselineName || r.Inputs.Selection.Baseline != vendored.BaselineName {
 		t.Fatalf("inventory %+v mappings %+v", r.Inventory, r.Mappings.Resolved)
+	}
+	// Its sources are the packaged files at their tree paths: the
+	// resolution record, the resolved catalog and the mapping documents.
+	srcs := map[string]bool{}
+	for _, s := range r.Sources {
+		srcs[s.Path] = true
+	}
+	for _, p := range append([]string{vendored.ResolutionPath, vendored.CatalogPath}, vendored.MappingPaths...) {
+		if !srcs[p] {
+			t.Fatalf("coverage sources %v lack %s", r.Sources, p)
+		}
 	}
 	if r.Scope.Kind != "Binding" || r.Scope.Binding == nil || r.Scope.Binding.UID != run.Status.Binding.UID ||
 		len(r.Scope.Namespaces) != 1 || r.Scope.Namespaces[0].Name != "prod" {
@@ -253,7 +267,7 @@ func TestValidatePackageRejectsTamperedCoverage(t *testing.T) {
 			return coverage.TextFile, bytes.Replace(txt, []byte("Inventory: resolved"), []byte("Inventory: resolved, satisfied"), 1)
 		},
 		"json body": func(j, _ []byte) (string, []byte) {
-			return coverage.JSONFile, bytes.Replace(j, []byte(`"automation": "unknown"`), []byte(`"automation": "partial"`), 1)
+			return coverage.JSONFile, bytes.Replace(j, []byte(`"automation": "unselected"`), []byte(`"automation": "partial"`), 1)
 		},
 		"checksum only": func(j, _ []byte) (string, []byte) { return coverage.JSONFile, j },
 	} {

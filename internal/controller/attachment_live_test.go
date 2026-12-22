@@ -45,6 +45,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 )
 
 func TestLiveEvidenceAttachmentAPI(t *testing.T) {
@@ -83,7 +84,7 @@ func TestLiveEvidenceAttachmentAPI(t *testing.T) {
 	l.applyManifests("../../config/admission/evidence-attachment-registrant.yaml", nil)
 
 	regC := l.as(registrar, "system:authenticated")
-	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root))
+	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root), vendored.BaselineName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +242,7 @@ func TestLiveEvidenceAttachmentAPI(t *testing.T) {
 
 	// 1.2: the controller validates associations against real bindings.
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "ea-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	bindings := []*v1alpha1.ComplianceBinding{
 		bindingObj("ea-dc-a", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "ea-none"}),
 		bindingObj("ea-dc-b", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "ea-none"}),

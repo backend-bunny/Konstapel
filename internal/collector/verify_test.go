@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,9 +96,21 @@ func TestEnginePoliciesReRenderFromSource(t *testing.T) {
 
 func exported(t *testing.T) (ExportRequest, publication.Descriptor) {
 	t.Helper()
-	c := freshCapture(t)
+	return exportedOf(t, freshCapture(t), repo(t))
+}
+
+// historicalExported is exported for a capture recorded against the
+// historical vendored tree, exported from that tree: its capture is the
+// version 2 document.
+func historicalExported(t *testing.T) (ExportRequest, publication.Descriptor) {
+	t.Helper()
+	return exportedOf(t, historicalFreshCapture(t), vendoredtest.HistoricalRoot(t, repo(t)))
+}
+
+func exportedOf(t *testing.T, c CaptureV2, root string) (ExportRequest, publication.Descriptor) {
+	t.Helper()
 	c.Reports = reportsAt(c, c.Window.Started.Add(time.Minute), failProd)
-	req := exportReq(t, c, evaluate(t, c, nil, maxAge), repo(t))
+	req := exportReq(t, c, evaluate(t, c, nil, maxAge), root)
 	d, err := Export(context.Background(), req)
 	if err != nil || d.PackageKind != publication.KindAssessment {
 		t.Fatalf("%v %+v", err, d.Diagnostic)
@@ -123,7 +136,7 @@ func rehash(t *testing.T, dir string, d publication.Descriptor) {
 }
 
 func TestPackageVerificationIsAnchoredToContent(t *testing.T) {
-	req, d := exported(t)
+	req, d := historicalExported(t)
 	if err := VerifyPackage(req.Out); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +151,7 @@ func TestPackageVerificationIsAnchoredToContent(t *testing.T) {
 
 	// Edit the packaged source and its SHA256SUMS line: the bundle digest no
 	// longer matches the contribution's pinned bundle.
-	req, d = exported(t)
+	req, d = historicalExported(t)
 	src := filepath.Join(req.Out, assessment.SourcePolicy)
 	b, _ := os.ReadFile(src)
 	edited := strings.Replace(string(b), "privileged", "privilegedX", 1)

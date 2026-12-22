@@ -269,7 +269,7 @@ func TestLiveManager(t *testing.T) {
 	l.setNamespace("manager-prod", "production")
 	l.setNamespace("manager-dev", "development")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "manager-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	deny := bindingObj("manager-deny-prod", p.Name, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{envLabel: "production"})
 	audit := bindingObj("manager-audit-dev", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "development"})
 	for _, o := range []client.Object{p, deny, audit} {

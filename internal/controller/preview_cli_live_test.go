@@ -550,7 +550,7 @@ func TestLivePolicyPreviewCLI(t *testing.T) {
 		t.Cleanup(func() { _ = l.c.Delete(l.ctx, o) })
 	}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: pcliProfile},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: vendored}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: vendored}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	deny := bindingObj(pcliDeny, pcliProfile, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{pcliEnv: "production"})
 	audit := bindingObj(pcliAudit, pcliProfile, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{pcliEnv: "development"})
 	var created []client.Object

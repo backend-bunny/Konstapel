@@ -64,6 +64,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 	"github.com/backend-bunny/Konstapel/internal/download"
 	"github.com/backend-bunny/Konstapel/internal/publication"
@@ -257,7 +258,7 @@ func TestLiveSupportingEvidenceAcceptance(t *testing.T) {
 			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "c", Image: "registry.invalid/x:1", SecurityContext: &corev1.SecurityContext{Privileged: &yes}}}}})
 	}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "sa-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	bA := bindingObj("sa-audit-a", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "sa-production-a"})
 	bA.Spec.Assessment = &v1alpha1.BindingAssessment{Interval: "24h", CollectionTimeout: "30s", Retention: v1alpha1.Duration(packageRetention.String())}
 	bB := bindingObj("sa-audit-b", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "sa-production-b"})
@@ -404,7 +405,7 @@ func TestLiveSupportingEvidenceAcceptance(t *testing.T) {
 
 	// 2. Register: the facility document for both bindings through the
 	// documented command, as a registrar; the others through the API.
-	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root))
+	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root), vendored.BaselineName)
 	if err != nil {
 		t.Fatal(err)
 	}

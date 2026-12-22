@@ -34,6 +34,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 	"github.com/backend-bunny/Konstapel/internal/publication"
@@ -199,10 +200,25 @@ func (r *AssessmentRunReconciler) coverageReport(run *v1alpha1.AssessmentRun, b 
 	in.Options = coverage.Options{Schemas: schemas}
 	root := filepath.Join(p.Dir, filepath.FromSlash(pc.Path))
 	if pc.Vendored {
-		in.Content, err = coverage.FromVendored(os.DirFS(root), ref, vendoredOSCAL(), vendoredPolicies())
-		// The vendored SHA256SUMS names the profile's closure; the
-		// controller names the profile it ships.
-		in.Options.Profile = assessment.NIST + "NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"
+		var tree *vendored.Tree
+		switch tree, err = vendored.Read(os.DirFS(root)); {
+		case err != nil:
+		case tree.Digest != ref.Digest:
+			err = fmt.Errorf("the packaged vendored content is %s", tree.Digest)
+		case tree.Named():
+			// The packaged tree's named baselines, read from the packaged
+			// bytes with the shared vendored reader: the selection's
+			// baseline is read as for format v2 content. Its sources are
+			// the packaged files, at their tree paths.
+			in.Content, err = coverage.FromDescriptor(ref, tree.DescriptorFor(ref.Name), tree.Payload)
+			in.Packaging.PackagePath = vendored.TreePath
+		default:
+			// A historical tree without named baselines: its SHA256SUMS
+			// names the profile's closure, and the controller names the
+			// profile it ships.
+			in.Content, err = coverage.FromVendored(os.DirFS(root), ref, vendoredOSCAL(), vendoredPolicies())
+			in.Options.Profile = assessment.NIST + "NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"
+		}
 	} else {
 		var f *bundle.Frozen
 		if f, err = bundle.ReadFrozen(root); err == nil {

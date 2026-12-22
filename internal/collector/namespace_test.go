@@ -336,7 +336,7 @@ func TestNamespaceExportChecksEvaluationAndScope(t *testing.T) {
 			Scope: publication.Scope{Kind: publication.ScopeNamespace, ClusterID: run.ClusterID, BindingUID: run.BindingUID,
 				Request:       &publication.RequestRef{Namespace: "shop-dev", Name: "r", UID: "req-1", NamespaceUID: "uid-shop-dev"},
 				NamespaceUIDs: []string{"uid-shop-dev"}, Revision: "s"},
-			Capture: p, Evaluation: ev}
+			Capture: p, Evaluation: ev, Inputs: frozenInputs(p)}
 	}
 	if _, err := Export(context.Background(), req("ok")); err != nil {
 		t.Fatal(err)
@@ -365,7 +365,7 @@ func TestNamespaceExportChecksEvaluationAndScope(t *testing.T) {
 // legacy or envelope, projects exactly as Project does; a version 1
 // capture and any payload without an installed extractor fail closed.
 func TestNamespaceProjectionDispatch(t *testing.T) {
-	c, _ := mixedCapture(t)
+	c, _ := historicalMixedCapture(t)
 	want, err := Project(c, "uid-shop-dev")
 	if err != nil {
 		t.Fatal(err)

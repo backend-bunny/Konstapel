@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,10 +24,11 @@ var earlierReaders = readers{LegacyProvider: {[]int{1, 2}, 1}}
 // were evaluated, on a host that observed every workload continuously
 // from an hour before: the usual scheduled run against background reports.
 // Its closure evaluation attributes the reports only through the
-// boundaries.
+// boundaries. It is recorded against the historical vendored tree, so it
+// records no named baseline and is the payload 3 fixture.
 func continuousCapture(t *testing.T) (CaptureV2, []Boundary) {
 	t.Helper()
-	c := freshCapture(t)
+	c := historicalFreshCapture(t)
 	c.Reports = reportsAt(c, c.Window.Started.Add(-30*time.Minute), failProd)
 	var bs []Boundary
 	for _, w := range c.Workloads {
@@ -286,7 +288,7 @@ func TestStoredEvaluationMustBeTheReevaluation(t *testing.T) {
 	if _, err := ReadSnapshot(doc, installedReaders, stored); err == nil || !strings.Contains(err.Error(), "not the re-evaluation") {
 		t.Fatalf("a stored evaluation of other inputs was read: %v", err)
 	}
-	req := exportReq(t, p.Capture, shorter, repo(t))
+	req := exportReq(t, p.Capture, shorter, vendoredtest.HistoricalRoot(t, repo(t)))
 	req.Inputs = &p.EvaluationInputs
 	if _, err := Export(t.Context(), req); err == nil || !strings.Contains(err.Error(), "do not reproduce") {
 		t.Fatalf("a package recorded inputs its evaluation was not made with: %v", err)
@@ -297,7 +299,8 @@ func TestStoredEvaluationMustBeTheReevaluation(t *testing.T) {
 // 2 document exactly as before.
 func TestExportWritesPayload3OnlyWithInputs(t *testing.T) {
 	p, closure := frozenPayload(t)
-	legacy := exportReq(t, p.Capture, closure, repo(t))
+	root := vendoredtest.HistoricalRoot(t, repo(t))
+	legacy := exportReq(t, p.Capture, closure, root)
 	if _, err := Export(t.Context(), legacy); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +314,7 @@ func TestExportWritesPayload3OnlyWithInputs(t *testing.T) {
 	if !bytes.Contains(raw, []byte("\n  \"version\": 2,")) {
 		t.Fatal("the version 2 document is no longer written as before")
 	}
-	req := exportReq(t, p.Capture, closure, repo(t))
+	req := exportReq(t, p.Capture, closure, root)
 	req.Inputs = &p.EvaluationInputs
 	d, err := Export(t.Context(), req)
 	if err != nil {
@@ -347,7 +350,7 @@ func TestExportWritesPayload3OnlyWithInputs(t *testing.T) {
 // A namespace projection keeps only its own workloads' boundaries, and the
 // projected payload 3 validates as that namespace's extract.
 func TestProjectedPayload3KeepsOnlyItsBoundaries(t *testing.T) {
-	c, _ := mixedCapture(t)
+	c, _ := historicalMixedCapture(t)
 	var bs []Boundary
 	for _, w := range c.Workloads {
 		bs = append(bs, Boundary{WorkloadUID: w.UID, StateSHA256: w.StateSHA256, Since: c.Window.Started.Add(-time.Hour)})

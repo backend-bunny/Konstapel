@@ -27,11 +27,19 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
-var content = targeting.LocalContent{Root: "../../content", Name: "konstapel-vendored",
-	Policies: assessment.ShippedPolicies}
+// content serves the vendored tree as the controller does
+// (bundlecontent.Vendored): every vendored policy and the named baseline
+// that the shared vendored reader verifies.
+var content = bundlecontent.Vendored("../../content", "konstapel-vendored")
+
+// vendoredBaseline is the named baseline of the vendored content, which
+// every profile of the vendored content selects.
+const vendoredBaseline = vendored.BaselineName
 
 func digest(t *testing.T) string {
 	t.Helper()
@@ -86,7 +94,7 @@ func nsObj(name string, kv ...string) *corev1.Namespace {
 
 func profileObj(t *testing.T, name string, policies ...string) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("uid-" + name), Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline}}
 	for _, pol := range policies {
 		p.Spec.Policies = append(p.Spec.Policies, v1alpha1.ProfilePolicy{Name: pol})
 	}
@@ -687,7 +695,7 @@ func TestSuccessorWithUnverifiableContentKeepsPolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 	successor := *e.r
-	successor.Content = targeting.LocalContent{Root: filepath.Join(dir, "content"), Name: content.Name, Policies: content.Policies}
+	successor.Content = bundlecontent.Vendored(filepath.Join(dir, "content"), content.Name)
 	// A new generation forces the successor to resolve rather than rely on
 	// the status the former leader wrote.
 	b := e.binding("all")

@@ -217,7 +217,7 @@ func TestLiveReplicaAdmission(t *testing.T) {
 	l.setNamespace(team, "ra-team")
 	l.setNamespace(oci, "ra-oci")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "ra-self-service"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)},
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline,
 			Policies: []v1alpha1.ProfilePolicy{{Name: pol, Exceptions: v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsSelfService, MaxLifetime: &metav1.Duration{Duration: 720 * time.Hour}}}}}}
 	b := bindingObj("ra-audit", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "ra-team"})
 	bOCI := bindingObj("ra-audit-oci", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "ra-oci"})

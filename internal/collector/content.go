@@ -14,6 +14,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 )
 
@@ -84,7 +85,8 @@ type ContentMember struct {
 	// Applied: contributions the run assesses were applied from it.
 	// Otherwise it is the desired bundle the plan names (nothing applied).
 	Applied bool
-	// Vendored: the image's vendored content tree at Root (Shipped set).
+	// Vendored: the image's vendored content tree at Root
+	// (VendoredContentSet).
 	Vendored bool
 	// Root is the member's content root: its frozen directory (Frozen set),
 	// or the image's content root for the vendored member. Empty on failure.
@@ -127,10 +129,7 @@ func (rc *RunContent) failure() *ContentFailure {
 // controller's (NamedBaseline.SchemaRoot).
 func memberContent(m ContentMember, baseline, trustedRoot string) (assessment.ContentSet, error) {
 	if m.Vendored {
-		if baseline != "" {
-			return assessment.ContentSet{}, contentFailure(ReasonContentMismatch, "%s@%s: the vendored content has no named baselines, but the capture records the baseline %q", m.Ref.Name, m.Ref.Digest, baseline)
-		}
-		return assessment.Shipped, nil
+		return VendoredContentSet(m.Root, m.Ref.Name+"@"+m.Ref.Digest, baseline, trustedRoot)
 	}
 	id := m.Frozen.Identity
 	if m.Frozen.Descriptor.Format == bundle.FormatV2 {
@@ -151,6 +150,47 @@ func memberContent(m ContentMember, baseline, trustedRoot string) (assessment.Co
 		}
 	}
 	return FrozenContentSet(m.Frozen, baseline)
+}
+
+// VendoredContentSet is the content set of the vendored content tree at
+// root (the parent of content/) for baseline, read with the shared
+// vendored reader (internal/bundle/vendored); label names the content in
+// messages.
+//
+// A tree with named baselines (the built-in vendored content since
+// enable-independent-bundle-authoring 6.1) is exported for the one named
+// baseline that the run records, exactly as format v2 content: the set is
+// that baseline's mapping documents, resolved catalog, source profile and
+// verified mappings (ContentSet.Named, with tree paths), and its
+// SchemaRoot is trustedRoot. An empty baseline is incompatible and an
+// undeclared one a mismatch: no baseline is guessed. A tree without named
+// baselines (a historical tree) is assessment.Shipped, and a recorded
+// baseline is then a mismatch.
+func VendoredContentSet(root, label, baseline, trustedRoot string) (assessment.ContentSet, error) {
+	t, err := vendored.Read(os.DirFS(root))
+	if err != nil {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s: %v", label, err)
+	}
+	if !t.Named() {
+		if baseline != "" {
+			return assessment.ContentSet{}, contentFailure(ReasonContentMismatch, "%s: the vendored content has no named baselines, but the capture records the baseline %q", label, baseline)
+		}
+		return assessment.Shipped, nil
+	}
+	if baseline == "" {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible,
+			"%s: the vendored content is exported for one named baseline, and the run records none (no assessed contribution records a baseline and the run's profile selection names none)", label)
+	}
+	b, ok := t.Baseline(baseline)
+	if !ok {
+		return assessment.ContentSet{}, contentFailure(ReasonContentMismatch, "%s: the vendored content declares no baseline %q", label, baseline)
+	}
+	set, err := b.ContentSet()
+	if err != nil {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s: %v", label, err)
+	}
+	set.Named.SchemaRoot = trustedRoot
+	return set, nil
 }
 
 // FrozenContentSet is a frozen bundle's content set for baseline.

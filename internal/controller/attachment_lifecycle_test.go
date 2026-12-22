@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"strings"
 	"testing"
 	"time"
@@ -214,7 +215,7 @@ func TestAttachmentAssociationsAcrossBindingAndProfileEdits(t *testing.T) {
 	digest := vendoredDigest(t)
 	f := newAttachmentFixture(t, resolvedBinding("a", "uid-a", 1, digest))
 	full, err := (&ContentBaselines{VendoredName: "linux-workload-hardening", ContentRoot: "../.."}).Baseline(context.Background(),
-		v1alpha1.BundleReference{Name: "linux-workload-hardening", Digest: digest}, "")
+		v1alpha1.BundleReference{Name: "linux-workload-hardening", Digest: digest}, vendored.BaselineName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +226,7 @@ func TestAttachmentAssociationsAcrossBindingAndProfileEdits(t *testing.T) {
 		}
 	}
 	otherDigest := "sha256:" + "2222222222222222222222222222222222222222222222222222222222222222"
-	f.r.Baselines = digestBaselines{digest: full, otherDigest: reduced}
+	f.r.Baselines = digestBaselines{digest + "#" + vendored.BaselineName: full, otherDigest + "#" + vendored.BaselineName: reduced}
 	f.create("dc", f.association("a", "uid-a"))
 	_, a := f.reconcile("dc")
 	wantAssociations(t, a, metav1.ConditionTrue, "Valid", "Valid")
@@ -256,7 +257,7 @@ func TestAttachmentAssociationsAcrossBindingAndProfileEdits(t *testing.T) {
 	resolve := func() {
 		b, p := binding(), profile()
 		b.Status.ObservedGeneration = b.Generation
-		b.Status.Profile = &v1alpha1.ResolvedProfile{Name: p.Name, UID: p.UID, Generation: p.Generation, BundleDigest: p.Spec.Bundle.Digest}
+		b.Status.Profile = &v1alpha1.ResolvedProfile{Name: p.Name, UID: p.UID, Generation: p.Generation, BundleDigest: p.Spec.Bundle.Digest, Baseline: p.Spec.Baseline}
 		if err := f.c.Status().Update(ctx, b); err != nil {
 			t.Fatal(err)
 		}

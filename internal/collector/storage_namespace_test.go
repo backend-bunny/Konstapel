@@ -46,7 +46,7 @@ func TestStorageRefusesTamperedNamespacePackages(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dir, d := collector.NamespacePackage(t)
+			dir, d := collector.HistoricalNamespacePackage(t)
 			docs := map[string]map[string]any{"capture.json": nil, "evaluation.json": nil}
 			for file := range docs {
 				raw, err := os.ReadFile(filepath.Join(dir, file))

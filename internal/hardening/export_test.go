@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
@@ -53,7 +55,7 @@ func bundleCaptureWith(t *testing.T, extra []extraPod) exportFixture {
 		policies = append(policies, v1alpha1.ProfilePolicy{Name: p.Name})
 	}
 	profile := v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "linux-hardening", UID: "p-hardening", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: policies}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: vendored.BaselineName, Policies: policies}}
 	var bindings []v1alpha1.ComplianceBinding
 	for _, b := range bundleBindings {
 		sel := b.sel
@@ -131,9 +133,21 @@ func exportBundle(t *testing.T, f exportFixture) (string, publication.Descriptor
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "pkg")
 	run := publication.RunRef{ClusterID: f.capture.Cluster, BindingUID: "uid-audit-all", RunUID: "run-hardening"}
+	// The capture records the vendored named baseline, so it is the
+	// payload 4 envelope with the evaluation inputs frozen at closure, as
+	// production writes it; the evaluation is their re-evaluation, which
+	// must be the fixture's evaluation.
+	p := collector.CaptureV3{Version: collector.FrozenPayloadVersion(f.capture), Capture: f.capture, EvaluationInputs: collector.FreezeEvaluationInputs(time.Hour, []collector.Boundary{})}
+	ev, err := p.Reevaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ev, f.ev) {
+		t.Fatalf("the re-evaluation of the frozen inputs is not the fixture's evaluation:\n%+v\n%+v", ev, f.ev)
+	}
 	req := collector.ExportRequest{Root: root, Out: out, Run: run,
 		Scope:                publication.Scope{Kind: publication.ScopeBinding, ClusterID: run.ClusterID, BindingUID: run.BindingUID, NamespaceUIDs: []string{"uid-shop-dev", "uid-shop-prod"}, Revision: "scope-1"},
-		BindingConfiguration: "binding-config-1", Capture: f.capture, Evaluation: f.ev}
+		BindingConfiguration: "binding-config-1", Capture: f.capture, Evaluation: ev, Inputs: &p.EvaluationInputs}
 	d, err := collector.Export(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +224,8 @@ func TestBundleExportKeepsChecksDistinctWithoutMultiplyingControls(t *testing.T)
 			mappingLinks[assessment.Str(lm["href"])] = true
 		}
 	}
-	for _, want := range []string{"content/component-definition.json", "content/linux-hardening/component-definition.json"} {
+	// They are the mapping documents of the vendored named baseline.
+	for _, want := range vendored.MappingPaths {
 		if !mappingLinks[want] {
 			t.Errorf("results do not link mapping %s (links %v)", want, mappingLinks)
 		}
@@ -370,7 +385,7 @@ func TestSavedBundlePackageResolvesAllReferences(t *testing.T) {
 			linked[filepath.Clean(h)] = true
 		}
 	}
-	for _, def := range assessment.ComponentDefinitions {
+	for _, def := range vendored.MappingPaths {
 		if !linked[def] {
 			t.Errorf("the package does not reference the mapping %s", def)
 		}

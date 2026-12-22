@@ -21,7 +21,16 @@ const sibling = "SIBLING-SECRET"
 // shop-prod, a result spanning both namespaces, and a result without
 // resource identity.
 func mixedCapture(t *testing.T) (CaptureV2, Expected) {
-	c := freshCapture(t)
+	return mixedCaptureOf(freshCapture(t))
+}
+
+// historicalMixedCapture is mixedCapture recorded against the historical
+// vendored tree: it records no named baseline (payloads 2 and 3).
+func historicalMixedCapture(t *testing.T) (CaptureV2, Expected) {
+	return mixedCaptureOf(historicalFreshCapture(t))
+}
+
+func mixedCaptureOf(c CaptureV2) (CaptureV2, Expected) {
 	at := c.Window.Started.Add(time.Minute)
 	var dev, prod Expected
 	for _, e := range c.Expected {
@@ -143,7 +152,7 @@ func TestNamespacePackageContainsOnlyItsScope(t *testing.T) {
 		Scope: publication.Scope{Kind: publication.ScopeNamespace, ClusterID: run.ClusterID, BindingUID: run.BindingUID,
 			Request:       &publication.RequestRef{Namespace: "shop-dev", Name: "r", UID: "req-1", NamespaceUID: "uid-shop-dev"},
 			NamespaceUIDs: []string{"uid-shop-dev"}, Revision: "s"},
-		Capture: p, Evaluation: ev}
+		Capture: p, Evaluation: ev, Inputs: frozenInputs(p)}
 	d, err := Export(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)

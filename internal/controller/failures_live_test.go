@@ -93,9 +93,9 @@ func TestLiveTargetingFailures(t *testing.T) {
 	good := digest(t)
 	bad := "sha256:" + strings.Repeat("0", 64)
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "fm-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: good}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: good}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	missing := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "fm-missing"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: bad}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: bad}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	deny := bindingObj("fm-deny", p.Name, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{envLabel: "fm-production"})
 	orphan := bindingObj("fm-missing-content", missing.Name, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{envLabel: "fm-production"})
 	var squatter string
