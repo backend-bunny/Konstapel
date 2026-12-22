@@ -1,4 +1,5 @@
 {
+  "format": "konstapel.policy.bundle/v2",
   "name": "konstapel-trivy-image-checks",
   "version": "0.1.0",
   "source": {
@@ -44,16 +45,31 @@
   },
   "oscal": [
     {
-      "path": "content/component-definition.json",
+      "path": "content/oscal/trivy-image-checks/component-definition.json",
       "version": "1.1.3"
     },
     {
-      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "path": "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
       "version": "1.2.3"
     },
     {
-      "path": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "path": "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
       "version": "1.2.3"
+    },
+    {
+      "path": "content/baseline-nist-800-53-rev5-moderate.catalog.json",
+      "version": "1.2.3"
+    }
+  ],
+  "baselines": [
+    {
+      "name": "nist-800-53-rev5-moderate",
+      "profile": "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "catalog": "content/baseline-nist-800-53-rev5-moderate.catalog.json",
+      "resolution": "content/baseline-nist-800-53-rev5-moderate.resolution.json",
+      "mappings": [
+        "content/oscal/trivy-image-checks/component-definition.json"
+      ]
     }
   ],
   "include": [
@@ -68,8 +84,8 @@
       "role": "policy"
     },
     {
-      "from": "bundles/konstapel-trivy-image-checks/content/component-definition.json",
-      "to": "content/component-definition.json",
+      "from": "bundles/konstapel-trivy-image-checks/content/trivy-image-checks/component-definition.json",
+      "to": "content/oscal/trivy-image-checks/component-definition.json",
       "role": "component-definition"
     },
     {
@@ -83,24 +99,24 @@
       "role": "checksums"
     },
     {
-      "from": "content/schemas/oscal-1.1.3.json",
-      "to": "content/schemas/oscal-1.1.3.json",
-      "role": "schema"
+      "from": "content/baseline-nist-800-53-rev5-moderate.catalog.json",
+      "to": "content/baseline-nist-800-53-rev5-moderate.catalog.json",
+      "role": "resolved-catalog"
     },
     {
-      "from": "content/schemas/oscal-1.2.3.json",
-      "to": "content/schemas/oscal-1.2.3.json",
-      "role": "schema"
+      "from": "content/baseline-nist-800-53-rev5-moderate.resolution.json",
+      "to": "content/baseline-nist-800-53-rev5-moderate.resolution.json",
+      "role": "resolution"
     },
     {
       "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
-      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
-      "role": "upstream"
+      "to": "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+      "role": "profile"
     },
     {
       "from": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
-      "to": "content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
-      "role": "upstream"
+      "to": "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+      "role": "catalog"
     },
     {
       "from": "content/upstream/nist/LICENSE.md",

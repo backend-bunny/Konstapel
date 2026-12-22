@@ -4222,16 +4222,23 @@ from a report to its scan and to the configuration of that scan. Therefore
 change design's
 [scan attribution investigation](../openspec/changes/add-trivy-vulnerability-assessment/design.md#scan-attribution-investigation-owner-2026-12-11)).
 
-It uses the shared reporting-only format described above and nothing else. It
-contains these items:
+It uses the shared reporting-only format described above and nothing else. The
+definition is format v2 content with one named baseline,
+`nist-800-53-rev5-moderate`. A profile of the bundle must select this baseline
+in `spec.baseline`. A Trivy capture does not record a named baseline. Thus the
+export of a Trivy run over this content gives a `ContentIncompatible`
+diagnostic package. The bundle contains these items:
 
 - Two check definitions:
   - `trivy-image-scan-coverage`, kind `ImageScanCoverage`, with no parameters.
   - `trivy-image-vulnerability-exposure`, kind `ImageVulnerabilityExposure`.
     Its `minimumSeverity` is validated against the descriptor that
     `trivy.Descriptor()` declares, never against content.
-- A component definition.
-- The pinned NIST catalog and Moderate profile with their OSCAL schemas.
+- A component definition, the mapping of the baseline, at
+  `content/oscal/trivy-image-checks/component-definition.json`.
+- The pinned NIST catalog and Moderate profile under `content/oscal`.
+- The resolved catalog and the resolution record of the baseline. The bundle
+  carries no OSCAL schemas.
 - `provenance.json`.
 - Generated `SHA256SUMS`.
 - The license texts (`LICENSE`, `NOTICE`, NIST's `LICENSE.md`).
@@ -4267,6 +4274,13 @@ is unknown while filtering provenance is unverified. Trivy is unregistered and
 unsupported. `internal/provider/trivy/bundle_test.go` pins the exact
 descriptions, the exclusions, the statement ID and the quoted catalog wording
 against the shipped catalog bytes.
+
+The mapping is a copy of
+`bundles/konstapel-trivy-image-checks/content/component-definition.json`
+without the `Framework_Short_Name` property. The control, the statement and
+the rules do not change (`TestTrivyV2MappingIsTheV1Mapping`). In format v2
+content, the rationale of a mapping is the statement description. The rule
+descriptions stay in the component definition.
 
 Statements `ra-5_smt.b` to `.f`, the remediation workflow and the objectives
 (`ra-5_obj`) are not mapped yet. This includes `ra-5_smt.c`, the analysis of

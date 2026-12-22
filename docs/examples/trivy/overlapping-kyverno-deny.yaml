@@ -14,6 +14,7 @@ spec:
   bundle:
     name: konstapel-pod-baseline
     digest: sha256:4444444444444444444444444444444444444444444444444444444444444444
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privileged-containers
 ---
@@ -37,6 +38,7 @@ spec:
   bundle:
     name: trivy-image-checks
     digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: trivy-image-scan-coverage
     - name: trivy-image-vulnerability-exposure

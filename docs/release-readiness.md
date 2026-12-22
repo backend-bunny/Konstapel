@@ -160,8 +160,8 @@ Not in these artifacts:
   exists as a definition in the repository but is not published, and 0.6.0
   does not publish it. The Trivy check bundle source
   (`bundles/konstapel-trivy-image-checks/definition.unreleased.json`) is
-  also not released. `bundlerelease` cannot freeze it, and no binding of
-  0.6.0 can select its content
+  also not released. It is format v2 content. `bundlerelease` cannot freeze
+  it, and no binding of 0.6.0 can select its content
   ([Trivy check bundle](policy-bundles.md#trivy-check-bundle-unreleased)).
 - The documentation site. It deploys from `main`, not from a release
   ([architecture guide](architecture/README.md)).

@@ -168,6 +168,11 @@ func newTrivySource(t *testing.T, shipped bool) *frozenReporting {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The repository's Trivy bundle is format v2 content. A Trivy capture
+	// records no named baseline (only Kyverno payload 4 does), so the export
+	// of a Trivy run over format v2 content is a ContentIncompatible
+	// diagnostic. These tests freeze the format v1 form of the same bundle.
+	def = trivyV1Form(t, def)
 	// Test-only values: the unreleased definition states no controller
 	// minimum and no revision.
 	def.Compatibility.Konstapel = "1.2.3"
@@ -177,6 +182,48 @@ func newTrivySource(t *testing.T, shipped bool) *frozenReporting {
 		t.Fatal(err)
 	}
 	return freezeReportingArchive(t, a, trivy.Contract, trivy.CoverageKind, kinds, []string{trivyCoverage, trivyExposure})
+}
+
+// trivyV1Form is the format v1 form of the repository's format v2 Trivy
+// definition: the same checks, the reviewed format v1 mapping that the
+// format v2 copy repeats without Framework_Short_Name
+// (internal/bundle TestTrivyV2MappingIsTheV1Mapping), the NIST catalog and
+// profile at their format v1 paths, and the OSCAL schemas.
+func trivyV1Form(t *testing.T, def bundle.Definition) bundle.Definition {
+	t.Helper()
+	const (
+		dir      = "bundles/konstapel-trivy-image-checks/content/"
+		v2Prefix = "content/oscal/upstream/"
+	)
+	if def.Format != bundle.FormatV2 {
+		t.Fatalf("the Trivy definition is format %q, want %s", def.Format, bundle.FormatV2)
+	}
+	v1 := def
+	v1.Format, v1.Baselines, v1.OSCAL, v1.Include = "", nil, nil, nil
+	for _, o := range def.OSCAL {
+		switch {
+		case o.Path == "content/oscal/trivy-image-checks/component-definition.json":
+			v1.OSCAL = append(v1.OSCAL, bundle.OSCALDocument{Path: "content/component-definition.json", Version: o.Version})
+		case strings.HasPrefix(o.Path, v2Prefix):
+			v1.OSCAL = append(v1.OSCAL, bundle.OSCALDocument{Path: "content/upstream/" + strings.TrimPrefix(o.Path, v2Prefix), Version: o.Version})
+		}
+	}
+	for _, in := range def.Include {
+		switch in.Role {
+		case bundle.RoleResolvedCatalog, bundle.RoleResolution:
+		case bundle.RoleComponentDefinition:
+			v1.Include = append(v1.Include, bundle.Include{From: dir + "component-definition.json", To: "content/component-definition.json", Role: in.Role})
+		case bundle.RoleCatalog, bundle.RoleProfile:
+			v1.Include = append(v1.Include, bundle.Include{From: in.From, To: in.From, Role: bundle.RoleUpstream})
+		default:
+			v1.Include = append(v1.Include, in)
+		}
+	}
+	for _, v := range []string{"1.1.3", "1.2.3"} {
+		p := "content/schemas/oscal-" + v + ".json"
+		v1.Include = append(v1.Include, bundle.Include{From: p, To: p, Role: bundle.RoleSchema})
+	}
+	return v1
 }
 
 func newTrivyEnv(t *testing.T, reg *provider.Registry, o trivyOptions) *trivyEnv {

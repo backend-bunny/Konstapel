@@ -195,6 +195,22 @@ func TestDescriptorReadMatchesRetainedReports(t *testing.T) {
 	}
 }
 
+// testBaseline is the named baseline of the synthetic content of these
+// tests. Each bundle maps every policy it carries to it, and each profile
+// selects it, as for format v2 content.
+const testBaseline = "nist-800-53-rev5-moderate"
+
+// namedBaseline is the one named baseline of synthetic content that maps
+// every policy in ps.
+func namedBaseline(ps []targeting.BundlePolicy) []targeting.BundleBaseline {
+	names := make([]string, 0, len(ps))
+	for _, p := range ps {
+		names = append(names, p.Name)
+	}
+	slices.Sort(names)
+	return []targeting.BundleBaseline{{Name: testBaseline, Policies: names}}
+}
+
 // trivyInput is one binding over verified Trivy content, as OCIContent
 // states it: the contract and each check's kind.
 func trivyInput(provider string, mode v1alpha1.EnforcementMode, coverage, exposure string, extra ...targeting.BundlePolicy) targeting.Input {
@@ -217,9 +233,9 @@ func trivyInput(provider string, mode v1alpha1.EnforcementMode, coverage, exposu
 	}
 	return targeting.Input{
 		Cluster: "kube-system:c",
-		Bundles: []targeting.Bundle{{Name: ref.Name, Digest: ref.Digest, Provider: provider, Policies: bp}},
+		Bundles: []targeting.Bundle{{Name: ref.Name, Digest: ref.Digest, Provider: provider, Policies: bp, Baselines: namedBaseline(bp)}},
 		Profiles: []v1alpha1.ComplianceProfile{{ObjectMeta: metav1.ObjectMeta{Name: "p", UID: "p-uid", Generation: 1},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: policies}}},
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: testBaseline, Policies: policies}}},
 		Bindings: []v1alpha1.ComplianceBinding{{ObjectMeta: metav1.ObjectMeta{Name: "b", UID: "b-uid", Generation: 1},
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "p"}, NamespaceSelector: &v1alpha1.NamespaceSelector{}, Mode: mode}}},
 		Namespaces: []targeting.Namespace{{Name: "ns", UID: "ns-uid"}},
