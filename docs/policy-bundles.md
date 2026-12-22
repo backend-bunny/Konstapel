@@ -285,6 +285,370 @@ These are the limits of a rollback:
 - A retained package does not change. 0.7.0 reads each earlier version as
   before, and it does not write a retained package again in a new version.
 
+## Walkthrough: a bundle in your own repository
+
+> **Status.** Partial. Konstapel implements the `bundle` commands. No release
+> contains them. On 2026-12-22, the project did steps 1 to 9 with the
+> installed programs in a new repository outside the Konstapel source.
+
+> A cluster cannot yet accept a pushed format v2 bundle (refer to
+> [Provenance of a format v2 bundle](#provenance-of-a-format-v2-bundle)).
+> Thus step 10 is not complete.
+
+This walkthrough makes a bundle with one check in a new Git repository. It
+uses only the installed `konstapel` program and the external tools. You do
+not need the Konstapel source, a cluster or the controller for steps 2 to 8.
+These steps do not use the network. The names `acme-labels`,
+`https://git.example.com/acme/policies` and `registry.example.org` are
+examples. Replace them with your values.
+
+Read the [Authoring guideline](#authoring-guideline) before you write your
+own checks.
+
+### Step 1: install the programs
+
+1. Install the `konstapel` program from a native archive or from the Nix
+   package (refer to [Native installation](#native-installation)).
+2. Install the Kyverno CLI 1.19.2 (refer to [Test toolchain](#test-toolchain)).
+3. Install a Java runtime and the OSCAL CLI 3.2.0 (refer to
+   [Install the resolver](#install-the-resolver)).
+4. Install Git, jq and Cosign. The project tested this walkthrough with
+   Cosign 3.1.6.
+5. Examine the versions:
+
+   ```sh
+   konstapel version
+   kyverno version
+   oscal-cli --version
+   ```
+
+The output of `kyverno version` must show `Version: 1.19.2`. The first line
+of `oscal-cli --version` must show `oscal-cli 3.2.0`.
+
+### Step 2: create the repository and the project
+
+```sh
+git init --object-format=sha1 policies
+cd policies
+konstapel bundle init --repository https://git.example.com/acme/policies acme-labels
+```
+
+A build needs a repository with SHA-1 object names. The flag
+`--object-format=sha1` makes sure of this. The command `bundle init` lists
+the files that it wrote. It also lists one unresolved mapping placeholder.
+Step 4 resolves it.
+
+### Step 3: write the check
+
+The generated project has one example check, `require-labels`. It is a
+structured-label check. Its parameter `labels` is an array of objects. Each
+object has a `key` and an optional list `allowedValues`. The default of
+`allowedValues` is `[]`. Keep the example for this walkthrough.
+
+For your own checks, edit these files:
+
+- `policies/require-labels.yaml`: the `ValidatingPolicy` with one validation
+- `schemas/require-labels.json`: the parameter schema
+- `tests/require-labels/`: the fixtures, with resources that pass and fail
+- `bundle.yaml`: the policies, the checks, the scope and the baselines
+
+Write one policy for each check. Each policy needs fixtures that pass and
+fixtures that fail (refer to [Fixture manifest](#fixture-manifest)).
+
+### Step 4: map the check to a control
+
+Open `acme-labels/oscal/component-definition.json`. Find the implemented
+requirement with the control ID `replace-with-a-control-id`. Change it to
+this object:
+
+```json
+{
+  "control-id": "example-1",
+  "description": "The check requires the labels that the example control names. The check covers the control completely.",
+  "props": [
+    {
+      "name": "Rule_Id",
+      "ns": "https://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/kubernetes",
+      "value": "require-labels"
+    }
+  ],
+  "uuid": "c45d8ec6-64e7-56d1-a167-bef6ed11aac4"
+}
+```
+
+You make three changes:
+
+1. Set `control-id` to `example-1`. This is the control of the example
+   catalog. With your catalog, use your control and its statements.
+2. Write the rationale of the mapping in `description`. State if the
+   coverage is partial.
+3. Remove the `mapping-placeholder` property.
+
+Keep the `uuid` and the `Rule_Id` property. The UUID comes from the
+repository and the bundle name (refer to [Identities](#identities)). Refer
+to [Mappings](#mappings) for the rules of a mapping.
+
+### Step 5: lock, examine and test
+
+```sh
+konstapel bundle lock acme-labels
+konstapel bundle validate acme-labels
+konstapel bundle test acme-labels
+```
+
+The example profile imports only a local catalog. Thus `bundle lock` shows
+`The project needs no bundle.lock.` and writes no file. A profile with a
+remote import needs `bundle.lock` (refer to
+[OSCAL import lock](#oscal-import-lock)). `bundle validate` resolves the
+baseline with the OSCAL CLI and examines the mappings. `bundle test` runs
+the fixtures with the Kyverno CLI and writes `test-result.json`.
+
+### Step 6: commit the project
+
+Add the license of your content as `acme-labels/LICENSE`. Konstapel does
+not write a license for you. Then commit the project:
+
+```sh
+cp /path/to/your/LICENSE acme-labels/LICENSE
+printf 'test-result.json\n' > .gitignore
+git add .gitignore acme-labels
+git commit -m "Add the acme-labels bundle"
+```
+
+The build reads only the committed files. It refuses a changed or
+untracked file below the project directory. The file `.gitignore` is
+outside the project directory, and it keeps `test-result.json` out of Git.
+You can also commit `test-result.json` (refer to
+[Source of a build](#source-of-a-build)).
+
+### Step 7: build the bundle two times
+
+```sh
+konstapel bundle build --out /tmp/acme-labels-0.1.0 acme-labels
+konstapel bundle build --out /tmp/acme-labels-0.1.0-check acme-labels
+```
+
+The two commands must show the same `Manifest digest:`. The second build
+shows that the commit gives the same bytes again. Record the digest. Then
+remove `/tmp/acme-labels-0.1.0-check`. The build does not push or sign the
+bundle.
+
+### Step 8: generate a profile proposal
+
+Write the parameter values into `values.yaml`:
+
+```yaml
+require-labels:
+  labels:
+    - key: team
+```
+
+Then generate the proposal:
+
+```sh
+konstapel bundle profile --digest sha256:<digest> --baseline custom \
+  --values values.yaml --out acme-labels-custom.yaml /tmp/acme-labels-0.1.0
+```
+
+The proposal pins the digest and selects the baseline `custom`. It holds
+the effective values. Thus it also holds the default `allowedValues: []`.
+The command does not apply the proposal (refer to
+[Generate a profile](#generate-a-profile)).
+
+### Step 9: push and sign the bundle
+
+1. Put the push credential in the environment, and push the layout:
+
+   ```sh
+   export BUNDLE_REGISTRY_USERNAME=...
+   export BUNDLE_REGISTRY_PASSWORD=...
+   konstapel bundle push --repository registry.example.org/acme/labels /tmp/acme-labels-0.1.0
+   ```
+
+2. Make sure that the command shows the digest of step 7.
+3. Make a Cosign key pair. Keep the private key outside the repository:
+
+   ```sh
+   cosign generate-key-pair
+   ```
+
+4. Give Cosign access to the registry:
+
+   ```sh
+   printf '%s\n' "$BUNDLE_REGISTRY_PASSWORD" | cosign login registry.example.org -u "$BUNDLE_REGISTRY_USERNAME" --password-stdin
+   ```
+
+5. Sign the digest and examine the signature:
+
+   ```sh
+   ref=registry.example.org/acme/labels@sha256:<digest>
+   cosign sign --key cosign.key --tlog-upload=false --use-signing-config=false "$ref"
+   cosign verify --key cosign.pub --insecure-ignore-tlog=true "$ref" > signature.json
+   jq -e --arg digest "${ref#*@}" 'type == "array" and any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1" and .critical.image."docker-manifest-digest" == $digest)' signature.json > /dev/null
+   ```
+
+`cosign login` writes the credential into the Docker configuration file of
+your user. Cosign 3.1.6 shows a deprecation warning for the two flags of
+`cosign sign`. The signature is a Sigstore bundle v0.3 referrer of the
+digest. `cosign verify` and `jq` examine the signature and its digest. This is
+only a local check. The verifier of the cluster does not use it (refer to [Signature verification](#signature-verification)).
+
+For a registry with a private CA, set `SSL_CERT_DIR` to a directory that
+holds the CA certificate. `konstapel` and `cosign` read it. Keyless signing
+is also possible (refer to [Sign a pushed bundle](#sign-a-pushed-bundle)).
+
+### Step 10: trust the bundle in a cluster
+
+> **Not complete.** A cluster cannot yet accept a bundle from
+> `konstapel bundle build`. The verifier requires a provenance attestation
+> for each publisher. No command writes this attestation for a format v2
+> bundle, and the project did not define its material. The owner of the
+> project must decide this provenance. Until then, the profile of step 8
+> does not resolve in a cluster.
+
+A platform administrator configures the cluster. These are the steps that
+Konstapel implements:
+
+1. Configure the source of the bundle (refer to
+   [Trust a pushed bundle in a cluster](#trust-a-pushed-bundle-in-a-cluster)
+   and [Private registry setup](#private-registry-setup)). Use a read-only
+   pull credential. Name your public key and its fingerprint in `publisher`.
+2. Examine the proposal of step 8. Then apply it (refer to
+   [Apply a reviewed profile](#apply-a-reviewed-profile)).
+3. Write a ComplianceBinding with the mode and the namespaces.
+
+### Change a bundle later
+
+A version of a bundle is immutable. To change a bundle, do these steps:
+
+1. Edit the files and increase `version` in `bundle.yaml`.
+2. Do steps 5 to 9 again. The new version gives a new digest.
+3. Generate a new profile proposal for the new digest. A profile does not
+   select a new check automatically.
+
+`bundle push` refuses a different manifest under a version tag that exists.
+
+### Move a test deployment to 0.7.0
+
+0.7.0 breaks compatibility one time (refer to
+[Profile migration for 0.7.0](#profile-migration-for-070)). The owner
+allows this break because the only deployment is a test deployment.
+Konstapel does not change the resources of the cluster, and it does not
+remove data. Do these steps on the test deployment:
+
+1. Export the configuration before the upgrade:
+
+   ```sh
+   kubectl get complianceprofiles,compliancebindings -o yaml > backup.yaml
+   kubectl get complianceexceptions -A -o yaml > exceptions-backup.yaml
+   kubectl -n konstapel-system get configmap <sources-configmap> -o yaml > sources-backup.yaml
+   ```
+
+2. Keep the packages in the destination. 0.7.0 reads the packages of
+   earlier releases, and it does not write them again.
+3. Upgrade the CRD release first, then the runtime release (refer to
+   [charts](charts.md)).
+4. Move each profile to content with a named baseline. Use the steps of
+   [Profile migration for 0.7.0](#profile-migration-for-070).
+5. Use the vendored content with the baseline `nist-800-53-rev5-moderate`
+   for now. A cluster cannot yet accept your own format v2 bundle (step 10).
+6. When the cluster can accept your bundle, do step 10. Then create a new
+   profile and a new binding beside the old ones. Remove the old binding
+   and the old profile after the new binding reports `Resolved=True` and
+   `EngineReady=True`.
+
+Do not export a Secret into a file in a repository. A rollback to a
+release before 0.7.0 has limits (refer to
+[The 0.7.0 exception and rollback](#the-070-exception-and-rollback)).
+
+## Authoring guideline
+
+This guideline is permanent. It applies to each bundle, official or
+independent. [ARCHITECTURE.md](../ARCHITECTURE.md#bundle-content-and-the-controller)
+gives the same division of responsibility.
+
+### Content and controller
+
+The content of a bundle holds the policy logic, the parameter schemas, the
+fixtures and the mappings. The controller holds the targeting, the mode,
+the ownership, the trust and the evidence. Keep each item on its side:
+
+| Item | Owner | Where |
+| --- | --- | --- |
+| Policy logic and its CEL expressions | Content | `policies/` |
+| Parameter types, limits and defaults | Content | `schemas/` |
+| Resources that pass and fail | Content | `tests/` |
+| Controls, baselines and mappings | Content | `oscal/` and `bundle.yaml` |
+| Namespaces and workloads in scope | Controller | ComplianceBinding |
+| Audit or Deny | Controller | ComplianceBinding |
+| Parameter values | Administrator | ComplianceProfile |
+| Selected baseline and checks | Administrator | ComplianceProfile |
+| Trust of the publisher | Administrator | Source configuration of the cluster |
+| Evidence, packages and replay | Controller | Assessment runs |
+
+A new check needs no change of Go code. If a check needs new controller
+code, the check is not content. Do not write a namespace selector, a mode,
+an owner label or a credential into a policy. The controller writes the
+scope and the mode into the delivered policy.
+
+### Checks and parameters
+
+- Write one `ValidatingPolicy` for each check. Each policy has exactly one
+  entry in `spec.validations`. Then Kyverno reports each check
+  independently.
+- Give each parameterized policy one schema and one `params` variable.
+  Read values only from `variables.params` (refer to
+  [Rendering in a policy](#rendering-in-a-policy)).
+- Put each constraint of a value into the schema. Put each comparison into
+  the CEL expression of the policy. Konstapel does not normalize a value
+  for you.
+- Do not put a secret into a parameter. A parameter value is in the
+  profile, in the delivered policy and in the evidence.
+- Write a pass fixture and a fail fixture for each check. Write a named
+  configuration for each important parameter combination, and an invalid
+  value for each schema.
+
+### Parameters and controls
+
+An OSCAL control parameter and a policy parameter are two different things.
+Konstapel does not copy a value from one to the other, also when the names
+are the same. Explain a relation in the rationale of the mapping (refer to
+[OSCAL control parameters and policy parameters](#oscal-control-parameters-and-policy-parameters)).
+
+- Map a check only to the controls and the statements that it supports.
+  State partial coverage in the rationale.
+- Use one baseline for each catalog or profile that an administrator
+  selects. Konstapel does not translate between catalogs.
+- A control without a mapped check stays in the coverage of its baseline.
+  Do not map a check to a control only to fill a gap.
+
+### Mutation policies
+
+A bundle holds only validation policies. Konstapel does not deliver a
+mutation policy, and it does not change a resource. To set a value
+automatically, an administrator installs a Kyverno mutation policy
+separately. Konstapel then examines the result. These rules apply:
+
+- Keep the mutation policy outside the bundle. Manage it with the other
+  configuration of the Kyverno installation.
+- Write the check so that it examines the result of the mutation. Do not
+  write a check that only passes because a mutation exists.
+- Add a fail fixture without the mutated value. A resource from before the
+  mutation policy does not have the value, and the background scan reports
+  it.
+- In the mapping, write that the check examines the configuration. Do not
+  write that the check makes the change.
+
+### Publication and trust
+
+- Sign the digest, not the tag. Use your own key or identity. Do not use
+  the identity of the official release workflow.
+- Give the cluster a read-only pull credential. Keep the push credential
+  out of the cluster.
+- Include the license and the notices of each imported document (refer to
+  [Licenses of imported documents](#licenses-of-imported-documents)).
+- Do not change a released version. Build a new version.
+
 ## Bundle projects
 
 > **Status.** Partial. Tasks 1.3, 3.4, 5.1, 5.2 and 5.3 of
@@ -298,7 +662,9 @@ These are the limits of a rollback:
 > installation. No release contains a `bundle` command.
 
 A bundle project is a directory in your own repository. It holds the source
-of one bundle. You do not need the Konstapel source, a cluster or the
+of one bundle. The
+[walkthrough](#walkthrough-a-bundle-in-your-own-repository) shows all steps
+in order. You do not need the Konstapel source, a cluster or the
 controller to create it. The `bundle` commands are only in the standalone
 `konstapel` program. The kubectl plugin and the runtime image do not have
 them.
