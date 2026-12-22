@@ -209,8 +209,8 @@ Notes on the Kyverno entry:
 - `capture.read` covers the single-policy capture of the prototype (1),
   the CaptureV2 of the controller (2), payload 3 and payload 4. Payloads 1
   and 2 are exactly the versions that `collector.CaptureVersion` accepts.
-  The controller writes 3. It writes 4 for a capture with typed parameters
-  ([Kyverno payload 4](#kyverno-payload-4-typed-parameters)). The capture
+  The controller writes 3. It writes 4 for a capture with parameters or a
+  baseline ([Kyverno payload 4](#kyverno-payload-4-parameters-and-baselines)). The capture
   envelope (document version 3) is not a Kyverno payload version. It can hold
   payloads 2, 3 and 4.
 - `reads` lists only the evidence source. The host owns namespace and
@@ -1317,7 +1317,7 @@ The Kyverno provider's payload versions:
 | 1 | The prototype's `assessment.Capture` | Version 1 only |
 | 2 | `collector.CaptureV2` | Version 2, or a version 3 envelope |
 | 3 | `collector.CaptureV3`: a CaptureV2 and the evaluation inputs frozen at the run's closure ([Kyverno payload 3](#kyverno-payload-3-frozen-evaluation-inputs)) | A version 3 envelope only |
-| 4 | The fields of payload 3. The contributions can record typed parameters ([Kyverno payload 4](#kyverno-payload-4-typed-parameters)) | A version 3 envelope only |
+| 4 | The fields of payload 3. The contributions can record parameters and a baseline, and the subjects a baseline ([Kyverno payload 4](#kyverno-payload-4-parameters-and-baselines)) | A version 3 envelope only |
 
 The envelope names its provider, payload and evaluator, and carries the
 provider's payload:
@@ -1476,13 +1476,21 @@ boundaries, they report (`TestDocumentedExamples`,
 ]
 ```
 
-### Kyverno payload 4: typed parameters
+### Kyverno payload 4: parameters and baselines
 
-A delivered contribution records the canonical value of its typed parameters
-in `parameters`
-([typed parameters](integration/targeting-api.md#typed-parameters)). A capture
-freezes its contributions. Payload 4 is the payload of a capture that records
-typed parameters. It has the fields of payload 3:
+A delivered contribution records its parameters in `parameters`. Under the
+generic parameter contract, these are the effective parameters: the profile
+values with the defaults of the pinned schema
+([effective parameters](integration/targeting-api.md#effective-parameters)).
+For content with typed parameters, these are the canonical typed parameters
+([typed parameters](integration/targeting-api.md#typed-parameters)). A
+contribution of format v2 content records the selected `baseline`
+([Contract version 2](integration/targeting-api.md#contract-version-2)).
+Each subject records the baseline of its contribution.
+
+A capture freezes its contributions and its subjects. Payload 4 is the
+payload of a capture that records parameters or a baseline. It has the
+fields of payload 3:
 
 ```json
 {
@@ -1492,41 +1500,55 @@ typed parameters. It has the fields of payload 3:
   "evaluatorVersion": 1,
   "payload": {
     "version": 4,
-    "capture": {"version": 2, "contributions": [{"policy": "restrict-image-registries", "parameters": {"allowedRegistries": ["registry.example.com"]}}], "expected": ["..."]},
+    "capture": {"version": 2, "subjects": [{"logicalPolicy": "require-team-label", "baseline": "custom"}], "contributions": [{"policy": "require-team-label", "baseline": "custom", "parameters": {"team": "payments"}}], "expected": ["..."]},
     "evaluationInputs": {"maxEvidenceAge": "2h0m0s", "boundaries": []}
   }
 }
 ```
 
-> **Status.** Partial. The shape of payload 4 is provisional. Task 4.3 of
-> the `enable-independent-bundle-authoring` change sets its final shape and
-> its writer condition before 0.7.0. The final shape uses the generic
-> parameter contract and records the baseline identity
-> ([Format versions](policy-bundles.md#format-versions)).
+> **Status.** Implemented in its final shape (task 4.3 of the
+> `enable-independent-bundle-authoring` change). No release reads or writes
+> payload 4. Release-please PR #559 (0.7.0) stays blocked until the change
+> passes its acceptance gates.
 
-No release reads or writes the provisional shape. Release-please PR #559
-(0.7.0) stays blocked until the change passes its acceptance gates.
+Payload 4 does not record a copy of the parameter schemas or of the baseline
+closure. The frozen copy of the bundle in the package holds them
+(`frozenVersion` 2 for format v2 content). Package verification
+(`collector.VerifyPackage`) renders each engine policy again from that copy.
+It checks the capture against the copy (`TestNamedBaselinePackageRefusesMismatchedCopies`):
+
+- The bundle must declare the baseline of a contribution, and that baseline
+  must map the policy of the contribution. A contribution of content without
+  named baselines records no baseline. Otherwise verification refuses the
+  package with the reason `ContentMismatch`.
+- The recorded parameters must be the effective parameters of the frozen
+  schema.
+- The captured engine policy must be the render of the frozen source with
+  the recorded parameters and the recorded baseline. The render records them
+  in the `compliance.erenius.io/parameters` and
+  `compliance.erenius.io/baseline` annotations.
+- The frozen copy must have the bytes of the bundle. This includes the
+  baseline closure and the parameter schemas.
 
 The rules for payload 4 are these (`TestTypedParameterCaptureVersions`,
-`TestTypedParameterCaptureWriter`):
+`TestTypedParameterCaptureWriter`, `TestBaselineCaptureVersions`,
+`TestPayload4Joins`):
 
-- The writer uses payload 4 for each capture with typed parameters. It never
-  writes typed parameters into payload 3. Each other capture stays payload 3,
-  as before.
+- The writer uses payload 4 for each capture that records parameters or a
+  baseline. It never writes these fields into payload 3. Each other capture
+  stays payload 3, as before.
 - The `version` of the payload must be equal to the `payloadVersion` of the
   envelope.
-- Payloads 1, 2 and 3 do not record typed parameters. This build refuses a
-  version 2 document, a payload 2 or a payload 3 that records them. No
-  release wrote such a capture.
-- A capture with typed parameters is never a version 2 document. Export
-  refuses such a capture without frozen evaluation inputs.
+- Payloads 1, 2 and 3 do not record parameters or baselines. This build
+  refuses a version 2 document, a payload 2 or a payload 3 that records
+  them. No release wrote such a capture.
+- A capture with parameters or a baseline is never a version 2 document.
+  Export refuses such a capture without frozen evaluation inputs.
+- In payload 4, a baseline is a DNS label, and recorded parameters are a JSON
+  object. A subject records the baseline of its contribution. A contribution
+  has one baseline.
 - A namespace projection of a payload 4 stays payload 4. This is also true
-  when no contribution of the namespace records typed parameters.
-- A contribution of targeting contract version 2 can record a named
-  `baseline` ([Contract version 2](integration/targeting-api.md#contract-version-2)).
-  Only payload 4 records it. The writer uses payload 4 for a capture with a
-  recorded baseline. This build refuses a version 2 document, a payload 2 or
-  a payload 3 that records one (`TestBaselineCaptureVersions`).
+  when no contribution of the namespace records parameters or a baseline.
 
 It is a new payload version, not an optional field. The readers of 0.4.0,
 0.5.0 and 0.6.0 decode payload 3 strictly. On 2026-12-20, the code of these
@@ -1548,11 +1570,13 @@ its validation:
 | --- | --- |
 | 0.3.0 and earlier | Refuse it, because they refuse each version 3 envelope |
 | 0.4.0 to 0.6.0 | Refuse it as `IncompatibleVersion`: their Kyverno `capture.read` is `[1 2 3]` |
-| 0.7.0, when task 4.3 is complete | Reads it in storage validation, replay, conversion and the plugin. Writes it for each capture with typed parameters |
+| 0.7.0 | Reads it in storage validation, replay, conversion and the plugin. Writes it for each capture with parameters or a baseline |
 
 After 0.7.0 writes payload 4, you can roll back only to a release that
 reads it. The earlier releases refuse such a package explicitly.
-They never read its typed parameters as absent. Given the saved CaptureV2
+They never read its parameters or its baselines as absent. On 2026-12-22,
+`v0.6.0` also refused a package of format v2 content in the final shape
+([The 0.7.0 exception and rollback](policy-bundles.md#the-070-exception-and-rollback)). Given the saved CaptureV2
 with typed parameters on its first contribution, the readers report
 (`TestReleasedReadersRefusePayload4`):
 
@@ -1999,7 +2023,8 @@ for signing destinations, are in
 | Capture version 2 | The controller through 0.4.0, and every package written before this release | Read with evaluator 1, unchanged | Read |
 | Capture version 3 (envelope) | The controller, for every new Kyverno run (it holds payload 3). Runs of registered providers stage one with a `registration` and publish it with the package | Read: in production, Kyverno payloads 2 and 3 only. A registered provider's capture only through its frozen registration's readers | Refused explicitly |
 | Kyverno payload 3 (frozen evaluation inputs, in an envelope) | The controller, from this release: the built-in descriptor's `capture.write` is 3 (readers shipped in 0.4.0) | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope (0.4.0 reads it); the unreleased builds before it refuse payload 3 as `IncompatibleVersion` |
-| Kyverno payload 4 (typed parameters, in an envelope) | No release yet. The controller of this build, for each capture with typed parameters. The shape is provisional until task 4.3 | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope. 0.4.0 to 0.6.0 refuse payload 4 as `IncompatibleVersion` |
+| Kyverno payload 4 (parameters and baselines, in an envelope) | No release yet. The controller of this build, for each capture with parameters or a baseline | Read, validated, converted and re-evaluated from its inputs | Refused explicitly: 0.3.0 refuses the envelope. 0.4.0 to 0.6.0 refuse payload 4 as `IncompatibleVersion` |
+| Frozen bundle copy `frozenVersion` 2 (format v2 content) | No release yet. The controller of this build, for each run of format v2 content | Read. The reader verifies the baseline closure and the parameter schemas again | Refused explicitly: 0.6.0 refuses `frozenVersion` 2 |
 | Descriptor, file roles and content record | Unchanged since 0.3.0 | Read | 0.3.0 reads them. 0.2.0 refuses the `coverage-summary`, `coverage-summary-text` and `supporting-*` roles 0.3.0 added as unknown roles |
 | Provider record version 2 (combined package: `capture.json` and `existing-capture.json`) | No release yet: a later release writes it for a scan narrower than its run | Read: storage validation, replay and namespace validation of both sources ([combined packages](integration/external-provider-protocol.md#combined-packages-provider-record-version-2)) | Refused explicitly, as by 0.4.0 and 0.5.0: their record reader reads version 1 only |
 
@@ -2085,11 +2110,13 @@ releases would pass them too.
   explicitly ([Kyverno payload 3](#kyverno-payload-3-frozen-evaluation-inputs)).
   They never re-evaluate such packages with other inputs, and they never drop
   them. Packages written earlier are never rewritten to add inputs.
-- **This build reads and writes payload 4.** It writes payload 4 for each
-  capture with typed parameters. After a release writes payload 4, you can
-  roll back only to a release that reads it. 0.6.0 and earlier refuse such
-  packages explicitly
-  ([Kyverno payload 4](#kyverno-payload-4-typed-parameters)).
+- **This build reads and writes payload 4 and `frozenVersion` 2.** It
+  writes payload 4 for each capture with parameters or a baseline. It writes
+  `frozenVersion` 2 for each frozen copy of format v2 content. After a
+  release writes them, you can roll back only to a release that reads them.
+  0.6.0 and earlier refuse such packages explicitly
+  ([Kyverno payload 4](#kyverno-payload-4-parameters-and-baselines),
+  [The 0.7.0 exception and rollback](policy-bundles.md#the-070-exception-and-rollback)).
 - **The envelope is read here and written nowhere.** A later release may
   write it only after a release with these readers has shipped (readers
   before writers). A rollback from that release is supported only to a

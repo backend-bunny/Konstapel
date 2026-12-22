@@ -88,8 +88,15 @@ The status at `main` `ba24f66`:
   and the replay of historical packages are a separate subject.
 - `main` at `ba24f66` writes the typed image-source parameters of #695 into
   Kyverno capture payload 3. After #733, `main` writes them into payload 4
-  and never into payload 3. Payload 4 has a provisional shape. Task 4.3 sets
-  its final shape and its writer condition before 0.7.0.
+  and never into payload 3. Task 4.3 sets the final shape of payload 4 and
+  its writer condition. Payload 4 records the parameters and the baseline of
+  each contribution. It also records the baseline of each subject. The
+  controller writes it for each capture that records one of them. An
+  assessment of format v2 content freezes the bundle as `frozenVersion` 2,
+  and its package carries coverage report v2. The readers and the writers of these versions are in
+  0.7.0 together (the one-time exception). 0.6.0 refuses each of them, so a
+  rollback from 0.7.0 cannot read such packages
+  ([The 0.7.0 exception and rollback](policy-bundles.md#the-070-exception-and-rollback)).
 
 ## What changed since 0.5.0
 

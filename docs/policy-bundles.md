@@ -143,17 +143,19 @@ official one. It differs only in who publishes and signs it.
 > this command.
 
 > **Capture payload 4.** Konstapel reads and writes Kyverno capture payload 4
-> in a provisional shape.
+> in its final shape (task 4.3). No release reads or writes it.
 
 > **Runtime.** The runtime reads a format v2 descriptor with its manifest
 > artifact type, and it verifies the named baselines
 > ([Baseline selection at runtime](#baseline-selection-at-runtime)). A profile
-> of format v2 content selects one baseline (task 3.2). The runtime cannot
-> assess format v2 content yet (task 4.3).
+> of format v2 content selects one baseline (task 3.2). An assessment run
+> freezes format v2 content as `frozenVersion` 2. It exports the OSCAL of the
+> selected baseline (task 4.3). No release contains this function.
 
 > **Coverage.** Konstapel writes and reads coverage report v2 with the
-> profile selection semantics v2 for a named baseline (task 4.2). No package
-> carries a v2 report yet (task 4.3). The supporting evidence context keeps
+> profile selection semantics v2 for a named baseline (task 4.2). The package
+> of an assessment of format v2 content carries a v2 report (task 4.3). The
+> supporting evidence context keeps
 > version 1. For a named baseline, its catalog digest is the digest of the
 > resolved catalog.
 
@@ -193,16 +195,22 @@ These rules apply to the new versions:
   check. Each policy of format v2 content has exactly one entry in
   `spec.validations`.
 - Kyverno capture payload 4 records the frozen effective parameters and the
-  selected baseline identity. Task 4.3 sets its final shape. Payload 3 never
-  records them. A reader refuses a payload 2 or 3 that records them.
-- At `main`, payload 4 has a provisional shape: the fields of payload 3, and
-  the typed parameters of #695 in each contribution
-  ([Kyverno payload 4](assessment-providers.md#kyverno-payload-4-typed-parameters)).
-  The controller writes payload 4 for each capture with typed parameters. It
-  writes payload 3 for each other capture. Task 4.3 changes the shape and the
-  writer condition to the generic parameter contract and adds the baseline
-  identity before 0.7.0. No release contains the provisional shape.
-- A package that freezes a format v2 bundle records `frozenVersion` 2.
+  selected baseline. It has the fields of payload 3. Only payload 4 records
+  `contributions[].parameters`, `contributions[].baseline` and
+  `subjects[].baseline`
+  ([Kyverno payload 4](assessment-providers.md#kyverno-payload-4-parameters-and-baselines)).
+  Payload 3 never records them. A reader refuses a payload 2 or 3 that
+  records them.
+- The controller writes payload 4 for each capture that records parameters
+  or a baseline. It writes payload 3 for each other capture.
+- A package that freezes a format v2 bundle records `frozenVersion` 2. The
+  identity of `frozenVersion` 2 has the fields of `frozenVersion` 1. A frozen
+  copy of `frozenVersion` 2 holds only format v2 content. A frozen copy of
+  `frozenVersion` 1 holds only format v1 content. The reader of a
+  `frozenVersion` 2 copy verifies the baseline closure and the parameter
+  schemas again.
+- Task 4.3 does not change the capture envelope, the in-tree provider record
+  or the package descriptor.
 - The owner allows the readers and the writers of these formats in the same
   release, 0.7.0, one time only. This exception does not remove a version or
   a validation. Releases before 0.7.0 do not read the new formats. 0.6.0
@@ -220,6 +228,48 @@ released version.
 | Supporting evidence context | `supporting-evidence/context.json` `version` | `konstapel.io/supporting-evidence-context/v1` | `konstapel.io/supporting-evidence-context/v2` | 4.2 |
 | OSCAL profile selection semantics | coverage baseline `semantics` | `konstapel.io/oscal-profile-selection/v1` | `konstapel.io/oscal-profile-selection/v2` | 4.2 |
 | Preview report | preview `schemaVersion` | 1 | 2 | 3.3 |
+
+### The 0.7.0 exception and rollback
+
+The owner allows one exception for 0.7.0. The readers and the writers of
+Kyverno capture payload 4, `frozenVersion` 2 and coverage report v2 are in
+the same release. Usually a reader is in a release before its writer. The
+exception removes only that intermediate release. Each format keeps its
+version, and each reader keeps its validation.
+
+This build writes a new version only when the content or the capture needs
+it:
+
+- A frozen copy of format v1 content is `frozenVersion` 1.
+- A capture without parameters and without a baseline is payload 3.
+- A coverage report of content without named baselines is coverage report
+  v1.
+
+Releases before 0.7.0 do not read the new versions. They refuse each new
+version explicitly. On 2026-12-22, the code of `v0.6.0` read a package that
+this build wrote for an assessment of format v2 content. These are the
+results:
+
+| Reader in `v0.6.0` | Result |
+| --- | --- |
+| `bundle.ReadFrozen` | `frozen bundle: frozenVersion 2: want 1` |
+| Package verification (`collector.VerifyPackage`) | `unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 4, evaluator 1): konstapel-kyverno/v1 payload 4 is read only as a legacy version 4 document` |
+| Storage validation (`s3store.ValidatePackage`) | `coverage: unsupported report version "konstapel.io/coverage/v2"` |
+| Replay (`c2p.ReplayPackage`) | `unsupported capture: capture version 3 (konstapel-kyverno/v1 payload 4, evaluator 1): IncompatibleVersion: konstapel-kyverno/v1 reads capture versions [1 2 3], not 4` |
+
+These are the limits of a rollback:
+
+- After 0.7.0 writes one of the new versions, you can roll back only to a
+  release that reads that version. Each reader of 0.6.0 and earlier releases
+  in the table above refuses such a package. These readers do not read it as
+  an earlier format.
+- Do not roll back while a run of format v2 content is in progress. The run
+  keeps a `frozenVersion` 2 copy in its staging directory, and 0.6.0 cannot
+  read this copy.
+- 0.6.0 refuses a format v2 manifest by its artifact type. Thus 0.6.0 cannot
+  resolve format v2 content.
+- A retained package does not change. 0.7.0 reads each earlier version as
+  before, and it does not write a retained package again in a new version.
 
 ## Bundle projects
 
@@ -2211,8 +2261,9 @@ credentials in the command.
 
 > **Coverage.** Partial: coverage and the association of supporting documents
 > use the selected baseline (task 4.2, refer to
-> [Named baselines](control-coverage.md#named-baselines)). Planned: the
-> export of format v2 evidence (task 4.3). No release contains this function.
+> [Named baselines](control-coverage.md#named-baselines)). An assessment
+> exports the evidence of format v2 content for the selected baseline (task
+> 4.3). No release contains this function.
 
 A bundle can have more than one named baseline. A baseline is a set of
 controls from one OSCAL profile. Each baseline in `bundle.yaml` has a name,
@@ -2401,10 +2452,11 @@ resolved catalog. They do not set policy parameters. Refer to
 ### OSCAL versions and the C2P conversion
 
 > **Status.** Implemented for the mapping validation and the C2P export in
-> `internal/assessment` and `internal/collector` (task 4.1 of
+> `internal/assessment` and `internal/collector` (tasks 4.1 and 4.3 of
 > `enable-independent-bundle-authoring`). The vendored content and format v1
-> bundles use this function now. A frozen copy of format v2 content is not
-> exported yet (task 4.3).
+> bundles use this function. The export of a frozen copy of format v2 content
+> uses the rules for a named baseline below (task 4.3). No release contains
+> the export of format v2 content.
 
 Konstapel converts mappings to an assessment plan and assessment results
 with C2P. The conversion has no built-in framework, catalog or identifier
@@ -2466,6 +2518,40 @@ instead. These rules apply:
 - One package contains one baseline. A package with parts that use a
   different catalog, profile or framework stops with the reason
   `ContentIncompatible`.
+
+For format v2 content, the export converts one named baseline. These rules
+apply:
+
+- The baseline is the baseline that the contributions from the bundle
+  record. If no contribution came from the bundle, the export uses the
+  baseline that the profile selected when the run started.
+- If the contributions from one bundle record more than one baseline, or if
+  the run has no baseline, the package is a diagnostic. Its reason is
+  `ContentIncompatible`. Konstapel does not guess a baseline.
+- `Catalog` is the resolved catalog of the baseline. `Profile` is its source
+  profile. The mappings are the mappings that the baseline verifier verified
+  again ([Named baselines](#named-baselines)).
+- The C2P framework is the baseline name. Konstapel converts only the control
+  implementations that apply to the baseline. It gives each of them the
+  `Framework_Short_Name` property with the baseline name.
+- If a control implementation of the baseline states a different
+  `Framework_Short_Name`, the export stops with an error.
+- The baseline verifier reads `Rule_Id`, `Rule_Description`, `Check_Id` and
+  `Check_Description` by their names. C2P reads them only in the trestle
+  namespace. Thus the conversion puts these properties in that namespace.
+- These changes apply only to the input of the conversion. The package
+  contains the authored documents with their bytes.
+- After the conversion, the controls of each assessed rule must be the
+  controls of its verified mappings. If they are different, the export stops
+  with an error.
+- A `Rule_Id` on an implemented requirement maps the whole control. The
+  generated system context gives its rationale in the remarks of the
+  requirement, without a statement. A finding of the control gets its
+  statement part.
+- Two parts of a package use the same baseline when their baseline names,
+  resolved catalog bytes and source profile bytes are equal.
+- The export checks the component definitions of format v2 content against
+  the OSCAL schemas of the controller.
 
 The framework name selects control implementations only. It does not select
 a provider or a plugin. The provider comes from the provider contract of the
@@ -2530,10 +2616,12 @@ are responsible for the mappings.
 > stays available for targeting. Task 6.1 removes this transition, and no
 > release contains it.
 
-> **Planned.** Coverage (task 4.2) and the C2P export (task 4.1). Also
-> assessments of format v2 content and the baseline identity in the evidence
-> (task 4.3). The contributions, the revisions and the policy-change preview
-> include the baseline name (task 3.3).
+> **Assessments.** Coverage uses the selected baseline (task 4.2). An
+> assessment run freezes format v2 content and exports the selected baseline
+> (tasks 4.1 and 4.3). The capture records the baseline of each contribution
+> and each subject (task 4.3). The contributions, the revisions and the
+> policy-change preview include the baseline name (task 3.3). No release
+> contains these functions.
 
 The manifest of a format v2 bundle has the artifact type
 `application/vnd.konstapel.policy.bundle.v2+json`. The runtime refuses a
