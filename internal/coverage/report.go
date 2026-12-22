@@ -12,8 +12,17 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 )
 
-// SchemaVersion versions the coverage report model.
+// SchemaVersion versions the coverage report model of content without
+// named baselines. Its reports never carry a field of SchemaVersionV2.
 const SchemaVersion = "konstapel.io/coverage/v1"
+
+// SchemaVersionV2 is the report model of a named baseline (format v2
+// content, enable-independent-bundle-authoring task 4.2): v1 with the
+// selected baseline (inputs.selection.baseline, inventory.baseline), the
+// source catalog of each control, the inventory semantics SemanticsV2 and
+// the attribution of evidence by baseline. A report is v2 exactly when its
+// content declares named baselines or its selection or options name one.
+const SchemaVersionV2 = "konstapel.io/coverage/v2"
 
 // Automation states of a control. None of them is a verdict: no state
 // claims a control, statement, or baseline is satisfied, and there is no
@@ -140,6 +149,9 @@ type Inventory struct {
 	Imports []DocumentRef `json:"imports,omitempty"`
 	// Documents are what was read when the inventory is unresolved.
 	Documents []DocumentRef `json:"documents,omitempty"`
+	// Baseline is the selected named baseline (v2 reports): Profile is its
+	// source profile and Catalog its build-resolved catalog.
+	Baseline *NamedBaseline `json:"baseline,omitempty"`
 	// Controls counts selected controls including enhancements; Enhancements
 	// counts those with a parent; Statements counts their statement parts.
 	Controls     int `json:"controls"`
@@ -155,8 +167,11 @@ type MappingSummary struct {
 
 // Selection is the binding profile's selected logical policies.
 type Selection struct {
-	Bundle   v1alpha1.BundleReference `json:"bundle"`
-	Policies []SelectedPolicy         `json:"policies"`
+	Bundle v1alpha1.BundleReference `json:"bundle"`
+	// Baseline is the profile's named baseline (spec.baseline); empty for
+	// content without named baselines.
+	Baseline string           `json:"baseline,omitempty"`
+	Policies []SelectedPolicy `json:"policies"`
 }
 
 // SelectedPolicy is one selected logical policy. Parameters are the
@@ -169,7 +184,7 @@ type SelectedPolicy struct {
 
 // SelectionOf is the selection a ComplianceProfile makes.
 func SelectionOf(spec v1alpha1.ComplianceProfileSpec) Selection {
-	s := Selection{Bundle: spec.Bundle, Policies: []SelectedPolicy{}}
+	s := Selection{Bundle: spec.Bundle, Baseline: spec.Baseline, Policies: []SelectedPolicy{}}
 	for _, p := range spec.Policies {
 		sp := SelectedPolicy{Name: p.Name}
 		if p.Parameters != nil && len(p.Parameters.Raw) > 0 {
@@ -269,7 +284,16 @@ func Build(in Input) *Report {
 	sel := in.Selection
 	r := newReport(in)
 	defer finish(r, in, p)
-	l := newLoader(in.Content, in.Options)
+	o := in.Options
+	switch {
+	case o.Baseline == "":
+		o.Baseline = sel.Baseline
+	case o.Baseline != sel.Baseline:
+		r.Limitations = append(r.Limitations, *blocking(CodeBaselineUnknown, "", o.Baseline,
+			"the options name baseline %q but the selection names %q; no baseline is chosen between them", o.Baseline, sel.Baseline))
+		return r
+	}
+	l := newLoader(in.Content, o)
 	b, err := readBaseline(l)
 	if err != nil {
 		ue := err.(*UnresolvedError)
@@ -278,7 +302,7 @@ func Build(in Input) *Report {
 		return r
 	}
 	inv := &r.Inventory
-	inv.Resolved, inv.Profile, inv.Catalog, inv.Imports = true, &b.Profile, &b.Catalog, b.Imports
+	inv.Resolved, inv.Profile, inv.Catalog, inv.Imports, inv.Baseline = true, &b.Profile, &b.Catalog, b.Imports, b.Named
 	for _, c := range b.Controls {
 		inv.Controls++
 		if c.Parent != "" {
@@ -294,6 +318,9 @@ func Build(in Input) *Report {
 		r.Mappings.Definitions = []DocumentRef{}
 	}
 	r.Limitations = append(r.Limitations, m.Limitations...)
+	if b.Named != nil {
+		r.Limitations = append(r.Limitations, namedSelectionNotices(in.Content, sel, m, b.Named.Name)...)
+	}
 
 	j := newJoin(in.Content, sel)
 	r.Limitations = append(r.Limitations, j.limitations...)
@@ -332,8 +359,12 @@ func Unavailable(in Input, code, subject, format string, a ...any) *Report {
 }
 
 func newReport(in Input) *Report {
-	r := &Report{SchemaVersion: SchemaVersion, AsOf: in.AsOf.UTC(), Scope: in.Scope,
-		Inputs:   Inputs{Bundle: in.Content.Bundle, Selection: in.Selection, Semantics: Semantics},
+	version, semantics := SchemaVersion, Semantics
+	if len(in.Content.Baselines) > 0 || in.Selection.Baseline != "" || in.Options.Baseline != "" {
+		version, semantics = SchemaVersionV2, SemanticsV2
+	}
+	r := &Report{SchemaVersion: version, AsOf: in.AsOf.UTC(), Scope: in.Scope,
+		Inputs:   Inputs{Bundle: in.Content.Bundle, Selection: in.Selection, Semantics: semantics},
 		Mappings: MappingSummary{Definitions: []DocumentRef{}}, Controls: []ControlCoverage{}, Limitations: []Limitation{},
 		TechnicalEvidence:  TechnicalEvidence{State: EvidenceNotProvided},
 		SupportingEvidence: SupportingEvidence{Integration: IntegrationDisabled, Projection: ProjectionPlatform, Entries: []SupportingRecord{}},
@@ -401,6 +432,12 @@ func sources(r *Report, p Packaging) []Source {
 	}
 	for i := range inv.Documents {
 		doc(&inv.Documents[i])
+	}
+	if nb := inv.Baseline; nb != nil {
+		add(Source{Path: path.Join(p.ContentPath, nb.Resolution.Path), Kind: SourceResolution, SHA256: strings.TrimPrefix(nb.Resolution.Digest, "sha256:")})
+		for _, s := range nb.Sources {
+			add(Source{Path: path.Join(p.ContentPath, s.Path), Kind: s.Model, SHA256: strings.TrimPrefix(s.Digest, "sha256:")})
+		}
 	}
 	for i := range r.Mappings.Definitions {
 		doc(&r.Mappings.Definitions[i])

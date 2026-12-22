@@ -69,9 +69,11 @@ const AttachmentBindingIndex = "spec.associations.binding.name"
 // content is still resolving even without a watch event.
 const attachmentPendingRequeue = time.Minute
 
-// BaselineSource resolves the catalog and selected baseline of bundle content.
+// BaselineSource resolves the catalog and selected baseline of bundle
+// content: for content with named baselines (format v2), the baseline that
+// name selects ("" for content without them).
 type BaselineSource interface {
-	Baseline(ctx context.Context, ref v1alpha1.BundleReference) (*attachments.Baseline, error)
+	Baseline(ctx context.Context, ref v1alpha1.BundleReference, name string) (*attachments.Baseline, error)
 }
 
 // AttachmentReconciler reconciles EvidenceAttachments.
@@ -228,15 +230,21 @@ func (r *AttachmentReconciler) resolve(ctx context.Context, as v1alpha1.Attachme
 	case err != nil:
 		return s, err
 	}
-	// The resolved revision's content is identified by its bundle digest. A
-	// newer revision of the same profile with the same digest (a
+	// The resolved revision's content is identified by its bundle digest
+	// and, for content with named baselines, the selected baseline. A newer
+	// revision of the same profile with the same digest and baseline (a
 	// policy-parameter or exception-setting edit) selects the same catalog
-	// and baseline; other content is validated once the binding resolves it.
+	// and baseline; other content or another baseline is validated once
+	// the binding resolves it.
 	if p.UID != b.Status.Profile.UID || p.Spec.Bundle.Digest != b.Status.Profile.BundleDigest {
 		return set(v1alpha1.AssociationPending, v1alpha1.ReasonBindingUnresolved,
 			fmt.Sprintf("binding %s is resolving changed content of profile %s", b.Name, p.Name))
 	}
-	base, err := r.Baselines.Baseline(ctx, p.Spec.Bundle)
+	if p.Spec.Baseline != b.Status.Profile.Baseline {
+		return set(v1alpha1.AssociationPending, v1alpha1.ReasonBindingUnresolved,
+			fmt.Sprintf("binding %s is resolving a changed baseline of profile %s", b.Name, p.Name))
+	}
+	base, err := r.Baselines.Baseline(ctx, p.Spec.Bundle, p.Spec.Baseline)
 	if err != nil {
 		if ctx.Err() != nil {
 			return s, ctx.Err()
@@ -247,6 +255,10 @@ func (r *AttachmentReconciler) resolve(ctx context.Context, as v1alpha1.Attachme
 	s.ObservedCatalogDigest = base.CatalogDigest
 	if m := base.Check(as); m != nil {
 		return set(v1alpha1.AssociationMismatched, m.Reason, m.Message)
+	}
+	if base.Name != "" {
+		return set(v1alpha1.AssociationValid, v1alpha1.ReasonAssociationsValid,
+			fmt.Sprintf("applies to binding %s with baseline %s and resolved catalog %s", b.Name, base.Name, base.CatalogDigest))
 	}
 	return set(v1alpha1.AssociationValid, v1alpha1.ReasonAssociationsValid,
 		fmt.Sprintf("applies to binding %s with catalog %s", b.Name, base.CatalogDigest))
@@ -339,7 +351,11 @@ func setupAttachments(mgr manager.Manager, baselines BaselineSource, storage *At
 // assessments use, with the coverage owner's baseline reader
 // (coverage.ReadBaseline): the image's vendored content tree for its own
 // digest (its Moderate profile), and a frozen copy of verified OCI content
-// otherwise (the bundle's declared baseline profile). Documents are checked
+// otherwise (the bundle's declared baseline profile, or for format v2
+// content the selected named baseline's resolved catalog). The controller
+// cannot freeze format v2 content until its frozen format exists (task 4.3
+// of enable-independent-bundle-authoring), so until then such associations
+// stay pending. Documents are checked
 // against the controller's own OSCAL schemas. Content that does not resolve
 // keeps associations pending. Bundle content is immutable per digest, so
 // results are cached (bounded).
@@ -359,15 +375,15 @@ type ContentBaselines struct {
 
 const maxCachedBaselines = 16
 
-func (c *ContentBaselines) Baseline(ctx context.Context, ref v1alpha1.BundleReference) (*attachments.Baseline, error) {
-	key := ref.Name + "@" + ref.Digest
+func (c *ContentBaselines) Baseline(ctx context.Context, ref v1alpha1.BundleReference, name string) (*attachments.Baseline, error) {
+	key := ref.Name + "@" + ref.Digest + "#" + name
 	c.mu.Lock()
 	if b, ok := c.cache[key]; ok {
 		c.mu.Unlock()
 		return b, nil
 	}
 	c.mu.Unlock()
-	b, err := c.read(ctx, ref)
+	b, err := c.read(ctx, ref, name)
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +396,7 @@ func (c *ContentBaselines) Baseline(ctx context.Context, ref v1alpha1.BundleRefe
 	return b, nil
 }
 
-func (c *ContentBaselines) read(ctx context.Context, ref v1alpha1.BundleReference) (*attachments.Baseline, error) {
+func (c *ContentBaselines) read(ctx context.Context, ref v1alpha1.BundleReference, name string) (*attachments.Baseline, error) {
 	if c.ContentRoot == "" {
 		return nil, fmt.Errorf("%w: no content root holds the controller's trusted OSCAL schemas", targeting.ErrContentUnavailable)
 	}
@@ -392,6 +408,7 @@ func (c *ContentBaselines) read(ctx context.Context, ref v1alpha1.BundleReferenc
 		if content.Bundle.Digest != ref.Digest {
 			return nil, fmt.Errorf("%w: vendored content is %s, not %s; other content is never substituted", targeting.ErrContentUnavailable, content.Bundle.Digest, ref.Digest)
 		}
+		opts.Baseline = name
 		return attachments.ReadBaseline(content, opts)
 	}
 	if c.Freezer == nil || c.Scratch == "" {
@@ -420,8 +437,9 @@ func (c *ContentBaselines) read(ctx context.Context, ref v1alpha1.BundleReferenc
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", targeting.ErrContentUnavailable, err)
 	}
-	// The bundle's single declared baseline profile entry point.
-	return attachments.ReadBaseline(content, coverage.Options{Schemas: schemas})
+	// The bundle's single declared baseline profile entry point, or the
+	// selected named baseline of format v2 content.
+	return attachments.ReadBaseline(content, coverage.Options{Schemas: schemas, Baseline: name})
 }
 
 // attachmentBaselines validates associations against the manager's content

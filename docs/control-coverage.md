@@ -21,6 +21,11 @@ list. It also never removes a control from the list.
 > supporting-evidence section. The EvidenceAttachment records of the platform
 > supply it ([Supporting evidence](#supporting-evidence)). Reports also apply
 > the [scope projection](#scope-projection).
+>
+> **Named baselines.** Partial. `internal/coverage` reads the named baselines
+> of format v2 content (task 4.2 of `enable-independent-bundle-authoring`,
+> [Named baselines](#named-baselines)). The controller cannot assess format v2
+> content yet, so no package carries a report of a named baseline (task 4.3).
 
 ## Inputs
 
@@ -379,8 +384,10 @@ attributed.
 | Documents | `DocumentUnavailable`, `DocumentInvalid`, `SchemaVersionUnsupported`, `SchemaVersionMismatch` |
 | Profile | `ProfileNotDeclared`, `ProfileAmbiguous`, `ImportUnresolved`, `ImportExternal`, `ImportOutsideContent`, `ImportAmbiguous`, `ImportCycle`, `ImportDepth`, `SemanticsUnsupported`, `SelectionNotInSource`, `MultipleCatalogs`, `DuplicateCatalogID`, `EmptySelection`, `DuplicateSelection` (notice) |
 | Mappings | `MappingSourceUnresolved`, `MappingCatalogMismatch` (notice), `MappingControlUnknown` (notice), `MappingControlNotSelected` (notice), `DuplicateMapping` (notice), `StatementNotInControl`, `RuleUndeclared`, `RuleNotInContent`, `CheckUndeclared`, `ParameterUnresolved` |
+| Named baseline | `BaselineNotDeclared`, `BaselineNotNamed`, `BaselineUnknown`, `BaselineUnverified`, `MappingsUnverified`, `PolicyNotInBaseline` (notice) |
 | Selection | `SelectionContentMismatch`, `PolicyNotInContent`, `SelectionUnavailable` |
-| Evidence | `EvidenceInconsistent`, `EvidenceScopeMismatch`, `EvidenceCheckAmbiguous`, `DuplicateObservation` (notice), `EvidenceOtherContent` (notice), `EvidenceNotSelected` (notice), `EvidenceUnmapped` (notice), `EvidenceUnattributed` (notice) |
+| Evidence | `EvidenceInconsistent`, `EvidenceScopeMismatch`, `EvidenceCheckAmbiguous`, `DuplicateObservation` (notice), `EvidenceOtherContent` (notice), `EvidenceNotSelected` (notice), `EvidenceUnmapped` (notice), `EvidenceUnattributed` (notice), `EvidenceOtherBaseline` (notice), `EvidenceBaselineUnknown` (notice) |
+| Supporting evidence | `SupportingEvidenceUnavailable`, `SupportingContextInvalid`, `SupportingNotAttributed` (notice), `SupportingWithheld` (notice) |
 | Report diagnostics | `ContentUnavailable`, `BaselineNotSelected` |
 
 ## Examples: the pinned Moderate inventory
@@ -1016,6 +1023,95 @@ the pinned Moderate catalog:
 changes anything technical. The tests of the attachment integration should
 produce contexts that these fixtures describe. They should parse the contexts
 with `ParseSupportingContext`.
+
+## Named baselines
+
+A format v2 bundle declares one or more named baselines
+([Named baselines](policy-bundles.md#named-baselines)). The bundle build
+resolves the profile of each baseline into a resolved catalog and writes a
+resolution record. The `ComplianceProfile` selects one baseline in
+`spec.baseline`. For this content the reader does not resolve a profile:
+
+- **Inventory.** Every control of the resolved catalog of the selected
+  baseline is a row. The reader first examines the resolved catalog and each
+  source document against the resolution record (`baselinecheck`). It does
+  not run the resolver.
+- **Identity.** The digest of the resolved catalog (`inventory.catalog`) and
+  the ID identify a control or a statement. `qualifiedId` uses this digest.
+  `sourceCatalog` of a row is the digest of the source catalog that defines the
+  control. It is provenance only.
+- **Mappings.** A row shows only the mappings that `baselinecheck` examined
+  for the selected baseline. A mapping of another baseline is never
+  attributed, also when its control has the same ID.
+- **Selection.** A selected policy that the baseline does not map adds no
+  check to a row. The report records a `PolicyNotInBaseline` notice.
+  Targeting refuses this selection, so the notice occurs only for a selection
+  that was not applied.
+
+The report of a named baseline has `schemaVersion`
+`konstapel.io/coverage/v2` and `inputs.semantics`
+`konstapel.io/oscal-profile-selection/v2`. It adds these fields to v1:
+
+| Field | Meaning |
+| --- | --- |
+| `inputs.selection.baseline` | The baseline that the profile selects. |
+| `inventory.baseline` | The baseline name, its resolution record (`path`, `format`, `digest`), the resolver of the build, and the source documents of the profile closure with their digests and locked URLs. |
+| `inventory.profile` | The source profile of the baseline. The reader identifies it, but it does not decode it. |
+| `inventory.catalog` | The resolved catalog of the baseline. |
+| `controls[].sourceCatalog` | The digest of the source catalog of the control. |
+
+A v1 report never has these fields. A reader refuses a v1 report with one of
+these fields, and a v2 report with the v1 semantics. Content without named
+baselines keeps v1 reports.
+
+The `sources` of a package report also list the resolution record (kind
+`resolution`) and each source document of the closure.
+
+### Unresolved and unknown states
+
+The reader never selects a baseline for the profile. It never uses another
+baseline, the source catalog or the v1 profile resolution in place of the
+selected baseline. Each of these cases gives an unresolved inventory with no
+rows:
+
+| Case | Code |
+| --- | --- |
+| The content declares named baselines, and the selection names none. | `BaselineNotNamed` |
+| The selection names a baseline that the content does not declare. Also: `Options.Baseline` and the selection name different baselines. | `BaselineUnknown` |
+| The selection names a baseline, and the content declares no named baselines. | `BaselineNotDeclared` |
+| The resolved catalog or a source document is not the one of the resolution record, or a file changed after the verification. | `BaselineUnverified` |
+
+If the mappings of the content do not verify, the inventory stays resolved.
+The mappings are then unresolved (`MappingsUnverified`), and each row is
+`unknown`.
+
+### Evidence of a named baseline
+
+The revision of a contribution includes its baseline (targeting contract 2).
+A capture records the baseline of each contribution. A report of a named
+baseline attributes an observation only when the capture records the
+contribution under the selected baseline:
+
+- A contribution under another baseline of the same content has the
+  attribution `otherBaseline` (`EvidenceOtherBaseline`). A row never counts
+  its observations.
+- A contribution without a recorded baseline has the attribution `unresolved`
+  (`EvidenceBaselineUnknown`). The evidence views of its policy are
+  unresolved, because a part of the evidence can belong to the baseline.
+
+### Supporting documents of a named baseline
+
+A supporting document of a named baseline names the digest of the resolved
+catalog of that baseline. A document that names another baseline or a source
+catalog has the attribution `otherCatalog`, also when the control IDs are
+the same.
+
+A namespace projection of a named baseline shows only the entries that are
+attributed to the baseline. Other entries of the binding can show the catalog
+identity and the controls of a selection that the namespace does not assess.
+The namespace report therefore does not show them. A `SupportingWithheld`
+notice tells that the platform report lists them. When the inventory is
+unresolved, the namespace report shows no entry.
 
 ## Framework neutrality
 

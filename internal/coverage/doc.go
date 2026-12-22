@@ -19,6 +19,11 @@
 // one framework: NIST SP 800-53 Rev. 5 Moderate is the first real fixture, not
 // a special case.
 //
+// For format v2 content with named baselines (named.go) the reader resolves
+// no profile: the inventory is the selected baseline's build-resolved
+// catalog, verified against its resolution record, and the report is
+// coverage v2 (SchemaVersionV2).
+//
 // Technical evidence is the assessment owner's frozen, evaluated capture
 // (Evidence), joined to the controls by exact observation key and logical
 // policy. Its states, outcomes and freshness are the owner's, never

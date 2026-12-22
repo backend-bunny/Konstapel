@@ -92,6 +92,12 @@ type ResolvedProfile struct {
 	Generation int64     `json:"generation"`
 	// bundleDigest is the pinned content digest of that profile revision.
 	BundleDigest string `json:"bundleDigest"`
+	// baseline is the named baseline that profile revision selects
+	// (spec.baseline); empty for content without named baselines. Supporting
+	// evidence associations are validated against this baseline's resolved
+	// catalog.
+	// +optional
+	Baseline string `json:"baseline,omitempty"`
 }
 
 // ComplianceBindingStatus reports resolution and engine readiness separately.

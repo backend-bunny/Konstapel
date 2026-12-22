@@ -197,7 +197,7 @@ condition:
 | State | Reason | When |
 | --- | --- | --- |
 | `Valid` | `Valid` | The binding exists with the registered UID and has resolved a profile revision. That revision's verified bundle has the registered catalog digest, and its baseline selects every control. Every statement is a `statement` or `item` part of its own control. |
-| `Pending` | `BindingUnresolved` | The binding has not resolved a profile, its resolution failed, or it is resolving a profile revision with other bundle content. Rechecked every minute and on binding changes. |
+| `Pending` | `BindingUnresolved` | The binding did not resolve a profile, or its resolution failed. Also: the binding did not yet resolve the current profile revision with other bundle content or another named baseline. Rechecked every minute and on binding changes. |
 | `Pending` | `BaselineUnavailable` | The bundle's catalog and baseline do not resolve. The controller reads vendored content of its own digest, or a frozen copy of verified OCI content, with the coverage reader. Other content is never substituted. |
 | `Mismatched` | `BindingNotFound` | No binding has that name. |
 | `Mismatched` | `BindingReplaced` | The binding was recreated, so its UID changed. The association is never inherited. |
@@ -212,6 +212,35 @@ For OCI bundles that is the bundle's declared baseline profile. For the
 vendored content it is the Moderate profile. Every document is checked
 against the controller's own OSCAL schemas. The catalog digest is the SHA-256
 of the catalog file, the identity coverage qualifies controls with.
+
+### Named baselines
+
+> **Status.** Partial. The association uses the named baseline of format v2
+> content (task 4.2 of `enable-independent-bundle-authoring`). The controller
+> cannot freeze format v2 content yet (task 4.3). Until then, an association
+> to such content stays `Pending` (`BaselineUnavailable`).
+
+A format v2 bundle declares named baselines
+([Named baselines](policy-bundles.md#named-baselines)). The profile selects
+one of them in `spec.baseline`. The binding records the selected baseline in
+`status.profile.baseline`. For this content:
+
+- The catalog digest of an association is the SHA-256 of the resolved
+  catalog of the selected baseline. The bundle build writes this catalog. Use
+  `inventory.catalog.digest` of a coverage report of the baseline.
+- The digest of a source catalog is not the identity of the baseline. An
+  association that names a source catalog or the resolved catalog of another
+  baseline is `Mismatched` (`CatalogMismatch`), also when the control IDs are
+  the same.
+- A change of `spec.baseline` makes the association `Pending`
+  (`BindingUnresolved`) until the binding resolves the new baseline. The
+  controller then examines the association against the new baseline. An
+  association never moves to another baseline by its control IDs.
+- Content that declares named baselines without a selected baseline, or a
+  selected baseline that the content does not declare, keeps the association
+  `Pending` (`BaselineUnavailable`).
+
+### Unresolved content
 
 A profile that the reader cannot resolve, for example one that selects
 controls with `matching`, keeps associations `Pending`
@@ -230,7 +259,7 @@ the whole time, including while the binding re-resolves:
 
 - reporting-only binding edits (`spec.assessment`).
 - policy-parameter and exception-setting edits of the profile: a newer
-  revision with the same bundle digest.
+  revision with the same bundle digest and the same named baseline.
 
 A profile revision with other bundle content makes the association
 `Pending` until the binding resolves it, and then `Valid` or `Mismatched`.

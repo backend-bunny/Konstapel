@@ -151,6 +151,12 @@ official one. It differs only in who publishes and signs it.
 > of format v2 content selects one baseline (task 3.2). The runtime cannot
 > assess format v2 content yet (task 4.3).
 
+> **Coverage.** Konstapel writes and reads coverage report v2 with the
+> profile selection semantics v2 for a named baseline (task 4.2). No package
+> carries a v2 report yet (task 4.3). The supporting evidence context keeps
+> version 1. For a named baseline, its catalog digest is the digest of the
+> resolved catalog.
+
 > **0.7.0 blocker.** The owner holds 0.7.0 until the change passes its
 > acceptance gates.
 
@@ -2139,8 +2145,11 @@ credentials in the command.
 > [Baseline selection at runtime](#baseline-selection-at-runtime)).
 > Partial: the C2P export has no fixed framework (task 4.1, refer to
 > [OSCAL versions and the C2P conversion](#oscal-versions-and-the-c2p-conversion)).
-> Planned: coverage (task 4.2) and the export of format v2 evidence (task
-> 4.3). No release contains this function.
+
+> **Coverage.** Partial: coverage and the association of supporting documents
+> use the selected baseline (task 4.2, refer to
+> [Named baselines](control-coverage.md#named-baselines)). Planned: the
+> export of format v2 evidence (task 4.3). No release contains this function.
 
 A bundle can have more than one named baseline. A baseline is a set of
 controls from one OSCAL profile. Each baseline in `bundle.yaml` has a name,

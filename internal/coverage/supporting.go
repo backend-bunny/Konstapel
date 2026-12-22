@@ -414,6 +414,13 @@ func joinSupporting(r *Report, ctx *SupportingEvidenceContext, p projection) {
 	if r.Inventory.Catalog != nil {
 		catalog = r.Inventory.Catalog.Digest
 	}
+	// A namespace projection of a named baseline (v2 report) shows only
+	// entries attributed to that baseline: an entry of another catalog,
+	// another baseline or an unresolved inventory would disclose the
+	// catalog identity and controls of a selection that this scope does
+	// not assess. The platform report lists them.
+	withhold := p.kind == ProjectionNamespace && r.SchemaVersion == SchemaVersionV2
+	withheld := 0
 	for _, e := range ctx.Entries {
 		e = p.supporting(e)
 		if p.kind == ProjectionNamespace && e.BindingUID != binding {
@@ -438,6 +445,10 @@ func joinSupporting(r *Report, ctx *SupportingEvidenceContext, p projection) {
 		default:
 			rec.Attribution = SupportingAttributed
 		}
+		if withhold && rec.Attribution != SupportingAttributed {
+			withheld++
+			continue
+		}
 		se.Entries = append(se.Entries, rec)
 		if rec.Attribution != SupportingAttributed {
 			r.Limitations = append(r.Limitations, *notice(CodeSupportingNotAttributed, "", e.Source,
@@ -449,6 +460,10 @@ func joinSupporting(r *Report, ctx *SupportingEvidenceContext, p projection) {
 			row.SupportingEvidence = append(row.SupportingEvidence, SupportingRef{Source: e.Source, Statements: ctl.Statements,
 				Temporal: rec.Temporal, Content: e.Content, Association: e.Association, Access: e.Access, Withdrawn: e.Withdrawn})
 		}
+	}
+	if withheld > 0 {
+		r.Limitations = append(r.Limitations, *notice(CodeSupportingWithheld, "", "supportingEvidence",
+			"supporting documents that are not attributed to this baseline are not shown in a namespace projection; the platform report lists them"))
 	}
 	slices.SortFunc(se.Entries, func(a, b SupportingRecord) int {
 		return cmp.Or(strings.Compare(a.Source, b.Source), strings.Compare(a.BindingUID, b.BindingUID))

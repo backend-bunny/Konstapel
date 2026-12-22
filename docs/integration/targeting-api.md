@@ -182,7 +182,8 @@ Binding status reports resolution and engine readiness separately. It never
 reports compliance. It has two conditions: `Resolved` and `EngineReady`.
 `status.targetCount` is absent while unknown. `0` is a valid resolved scope. It
 never implies a passing assessment. `status.profile` records the profile UID,
-generation and bundle digest that the controller last resolved.
+generation and bundle digest that the controller last resolved. For content
+with named baselines, `status.profile.baseline` records the selected baseline.
 `status.configurationRevision` records the revision in force.
 
 ## Resolver

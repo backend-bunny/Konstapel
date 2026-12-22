@@ -41,6 +41,14 @@ type Mapping struct {
 	Rationale string `json:"rationale"`
 	// Definition is the component definition of the mapping.
 	Definition string `json:"definition"`
+
+	// RuleDescription is the Rule_Description of the rule, and
+	// RequirementDescription and StatementDescription are the authored
+	// descriptions that Rationale is taken from. They are for readers such
+	// as the coverage report and are not part of the mapping identity.
+	RuleDescription        string `json:"-"`
+	RequirementDescription string `json:"-"`
+	StatementDescription   string `json:"-"`
 }
 
 // MappedBaseline is one baseline for ValidateMappings: its verified
@@ -114,9 +122,11 @@ type componentDefinition struct {
 	Components []component `json:"components"`
 }
 
-// ruleSet is one declared rule: the index of its software component.
+// ruleSet is one declared rule: the index of its software component and
+// its Rule_Description.
 type ruleSet struct {
-	component int
+	component   int
+	description string
 }
 
 // definition is a decoded component definition with its rule sets.
@@ -404,7 +414,7 @@ func decodeDefinition(p string, raw []byte, provider string, checks map[string]s
 					fail("%s %q: rule %s is also declared by components[%d]", at, comp.Title, rule, prev.component)
 					continue
 				}
-				d.rules[rule] = ruleSet{component: ci}
+				d.rules[rule] = ruleSet{component: ci, description: strings.TrimSpace(s[ruleDescProp])}
 			}
 		default:
 			if len(comp.Implementations) > 0 || len(ruleIDs(comp.Props)) > 0 {
@@ -562,8 +572,9 @@ func validateImplementation(at string, b MappedBaseline, tg target, ci int, comp
 			fail("baseline %s: %s: control %q of the resolved baseline does not come from the source catalog of this control implementation", name, rat, req.ControlID)
 			continue
 		}
-		mapping := func(rule, stmt, rationale, where string) {
-			if rs, ok := d.rules[rule]; !ok || rs.component != ci {
+		mapping := func(rule, stmt, stmtDesc, rationale, where string) {
+			rs, ok := d.rules[rule]
+			if !ok || rs.component != ci {
 				fail("%s: %s maps rule %s, which component %q does not declare", rat, where, rule, comp.Title)
 				return
 			}
@@ -574,12 +585,14 @@ func validateImplementation(at string, b MappedBaseline, tg target, ci int, comp
 			out = append(out, Mapping{
 				Baseline: name, Rule: rule, Check: d.check[rule][0], ControlID: req.ControlID,
 				StatementID: stmt, Rationale: strings.TrimSpace(rationale), Definition: d.path,
+				RuleDescription: rs.description, RequirementDescription: strings.TrimSpace(req.Description),
+				StatementDescription: strings.TrimSpace(stmtDesc),
 			})
 		}
 		n := 0
 		for _, rule := range ruleIDs(req.Props) {
 			n++
-			mapping(rule, "", req.Description, "the requirement")
+			mapping(rule, "", "", req.Description, "the requirement")
 		}
 		for si, s := range req.Statements {
 			where := fmt.Sprintf("statements[%d] %q", si, s.StatementID)
@@ -597,7 +610,7 @@ func validateImplementation(at string, b MappedBaseline, tg target, ci int, comp
 			}
 			for _, rule := range rules {
 				n++
-				mapping(rule, s.StatementID, rationale, where)
+				mapping(rule, s.StatementID, s.Description, rationale, where)
 			}
 		}
 		if n == 0 {

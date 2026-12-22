@@ -32,6 +32,12 @@ const (
 	CodeEmptySelection           = "EmptySelection"
 	CodeDuplicateSelection       = "DuplicateSelection" // non-blocking: deduplicated
 
+	// Named baselines of format v2 content (named.go).
+	CodeBaselineNotDeclared = "BaselineNotDeclared" // a baseline is named for content without named baselines
+	CodeBaselineNotNamed    = "BaselineNotNamed"    // the content declares named baselines, the selection names none
+	CodeBaselineUnknown     = "BaselineUnknown"     // the content declares no baseline of that name
+	CodeBaselineUnverified  = "BaselineUnverified"  // the resolved catalog or a source does not match the resolution record
+
 	// Mappings: authored component definitions and the profile selection.
 	CodeMappingSourceUnresolved   = "MappingSourceUnresolved"
 	CodeMappingCatalogMismatch    = "MappingCatalogMismatch"    // non-blocking: not attributed
@@ -46,20 +52,24 @@ const (
 	CodeSelectionContentMismatch  = "SelectionContentMismatch"
 	CodePolicyNotInContent        = "PolicyNotInContent"
 	CodeSelectionUnavailable      = "SelectionUnavailable" // the profile's selection was not recorded
+	CodeMappingsUnverified        = "MappingsUnverified"   // the mappings of named baselines do not verify
+	CodePolicyNotInBaseline       = "PolicyNotInBaseline"  // non-blocking: a selected policy is not mapped to the named baseline
 
 	// Report diagnostics (Unavailable): no content could be read at all.
 	CodeContentUnavailable  = "ContentUnavailable"  // the baseline's content is not available for this scope
 	CodeBaselineNotSelected = "BaselineNotSelected" // the scope selected no profile, so it has no baseline
 
 	// Technical evidence: the assessment owner's evaluated capture.
-	CodeEvidenceInconsistent   = "EvidenceInconsistent"   // the evaluation does not match its capture
-	CodeEvidenceScopeMismatch  = "EvidenceScopeMismatch"  // the capture is not of the report's scope or time
-	CodeDuplicateObservation   = "DuplicateObservation"   // non-blocking: counted once
-	CodeEvidenceCheckAmbiguous = "EvidenceCheckAmbiguous" // a policy's sub-validations cannot be attributed to one rule
-	CodeEvidenceOtherContent   = "EvidenceOtherContent"   // non-blocking: not attributed
-	CodeEvidenceNotSelected    = "EvidenceNotSelected"    // non-blocking: not attributed
-	CodeEvidenceUnmapped       = "EvidenceUnmapped"       // non-blocking: not attributed
-	CodeEvidenceUnattributed   = "EvidenceUnattributed"   // non-blocking: not attributed
+	CodeEvidenceInconsistent    = "EvidenceInconsistent"    // the evaluation does not match its capture
+	CodeEvidenceScopeMismatch   = "EvidenceScopeMismatch"   // the capture is not of the report's scope or time
+	CodeDuplicateObservation    = "DuplicateObservation"    // non-blocking: counted once
+	CodeEvidenceCheckAmbiguous  = "EvidenceCheckAmbiguous"  // a policy's sub-validations cannot be attributed to one rule
+	CodeEvidenceOtherContent    = "EvidenceOtherContent"    // non-blocking: not attributed
+	CodeEvidenceNotSelected     = "EvidenceNotSelected"     // non-blocking: not attributed
+	CodeEvidenceUnmapped        = "EvidenceUnmapped"        // non-blocking: not attributed
+	CodeEvidenceUnattributed    = "EvidenceUnattributed"    // non-blocking: not attributed
+	CodeEvidenceOtherBaseline   = "EvidenceOtherBaseline"   // non-blocking: applied under another named baseline
+	CodeEvidenceBaselineUnknown = "EvidenceBaselineUnknown" // non-blocking: the capture records no baseline for the contribution
 
 	// Scope projection (projection.go).
 	CodeScopeProjectionInvalid = "ScopeProjectionInvalid" // a restricted scope does not name one namespace
@@ -69,6 +79,7 @@ const (
 	CodeSupportingEvidenceUnavailable = "SupportingEvidenceUnavailable" // the enabled integration supplied no context
 	CodeSupportingContextInvalid      = "SupportingContextInvalid"      // the context breaks the contract
 	CodeSupportingNotAttributed       = "SupportingNotAttributed"       // non-blocking: not attributed
+	CodeSupportingWithheld            = "SupportingWithheld"            // non-blocking: entries of other baselines are not in a namespace projection
 )
 
 // Limitation is a coded, bounded explanation of what could not be resolved

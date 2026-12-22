@@ -33,6 +33,13 @@ import (
 // deeper than maxImportDepth.
 const Semantics = "konstapel.io/oscal-profile-selection/v1"
 
+// SemanticsV2 is the inventory semantics of a named baseline of format v2
+// content (named.go). The bundle build resolved the profile with its
+// pinned resolver; the reader resolves no profile. It reads the baseline's
+// resolved catalog, verified against the resolution record, and every
+// control of that catalog is in the inventory.
+const SemanticsV2 = "konstapel.io/oscal-profile-selection/v2"
+
 const maxImportDepth = 8
 
 // ErrUnresolved: the baseline inventory could not be resolved. Errors from
@@ -87,6 +94,10 @@ type Baseline struct {
 	Controls []Control
 	// Limitations are non-blocking (deduplicated selection edges).
 	Limitations []Limitation
+	// Named is the selected named baseline of format v2 content: Profile is
+	// then its source profile and Catalog its build-resolved catalog.
+	// Nil for content without named baselines.
+	Named *NamedBaseline
 
 	index map[string]int
 	stmts map[string]map[string]bool
@@ -112,6 +123,11 @@ type Control struct {
 	// Parameters are the control's OSCAL parameters as the profile resolves
 	// them. They are never policy-engine parameters.
 	Parameters []Parameter `json:"parameters,omitempty"`
+	// SourceCatalog is, for a named baseline, the "sha256:<hex>" of the
+	// source catalog that defines the control (its resolution record): the
+	// original source identity, kept for provenance. The control's identity
+	// in the report is the resolved catalog digest and its ID.
+	SourceCatalog string `json:"sourceCatalog,omitempty"`
 }
 
 // Group is an enclosing catalog group.
@@ -168,6 +184,9 @@ func ReadBaseline(c Content, o Options) (*Baseline, error) {
 }
 
 func readBaseline(l *loader) (*Baseline, error) {
+	if l.named() {
+		return readNamed(l)
+	}
 	r := &resolver{l: l, memo: map[string]*selection{}, catalogs: map[string]*catalogIndex{}}
 	b := r.baseline()
 	if b == nil || anyBlocking(r.lims) {

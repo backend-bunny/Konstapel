@@ -145,7 +145,7 @@ func TestExportCoverageFailureNeverBlocksEvidence(t *testing.T) {
 			*s = append(*s, covSource{Path: publication.CoverageTextFile, SHA256: strings.Repeat("0", 64)})
 		}),
 		"no capture reference": stubCoverage(t, nil, func(_ *string, s *[]covSource) { *s = (*s)[1:] }),
-		"unknown version":      stubCoverage(t, nil, func(v *string, _ *[]covSource) { *v = "konstapel.io/coverage/v2" }),
+		"unknown version":      stubCoverage(t, nil, func(v *string, _ *[]covSource) { *v = "konstapel.io/coverage/v3" }),
 		"unbound text": func(p CoveragePackage) (CoverageFiles, error) {
 			f, err := stubCoverage(t, nil, nil)(p)
 			f.Text = []byte("Konstapel control coverage report\n")

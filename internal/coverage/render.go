@@ -45,8 +45,11 @@ func Render(r *Report) (Files, error) {
 // a final newline. Field order is the model's; every list is ordered by
 // Build.
 func RenderJSON(r *Report) ([]byte, error) {
-	if r == nil || r.SchemaVersion != SchemaVersion {
-		return nil, errors.New("coverage: not a coverage report of this version")
+	if r == nil {
+		return nil, errors.New("coverage: no report")
+	}
+	if err := checkVersion(r); err != nil {
+		return nil, err
 	}
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
@@ -64,7 +67,7 @@ func Parse(raw []byte) (*Report, error) {
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return nil, fmt.Errorf("coverage: %w", err)
 	}
-	if head.SchemaVersion != SchemaVersion {
+	if head.SchemaVersion != SchemaVersion && head.SchemaVersion != SchemaVersionV2 {
 		return nil, fmt.Errorf("coverage: unsupported schema version %q", head.SchemaVersion)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -76,7 +79,34 @@ func Parse(raw []byte) (*Report, error) {
 	if dec.More() {
 		return nil, errors.New("coverage: trailing data")
 	}
+	if err := checkVersion(&r); err != nil {
+		return nil, err
+	}
 	return &r, nil
+}
+
+// checkVersion checks that a report's fields belong to its schema version:
+// a v1 report carries no named baseline, no source catalog and the v1
+// semantics; a v2 report carries the v2 semantics. A reader never takes a
+// field of another version as this one's.
+func checkVersion(r *Report) error {
+	switch r.SchemaVersion {
+	case SchemaVersion:
+		named := r.Inputs.Selection.Baseline != "" || r.Inventory.Baseline != nil || r.Inputs.Semantics != Semantics
+		for _, c := range r.Controls {
+			named = named || c.SourceCatalog != ""
+		}
+		if named {
+			return fmt.Errorf("coverage: a %s report carries named-baseline fields of %s", SchemaVersion, SchemaVersionV2)
+		}
+	case SchemaVersionV2:
+		if r.Inputs.Semantics != SemanticsV2 {
+			return fmt.Errorf("coverage: a %s report has semantics %q, not %q", SchemaVersionV2, r.Inputs.Semantics, SemanticsV2)
+		}
+	default:
+		return fmt.Errorf("coverage: unsupported schema version %q", r.SchemaVersion)
+	}
+	return nil
 }
 
 // VerifyFiles checks that a packaged pair is one report's rendering: the
@@ -150,6 +180,7 @@ func RenderText(r *Report, jsonSHA256 string) []byte {
 	w.field(1, "Content path", in.ContentPath)
 	w.line(1, "Resolution semantics: %s", txt(in.Semantics))
 	w.line(1, "Selection: %s", bundleRef(in.Selection.Bundle.Name, in.Selection.Bundle.Digest))
+	w.field(2, "Baseline", in.Selection.Baseline)
 	if len(in.Selection.Policies) == 0 {
 		w.line(2, "Selected policies: none")
 	}
@@ -166,6 +197,15 @@ func RenderText(r *Report, jsonSHA256 string) []byte {
 	w.line(0, "Inventory: %s", resolved(inv.Resolved))
 	w.doc(1, "Profile", inv.Profile)
 	w.doc(1, "Catalog", inv.Catalog)
+	if nb := inv.Baseline; nb != nil {
+		w.line(1, "Named baseline: %s", txt(nb.Name))
+		w.line(2, "Resolution record: %s (%s) %s", txt(nb.Resolution.Path), txt(nb.Resolution.Format), txt(nb.Resolution.Digest))
+		w.line(2, "Resolver: %s %s (library %s)", txt(nb.Resolver.Name), txt(nb.Resolver.Version), txt(nb.Resolver.Library))
+		for _, s := range nb.Sources {
+			w.line(2, "Source document: %s (%s) %s", txt(s.Path), txt(s.Model), txt(s.Digest))
+			w.field(3, "Locked URL", s.URL)
+		}
+	}
 	for i := range inv.Imports {
 		w.doc(1, "Import", &inv.Imports[i])
 	}
@@ -310,6 +350,7 @@ func (w *textWriter) control(c *ControlCoverage) {
 	w.field(2, "Class", c.Class)
 	w.field(2, "Parent", c.Parent)
 	w.field(2, "Status", c.Status)
+	w.field(2, "Source catalog", c.SourceCatalog)
 	for _, g := range c.Groups {
 		w.line(2, "Group: %s %s", orNone(g.ID), txt(g.Title))
 	}

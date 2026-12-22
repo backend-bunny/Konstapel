@@ -48,7 +48,16 @@ type V2Options struct {
 	// Roles gives the inventory roles of files that Mutate adds. A file
 	// without a role is a test file.
 	Roles map[string]string
+	// SharedIDs gives the CCM-shaped catalog the control IDs of the custom
+	// catalog (lab-1 and lab-2, see V2SharedControl): two catalogs with
+	// identical control IDs and different bytes, each in its own baseline.
+	// The CCM baseline then maps V2TeamPolicy to its own lab-1.
+	SharedIDs bool
 }
+
+// V2SharedControl is the control that both catalogs define with
+// V2Options.SharedIDs.
+const V2SharedControl = "lab-1"
 
 const v2Provider = "konstapel-kyverno"
 
@@ -154,7 +163,7 @@ func v2Record(name, profile, catalogPath string, files map[string][]byte, resolv
 
 // v2ComponentDefinition maps V2TeamPolicy and V2OwnerPolicy in the custom
 // baseline and only V2TeamPolicy in the CCM baseline.
-func v2ComponentDefinition() []byte {
+func v2ComponentDefinition(ccmControl string) []byte {
 	rules := []string{V2OwnerPolicy, V2TeamPolicy}
 	var sw, val []any
 	for i, r := range rules {
@@ -184,7 +193,7 @@ func v2ComponentDefinition() []byte {
 						}},
 					map[string]any{"uuid": "6b0c7c55-6c62-4f62-9d53-000000000006", "source": "ccm/profile.json", "description": "CCM-shaped baseline.",
 						"implemented-requirements": []any{
-							req("6b0c7c55-6c62-4f62-9d53-000000000007", "ccm-1", "Partial: the team label only.", V2TeamPolicy),
+							req("6b0c7c55-6c62-4f62-9d53-000000000007", ccmControl, "Partial: the team label only.", V2TeamPolicy),
 						}},
 				}},
 			map[string]any{"uuid": "6b0c7c55-6c62-4f62-9d53-000000000008", "type": "validation", "title": v2Provider,
@@ -202,6 +211,10 @@ func V2(o V2Options) (*bundle.Archive, error) {
 	if version == "" {
 		version = V2Version
 	}
+	ccmIDs := []string{"ccm-1", "ccm-2"}
+	if o.SharedIDs {
+		ccmIDs = []string{V2SharedControl, "lab-2"}
+	}
 	files := map[string][]byte{
 		"LICENSE":                                 []byte("Synthetic test content.\n"),
 		"content/provenance.json":                 []byte("{}\n"),
@@ -209,16 +222,16 @@ func V2(o V2Options) (*bundle.Archive, error) {
 		"content/policies/owner.yaml":             []byte(v2Policy(V2OwnerPolicy, "owner", false)),
 		"content/oscal/custom/catalog.json":       v2Catalog("6b0c7c55-6c62-4f62-9d53-000000000010", "Custom catalog", "lab-1", "lab-2"),
 		"content/oscal/custom/profile.json":       v2Profile("6b0c7c55-6c62-4f62-9d53-000000000011", "catalog.json"),
-		"content/oscal/ccm/catalog.json":          v2Catalog("6b0c7c55-6c62-4f62-9d53-000000000012", "CCM-shaped catalog", "ccm-1", "ccm-2"),
+		"content/oscal/ccm/catalog.json":          v2Catalog("6b0c7c55-6c62-4f62-9d53-000000000012", "CCM-shaped catalog", ccmIDs...),
 		"content/oscal/ccm/profile.json":          v2Profile("6b0c7c55-6c62-4f62-9d53-000000000013", "catalog.json"),
-		"content/oscal/component-definition.json": v2ComponentDefinition(),
+		"content/oscal/component-definition.json": v2ComponentDefinition(ccmIDs[0]),
 	}
 	customResolved := v2Resolved("6b0c7c55-6c62-4f62-9d53-000000000020", "oscal/custom/profile.json", "lab-1", "lab-2")
-	ccmResolved := v2Resolved("6b0c7c55-6c62-4f62-9d53-000000000021", "oscal/ccm/profile.json", "ccm-1", "ccm-2")
+	ccmResolved := v2Resolved("6b0c7c55-6c62-4f62-9d53-000000000021", "oscal/ccm/profile.json", ccmIDs...)
 	files["content/baselines/custom/resolved-catalog.json"] = customResolved
 	files["content/baselines/ccm/resolved-catalog.json"] = ccmResolved
 	files["content/baselines/custom/resolution.json"] = v2Record(V2Custom, "oscal/custom/profile.json", "oscal/custom/catalog.json", files, customResolved, "6b0c7c55-6c62-4f62-9d53-000000000020", "lab-1", "lab-2")
-	files["content/baselines/ccm/resolution.json"] = v2Record(V2CCM, "oscal/ccm/profile.json", "oscal/ccm/catalog.json", files, ccmResolved, "6b0c7c55-6c62-4f62-9d53-000000000021", "ccm-1", "ccm-2")
+	files["content/baselines/ccm/resolution.json"] = v2Record(V2CCM, "oscal/ccm/profile.json", "oscal/ccm/catalog.json", files, ccmResolved, "6b0c7c55-6c62-4f62-9d53-000000000021", ccmIDs...)
 
 	d := &bundle.Descriptor{
 		Format: bundle.FormatV2, Name: name, Version: version,

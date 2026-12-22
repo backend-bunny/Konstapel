@@ -191,11 +191,16 @@ func TestAttachmentContentTracksTheCommittedBytes(t *testing.T) {
 	}
 }
 
-// digestBaselines serves baselines by bundle digest.
+// digestBaselines serves baselines by bundle digest, and by digest and
+// "#<name>" for a named baseline.
 type digestBaselines map[string]*attachments.Baseline
 
-func (d digestBaselines) Baseline(_ context.Context, ref v1alpha1.BundleReference) (*attachments.Baseline, error) {
-	if b, ok := d[ref.Digest]; ok {
+func (d digestBaselines) Baseline(_ context.Context, ref v1alpha1.BundleReference, name string) (*attachments.Baseline, error) {
+	key := ref.Digest
+	if name != "" {
+		key += "#" + name
+	}
+	if b, ok := d[key]; ok {
 		return b, nil
 	}
 	return nil, errors.New("unknown content")
@@ -209,7 +214,7 @@ func TestAttachmentAssociationsAcrossBindingAndProfileEdits(t *testing.T) {
 	digest := vendoredDigest(t)
 	f := newAttachmentFixture(t, resolvedBinding("a", "uid-a", 1, digest))
 	full, err := (&ContentBaselines{VendoredName: "linux-workload-hardening", ContentRoot: "../.."}).Baseline(context.Background(),
-		v1alpha1.BundleReference{Name: "linux-workload-hardening", Digest: digest})
+		v1alpha1.BundleReference{Name: "linux-workload-hardening", Digest: digest}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

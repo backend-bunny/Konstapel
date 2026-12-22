@@ -26,9 +26,16 @@ type Content struct {
 	OSCAL []bundle.OSCALDocument
 	// Policies are the logical policies and their checks.
 	Policies []bundle.Policy
+	// Baselines are the named baselines of format v2 content (empty for
+	// content without them). A report of such content reads the selected
+	// baseline's build-resolved catalog (named.go).
+	Baselines []bundle.Baseline
 
 	files   map[string]file
 	payload fs.FS
+	// descriptor is the verified descriptor of a FromDescriptor handle; the
+	// runtime baseline reader (baselinecheck) checks it.
+	descriptor *bundle.Descriptor
 }
 
 type file struct {
@@ -59,7 +66,11 @@ func FromDescriptor(ref v1alpha1.BundleReference, d *bundle.Descriptor, payload 
 	for _, f := range d.Files {
 		files[f.Path] = file{sha256: f.SHA256, size: f.Size}
 	}
-	return Content{Bundle: ref, OSCAL: d.OSCAL, Policies: d.Policies, files: files, payload: payload}, nil
+	c := Content{Bundle: ref, OSCAL: d.OSCAL, Policies: d.Policies, files: files, payload: payload, descriptor: d}
+	if d.Format == bundle.FormatV2 {
+		c.Baselines = d.Baselines
+	}
+	return c, nil
 }
 
 // vendoredSums is the vendored tree's checksum list, relative to its root.
