@@ -216,6 +216,9 @@ func namedContentSet(f *bundle.Frozen, name string) (assessment.ContentSet, erro
 		return assessment.ContentSet{}, contentFailure(ReasonContentMismatch, "%s@%s declares no baseline %q", d.Name, d.Version, name)
 	}
 	b := d.Baselines[i]
+	if len(b.Mappings) == 0 {
+		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: baseline %q has no mapping document", d.Name, d.Version, name)
+	}
 	verified, err := baselinecheck.Verify(d, f.Payload)
 	if err != nil {
 		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s@%s: %v", d.Name, d.Version, err)

@@ -267,7 +267,8 @@ These are the limits of a rollback:
   keeps a `frozenVersion` 2 copy in its staging directory, and 0.6.0 cannot
   read this copy.
 - 0.6.0 refuses a format v2 manifest by its artifact type. Thus 0.6.0 cannot
-  resolve format v2 content.
+  resolve format v2 content. A rollback to 0.6.0 is not supported while a
+  profile pins format v2 content.
 - A retained package does not change. 0.7.0 reads each earlier version as
   before, and it does not write a retained package again in a new version.
 
