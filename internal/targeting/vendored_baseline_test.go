@@ -82,8 +82,9 @@ func TestLocalContentServesVendoredBaselines(t *testing.T) {
 
 // A policy that the injected baselines do not map is rejected by policy,
 // never dropped; a reader failure makes the content unavailable; and a
-// historical tree without named baselines has none, so a profile without a
-// baseline resolves exactly as before.
+// historical tree without named baselines has none. Since task 6.1 such a
+// tree no longer resolves: a profile of it, with or without a baseline,
+// resolves nothing.
 func TestLocalContentBaselineReader(t *testing.T) {
 	_, ref := vendoredAll(t)
 	partial := LocalContent{Root: "../../content", Name: ref.Name, Policies: assessment.ShippedPolicies,
@@ -120,7 +121,9 @@ func TestLocalContentBaselineReader(t *testing.T) {
 	}
 	hp := v1Profile("prof", selfService("disallow-privileged-containers", time.Hour))
 	hp.Spec.Bundle = href
-	if br := resolveOne(hc.Bundle, hp, nil); len(br.Errors) != 0 || len(br.Contributions) != 1 || br.Contributions[0].Baseline != "" {
+	if br := resolveOne(hc.Bundle, hp, nil); len(br.Contributions) != 0 || len(br.Errors) != 1 || br.Errors[0].Policy != "" ||
+		br.Errors[0].Reason != ReasonInvalidConfiguration || !strings.Contains(br.Errors[0].Message, "declares no named baselines") ||
+		!strings.Contains(br.Errors[0].Message, "no longer resolves") {
 		t.Fatalf("historical profile: errors %+v, contributions %+v", br.Errors, br.Contributions)
 	}
 	hp.Spec.Baseline = vendoredBaseline

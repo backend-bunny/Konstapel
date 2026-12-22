@@ -289,7 +289,9 @@ func trimAll(ss []string, prefix string) []string {
 // (a) With settings copied through the identity map, every 0.2.0 check has
 // exactly the effective eligibility, shortest lifetime, contributing
 // bindings and restricting bindings of the original check it replaces, in
-// every namespace and from either original pin. Only the revisions differ.
+// every namespace, from the original checks of the vendored content. Only
+// the revisions differ. The released 0.1.0 declares no named baseline and
+// no longer resolves (TestSplitHardeningReleased010DoesNotResolve).
 func TestSplitHardeningEligibilityMatchesTheOriginal(t *testing.T) {
 	p := shBuilt(t)
 	if len(p.oldChecks) != 5 || len(p.newChecks) != 7 || len(p.from) != 7 {
@@ -309,7 +311,7 @@ func TestSplitHardeningEligibilityMatchesTheOriginal(t *testing.T) {
 			want["team-a"][check] = settingString(min(d, 48*time.Hour))
 		}
 	}
-	for name, pin := range map[string]v1alpha1.BundleReference{"vendored": p.vendored, "oci-0.1.0": p.v010} {
+	for name, pin := range map[string]v1alpha1.BundleReference{"vendored": p.vendored} {
 		t.Run(name, func(t *testing.T) {
 			old := shClient(t, p.oldWorld(pin)...)
 			split := shClient(t, p.newWorld()...)
@@ -338,6 +340,35 @@ func TestSplitHardeningEligibilityMatchesTheOriginal(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Task 6.1 removed v1 targeting: the released 0.1.0 declares no named
+// baseline, so a profile of it resolves no check. Every original check is
+// then Forbidden in every namespace, with no contributor and the binding's
+// InvalidConfiguration problem, so nothing of the split's migration
+// starts from that pin: it starts from the vendored content or the 0.2.0
+// candidate.
+func TestSplitHardeningReleased010DoesNotResolve(t *testing.T) {
+	p := shBuilt(t)
+	if _, ok := shBaseline[p.v010]; ok {
+		t.Fatalf("the released 0.1.0 declares the baseline %q", shBaseline[p.v010])
+	}
+	old := shClient(t, p.oldWorld(p.v010)...)
+	for _, ns := range shRefs {
+		for _, check := range p.oldChecks {
+			r := shResolve(t, old, p.source, ns, check)
+			el := r.Eligibility
+			if el == nil || el.Effective != v1alpha1.ExceptionsForbidden || len(el.Contributors) != 0 || len(el.Errors) == 0 || len(r.Restrictive) != 0 {
+				t.Fatalf("%s/%s: %+v restricted by %v, want Forbidden without contributors", ns.Name, check, el, r.Restrictive)
+			}
+			for _, e := range el.Errors {
+				if e.Reason != targeting.ReasonInvalidConfiguration || e.Policy != "" || !strings.Contains(e.Message, p.v010.Name+"@"+p.v010.Digest) ||
+					!strings.Contains(e.Message, "declares no named baselines") || !strings.Contains(e.Message, "no longer resolves") {
+					t.Fatalf("%s/%s: problem %+v", ns.Name, check, e)
+				}
+			}
+		}
 	}
 }
 
@@ -650,10 +681,12 @@ var shRenamed = []string{"require-drop-all-capabilities", "restrict-added-capabi
 // (restricting 0.2.0 binding first, then the permissive ones, then retire the
 // permissive old bindings, and the restricting old binding last) never opens
 // a window: no check identity, old or new, becomes self-service where it or
-// its original was Forbidden. Both sides overlap throughout.
+// its original was Forbidden. Both sides overlap throughout. The original
+// checks are the vendored content's: the released 0.1.0 no longer resolves
+// (TestSplitHardeningReleased010DoesNotResolve).
 func TestSplitHardeningStagedRestrictionOrder(t *testing.T) {
 	p := shBuilt(t)
-	for name, pin := range map[string]v1alpha1.BundleReference{"vendored": p.vendored, "oci-0.1.0": p.v010} {
+	for name, pin := range map[string]v1alpha1.BundleReference{"vendored": p.vendored} {
 		t.Run(name, func(t *testing.T) {
 			s := p.migration(t, pin)
 			for _, ns := range shRefs {

@@ -25,14 +25,18 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/bundle/internal/provfixture"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
 	"github.com/backend-bunny/Konstapel/internal/bundle/resolve"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
 // localContent serves the repository's vendored copy of the same policy.
 func localContent(t *testing.T) (targeting.LocalContent, *targeting.Content) {
 	t.Helper()
-	lc := targeting.LocalContent{Root: filepath.Join(repoRoot, "content"), Name: "konstapel-vendored",
-		Policies: map[string]string{assessment.PolicyName: assessment.SourcePolicy}}
+	// The vendored content declares its named baseline (task 6.1), served
+	// through the shared vendored reader as the controller does (Vendored).
+	dir := filepath.Join(repoRoot, "content")
+	lc := targeting.LocalContent{Root: dir, Name: "konstapel-vendored",
+		Policies: map[string]string{assessment.PolicyName: assessment.SourcePolicy}, Baselines: VendoredBaselines(dir)}
 	sums, err := os.ReadFile(filepath.Join(repoRoot, "content", "SHA256SUMS"))
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +178,7 @@ func run(t *testing.T, c *targeting.Content, pols ...v1alpha1.ProfilePolicy) (ta
 func TestTargetingPath(t *testing.T) {
 	t.Parallel()
 	// The OCI content is the official candidate with its named baseline;
-	// LocalContent declares no named baseline.
+	// LocalContent serves the vendored content's baseline of the same name.
 	w := newV2World(t)
 	oc := w.mustContent()
 	_, lc := localContent(t)
@@ -186,7 +190,7 @@ func TestTargetingPath(t *testing.T) {
 		t.Fatalf("oci %+v, local %+v", ob, lb)
 	}
 	octr, lctr := ob.Contributions[0], lb.Contributions[0]
-	if octr.BundleDigest != w.f.Subject || octr.BundleName != provfixture.Name || octr.Baseline != provfixture.Baseline || lctr.Baseline != "" {
+	if octr.BundleDigest != w.f.Subject || octr.BundleName != provfixture.Name || octr.Baseline != provfixture.Baseline || lctr.Baseline != vendored.BaselineName {
 		t.Fatalf("contribution bundle %s@%s baseline %q, local baseline %q", octr.BundleName, octr.BundleDigest, octr.Baseline, lctr.Baseline)
 	}
 	want := targeting.EnforcementRevision(targeting.EnforcementInput{Cluster: cluster, BindingUID: "b-uid", BindingEpoch: 4,
@@ -713,17 +717,27 @@ func TestParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Neither source renders parameters, so the resolver keeps rejecting
-	// them for both, valid or not; parameter-free profiles still resolve.
-	for _, content := range []*targeting.Content{c, lc} {
-		name := content.Bundle.Policies[0].Name
-		br, _ := run(t, content, v1alpha1.ProfilePolicy{Name: name, Parameters: &apiextensionsv1.JSON{Raw: []byte(`{"maxContainers":3}`)}})
-		if len(br.Errors) != 1 || br.Errors[0].Reason != v1alpha1.ReasonInvalidConfiguration || len(br.Contributions) != 0 {
-			t.Fatalf("%s: %+v", content.Bundle.Name, br)
+	// The crafted bundle is format v1 content: it declares no named
+	// baseline, so since task 6.1 a profile of it resolves nothing, with
+	// or without parameters. (Format v2 content declares a parameter
+	// contract for every parameter schema: TestFormatV2EffectiveParameters.)
+	params := &apiextensionsv1.JSON{Raw: []byte(`{"maxContainers":3}`)}
+	for _, pol := range []v1alpha1.ProfilePolicy{{Name: "with-params", Parameters: params}, {Name: "with-params"}} {
+		br, _ := run(t, c, pol)
+		if len(br.Errors) != 1 || br.Errors[0].Reason != v1alpha1.ReasonInvalidConfiguration || br.Errors[0].Policy != "" ||
+			!strings.Contains(br.Errors[0].Message, "declares no named baselines") || len(br.Contributions) != 0 {
+			t.Fatalf("format v1 content, parameters %v: %+v", pol.Parameters != nil, br)
 		}
 	}
-	br, _ := run(t, c, v1alpha1.ProfilePolicy{Name: "with-params"})
-	if len(br.Errors) != 0 || len(br.Contributions) != 1 {
+	// LocalContent does not render parameters, so the resolver keeps
+	// rejecting them, valid or not; a parameter-free profile still
+	// resolves.
+	name := lc.Bundle.Policies[0].Name
+	br, _ := run(t, lc, v1alpha1.ProfilePolicy{Name: name, Parameters: params})
+	if len(br.Errors) != 1 || br.Errors[0].Reason != v1alpha1.ReasonInvalidConfiguration || br.Errors[0].Policy != name || len(br.Contributions) != 0 {
+		t.Fatalf("%s: %+v", lc.Bundle.Name, br)
+	}
+	if br, _ = run(t, lc, v1alpha1.ProfilePolicy{Name: name}); len(br.Errors) != 0 || len(br.Contributions) != 1 {
 		t.Fatalf("%+v", br)
 	}
 }
