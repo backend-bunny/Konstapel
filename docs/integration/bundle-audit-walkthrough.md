@@ -12,6 +12,18 @@ a disposable cluster. The path has these steps:
 
 The bundle and content identity of the package match the release.
 
+> **Status.** This page applies only to a controller before 0.7.0. On
+> controller 0.7.0 and later, each `ComplianceProfile` must set
+> `spec.baseline`. The released 0.1.0 is bundle format v1 content without
+> named baselines, and it does not resolve. The profile and the binding of
+> step 8 then report `InvalidConfiguration`, and the binding delivers
+> nothing
+> ([Profile migration for 0.7.0](../policy-bundles.md#profile-migration-for-070)).
+
+This page stays as the record of the run on 2026-11-12. A release of a
+format v2 version of the bundle needs a new run of this page. Steps 2 to 7
+do not pin the bundle, and they apply to each version.
+
 > **How this is checked.** A person runs this page by hand. No CI workflow runs
 > it. The commands and outputs below come from a run on the date in
 > [Recorded run](#recorded-run), against the image and charts built from `main`
@@ -231,6 +243,11 @@ DEST_UID=$(kubectl get evidencedestination walkthrough -o jsonpath='{.metadata.u
 ```
 
 ## 8. Pin the bundle and bind it in Audit mode
+
+> **Note.** The profile below has no `spec.baseline`, because the recorded
+> run used a controller before 0.7.0. On controller 0.7.0 and later, the API
+> server rejects this profile. A profile of the released 0.1.0 with
+> `spec.baseline` gives `InvalidConfiguration`.
 
 The profile pins the bundle by name and manifest digest. It selects the one
 policy of the bundle. The binding applies the profile, in `Audit`, to namespaces

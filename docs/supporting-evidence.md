@@ -215,10 +215,12 @@ of the catalog file, the identity coverage qualifies controls with.
 
 ### Named baselines
 
-> **Status.** Partial. The association uses the named baseline of format v2
-> content (task 4.2 of `enable-independent-bundle-authoring`). The controller
-> reads the baseline from a frozen copy of the content, `frozenVersion` 2
-> (task 4.3). No release contains this function.
+> **Status.** Implemented. The association uses the named baseline of format
+> v2 content (task 4.2 of `enable-independent-bundle-authoring`). The
+> controller reads the baseline from a frozen copy of the content,
+> `frozenVersion` 2 (task 4.3). Each profile selects a baseline, and content
+> without named baselines does not resolve (task 6.1). No release contains
+> this function.
 
 A format v2 bundle declares named baselines
 ([Named baselines](policy-bundles.md#named-baselines)). The profile selects

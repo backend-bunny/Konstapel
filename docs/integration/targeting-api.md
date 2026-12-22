@@ -53,6 +53,7 @@ spec:
   bundle:
     name: example-workload-hardening
     digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privileged-containers
       exceptions:
@@ -139,18 +140,16 @@ baseline in `baseline`, and its revision includes it. A change of
 revision, and the engine policies get new names. A change back to the earlier
 baseline also gets a new revision.
 
-> **Status.** Partial. During the 0.7.0 transition, `spec.baseline` is optional
-> in the CRD schema. Content in bundle format v1 has no named baselines. A
-> profile of this content must not set `spec.baseline`, and it resolves as
-> before. No release contains the optional form.
+Content without named baselines does not resolve. This content is bundle
+format v1 content or a vendored tree before task 6.1. The profile and each
+binding report `InvalidConfiguration`, and the binding applies no new policy. To
+move a profile to content with named baselines, use the
+[profile migration for 0.7.0](../policy-bundles.md#profile-migration-for-070).
 
-> **Status.** Implemented. Task 6.1 of `enable-independent-bundle-authoring`
-> gave the official content and the vendored content the named baseline
-> `nist-800-53-rev5-moderate`. A profile that pins the vendored content must
-> set this baseline. No release contains this function.
-
-> **Planned.** Task 6.1 makes `spec.baseline` necessary in the schema, and it
-> stops the targeting of format v1 content.
+> **Status.** Implemented. The CRD schema and the preview make
+> `spec.baseline` necessary. The official content and the vendored content
+> declare the named baseline `nist-800-53-rev5-moderate`. No release contains
+> this function. 0.7.0 is the first release that can contain it.
 
 ## Who controls scope
 
@@ -325,7 +324,7 @@ call, it checks every listed file against that file. The controller and the
 preview also give it the named baselines of the tree. The shared vendored
 reader (`internal/bundle/vendored`) verifies them with the same checks as the
 baselines of format v2 content. A tree before task 6.1 has no named
-baselines.
+baselines, and a profile of it does not resolve.
 `add-policy-bundle-distribution` supplies the verified OCI source behind the same
 interface.
 
@@ -544,8 +543,9 @@ contract version 1 gives each delivered contribution a new revision:
   [Ownership, readiness and transitions](#ownership-readiness-and-transitions)).
 - Exception acceptances of a contract version 1 revision do not apply to the
   new revision. Application teams must request them again.
-- `CheckRevision` of a reporting-only check does not change for content
-  without named baselines.
+- A profile of content without named baselines does not resolve. Move each
+  profile to content with named baselines before the upgrade (see
+  [profile migration for 0.7.0](../policy-bundles.md#profile-migration-for-070)).
 
 The owner accepted this change for the 0.7.0 transition. A rollback to a
 controller with contract version 1 also gives each contribution a new

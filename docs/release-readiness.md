@@ -76,16 +76,20 @@ The status at `main` `ba24f66`:
   owner allows this one time, for this transition only. 0.6.0 and earlier
   cannot read the new packages and bundles. A rollback to 0.6.0 is not
   supported while new-format configuration is active.
-- Task 3.2 (interim part) makes the runtime read format v2 content and adds
-  `ComplianceProfile.spec.baseline` in `compliance.erenius.io/v1alpha1`. Format
-  v2 content needs an explicit, valid baseline. Format v1 content refuses a
-  baseline and resolves a profile without one as before. During this
-  transition, the CRD schema does not make `spec.baseline` necessary. No
-  release may contain this interim contract. Task 6.1 must make the schema
-  strict, migrate the official and vendored content, the examples and the
-  tests, and remove the targeting of format v1 content. Keep #559 blocked
-  until this transition and its acceptance checks are complete. The reading
-  and the replay of historical packages are a separate subject.
+- Task 3.2 makes the runtime read format v2 content and adds
+  `ComplianceProfile.spec.baseline` in `compliance.erenius.io/v1alpha1`.
+  Task 6.1 makes `spec.baseline` necessary in the CRD schema and in the
+  preview. It migrates the official and vendored content, the examples and
+  the tests, and it removes the targeting of format v1 content. Content
+  without named baselines gives `InvalidConfiguration`, and a binding of it
+  applies no new policy. A reporting-only run exports the baseline that the
+  profile of the run selected when the run started. 0.7.0 must document the
+  required profile migration and the limits of an older reader and of a
+  rollback
+  ([Profile migration for 0.7.0](policy-bundles.md#profile-migration-for-070)).
+  #559 stays blocked until the acceptance checks of this change are
+  complete. The reading and the replay of historical packages are a
+  separate subject.
 - `main` at `ba24f66` writes the typed image-source parameters of #695 into
   Kyverno capture payload 3. After #733, `main` writes them into payload 4
   and never into payload 3. Task 4.3 sets the final shape of payload 4 and
@@ -507,7 +511,7 @@ from 0.5.0 on, as the 0.5.0 section below describes.
 
 | Claim | Evidence |
 | --- | --- |
-| **Writer.** The installed Kyverno descriptor writes payload 3 (`capture.write` is 3) and a run freezes its evaluation inputs at closure. A closure staged without inputs is not completed from current state | `TestRunWritesPayload3WithFrozenInputs`, `TestClosureWithoutInputsIsNotCompletedFromCurrentState`, `TestExportWritesPayload3OnlyWithInputs`; `TestLiveHelmInstall` (`charts`) asserts the installed controller writes frozen inputs. Since task 6.1 its profile selects the vendored named baseline, so it asserts payload 4 with that baseline (`TestRunWritesPayload4ForTheVendoredBaseline`, `TestNamedClosureWithoutInputsIsNotCompletedFromCurrentState`) |
+| **Writer.** The installed Kyverno descriptor writes payload 3 (`capture.write` is 3) and a run freezes its evaluation inputs at closure. A closure staged without inputs is not completed from current state | `TestExportWritesPayload3OnlyWithInputs`; `TestLiveHelmInstall` (`charts`) asserts the installed controller writes frozen inputs. Since task 6.1 its profile selects the vendored named baseline, so it asserts payload 4 with that baseline (`TestRunWritesPayload4ForTheVendoredBaseline`, `TestNamedClosureWithoutInputsIsNotCompletedFromCurrentState`). Task 6.1 removed the controller tests of payload 3 runs, because content without named baselines does not resolve (`TestHistoricalVendoredTreeDoesNotResolve`) |
 | **0.4.0 reads it.** Payload 3 is validated and re-evaluated from its frozen inputs. Payload 2 packages read unchanged | `TestCaptureV3ReevaluatesFromItsFrozenInputs`, `TestPayload3IsReadOnlyByItsReaders` (it is read through the provider readers); 0.4.0 shipped these readers |
 | **0.3.0 refuses it, explicitly.** A reader with the 0.3.0 read list (1, 2) rejects payload 3 with `ErrUnsupportedCapture` ("not 3"), never re-evaluates it with other inputs | `TestVersion030ReadersRefusePayload3`, `TestEarlierReadersRefuseEvaluationInputs`, `TestEarlierReadersRefuseRegisteredCaptures` |
 | **Earlier packages.** Packages written before the 0.5.0 upgrade are never rewritten and report re-evaluation `Unavailable` | `TestEarlierPackagesReevaluationUnavailable`, `TestEarlierCapturesReevaluationUnavailable` |
@@ -517,7 +521,7 @@ from 0.5.0 on, as the 0.5.0 section below describes.
 
 | Claim | Evidence |
 | --- | --- |
-| **Staged migration (#422).** A profile moves from the 0.1.0 pin to the 0.2.0 pin through a second binding. An abandoned migration and an in-place pin edit are covered | `TestHardeningStagedMigration`, `TestHardeningMigrationAbandonedBeforeCutover`, `TestHardeningPinEditInPlace`; `TestLiveBundlesHardeningMigration` (`bundles`) |
+| **Staged migration (#422).** A profile moves from the 0.1.0 pin to the 0.2.0 pin through a second binding. Since task 6.1 of `enable-independent-bundle-authoring`, the tests start from the vendored pin, because 0.1.0 does not resolve. An abandoned migration and an in-place pin edit are covered | `TestHardeningStagedMigration`, `TestHardeningMigrationAbandonedBeforeCutover`, `TestHardeningPinEditInPlace`; `TestLiveBundlesHardeningMigration` (`bundles`) |
 | **Live outcome matrix (#425).** The seven split policies deliver and report each validation independently under real Kyverno admission and background scan | `TestLiveBundlesHardeningSplitMatrix` (`bundles`) |
 | **C2P export (#426).** Mixed and incomplete outcomes from a frozen 0.2.0 member export through C2P | `TestExportSplitHardeningMixedOutcomes`, `TestExportSplitHardeningIncompleteEvidence` |
 | **Release rehearsal (#429).** The `bundle-release` steps for 0.1.0 and then 0.2.0 run against a disposable registry with a per-run key. Nothing is published. The release must report content digest `sha256:9a56a6b48708b7308057681550cda23d15b3ea600e11bae0c592be310c9082f0`. After 0.6.0, the format v2 candidate superseded this digest ([Official definitions in format v2](policy-bundles.md#official-definitions-in-format-v2)) | `TestReleaseRehearsalLinuxHardening` (`cmd/bundlerelease`) |

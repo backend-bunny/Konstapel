@@ -1028,20 +1028,6 @@
   {
    "file": "docs/policy-bundles.md",
    "rule": "long-sentence",
-   "line_starts_with": "| Official content, Deny and Audit | The sources ConfigMap holds [`bun",
-   "count": 1,
-   "reason": "table-docs/policy-bundles.md"
-  },
-  {
-   "file": "docs/policy-bundles.md",
-   "rule": "semicolon",
-   "line_starts_with": "| Official content, wrong signer | The same rule with the identity cha",
-   "count": 1,
-   "reason": "table-docs/policy-bundles.md"
-  },
-  {
-   "file": "docs/policy-bundles.md",
-   "rule": "long-sentence",
    "line_starts_with": "| Invalid signatures | With an empty cache, a `Deny` binding over: the",
    "count": 1,
    "reason": "table-docs/policy-bundles.md"
@@ -1107,20 +1093,6 @@
    "rule": "semicolon",
    "line_starts_with": "| Linux hardening bundle, below its minimum | The released `konstapel-",
    "count": 5,
-   "reason": "table-docs/policy-bundles.md"
-  },
-  {
-   "file": "docs/policy-bundles.md",
-   "rule": "semicolon",
-   "line_starts_with": "| Linux hardening bundle, Deny and Audit | The controller restarted wi",
-   "count": 2,
-   "reason": "table-docs/policy-bundles.md"
-  },
-  {
-   "file": "docs/policy-bundles.md",
-   "rule": "long-sentence",
-   "line_starts_with": "| Linux hardening bundle, Deny and Audit | The controller restarted wi",
-   "count": 2,
    "reason": "table-docs/policy-bundles.md"
   },
   {

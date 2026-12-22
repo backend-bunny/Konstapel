@@ -17,6 +17,8 @@ and OCI 0.1.0 (two-validation checks, one outcome per check), unless it says
 OCI 0.2.0. OCI 0.2.0 ships the single-validation split, and you must select it
 explicitly
 ([Independently reported revision](#independently-reported-revision-oci-020)).
+OCI 0.1.0 is format v1 content, and it does not resolve on controller 0.7.0
+and later.
 
 The historical acceptance recorded in the original change (groups 1-4) ran on
 the original family. Its exception requirements (group 5) and combined
@@ -464,8 +466,11 @@ content with the named baseline `nist-800-53-rev5-moderate`. Thus 0.2.0 needs
 controller 0.7.0 or later. A profile that pins 0.2.0 must set
 `spec.baseline: nist-800-53-rev5-moderate`. Task 6.1 also gave this named
 baseline to the vendored bundle. A profile that pins the vendored bundle must
-set `spec.baseline: nist-800-53-rev5-moderate`. A profile that pins 0.1.0
-must not set `spec.baseline`.
+set `spec.baseline: nist-800-53-rev5-moderate`.
+
+0.1.0 is format v1 content without named baselines. A profile that pins 0.1.0
+does not resolve on 0.7.0 and later
+([Profile migration for 0.7.0](../policy-bundles.md#profile-migration-for-070)).
 
 **You get independent outcomes only if you select it.** The owner decided on
 2026-11-27 to keep the vendored policies stable. The vendored content still
@@ -477,8 +482,8 @@ Task 6.1 added only the named baseline
 `sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245`. The published 0.1.0 artifact does not
 change.
 
-A profile that pins either one keeps the original identities and the
-missing sibling results described above. To get independent outcomes, pin a
+A profile that pins the vendored content keeps the original identities and
+the missing sibling results described above. To get independent outcomes, pin a
 profile to the verified 0.2.0 digest after it is published. `internal/bundle`
 tests that only the four files of the named baseline changed the vendored
 digest. It also tests that the content digest of the released 0.1.0 is
@@ -536,8 +541,12 @@ keep their original identities and missing observations.
 > become self-service where they were `Forbidden`. Put the replacement
 > restriction in place first and remove the old one last (steps 2 and 5).
 
-Move from a vendored or OCI 0.1.0 pin to the 0.2.0 digest with overlapping
-bindings. Do not edit the profile or binding that currently enforces.
+An OCI 0.1.0 pin does not resolve on 0.7.0 and later. Move it to the
+vendored content first
+([Profile migration for 0.7.0](../policy-bundles.md#profile-migration-for-070)).
+
+Move from a vendored pin to the 0.2.0 digest with overlapping bindings. Do
+not edit the profile or binding that currently enforces.
 Readiness retention keeps a superseded engine policy only until the
 replacement *of the same logical ID* is ready. The 0.2.0 IDs are new, so
 they are not replacements for `disallow-capabilities-strict` or
@@ -616,7 +625,8 @@ them separate and does not add their control credit together
 [Exceptions across the split](#exceptions-across-the-split).
 
 **Verification.** Both tests stage the 0.2.0 binding beside a vendored
-binding and an OCI 0.1.0 binding:
+binding. A 0.1.0 pin does not resolve, and `TestHardeningReleased010DoesNotResolve`
+checks this:
 
 - `TestHardeningStagedMigration`, `TestHardeningMigrationAbandonedBeforeCutover`
   and `TestHardeningPinEditInPlace` (`internal/controller`) build both
@@ -748,9 +758,11 @@ lift, the live native cases must run against the 0.2.0 checks as well.
 **Verification.** `TestSplitHardeningEligibilityMatchesTheOriginal`,
 `TestSplitHardeningAcceptancesDoNotTransfer` and
 `TestSplitHardeningForbiddenPrecedence` (`internal/exception`) run the
-acceptance webhooks against the vendored, 0.1.0 and 0.2.0 content built as
-digest fixtures. `TestSplitHardeningStagedRestrictionOrder` runs the staged
-order from both old pins with overlapping bindings. After every step, it
+acceptance webhooks against the vendored and 0.2.0 content built as digest
+fixtures. `TestSplitHardeningReleased010DoesNotResolve` checks that the
+released 0.1.0 gives no eligibility, because it does not resolve.
+`TestSplitHardeningStagedRestrictionOrder` runs the staged order from the
+vendored pin with overlapping bindings. After every step, it
 submits a self-service acceptance of every old and new check in every
 namespace. It fails if any of them is admitted where the check, or its
 original, was `Forbidden` before the migration.

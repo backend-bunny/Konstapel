@@ -2656,10 +2656,10 @@ The tests:
   crashes the run after export, edits the binding's limit and restarts the
   controller without its tracker. The repeated export records the inputs frozen at
   closure and re-evaluates to the closure evaluation.
-  `TestRunWritesPayload3WithFrozenInputs` and
-  `TestClosureWithoutInputsIsNotCompletedFromCurrentState` cover the writer
-  and a closure staged without inputs. These two tests use the vendored
-  tree before task 6.1.
+  Since task 6.1, content without named baselines does not resolve. Thus a
+  new run does not write payload 3.
+  `TestHistoricalVendoredTreeDoesNotResolve` shows that a profile of the
+  vendored tree before task 6.1 delivers no policy.
 - `TestRunWritesPayload4ForTheVendoredBaseline` covers a run of a profile
   that selects the vendored named baseline. The capture records the
   baseline, so the package is payload 4 with the frozen inputs.

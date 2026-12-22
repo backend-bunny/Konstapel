@@ -91,7 +91,9 @@ Version 2 replaces version 1 (task 3.3 of
 `enable-independent-bundle-authoring`). It adds these items:
 
 - Each side of a contribution has `baseline`, the named baseline that the
-  profile selects. The field is absent for content without named baselines.
+  profile selects. The field is absent only for a side without a named
+  baseline. Content without named baselines does not resolve (task 6.1 of
+  `enable-independent-bundle-authoring`).
 - Each side of a contribution has `effectiveParameters`, the parameters that
   the policy is rendered with. For a policy under the generic parameter
   contract, they are the profile values with the defaults of the pinned
@@ -543,6 +545,7 @@ spec:
   bundle:
     name: konstapel-privileged-containers
     digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privileged-containers
       exceptions:
@@ -633,6 +636,7 @@ spec:
   bundle:
     name: konstapel-privileged-containers
     digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privileged-containers
       parameters:

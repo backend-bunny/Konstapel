@@ -22,11 +22,13 @@ list. It also never removes a control from the list.
 > supply it ([Supporting evidence](#supporting-evidence)). Reports also apply
 > the [scope projection](#scope-projection).
 >
-> **Named baselines.** Partial. `internal/coverage` reads the named baselines
-> of format v2 content (task 4.2 of `enable-independent-bundle-authoring`,
+> **Named baselines.** Implemented. `internal/coverage` reads the named
+> baselines of format v2 content (task 4.2 of
+> `enable-independent-bundle-authoring`,
 > [Named baselines](#named-baselines)). The package of an assessment of
 > format v2 content carries a report of the selected named baseline (task
-> 4.3). No release contains this function.
+> 4.3). A reporting-only run uses the baseline of the frozen profile
+> selection of the run (task 6.1). No release contains this function.
 
 ## Inputs
 
