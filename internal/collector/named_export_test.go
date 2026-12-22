@@ -168,7 +168,11 @@ func TestNamedBaselineFramework(t *testing.T) {
 
 // Each part converts the one baseline that the contributions applied from
 // its member record; a desired member from which nothing was applied uses
-// the run's selected baseline, and never guesses one.
+// the run's selected baseline, and never guesses one. A reporting-only
+// capture (the Selected role) always uses the run's frozen selection: its
+// frozen view records no baseline (subjects with an empty one), a recorded
+// baseline must be the selected one, and without a selection nothing is
+// selected.
 func TestMemberBaseline(t *testing.T) {
 	ref := v1alpha1.BundleReference{Name: "acme-labels", Digest: "sha256:" + strings.Repeat("a", 64)}
 	other := v1alpha1.BundleReference{Name: "other", Digest: "sha256:" + strings.Repeat("b", 64)}
@@ -193,7 +197,7 @@ func TestMemberBaseline(t *testing.T) {
 		"applied, recorded": {CaptureV2{Contributions: []targeting.Contribution{contribution(ref, "")}}, applied, "", ""},
 		"applied, none":     {CaptureV2{}, applied, "", ""},
 	} {
-		got, err := memberBaseline(tc.c, rc, tc.m)
+		got, err := memberBaseline(tc.c, rc, tc.m, false)
 		switch {
 		case tc.failure != "":
 			if !errors.As(err, &failure) || failure.Reason != tc.failure {
@@ -201,6 +205,35 @@ func TestMemberBaseline(t *testing.T) {
 			}
 		case err != nil || got != tc.want:
 			t.Errorf("%s: %q %v, want %q", name, got, err, tc.want)
+		}
+	}
+
+	viewSubject := targeting.EvidenceSubject{BundleName: ref.Name, BundleDigest: ref.Digest}
+	recorded := viewSubject
+	recorded.Baseline = bundletest.V2CCM
+	otherBaseline := viewSubject
+	otherBaseline.Baseline = bundletest.V2Custom
+	for name, tc := range map[string]struct {
+		c       CaptureV2
+		rc      *RunContent
+		want    string
+		failure string
+	}{
+		"view without a baseline": {CaptureV2{Subjects: []targeting.EvidenceSubject{viewSubject}}, rc, bundletest.V2CCM, ""},
+		"nothing recorded":        {CaptureV2{}, rc, bundletest.V2CCM, ""},
+		"the selected baseline":   {CaptureV2{Subjects: []targeting.EvidenceSubject{recorded}}, rc, bundletest.V2CCM, ""},
+		"another baseline":        {CaptureV2{Subjects: []targeting.EvidenceSubject{otherBaseline}}, rc, "", ReasonContentMismatch},
+		"two baselines":           {CaptureV2{Subjects: []targeting.EvidenceSubject{recorded, otherBaseline}}, rc, "", ReasonContentIncompatible},
+		"no selection":            {CaptureV2{Subjects: []targeting.EvidenceSubject{viewSubject}}, &RunContent{Desired: &ref}, "", ""},
+	} {
+		got, err := memberBaseline(tc.c, tc.rc, desired, true)
+		switch {
+		case tc.failure != "":
+			if !errors.As(err, &failure) || failure.Reason != tc.failure {
+				t.Errorf("selected, %s: %q %v", name, got, err)
+			}
+		case err != nil || got != tc.want:
+			t.Errorf("selected, %s: %q %v, want %q", name, got, err, tc.want)
 		}
 	}
 }

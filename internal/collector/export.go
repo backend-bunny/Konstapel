@@ -509,7 +509,7 @@ func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 	}
 	var parts []*oscalPart
 	for _, m := range members {
-		baseline, err := memberBaseline(req.Capture, rc, m)
+		baseline, err := memberBaseline(req.Capture, rc, m, use.Role == ContentSelected)
 		if err != nil {
 			return nil, "", err
 		}
@@ -537,11 +537,26 @@ func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 // alone) uses the baseline that the run's profile selected with it. Each
 // part converts one baseline, so contributions of one member with
 // different baselines are refused.
-func memberBaseline(c CaptureV2, rc *RunContent, m *ContentMember) (string, error) {
+//
+// A reporting-only capture (selected: the ContentSelected role) applies
+// nothing, and its frozen view records no baseline. Its member is the
+// run's frozen selection (Resolve), so its baseline is always the one that
+// the run's profile selected with that bundle when the run started
+// (RunContent.DesiredBaseline), never a default. A baseline that the view
+// records must be that one (else ContentMismatch). Without a selection the
+// baseline stays empty, and format v2 content is then refused
+// (namedContentSet).
+func memberBaseline(c CaptureV2, rc *RunContent, m *ContentMember, selected bool) (string, error) {
 	baseline, err := recordedBaseline(c, func(name, digest string) bool { return name == m.Ref.Name && digest == m.Ref.Digest }, m.Ref.Name+"@"+m.Ref.Digest)
 	switch {
 	case err != nil:
 		return "", err
+	case selected:
+		if baseline != nil && *baseline != "" && *baseline != rc.DesiredBaseline {
+			return "", contentFailure(ReasonContentMismatch, "the reporting-only capture of %s@%s records the baseline %q, but the run's profile selected %q with it when the run started",
+				m.Ref.Name, m.Ref.Digest, *baseline, rc.DesiredBaseline)
+		}
+		return rc.DesiredBaseline, nil
 	case baseline != nil:
 		return *baseline, nil
 	}
