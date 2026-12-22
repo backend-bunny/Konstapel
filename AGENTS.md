@@ -112,6 +112,14 @@ unless the user explicitly asks to stop earlier. Report the PR URL and merge res
 - OpenSpec artifacts, `docs/research`, historical evidence files, this file, code
   comments and the generated `CHANGELOG.md` are out of scope for this rule.
 
+# Policy bundle content
+
+- Follow the permanent content-vs-controller
+  [authoring guideline](docs/policy-bundles.md#authoring-guideline) for bundle
+  content, bundle commands and controller changes. Policy logic, schemas,
+  fixtures and mappings belong to content; targeting, mode, ownership, trust
+  and evidence belong to the controller.
+
 # Agent model routing
 
 - Follow [task routing](docs/agent-task-routing.md) for OpenSpec task metadata

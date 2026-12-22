@@ -256,6 +256,34 @@ separately. Missing, stale, skipped, or errored evaluations must remain
 distinguishable from passing checks. Changes in scope must not make old evidence appear current.
 Policy deletion and replacement require an explicit ownership model.
 
+## Bundle content and the controller
+
+A policy bundle and the controller have separate responsibilities. The
+content of a bundle holds the policy logic, the parameter schemas, the
+fixtures and the OSCAL mappings. The controller holds the targeting, the
+Audit or Deny mode, the ownership of delivered policies, the trust of a
+publisher and the evidence. An administrator selects the baseline, the
+checks and the parameter values in a ComplianceProfile.
+
+These rules keep the division permanent:
+
+- A new check is content. It needs no change of Go code. A check that needs
+  controller code is not content.
+- Each check is one `ValidatingPolicy` with one validation. The controller
+  renders the parameter values as data into `variables.params`.
+- OSCAL control parameters and policy parameters stay separate. Konstapel
+  does not infer a relation between catalogs.
+- A bundle holds no mutation policy. An administrator installs a mutation
+  policy separately, and Konstapel examines the result.
+- Konstapel does not install trust automatically. An administrator
+  configures the publisher of each bundle source.
+
+The [authoring guideline](docs/policy-bundles.md#authoring-guideline) gives
+the details. The
+[walkthrough](docs/policy-bundles.md#walkthrough-a-bundle-in-your-own-repository)
+makes a bundle in an independent repository. The `bundle` commands are in
+the standalone `konstapel` program. No release contains them yet.
+
 ## Detailed contracts and remaining work
 
 The [targeting specification](openspec/specs/compliance-targeting/spec.md)
