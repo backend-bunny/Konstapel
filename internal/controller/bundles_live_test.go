@@ -45,6 +45,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -708,6 +709,57 @@ func bhBuildFrom(t *testing.T, path string) (*bundle.Archive, string) {
 		t.Fatal(err)
 	}
 	return a, def.Source.Revision
+}
+
+// liveBaseline is the one named baseline that every format v2 workload
+// bundle of this checkout declares (bundles/<name>/definition.json).
+const liveBaseline = "nist-800-53-rev5-moderate"
+
+// liveProfileBaseline is the spec.baseline that a ComplianceProfile pinning
+// a must set (targeting.SelectBaseline): liveBaseline for format v2 content,
+// which must declare exactly that baseline, and none for format v1 content,
+// which declares no named baselines and refuses a selection.
+func liveProfileBaseline(t *testing.T, a *bundle.Archive) string {
+	t.Helper()
+	var names []string
+	for _, b := range a.Descriptor.Baselines {
+		names = append(names, b.Name)
+	}
+	switch a.Descriptor.Format {
+	case bundle.FormatV2:
+		if !slices.Equal(names, []string{liveBaseline}) {
+			t.Fatalf("%s %s (format v2) declares the baselines %v, want exactly %s", a.Descriptor.Name, a.Descriptor.Version, names, liveBaseline)
+		}
+		return liveBaseline
+	case bundle.FormatV1:
+		if len(names) != 0 {
+			t.Fatalf("%s %s (format v1) declares the baselines %v", a.Descriptor.Name, a.Descriptor.Version, names)
+		}
+		return ""
+	}
+	t.Fatalf("%s %s has the unknown format %q", a.Descriptor.Name, a.Descriptor.Version, a.Descriptor.Format)
+	return ""
+}
+
+// liveFrozenBaseline checks that every contribution of the binding with
+// bindingUID that capture freezes records the selected baseline want (none
+// for format v1 content); it returns a mismatch or "". It also fails when
+// the capture has no contribution of the binding.
+func liveFrozenBaseline(contributions []targeting.Contribution, bindingUID, want string) string {
+	n := 0
+	for _, c := range contributions {
+		if string(c.Binding.UID) != bindingUID {
+			continue
+		}
+		n++
+		if c.Baseline != want {
+			return fmt.Sprintf("the %s contribution (revision %s) records baseline %q, want %q", c.Policy, c.Revision, c.Baseline, want)
+		}
+	}
+	if n == 0 {
+		return "the capture freezes no contribution of binding " + bindingUID
+	}
+	return ""
 }
 
 // bhSource is the publisher rule for the hardening bundle at repository: the

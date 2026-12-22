@@ -43,10 +43,12 @@ import (
 // only payload 4 records:
 //
 //   - contributions[].parameters: the frozen parameters of each delivered
-//     contribution. Under the generic parameter contract they are the
-//     canonical effective parameters (profile values with the defaults of
-//     the pinned schema); for content with typed parameters they are the
-//     canonical typed parameters.
+//     contribution: the canonical effective parameters under the generic
+//     parameter contract (profile values with the defaults of the pinned
+//     schema). The typed RegistryAuthorities parameters that unreleased
+//     builds also recorded here are removed (task 6.1); no release wrote
+//     them, and the error messages below keep the historical wording
+//     "typed parameters" for any recorded parameters.
 //   - contributions[].baseline and subjects[].baseline: the named baseline
 //     of each contribution and of each of its subjects (targeting contract
 //     2). The bundle digest pins what the name identifies: its profile,

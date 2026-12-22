@@ -56,13 +56,10 @@ var (
 )
 
 // officialDefinition is the definition of the latest released version of
-// name. The hardening bundle's next version (0.2.0, the split revision) is
-// not released; its released 0.1.0 definition is kept beside it.
+// name: both bundles' released 0.1.0 definitions are kept beside their next
+// (format v2, not released) definition.json.
 func officialDefinition(name string) string {
-	if name == hardening {
-		return filepath.Join("bundles", name, "released", "0.1.0.json")
-	}
-	return filepath.Join("bundles", name, "definition.json")
+	return filepath.Join("bundles", name, "released", "0.1.0.json")
 }
 
 // official builds the released definition of name from this repository, as

@@ -63,7 +63,7 @@ func ctr(name, image string) map[string]any { return map[string]any{"name": name
 
 type rendered struct {
 	binding, check string
-	allowed        []string // canonical allowlist of a registry check
+	allowed        []string // the allowlist a registry check evaluates (allowedInCEL)
 	obj            map[string]any
 }
 
@@ -87,7 +87,7 @@ func renderedPolicies(t *testing.T) []rendered {
 					if err := yaml.Unmarshal(pol.Parameters.Raw, &entries); err != nil {
 						t.Fatal(err)
 					}
-					r.allowed = canonical(t, entries.AllowedRegistries)
+					r.allowed = allowedInCEL(entries.AllowedRegistries)
 				}
 			}
 			out = append(out, r)
@@ -103,9 +103,11 @@ func renderedPolicies(t *testing.T) []rendered {
 func (r rendered) name() string { return r.obj["metadata"].(map[string]any)["name"].(string) }
 
 // --- Go models: the expected outcome of each check on a Pod spec, from the
-// hand-written image table, independent of the CEL. Explicit Windows is
-// outside the Linux scope and raw-passes every check; an omitted OS gets the
-// Linux rules.
+// hand-written image table, independent of the CEL. The checks have no
+// operating-system guard (task 6.1 of enable-independent-bundle-authoring):
+// a Windows, Linux or unset spec.os gets the same rules, because an image
+// reference does not depend on the operating system. These are manifest
+// tests; they do not validate a Windows node at runtime.
 
 func imagesOf(spec map[string]any) []string {
 	var out []string
@@ -135,9 +137,6 @@ type model struct {
 }
 
 func (m model) passes(spec map[string]any) bool {
-	if os, _ := spec["os"].(map[string]any); os != nil && os["name"] == "windows" {
-		return true
-	}
 	for _, image := range imagesOf(spec) {
 		c := imageByReference(image)
 		switch m.check {
@@ -161,7 +160,7 @@ func (m model) passes(spec map[string]any) bool {
 type subject struct {
 	name, form, namespace string
 	spec                  map[string]any // the Pod spec, before wrapping
-	fails                 []string       // the checks the case is built to fail on Linux
+	fails                 []string       // the checks the case is built to fail, on every OS
 }
 
 type suite struct {
@@ -283,7 +282,8 @@ var (
 // formsSuite: every workload form with an omitted, Linux and Windows OS, the
 // outcomes of design decision 2 (both pass, each check failing alone, both
 // fail, and both failing on different containers) and each applicable
-// container class.
+// container class. Windows Pod manifests pass and fail exactly as the
+// others do.
 func formsSuite(rs []rendered) suite {
 	models, paths := renderedModels(rs, "images")
 	s := suite{dir: "forms", title: "Workload forms x OS x container class x outcome combinations of the two image-source checks of one binding.", models: models, policies: paths}
@@ -384,7 +384,7 @@ func TestCLIFixtures(t *testing.T) {
 
 // The models agree with what each case is built to break, every subject has
 // exactly one expected result for every policy (no sibling is left out of
-// the inventory), and explicit Windows never fails.
+// the inventory), and a Windows manifest fails exactly as a Linux one.
 func TestFixtureExpectations(t *testing.T) {
 	rs, ss := suites(t)
 	if len(rs) != 4 {
@@ -410,9 +410,6 @@ func TestFixtureExpectations(t *testing.T) {
 				slices.Sort(failed)
 				want := slices.Clone(sub.fails)
 				slices.Sort(want)
-				if strings.HasSuffix(sub.name, "-os-windows") {
-					want = nil
-				}
 				if !slices.Equal(failed, want) {
 					t.Errorf("%s: model fails %v, case is built to fail %v", sub.name, failed, want)
 				}
@@ -437,13 +434,23 @@ func TestFixtureExpectations(t *testing.T) {
 		})
 	}
 	// Coverage of the forms suite: each check is the sole failure on every
-	// form, OS other than Windows and container class.
+	// form, OS (unset, Linux and Windows) and container class, and Windows
+	// manifests have passing and failing cases for both checks.
 	sole := map[string]int{}
+	windows := map[string]int{}
 	_, ss = suites(t)
 	classes := 0
 	for _, sub := range ss[1].subjects {
-		if len(sub.fails) == 1 && !strings.HasSuffix(sub.name, "-os-windows") {
+		if len(sub.fails) == 1 {
 			sole[sub.fails[0]]++
+		}
+		if strings.HasSuffix(sub.name, "-os-windows") {
+			if len(sub.fails) == 0 {
+				windows["pass"]++
+			}
+			for _, c := range sub.fails {
+				windows[c]++
+			}
 		}
 	}
 	for _, f := range forms {
@@ -451,11 +458,17 @@ func TestFixtureExpectations(t *testing.T) {
 		if f.kind == "Pod" {
 			n = 3
 		}
-		classes += 2 * n // unset and linux
+		classes += 3 * n // unset, linux and windows
 	}
 	for _, c := range checks {
 		if sole[c] != classes {
 			t.Errorf("%s is the sole failure on %d subjects, want %d", c, sole[c], classes)
 		}
+		if windows[c] == 0 {
+			t.Errorf("no Windows manifest fails %s", c)
+		}
+	}
+	if windows["pass"] == 0 {
+		t.Error("no Windows manifest passes both checks")
 	}
 }

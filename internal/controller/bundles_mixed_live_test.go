@@ -9,7 +9,9 @@ package controller
 // checkout, signed with one per-run in-memory key and served from one
 // disposable TLS registry through the production verifier. A profile pins
 // one bundle, so each bundle has its own profile that selects all of its
-// checks (the registry check with a typed allowlist); each profile is bound
+// checks (the registry check with an allowlist under the generic parameter
+// contract) and the bundle's one named baseline (all three are format v2);
+// each profile is bound
 // in Deny to mx-deny and in Audit, with assessments, to mx-audit. mx-free is
 // selected by no binding.
 //
@@ -83,7 +85,25 @@ type mxBundle struct {
 	failing string
 
 	digest, konstapel string
-	checks            []string
+	// baseline is the spec.baseline that the bundle's profile selects
+	// (liveProfileBaseline).
+	baseline string
+	checks   []string
+}
+
+// mxProfile is the ComplianceProfile name for bundle b: it pins b's digest,
+// selects b's baseline and every check, the registry check with imgParameters.
+func mxProfile(name string, b *mxBundle) *v1alpha1.ComplianceProfile {
+	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name},
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: b.name, Digest: b.digest}, Baseline: b.baseline}}
+	for _, c := range b.checks {
+		pp := v1alpha1.ProfilePolicy{Name: c}
+		if c == imgRegistry {
+			pp.Parameters = &apiextensionsv1.JSON{Raw: []byte(imgParameters)}
+		}
+		p.Spec.Policies = append(p.Spec.Policies, pp)
+	}
+	return p
 }
 
 func mxBundles() []*mxBundle {
@@ -170,7 +190,7 @@ func mxPublish(t *testing.T, l *live, s *baScenario, ns string, bundles []*mxBun
 		if a.Descriptor.Name != b.name {
 			t.Fatalf("%s builds %s", b.definition, a.Descriptor.Name)
 		}
-		b.digest, b.konstapel = a.ManifestDigest, a.Descriptor.Compatibility.Konstapel
+		b.digest, b.konstapel, b.baseline = a.ManifestDigest, a.Descriptor.Compatibility.Konstapel, liveProfileBaseline(t, a)
 		b.checks = nil
 		for _, p := range a.Descriptor.Policies {
 			if len(p.Checks) != 1 || p.Checks[0].RuleID != p.Name {
@@ -190,7 +210,7 @@ func mxPublish(t *testing.T, l *live, s *baScenario, ns string, bundles []*mxBun
 		bhPush(t, l, reg, src, res)
 		srcs = append(srcs, src)
 		l.record("published", map[string]any{"bundle": b.name, "version": a.Descriptor.Version, "digest": b.digest,
-			"contentDigest": a.Descriptor.ContentDigest(), "sourceRevision": revision, "checks": b.checks, "konstapel": b.konstapel})
+			"contentDigest": a.Descriptor.ContentDigest(), "sourceRevision": revision, "checks": b.checks, "konstapel": b.konstapel, "baseline": b.baseline})
 	}
 	// Check names are unique across the three bundles, so a denial or an
 	// observation names its bundle without doubt.
@@ -297,15 +317,7 @@ func TestLiveBundlesMixedBindings(t *testing.T) {
 	stop := l.startBundleManagerAt(sources, t.TempDir(), version)
 	t.Cleanup(func() { s.teardown(); stop() })
 	for _, b := range bundles {
-		p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "mx-" + b.key},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: b.name, Digest: b.digest}}}
-		for _, c := range b.checks {
-			pp := v1alpha1.ProfilePolicy{Name: c}
-			if c == imgRegistry {
-				pp.Parameters = &apiextensionsv1.JSON{Raw: []byte(imgParameters)}
-			}
-			p.Spec.Policies = append(p.Spec.Policies, pp)
-		}
+		p := mxProfile("mx-"+b.key, b)
 		if err := l.c.Create(l.ctx, p); err != nil {
 			t.Fatal(err)
 		}
@@ -501,6 +513,9 @@ func mxCheckRun(t *testing.T, l *live, pub *s3store.Publisher, run *v1alpha1.Ass
 		t.Fatalf("%s package records no frozen evaluation inputs: %v", binding, err)
 	}
 	capture := frozen.Capture
+	if got := liveFrozenBaseline(capture.Contributions, string(l.binding(binding).UID), b.baseline); got != "" {
+		t.Errorf("%s frozen contributions: %s", binding, got)
+	}
 	var evaluation collector.Evaluation
 	if err := assessment.Read(filepath.Join(dir, collector.EvaluationFile), &evaluation); err != nil {
 		t.Fatal(err)

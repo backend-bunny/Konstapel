@@ -223,7 +223,7 @@ func TestLiveBundlesHardeningSplitMatrix(t *testing.T) {
 
 	stop := l.startBundleManagerAt(ns, t.TempDir(), a.Descriptor.Compatibility.Konstapel)
 	t.Cleanup(func() { s.teardown(); stop() })
-	s.hmProfile("sm-split", bhBundle, bundleDigest, checks)
+	s.hmProfile("sm-split", bhBundle, bundleDigest, liveProfileBaseline(t, a), checks)
 	s.hmBind("sm-deny", "sm-deny", "sm-split", v1alpha1.ModeDeny)
 	ab := bindingObj("sm-audit", "sm-split", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "sm-audit"})
 	ab.SetUID("")

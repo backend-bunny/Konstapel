@@ -72,6 +72,10 @@ import (
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	// Format v2 content declares named baselines; bundle.ValidateContent
+	// verifies them only when the verifier is linked (it fails closed
+	// otherwise).
+	_ "github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/mirror"
 	"github.com/backend-bunny/Konstapel/internal/bundle/publish"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"

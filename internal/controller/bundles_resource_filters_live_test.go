@@ -53,7 +53,6 @@ import (
 	"golang.org/x/mod/semver"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -174,15 +173,7 @@ func TestLiveBundlesKyvernoResourceFilters(t *testing.T) {
 	stop := l.startBundleManagerAt(sources, t.TempDir(), version)
 	t.Cleanup(func() { s.teardown(); stop() })
 	for _, b := range bundles {
-		p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rf-" + b.key},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: b.name, Digest: b.digest}}}
-		for _, c := range b.checks {
-			pp := v1alpha1.ProfilePolicy{Name: c}
-			if c == imgRegistry {
-				pp.Parameters = &apiextensionsv1.JSON{Raw: []byte(imgParameters)}
-			}
-			p.Spec.Policies = append(p.Spec.Policies, pp)
-		}
+		p := mxProfile("rf-"+b.key, b)
 		if err := l.c.Create(l.ctx, p); err != nil {
 			t.Fatal(err)
 		}

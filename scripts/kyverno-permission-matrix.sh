@@ -85,11 +85,13 @@ for mode in Audit Deny; do
       | .spec.validationActions = [$mode]
       | .spec.evaluation.background.enabled = true
       | .spec.matchConstraints.namespaceSelector = {matchLabels: {"kubernetes.io/metadata.name": $ns}}
-      # A typed allowedRegistries parameter is rendered as Konstapel renders it:
-      # a CEL list of string literals. The probe allows the registry of its own
-      # workload image, so the registry check is not a factor in the outcomes.
-      | if (.metadata.annotations["compliance.erenius.io/parameter-types"] // "" | contains("allowedRegistries"))
-        then .spec.variables |= map(if .name == "allowedRegistries" then .expression = "[\"index.docker.io\"]" else . end)
+      # The reserved params variable (parameter contract
+      # konstapel.policy.parameters/v1) is rendered as Konstapel renders it:
+      # the CEL literal of the effective parameters (parameters.Literal). The
+      # probe allows the registry of its own workload image, so the registry
+      # check is not a factor in the outcomes.
+      | if ((.spec.variables // []) | any(.name == "params"))
+        then .spec.variables |= map(if .name == "params" then .expression = "{\"allowedRegistries\": dyn([\"index.docker.io\"])}" else . end)
         else . end' > "$out/policy.json"
     names+=("$(jq -r .metadata.name "$out/policy.json")")
     "${k[@]}" apply -f "$out/policy.json" > /dev/null

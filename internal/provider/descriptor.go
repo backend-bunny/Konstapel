@@ -128,7 +128,7 @@ const (
 	ParametersNone ParameterSource = "None"
 	// ParametersFromContent: verified bundle content declares the contract
 	// per check (a parameter schema), and delivery decides whether it renders
-	// parameters (targeting.BundlePolicy.Parameters). This is the existing
+	// parameters (targeting.BundlePolicy.GenericParameters). This is the existing
 	// Kyverno behavior.
 	ParametersFromContent ParameterSource = "Content"
 	// ParametersFromDescriptor: the descriptor's Schema is the contract for

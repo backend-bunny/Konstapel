@@ -89,7 +89,7 @@ func TestOfficialMatchesLocalContent(t *testing.T) {
 	if !o.ParametersValidated || o.ParameterSchema != nil || l.ParametersValidated || l.ParameterSchema != nil {
 		t.Fatalf("parameter contract: oci %v/%v, local %v/%v", o.ParametersValidated, o.ParameterSchema, l.ParametersValidated, l.ParameterSchema)
 	}
-	if oc.Bundle.Policies[0].Parameters {
+	if oc.Bundle.Policies[0].GenericParameters {
 		t.Fatal("OCI content claims to render parameters")
 	}
 }
@@ -538,15 +538,17 @@ func TestCompatibilityRevision(t *testing.T) {
 }
 
 // The repository's bundle definitions against controller releases. The
-// hardening bundle requires 0.2.0, the first release that consumes OCI
-// bundles; the released privileged bundle declares 0.1.0 and keeps resolving
-// on every controller that can consume bundles (docs/policy-bundles.md,
-// "Second bundle").
+// released hardening bundle 0.1.0 requires 0.2.0, the first release that
+// consumes OCI bundles; the released privileged bundle 0.1.0 declares 0.1.0
+// and keeps resolving on every controller that can consume bundles
+// (docs/policy-bundles.md, "Second bundle"). Every next definition is format
+// v2 (named baseline, parameter contract) and requires 0.7.0, the first
+// release that reads that format (enable-independent-bundle-authoring 6.1).
 func TestRepositoryBundleMinimums(t *testing.T) {
 	t.Parallel()
-	descriptor := func(name string) *bundle.Descriptor {
+	descriptor := func(path string) *bundle.Descriptor {
 		t.Helper()
-		raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles", name, "definition.json"))
+		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(path)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -561,26 +563,49 @@ func TestRepositoryBundleMinimums(t *testing.T) {
 		}
 		return a.Descriptor
 	}
-	privileged, hardening := descriptor("konstapel-privileged-containers"), descriptor("konstapel-linux-hardening")
+	released := []*bundle.Descriptor{
+		descriptor("bundles/konstapel-privileged-containers/released/0.1.0.json"),
+		descriptor("bundles/konstapel-linux-hardening/released/0.1.0.json"),
+	}
+	privileged, hardening := released[0], released[1]
+	var next []*bundle.Descriptor
+	for _, name := range []string{"konstapel-privileged-containers", "konstapel-linux-hardening", "konstapel-host-isolation", "konstapel-image-sources"} {
+		d := descriptor("bundles/" + name + "/definition.json")
+		if d.Format != bundle.FormatV2 {
+			t.Fatalf("%s definition.json is format %q, want %q", name, d.Format, bundle.FormatV2)
+		}
+		next = append(next, d)
+	}
 	for _, c := range []struct {
-		controller         string
-		privileged, harden string // "" compatible, else a substring of the single reason
+		controller               string
+		privileged, harden, next string // "" compatible, else a substring of the single reason
 	}{
-		{"0.1.0", "", "requires Konstapel 0.2.0 or later; this controller is 0.1.0"},
-		{"0.2.0-rc.1", "", "requires Konstapel 0.2.0 or later; this controller is 0.2.0-rc.1"},
-		{"0.2.0", "", ""},
-		{"0.2.1+abc", "", ""},
+		{"0.1.0", "", "requires Konstapel 0.2.0 or later; this controller is 0.1.0", "requires Konstapel 0.7.0 or later; this controller is 0.1.0"},
+		{"0.2.0-rc.1", "", "requires Konstapel 0.2.0 or later; this controller is 0.2.0-rc.1", "requires Konstapel 0.7.0 or later"},
+		{"0.2.0", "", "", "requires Konstapel 0.7.0 or later; this controller is 0.2.0"},
+		{"0.2.1+abc", "", "", "requires Konstapel 0.7.0 or later"},
+		{"0.6.0", "", "", "requires Konstapel 0.7.0 or later; this controller is 0.6.0"},
+		{"0.7.0-rc.1", "", "", "requires Konstapel 0.7.0 or later; this controller is 0.7.0-rc.1"},
+		{"0.7.0", "", "", ""},
+		{"0.8.0", "", "", ""},
 	} {
-		for _, b := range []struct {
+		cases := []struct {
 			d    *bundle.Descriptor
 			want string
-		}{{privileged, c.privileged}, {hardening, c.harden}} {
+		}{{privileged, c.privileged}, {hardening, c.harden}}
+		for _, d := range next {
+			cases = append(cases, struct {
+				d    *bundle.Descriptor
+				want string
+			}{d, c.next})
+		}
+		for _, b := range cases {
 			v := Compatibility{Controller: c.controller}.Check(b.d)
 			switch {
 			case b.want == "" && (!v.Compatible || len(v.Reasons) != 0):
-				t.Errorf("%s on controller %s: %+v, want compatible", b.d.Name, c.controller, v)
+				t.Errorf("%s %s on controller %s: %+v, want compatible", b.d.Name, b.d.Version, c.controller, v)
 			case b.want != "" && (v.Compatible || len(v.Reasons) != 1 || !strings.Contains(v.Reasons[0], b.want)):
-				t.Errorf("%s on controller %s: %+v, want one reason containing %q", b.d.Name, c.controller, v, b.want)
+				t.Errorf("%s %s on controller %s: %+v, want one reason containing %q", b.d.Name, b.d.Version, c.controller, v, b.want)
 			}
 		}
 	}

@@ -366,7 +366,7 @@ func TestSameDigestUnderAnotherNameResolvesIndependently(t *testing.T) {
 	t.Run("each available name resolves against its own content", func(t *testing.T) {
 		other := testBundle()
 		other.Name = "org-bundle"
-		other.Policies = []BundlePolicy{{Name: "p1", Scope: ScopeNamespaced, Parameters: true}}
+		other.Policies = []BundlePolicy{{Name: "p1", Scope: ScopeNamespaced, Kind: ValidatingPolicyKind}}
 		in := in
 		in.Bundles = []Bundle{testBundle(), other}
 		r := resolveStable(t, in)

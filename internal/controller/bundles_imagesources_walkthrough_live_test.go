@@ -31,9 +31,10 @@ package controller
 //     checks, sent again and again, is denied by both checks every time.
 //   - Revision isolation: after the rollback the packages of the first,
 //     approved and rolled-back runs are read from the store. Each validates
-//     and re-renders from its packaged content, freezes its own canonical
-//     allowlist and its own revisions, and the first run's package is
-//     unchanged by the later edits.
+//     and re-renders from its packaged content, freezes its own effective
+//     allowlist (in the page's order), the selected baseline and its own
+//     revisions, and the first run's package is unchanged by the later
+//     edits.
 
 import (
 	"bytes"
@@ -69,9 +70,10 @@ const (
 	iwPin     = "@sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 	// iwRunLabel labels the page's manual runs.
 	iwRunLabel = "walkthrough.konstapel.dev/run"
-	// The canonical allowlists the page writes.
+	// The effective allowlists that the page writes, as the engine policies
+	// record them: in the order of the profile, not sorted.
 	iwFirst    = `{"allowedRegistries":["registry.example"]}`
-	iwApproved = `{"allowedRegistries":["mirror.example","registry.example"]}`
+	iwApproved = `{"allowedRegistries":["registry.example","mirror.example"]}`
 )
 
 // iwPod is a Pod with image in the team namespace, as the page's pod helper
@@ -136,9 +138,11 @@ func (l *live) iwRun(bindingUID, step string) *v1alpha1.AssessmentRun {
 	return out
 }
 
-// iwPackage reads, validates and verifies the published package of run, and
-// returns the registry and digest contributions that its capture freezes.
-func (l *live) iwPackage(pub *s3store.Publisher, run *v1alpha1.AssessmentRun) map[string]targeting.Contribution {
+// iwPackage reads, validates and verifies the published package of run,
+// checks that every contribution of the walkthrough binding that its capture
+// freezes records baseline, and returns the registry and digest
+// contributions.
+func (l *live) iwPackage(pub *s3store.Publisher, run *v1alpha1.AssessmentRun, baseline string) map[string]targeting.Contribution {
 	l.t.Helper()
 	rc, _, err := pub.Open(l.ctx, publication.RunRef{ClusterID: run.Status.Scope.ClusterID, BindingUID: run.Status.Binding.UID, RunUID: string(run.UID)})
 	if err != nil {
@@ -176,6 +180,9 @@ func (l *live) iwPackage(pub *s3store.Publisher, run *v1alpha1.AssessmentRun) ma
 		}
 		if _, dup := out[c.Policy]; dup {
 			l.t.Fatalf("the package of %s freezes two %s contributions", run.Name, c.Policy)
+		}
+		if c.Baseline != baseline {
+			l.t.Errorf("the package of %s freezes the %s contribution with baseline %q, want %q", run.Name, c.Policy, c.Baseline, baseline)
 		}
 		out[c.Policy] = c
 	}
@@ -315,8 +322,8 @@ func TestLiveBundlesImageSourcesWalkthrough(t *testing.T) {
 	t.Cleanup(func() { ConfigureAssessments(AssessmentRuntime{}) })
 
 	img := imgPublish(t, l, s, "konstapel-bundles-images-walk")
-	if img.konstapel != "0.7.0" {
-		t.Fatalf("the bundle declares the minimum controller %s, want 0.7.0", img.konstapel)
+	if img.konstapel != "0.7.0" || img.baseline != liveBaseline {
+		t.Fatalf("the bundle declares the minimum controller %s and the profile baseline %q, want 0.7.0 and %s (the page's)", img.konstapel, img.baseline, liveBaseline)
 	}
 	stop := l.startBundleManagerAt(img.namespace, t.TempDir(), img.konstapel)
 	// The page's own resources: its cleanup block removes them; on a
@@ -443,7 +450,7 @@ func TestLiveBundlesImageSourcesWalkthrough(t *testing.T) {
 		pols         map[string]iwPolicy
 	}{{"first", iwFirst, first}, {"approved", iwApproved, approved}, {"rolled-back", iwFirst, rolled}} {
 		r := l.iwRun(string(b.UID), want.step)
-		got := l.iwPackage(pub, r)
+		got := l.iwPackage(pub, r, img.baseline)
 		revs := map[string]string{}
 		for _, check := range imgChecks {
 			c, ok := got[check]

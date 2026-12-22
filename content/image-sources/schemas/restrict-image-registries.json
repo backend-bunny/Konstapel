@@ -1,20 +1,24 @@
 {
-  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "restrict-image-registries parameters",
+  "description": "Parameters of the check restrict-image-registries (parameter contract konstapel.policy.parameters/v1).",
+  "type": "object",
   "properties": {
     "allowedRegistries": {
-      "items": {
-        "maxLength": 259,
-        "minLength": 1,
-        "pattern": "^(?:localhost|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*:(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}))$",
-        "type": "string"
-      },
-      "maxItems": 64,
+      "description": "The registries that an image may come from. Each entry is a registry authority: a lowercase DNS host name with at least one dot, localhost, or a host name with a port from 1 to 65535. The check compares the registry that the image reference parser reports with each entry exactly, including the port. The entry docker.io allows index.docker.io, the registry of Docker Hub images. URLs, paths, wildcards, IPv6 addresses and uppercase letters are not valid.",
+      "type": "array",
       "minItems": 1,
-      "type": "array"
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 259,
+        "pattern": "^(?:localhost|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*:(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}))$"
+      }
     }
   },
   "required": [
     "allowedRegistries"
   ],
-  "type": "object"
+  "additionalProperties": false
 }

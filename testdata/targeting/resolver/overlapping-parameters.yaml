@@ -8,7 +8,15 @@ input:
       policies:
         - {name: disallow-privileged-containers, scope: Namespaced}
         - {name: require-run-as-non-root, scope: Namespaced}
-        - {name: restrict-capabilities, scope: Namespaced, parameters: true}
+        - name: restrict-capabilities
+          scope: Namespaced
+          genericParameters: true
+          parameterContract: konstapel.policy.parameters/v1
+          parameterSchema:
+            type: object
+            additionalProperties: false
+            properties:
+              allowedCapabilities: {type: array, items: {type: string}}
         - {name: restrict-cluster-role-bindings, scope: Cluster}
   profiles:
     - metadata: {name: lenient, uid: p-lenient, generation: 3}

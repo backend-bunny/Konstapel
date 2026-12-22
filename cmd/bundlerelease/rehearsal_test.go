@@ -38,6 +38,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/bundle/publish"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
@@ -55,6 +56,8 @@ const (
 	rhPublishedCommit = "c8a4ec89df236ed3c50f1abcc7fc794f8fd3d5bc"
 	rhPublishedTime   = "2026-11-13T18:49:47+01:00"
 	rhUser, rhPass    = "rehearsal", "rehearsal-write-only"
+	// rhBaseline is the named baseline of the format v2 0.2.0.
+	rhBaseline = "nist-800-53-rev5-moderate"
 )
 
 func TestReleaseRehearsalLinuxHardening(t *testing.T) {
@@ -186,8 +189,9 @@ func TestReleaseRehearsalLinuxHardening(t *testing.T) {
 	// from the registry (expand-workload-policy-bundles task 1.3): every
 	// copied file is its source at the release commit, the licenses,
 	// provenance, upstream record, identity mapping and both component
-	// definitions ship, the declared minimum controller is judged as
-	// documented, every delivered policy is one single-validation
+	// definitions ship (format v2, under content/oscal/), the named baseline
+	// verifies, the declared minimum controller is judged as documented,
+	// every delivered policy is one single-validation
 	// ValidatingPolicy without parameters, a PolicyException ships only as a
 	// CLI test input, and the release commit carries the keyless official
 	// rule the real workflow signs for.
@@ -226,11 +230,13 @@ func TestReleaseRehearsalLinuxHardening(t *testing.T) {
 			"LICENSE": bundle.RoleLicense, "NOTICE": bundle.RoleLicense,
 			"content/upstream/kyverno/LICENSE": bundle.RoleLicense, "content/upstream/nist/LICENSE.md": bundle.RoleLicense,
 			"licenses/kyverno-LICENSE": bundle.RoleLicense, "licenses/nist-LICENSE.md": bundle.RoleLicense,
-			"content/provenance.json":                                 bundle.RoleProvenance,
-			"content/component-definition.json":                       bundle.RoleComponentDefinition,
-			"content/linux-hardening/split/component-definition.json": bundle.RoleComponentDefinition,
-			"content/linux-hardening/split/variants.json":             bundle.RoleUpstream,
-			"content/linux-hardening/sources.json":                    bundle.RoleUpstream,
+			"content/provenance.json": bundle.RoleProvenance,
+			// Format v2: the OSCAL documents are under content/oscal/, and the
+			// privileged mapping is the copy without Framework_Short_Name.
+			"content/oscal/privileged-containers/component-definition.json": bundle.RoleComponentDefinition,
+			"content/oscal/linux-hardening/split/component-definition.json": bundle.RoleComponentDefinition,
+			"content/linux-hardening/split/variants.json":                   bundle.RoleUpstream,
+			"content/linux-hardening/sources.json":                          bundle.RoleUpstream,
 		} {
 			if roles[p] != role {
 				t.Errorf("%s is missing or has role %q, want %q", p, roles[p], role)
@@ -261,11 +267,13 @@ func TestReleaseRehearsalLinuxHardening(t *testing.T) {
 			}
 		}
 		// Compatibility as docs/policy-bundles.md "Minimum controller
-		// release" states it.
-		if d.Compatibility.Provider != content.DefaultProvider || d.Compatibility.Konstapel != "0.2.0" || !slices.Equal(d.Scope.OS, []string{"linux"}) {
+		// release" states it: 0.2.0 is format v2 content (named baseline,
+		// enable-independent-bundle-authoring 6.1), which 0.7.0 is the
+		// first release to read.
+		if d.Compatibility.Provider != content.DefaultProvider || d.Compatibility.Konstapel != "0.7.0" || !slices.Equal(d.Scope.OS, []string{"linux"}) {
 			t.Errorf("compatibility %+v scope %+v", d.Compatibility, d.Scope)
 		}
-		for v, want := range map[string]bool{"0.1.0": false, "0.2.0-rc.1": false, "0.2.0": true, "0.6.0": true} {
+		for v, want := range map[string]bool{"0.1.0": false, "0.2.0-rc.1": false, "0.2.0": false, "0.6.0": false, "0.7.0-rc.1": false, "0.7.0": true, "0.8.0": true} {
 			if got := (content.Compatibility{Controller: v}).Check(d); got.Compatible != want {
 				t.Errorf("controller %s: %+v, want compatible=%v", v, got, want)
 			}
@@ -292,6 +300,18 @@ func TestReleaseRehearsalLinuxHardening(t *testing.T) {
 			if bytes.Contains(f.Data, []byte("kind: PolicyException")) && roles[p] != bundle.RoleTest {
 				t.Errorf("%s (role %q) holds a PolicyException outside the test fixtures", p, roles[p])
 			}
+		}
+		// The named baseline verifies against its build-resolved catalog
+		// and maps every check; the content declares no parameter contract.
+		if d.Format != bundle.FormatV2 || len(d.Baselines) != 1 || d.Baselines[0].Name != rhBaseline || d.ParameterContract != "" {
+			t.Fatalf("format %s, baselines %+v, parameter contract %q", d.Format, d.Baselines, d.ParameterContract)
+		}
+		verified, err := baselinecheck.Verify(d, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(verified) != 1 || verified[0].Name != rhBaseline || !slices.Equal(verified[0].Policies, v020.checks) {
+			t.Errorf("verified baselines %+v, want %s mapping %v", verified, rhBaseline, v020.checks)
 		}
 		var official struct {
 			Sources []struct {

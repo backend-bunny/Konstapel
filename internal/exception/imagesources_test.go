@@ -5,8 +5,9 @@ package exception
 // and docs/integration/targeting-api.md, "Revisions and replay").
 //
 // The digest fixture is konstapel-image-sources built from this checkout
-// (definition.json), served only under its exact name and digest, with the
-// typed parameter of the registry check as content declares it. The
+// (definition.json), served only under its exact name and digest, with its
+// named baseline and the parameter schema of the registry check as content
+// declares them. The
 // acceptance rules are the owner's lifecycle fixtures
 // (testdata/exceptions/lifecycle-matrix.yaml): new-revision-needs-renewal,
 // forbidden-overlap-blocks, lifetime-limits, unresolved-mapping-blocks and
@@ -40,6 +41,8 @@ const (
 	isBundle   = "konstapel-image-sources"
 	isRegistry = "restrict-image-registries"
 	isDigest   = "require-image-digest"
+	// isBaseline is the named baseline of the official content.
+	isBaseline = "nist-800-53-rev5-moderate"
 )
 
 // isContent builds the bundle and returns its pin and content.
@@ -60,6 +63,16 @@ func isContent(t *testing.T) (v1alpha1.BundleReference, shSource) {
 	}
 	ref := v1alpha1.BundleReference{Name: isBundle, Digest: a.ManifestDigest}
 	c := &targeting.Content{Bundle: targeting.Bundle{Name: isBundle, Digest: a.ManifestDigest}}
+	// The official baseline maps both checks (baselinecheck verifies it in
+	// internal/bundle, TestOfficialDefinitionsAreFormatV2).
+	var all []string
+	for _, p := range a.Descriptor.Policies {
+		all = append(all, p.Name)
+	}
+	slices.Sort(all)
+	for _, b := range a.Descriptor.Baselines {
+		c.Bundle.Baselines = append(c.Bundle.Baselines, targeting.BundleBaseline{Name: b.Name, Policies: all})
+	}
 	for _, p := range a.Descriptor.Policies {
 		src, err := os.ReadFile("../../" + p.Path)
 		if err != nil {
@@ -73,15 +86,20 @@ func isContent(t *testing.T) (v1alpha1.BundleReference, shSource) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		typed, err := targeting.PolicyParameterTypes(m)
-		if err != nil {
-			t.Fatal(err)
+		bp := targeting.BundlePolicy{Name: p.Name, Scope: scope}
+		if p.ParameterSchema != "" {
+			schema, err := os.ReadFile("../../" + p.ParameterSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bp.GenericParameters, bp.ParameterContract, bp.ParameterSchema = true, a.Descriptor.ParameterContract, schema
 		}
-		c.Bundle.Policies = append(c.Bundle.Policies, targeting.BundlePolicy{Name: p.Name, Scope: scope, Parameters: len(typed) > 0, ParameterTypes: typed})
+		c.Bundle.Policies = append(c.Bundle.Policies, bp)
 	}
 	if !slices.EqualFunc(c.Bundle.Policies, []string{isRegistry, isDigest}, func(p targeting.BundlePolicy, n string) bool { return p.Name == n }) ||
-		!c.Bundle.Policies[0].Parameters || c.Bundle.Policies[1].Parameters {
-		t.Fatalf("content policies %+v", c.Bundle.Policies)
+		!c.Bundle.Policies[0].GenericParameters || c.Bundle.Policies[1].GenericParameters ||
+		len(c.Bundle.Baselines) != 1 || c.Bundle.Baselines[0].Name != isBaseline {
+		t.Fatalf("content policies %+v, baselines %+v", c.Bundle.Policies, c.Bundle.Baselines)
 	}
 	return ref, shSource{ref: c}
 }
@@ -93,7 +111,7 @@ func isAllowlist(entries string) *apiextensionsv1.JSON {
 // isProfile selects both checks; exceptions sets each check's settings.
 func isProfile(name string, pin v1alpha1.BundleReference, generation int64, allowlist string, exceptions func(string) v1alpha1.ExceptionSettings) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("p-" + name), Generation: generation}}
-	p.Spec.Bundle = pin
+	p.Spec.Bundle, p.Spec.Baseline = pin, isBaseline
 	p.Spec.Policies = []v1alpha1.ProfilePolicy{
 		{Name: isRegistry, Parameters: isAllowlist(allowlist), Exceptions: exceptions(isRegistry)},
 		{Name: isDigest, Exceptions: exceptions(isDigest)},

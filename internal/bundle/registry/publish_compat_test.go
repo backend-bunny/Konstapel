@@ -51,7 +51,7 @@ func tlsConfig(pool *x509.CertPool) *tls.Config { return &tls.Config{RootCAs: po
 
 func compatFrozen(t *testing.T, revision string) *publish.Frozen {
 	t.Helper()
-	raw, err := os.ReadFile("../../../bundles/konstapel-privileged-containers/definition.json")
+	raw, err := os.ReadFile("../../../bundles/konstapel-privileged-containers/released/0.1.0.json")
 	if err != nil {
 		t.Fatal(err)
 	}

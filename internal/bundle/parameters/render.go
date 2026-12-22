@@ -45,10 +45,10 @@ const (
 	PolicyKind       = "ValidatingPolicy"
 )
 
-// typedAnnotations are the annotations of the typed parameters of format v1
-// content (targeting.AnnotationParameterTypes, AnnotationParameters). A
-// policy under ContractV1 must not set them, so that it has one parameter
-// mechanism only.
+// typedAnnotations are the annotation of the removed typed parameters
+// (targeting.AnnotationParameterTypes) and the annotation that records
+// rendered parameters (targeting.AnnotationParameters). A policy under
+// ContractV1 must not set them, so that it has one parameter mechanism only.
 var typedAnnotations = []string{"compliance.erenius.io/parameter-types", "compliance.erenius.io/parameters"}
 
 // ErrReservedVariable is wrapped by every error about the declaration of the

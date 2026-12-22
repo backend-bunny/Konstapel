@@ -9,12 +9,13 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// Both image-source checks short-circuit explicit Windows workloads through
-// variables.isWindowsPod. Assessment reads that from the captured engine
-// policy, so a Windows workload's raw pass is recorded as not applicable and
-// never as Linux coverage (expand-workload-policy-bundles, task 3.3). The
-// check is on the shipped variant files, not on a copy.
-func TestImageSourceChecksAreLinuxOnly(t *testing.T) {
+// Neither image-source check tests the operating system (task 6.1 of
+// enable-independent-bundle-authoring): an image reference does not depend
+// on it. Assessment reads Linux-only validations from the captured engine
+// policy (variables.isWindowsPod), so no image-source validation is Linux
+// only and a Windows workload's outcome is applicable evidence like any
+// other. The check is on the shipped variant files, not on a copy.
+func TestImageSourceChecksApplyToWindows(t *testing.T) {
 	names := []string{"restrict-image-registries", "require-image-digest"}
 	var policies []assessment.Object
 	for _, n := range names {
@@ -30,8 +31,8 @@ func TestImageSourceChecksAreLinuxOnly(t *testing.T) {
 	}
 	scoped := linuxOnly(policies)
 	for _, n := range names {
-		if !scoped[n][0] || len(scoped[n]) != 1 {
-			t.Errorf("%s: Linux-only validations %v, want exactly validation 0", n, scoped[n])
+		if len(scoped[n]) != 0 {
+			t.Errorf("%s: Linux-only validations %v, want none", n, scoped[n])
 		}
 	}
 }

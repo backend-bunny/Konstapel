@@ -17,11 +17,21 @@ import (
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	// Format v2 content passes the content check only with the baseline
+	// verifier linked, as in the controller and the release tools.
+	_ "github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 )
 
 const (
 	definitionFile = "bundles/konstapel-host-isolation/definition.json"
 	componentDef   = "content/host-isolation/component-definition.json"
+	// packagedComponentDef is the component definition in the format v2
+	// payload, where every OSCAL document is under content/oscal/.
+	packagedComponentDef = "content/oscal/host-isolation/component-definition.json"
+	// officialBaseline is the named baseline the bundle declares (6.1).
+	officialBaseline = "nist-800-53-rev5-moderate"
+	// minController is the first Konstapel release that reads format v2.
+	minController = "0.7.0"
 	// vendoredDigest is the sha256 of content/SHA256SUMS: the identity of the
 	// vendored bundle, which the host checks must not change.
 	vendoredDigest = "39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71"
@@ -61,9 +71,9 @@ func buildHostBundle(t *testing.T) (*bundle.Archive, fstest.MapFS) {
 }
 
 // The bundle holds exactly the five checks, one policy and one rule and check
-// ID each, in the Linux workload scope, with the compatibility the existing
-// OCI hardening bundle declares: the same provider contract and no new
-// controller feature (no parameter schema, no new rendering).
+// ID each, in the Linux workload scope. It is format v2 content with the one
+// named Moderate baseline and no parameter contract (no parameter schema, no
+// rendering), so it requires the first release that reads format v2.
 func TestBundleDeclaresTheFiveChecks(t *testing.T) {
 	a, _ := buildHostBundle(t)
 	d := a.Descriptor
@@ -95,8 +105,12 @@ func TestBundleDeclaresTheFiveChecks(t *testing.T) {
 	if w := "CronJob,DaemonSet,Deployment,Job,Pod,ReplicaSet,ReplicationController,StatefulSet"; strings.Join(workloads, ",") != w {
 		t.Errorf("workloads %v, want %s", workloads, w)
 	}
-	if d.Compatibility.Provider != "konstapel-kyverno/v1" || d.Compatibility.Konstapel != "0.2.0" {
-		t.Errorf("compatibility %+v, want konstapel-kyverno/v1 and minimum Konstapel 0.2.0 (the first release that consumes OCI bundles)", d.Compatibility)
+	if d.Compatibility.Provider != "konstapel-kyverno/v1" || d.Compatibility.Konstapel != minController {
+		t.Errorf("compatibility %+v, want konstapel-kyverno/v1 and minimum Konstapel %s (the first release that reads format v2 content)", d.Compatibility, minController)
+	}
+	if d.Format != bundle.FormatV2 || d.ParameterContract != "" || len(d.Baselines) != 1 || d.Baselines[0].Name != officialBaseline ||
+		!slices.Equal(d.Baselines[0].Mappings, []string{packagedComponentDef}) {
+		t.Errorf("format %s, parameter contract %q, baselines %+v", d.Format, d.ParameterContract, d.Baselines)
 	}
 	var inv struct {
 		Variants []struct {
@@ -182,7 +196,7 @@ func TestBundleContentDigestIgnoresTheSourceRevision(t *testing.T) {
 // pins the table itself and the partial wording of every rationale.
 func TestBundleMappings(t *testing.T) {
 	a, files := buildHostBundle(t)
-	if got := a.Descriptor.OSCAL; len(got) != 3 || got[0].Path != componentDef {
+	if got := a.Descriptor.OSCAL; len(got) != 4 || got[0].Path != packagedComponentDef {
 		t.Fatalf("oscal entry points %+v", got)
 	}
 	got := map[string]map[string][]string{}
@@ -235,10 +249,10 @@ func TestBundleMappings(t *testing.T) {
 		}
 	}
 	repo, err := os.ReadFile(filepath.Join(root, componentDef))
-	if err != nil || !bytes.Equal(repo, files[componentDef].Data) {
+	if err != nil || !bytes.Equal(repo, files[packagedComponentDef].Data) {
 		t.Error("the packaged component definition differs from the repository file")
 	}
-	profile := string(files["content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"].Data)
+	profile := string(files["content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"].Data)
 	for c := range wantMappings {
 		if !strings.Contains(profile, `"`+c+`"`) {
 			t.Errorf("the Moderate profile does not include %s", c)
@@ -266,7 +280,7 @@ func TestBundleMappingsRejectBrokenContent(t *testing.T) {
 			return s[:i] + strings.Replace(s[i:], `"value": "disallow-host-ipc"`, `"value": "disallow-host-nothing"`, 1)
 		},
 	}
-	orig := string(files[componentDef].Data)
+	orig := string(files[packagedComponentDef].Data)
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			bad := mutate(orig)
@@ -277,7 +291,7 @@ func TestBundleMappingsRejectBrokenContent(t *testing.T) {
 			for p, f := range files {
 				copied[p] = f
 			}
-			copied[componentDef] = &fstest.MapFile{Data: []byte(bad)}
+			copied[packagedComponentDef] = &fstest.MapFile{Data: []byte(bad)}
 			if err := bundle.ValidateContent(a.Descriptor, copied); err == nil {
 				t.Fatal("content validation accepted a broken mapping")
 			}
@@ -302,6 +316,9 @@ func TestBundleChecksumsAndVendoredIdentity(t *testing.T) {
 		}
 	}
 	for p, want := range sumsFile(t, checksumsFile) {
+		if p == componentDef {
+			p = packagedComponentDef // format v2: OSCAL documents are under content/oscal/
+		}
 		f, ok := files[p]
 		if !ok {
 			t.Errorf("%s is pinned in %s but not packaged", p, checksumsFile)
@@ -315,16 +332,25 @@ func TestBundleChecksumsAndVendoredIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The generated OSCAL schemas, the catalog, the Moderate profile and the
-	// shared license are the vendored files: the vendored checksum list pins
-	// them, and the bundle carries the same bytes.
+	// The catalog, the Moderate profile and the shared license are the
+	// vendored files: the vendored checksum list pins them, and the bundle
+	// carries the same bytes. Format v2 content carries every OSCAL document
+	// under content/oscal/ and no OSCAL schema (the controller validates
+	// against its own schemas).
 	vendored := sumsFile2(t, raw)
-	for _, p := range []string{"content/schemas/oscal-1.1.3.json", "content/schemas/oscal-1.2.3.json", "content/upstream/kyverno/LICENSE",
-		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
-		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"} {
+	for p, packaged := range map[string]string{
+		"content/upstream/kyverno/LICENSE":                                                                     "content/upstream/kyverno/LICENSE",
+		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json":                   "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+		"content/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json": "content/oscal/upstream/nist/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+	} {
 		want, ok := vendored[p]
-		if !ok || files[p] == nil || sha(files[p].Data) != want {
-			t.Errorf("%s: the bundle does not carry the file that content/SHA256SUMS pins (%v)", p, ok)
+		if !ok || files[packaged] == nil || sha(files[packaged].Data) != want {
+			t.Errorf("%s: the bundle does not carry the file that content/SHA256SUMS pins (%v)", packaged, ok)
+		}
+	}
+	for p := range files {
+		if strings.HasPrefix(p, "content/schemas/") {
+			t.Errorf("format v2 content ships the OSCAL schema %s", p)
 		}
 	}
 	if got := sha(raw); got != vendoredDigest {

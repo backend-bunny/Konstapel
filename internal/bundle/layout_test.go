@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -55,12 +56,18 @@ func TestVerifyLayoutDetectsTampering(t *testing.T) {
 }
 
 // Every checked-in definition must build and verify, so format and content
-// problems fail `task check` rather than a release.
+// problems fail `task check` rather than a release. The retained released
+// definitions (bundles/<name>/released/) build too.
 func TestAllDefinitionsBuildAndVerify(t *testing.T) {
 	matches, err := filepath.Glob("../../bundles/*/definition.json")
 	if err != nil || len(matches) == 0 {
 		t.Fatalf("no bundle definitions found: %v", err)
 	}
+	released, err := filepath.Glob("../../bundles/*/released/*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	matches = append(matches, released...)
 	for _, m := range matches {
 		raw, err := os.ReadFile(m)
 		if err != nil {
@@ -70,7 +77,11 @@ func TestAllDefinitionsBuildAndVerify(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", m, err)
 		}
-		if want := filepath.Base(filepath.Dir(m)); def.Name != want {
+		dir := filepath.Dir(m)
+		if filepath.Base(dir) == "released" {
+			dir = filepath.Dir(dir)
+		}
+		if want := filepath.Base(dir); def.Name != want {
 			t.Errorf("%s: name %q must equal its directory %q", m, def.Name, want)
 		}
 		def.Source.Revision = strings.Repeat("d", 40)
@@ -78,18 +89,30 @@ func TestAllDefinitionsBuildAndVerify(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", m, err)
 		}
-		dir := filepath.Join(t.TempDir(), "oci")
-		if err := WriteLayout(dir, a); err != nil {
+		oci := filepath.Join(t.TempDir(), "oci")
+		if err := WriteLayout(oci, a); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := VerifyLayout(dir); err != nil {
+		if _, _, err := VerifyLayout(oci); err != nil {
 			t.Fatalf("%s: %v", m, err)
 		}
 		d, payload, err := Unpack(a.Layer)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := ValidateContent(d, payload); err != nil {
+		err = ValidateContent(d, payload)
+		if d.Format == FormatV2 {
+			// This package cannot link the baseline verifier (it imports
+			// this package), so format v2 content passes every other check
+			// and then fails closed. The verifier runs on the same
+			// definitions in internal/bundle/baselinecheck
+			// (TestOfficialDefinitionsAreFormatV2).
+			if want := fmt.Sprintf("format %s content needs the baseline verifier (internal/bundle/baselinecheck), which this program does not link", FormatV2); err == nil || err.Error() != want {
+				t.Fatalf("%s: content validation without the baseline verifier: %v, want only %q", m, err, want)
+			}
+			continue
+		}
+		if err != nil {
 			t.Fatalf("%s: content validation: %v", m, err)
 		}
 	}

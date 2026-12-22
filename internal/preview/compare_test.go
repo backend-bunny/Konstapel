@@ -15,6 +15,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -41,7 +42,14 @@ func policyManifest(scope targeting.PolicyScope) map[string]any {
 func (f fakeContent) add(b targeting.Bundle) {
 	c := &targeting.Content{Bundle: b, Policies: map[string]targeting.PolicySource{}}
 	for _, p := range b.Policies {
-		c.Policies[p.Name] = targeting.PolicySource{Manifest: policyManifest(p.Scope), SourceDigest: digestB}
+		src := targeting.PolicySource{Manifest: policyManifest(p.Scope), SourceDigest: digestB}
+		if p.GenericParameters {
+			// A check under the generic parameter contract reads its
+			// parameters from the reserved variable params.
+			src.Manifest["spec"].(map[string]any)["variables"] = []any{map[string]any{"name": parameters.ParamsVariable, "expression": "{}"}}
+			src.ParametersValidated, src.ParameterContract, src.ParameterSchema = true, p.ParameterContract, p.ParameterSchema
+		}
+		c.Policies[p.Name] = src
 	}
 	f[b.Ref()] = c
 }
@@ -53,15 +61,25 @@ type world struct {
 	content fakeContent
 }
 
+// runAsNonRootSchema is the parameter schema of the fixture check
+// run-as-non-root under the generic parameter contract.
+const runAsNonRootSchema = `{"type":"object","additionalProperties":false,"properties":{"runAsUser":{"type":"integer","minimum":0}}}`
+
+// runAsNonRootPolicy is the fixture check that accepts parameters.
+func runAsNonRootPolicy() targeting.BundlePolicy {
+	return targeting.BundlePolicy{Name: "run-as-non-root", Scope: targeting.ScopeNamespaced, GenericParameters: true,
+		ParameterContract: parameters.ContractV1, ParameterSchema: []byte(runAsNonRootSchema)}
+}
+
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{t: t, content: fakeContent{}, snap: &Snapshot{Complete: true, Cluster: clusterID, Contracts: map[string]int{},
 		Live: Live{StoredSpecs: map[Identity]map[string]any{}}}}
 	w.content.add(targeting.Bundle{Name: "hardening", Digest: digestA, Policies: []targeting.BundlePolicy{
-		{Name: "run-as-non-root", Scope: targeting.ScopeNamespaced, Parameters: true}, {Name: "privileged", Scope: targeting.ScopeNamespaced},
+		runAsNonRootPolicy(), {Name: "privileged", Scope: targeting.ScopeNamespaced},
 		{Name: "cluster-rbac", Scope: targeting.ScopeCluster}}})
 	w.content.add(targeting.Bundle{Name: "hardening", Digest: digestB, Policies: []targeting.BundlePolicy{
-		{Name: "run-as-non-root", Scope: targeting.ScopeNamespaced, Parameters: true}, {Name: "privileged", Scope: targeting.ScopeNamespaced}}})
+		runAsNonRootPolicy(), {Name: "privileged", Scope: targeting.ScopeNamespaced}}})
 	return w
 }
 

@@ -10,8 +10,8 @@ package controller
 // signed with a per-run in-memory key and served from a disposable TLS
 // registry through the production verifier, as in
 // TestLiveBundlesHardeningSplitMatrix. One profile selects all five
-// checks; it is bound in Deny to hi-deny and in Audit, with assessments, to
-// hi-audit.
+// checks and the bundle's one named baseline (format v2); it is bound in
+// Deny to hi-deny and in Audit, with assessments, to hi-audit.
 //
 // The cases are all pass, each check as the sole failure (the host port
 // also on an init container), two mixed failures, all fail, and an
@@ -216,6 +216,9 @@ type hiPublished struct {
 	digest, version, content, revision string
 	// konstapel is the minimum controller version the bundle declares.
 	konstapel string
+	// baseline is the spec.baseline that a profile of the bundle selects
+	// (liveProfileBaseline).
+	baseline  string
 	checks    []string
 	namespace string
 }
@@ -263,7 +266,7 @@ func hiPublish(t *testing.T, l *live, s *baScenario, ns string) hiPublished {
 		l.obApply(o)
 	}
 	return hiPublished{digest: bundleDigest, version: a.Descriptor.Version, content: a.Descriptor.ContentDigest(), revision: revision,
-		konstapel: a.Descriptor.Compatibility.Konstapel, checks: checks, namespace: ns}
+		konstapel: a.Descriptor.Compatibility.Konstapel, baseline: liveProfileBaseline(t, a), checks: checks, namespace: ns}
 }
 
 func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
@@ -321,7 +324,7 @@ func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
 
 	stop := l.startBundleManagerAt(hi.namespace, t.TempDir(), hi.konstapel)
 	t.Cleanup(func() { s.teardown(); stop() })
-	s.hmProfile("hi-host", hiBundle, bundleDigest, checks)
+	s.hmProfile("hi-host", hiBundle, bundleDigest, hi.baseline, checks)
 	s.hmBind("hi-deny", "hi-deny", "hi-host", v1alpha1.ModeDeny)
 	ab := bindingObj("hi-audit", "hi-host", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "hi-audit"})
 	ab.SetUID("")
@@ -430,6 +433,9 @@ func TestLiveBundlesHostIsolationMatrix(t *testing.T) {
 		t.Fatalf("the package records no frozen evaluation inputs: %v", err)
 	}
 	capture := frozen.Capture
+	if got := liveFrozenBaseline(capture.Contributions, string(l.binding(ab.Name).UID), hi.baseline); got != "" {
+		t.Errorf("frozen contributions: %s", got)
+	}
 	var evaluation collector.Evaluation
 	if err := assessment.Read(filepath.Join(dir, collector.EvaluationFile), &evaluation); err != nil {
 		t.Fatal(err)

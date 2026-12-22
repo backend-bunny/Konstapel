@@ -73,15 +73,13 @@ type Contribution struct {
 	NamespaceSelector   v1alpha1.NamespaceSelector `json:"namespaceSelector"`
 	Exceptions          v1alpha1.ExceptionSettings `json:"exceptions"`
 	// Parameters are what a delivered contribution renders: the canonical
-	// typed parameters (CanonicalTypedParameters) when its source policy
-	// declares typed parameters, or the canonical effective parameters
-	// (EffectiveParameters: profile values with the schema defaults) when
-	// its policy declares a schema under the generic parameter contract.
-	// Render renders exactly these, and the rendered policy records them
-	// (AnnotationParameters). Absent for every other contribution.
-	// ConfigurationDigest, and through it Revision, covers them: through
-	// the profile parameters they were derived from for typed parameters,
-	// and directly for effective parameters.
+	// effective parameters (EffectiveParameters: profile values with the
+	// schema defaults) when its policy declares a schema under the generic
+	// parameter contract. Render renders exactly these, and the rendered
+	// policy records them (AnnotationParameters). Absent for every other
+	// contribution. ConfigurationDigest, and through it Revision, covers
+	// them directly (EffectiveConfigurationDigest). The typed parameters
+	// that earlier unreleased builds rendered are removed.
 	Parameters json.RawMessage `json:"parameters,omitempty"`
 	// Revision identifies this contribution's configuration. It is the
 	// EnforcementRevision of a delivered contribution, to which engine

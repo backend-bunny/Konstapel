@@ -155,8 +155,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Deny",
@@ -168,7 +171,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:6a51d6049a365837587cb325f5357ce9e73630c4ab6d36c589bb5647071e6e27",
+        "desiredRevision": "sha256:edd07893db0976f34d6e842cca8f1c431582feaeb5ff5d85ac9c97273ad5cfa0",
         "targets": [
           {
             "name": "prod",
@@ -182,8 +185,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Deny",

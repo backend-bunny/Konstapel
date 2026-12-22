@@ -11,6 +11,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -23,8 +24,7 @@ type variantsManifest struct {
 		Detail string `json:"detail"`
 	} `json:"checksums"`
 	Convention struct {
-		Windows         string `json:"windows"`
-		OmittedOS       string `json:"omittedOs"`
+		OS              string `json:"os"`
 		Templates       string `json:"templates"`
 		Operations      string `json:"operations"`
 		Namespaces      string `json:"namespaces"`
@@ -156,7 +156,11 @@ func variableNames(doc map[string]any) []string {
 }
 
 const (
-	windowsGuard = "variables.podSpec.?os.?name.orValue('') == 'windows'"
+	// allowlistExpression is the registry check's allowedRegistries
+	// variable: the schema-validated profile list from the reserved params
+	// variable, with the alias docker.io compared as index.docker.io, the
+	// registry that the parser reports for Docker Hub.
+	allowlistExpression = "variables.params.?allowedRegistries.orValue([]).map(registry, registry == 'docker.io' ? 'index.docker.io' : registry)"
 	// The source exception reference, kept verbatim in both checks.
 	exceptionHook = "(has(exceptions.allowedImages) && container.image in exceptions.allowedImages)"
 	parseGuard    = "isImage(container.image) && parseImageReference(container.image)."
@@ -231,15 +235,17 @@ func TestVariantsDifferOnlyAsDeclared(t *testing.T) {
 		t.Errorf("variants for %v, strict defaults for %d checks", got, len(m.StrictDefaults))
 	}
 	c := m.Convention
-	if c.Windows == "" || c.OmittedOS == "" || c.Templates == "" || c.Operations == "" || c.Namespaces == "" || c.ExceptionHooks == "" || c.ImageReferences == "" || c.Parameters == "" {
+	if c.OS == "" || c.Templates == "" || c.Operations == "" || c.Namespaces == "" || c.ExceptionHooks == "" || c.ImageReferences == "" || c.Parameters == "" {
 		t.Errorf("convention incomplete: %+v", c)
 	}
 }
 
 // Design decision 2: one logical check is one ValidatingPolicy with exactly
-// one validation. Each check's expression is the source validation after the
-// Windows guard, with only the example prefix tests replaced by the declared
-// parsed-reference test; the exception reference stays verbatim.
+// one validation. Each check's expression is the source validation with only
+// the example prefix tests replaced by the declared parsed-reference test;
+// the exception reference stays verbatim. No expression tests the operating
+// system (task 6.1 of enable-independent-bundle-authoring): the checks apply
+// to Windows Pods as to other Pods.
 func TestOneCheckOneValidationTracedToTheSource(t *testing.T) {
 	for _, v := range loadVariants(t).Variants {
 		t.Run(v.Check, func(t *testing.T) {
@@ -251,8 +257,10 @@ func TestOneCheckOneValidationTracedToTheSource(t *testing.T) {
 				t.Fatalf("%d validations", n)
 			}
 			vars, srcVars := variables(doc), variables(src)
-			if vars["isWindowsPod"] != windowsGuard {
-				t.Errorf("isWindowsPod = %q", vars["isWindowsPod"])
+			for name, e := range vars {
+				if strings.Contains(strings.ToLower(e), "windows") || strings.Contains(e, ".os") {
+					t.Errorf("variable %s tests the operating system: %q", name, e)
+				}
 			}
 			for _, name := range []string{"podSpec", "allContainers"} {
 				if vars[name] == "" || vars[name] != srcVars[name] {
@@ -263,9 +271,9 @@ func TestOneCheckOneValidationTracedToTheSource(t *testing.T) {
 				t.Errorf("podSpec %q, allContainers %q", vars["podSpec"], vars["allContainers"])
 			}
 			expr, srcExpr := expression(doc, 0), expression(src, 0)
-			body, ok := strings.CutPrefix(expr, "variables.isWindowsPod || ")
-			if !ok {
-				t.Fatalf("expression does not start with the Windows guard: %s", expr)
+			body := expr
+			if strings.Contains(strings.ToLower(body), "windows") || strings.Contains(body, "isWindowsPod") {
+				t.Errorf("the expression tests the operating system: %s", body)
 			}
 			sv := v.SourceValidation
 			if strings.Count(srcExpr, norm(sv.Replaced)) != 1 {
@@ -289,14 +297,15 @@ func TestOneCheckOneValidationTracedToTheSource(t *testing.T) {
 			}
 			switch v.Check {
 			case registryCheck:
-				if !slices.Equal(variableNames(doc), []string{"podSpec", "allContainers", "isWindowsPod", "allowedRegistries"}) || vars["allowedRegistries"] != "[]" {
-					t.Errorf("variables %v; allowedRegistries %q", variableNames(doc), vars["allowedRegistries"])
+				if !slices.Equal(variableNames(doc), []string{parameters.ParamsVariable, "podSpec", "allContainers", "allowedRegistries"}) ||
+					vars[parameters.ParamsVariable] != "{}" || norm(vars["allowedRegistries"]) != allowlistExpression {
+					t.Errorf("variables %v; params %q; allowedRegistries %q", variableNames(doc), vars[parameters.ParamsVariable], vars["allowedRegistries"])
 				}
 				if !strings.Contains(sv.Replacement, ".registry() in variables.allowedRegistries") || strings.Contains(body, "digest()") {
 					t.Errorf("registry check reads %s", sv.Replacement)
 				}
 			case digestCheck:
-				if !slices.Equal(variableNames(doc), []string{"podSpec", "allContainers", "isWindowsPod"}) {
+				if !slices.Equal(variableNames(doc), []string{"podSpec", "allContainers"}) {
 					t.Errorf("variables %v", variableNames(doc))
 				}
 				if !strings.HasSuffix(sv.Replacement, ".digest().matches('^sha256:[0-9a-f]{64}$'))") || strings.Contains(body, "registry") {
@@ -370,18 +379,26 @@ func TestScopeHasNoHiddenExclusions(t *testing.T) {
 	}
 }
 
-// Only the registry check declares a typed parameter, and both are
-// namespaced workload policies that targeting can render.
+// Only the registry check declares parameters, under the generic parameter
+// contract: the reserved params variable and a parameter schema that the
+// contract accepts. Neither check declares the removed typed parameters, and
+// both are namespaced workload policies that targeting can render.
 func TestParameterDeclarations(t *testing.T) {
-	want := map[string][]targeting.TypedParameter{
-		registryCheck: {{Name: "allowedRegistries", Type: targeting.ParameterRegistryAuthorities}},
-		digestCheck:   nil,
+	schema, err := parameters.CompileSchema(readFile(t, "content/image-sources/schemas/"+registryCheck+".json"))
+	if err != nil {
+		t.Fatalf("the registry schema is not a contract schema: %v", err)
+	}
+	if _, _, err := schema.EffectiveJSON([]byte(`{"allowedRegistries":["ghcr.io"]}`)); err != nil {
+		t.Errorf("the registry schema refuses a valid allowlist: %v", err)
 	}
 	for _, v := range loadVariants(t).Variants {
 		doc := yamlMap(t, v.File)
-		got, err := targeting.PolicyParameterTypes(doc)
-		if err != nil || !reflect.DeepEqual(got, want[v.Check]) {
-			t.Errorf("%s declares %+v, %v; want %+v", v.Check, got, err, want[v.Check])
+		if err := targeting.CheckSourceAnnotations(doc); err != nil {
+			t.Errorf("%s: %v", v.Check, err)
+		}
+		_, declares := variables(doc)[parameters.ParamsVariable]
+		if declares != (v.Check == registryCheck) {
+			t.Errorf("%s declares params %v", v.Check, declares)
 		}
 		if scope, err := targeting.PolicyScopeOf(doc, targeting.StandardWorkloadScopes); err != nil || scope != targeting.ScopeNamespaced {
 			t.Errorf("%s scope %s, %v", v.Check, scope, err)
@@ -391,7 +408,7 @@ func TestParameterDeclarations(t *testing.T) {
 		}
 	}
 	src := yamlMap(t, "content/upstream/kyverno/restrict-image-registries/restrict-image-registries.yaml")
-	if got, err := targeting.PolicyParameterTypes(src); err != nil || got != nil {
-		t.Errorf("the vendored source declares %+v, %v", got, err)
+	if err := targeting.CheckSourceAnnotations(src); err != nil {
+		t.Errorf("the vendored source: %v", err)
 	}
 }

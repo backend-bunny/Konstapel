@@ -46,14 +46,14 @@ const (
 	AnnotationSourceDigest  = annotationPrefix + "source-digest"
 	AnnotationCluster       = annotationPrefix + "cluster"
 	AnnotationMode          = annotationPrefix + "mode"
-	// AnnotationParameterTypes, on a source policy, declares its typed
-	// parameters (PolicyParameterTypes). Render copies it unchanged.
+	// AnnotationParameterTypes declared the typed parameters of
+	// expand-workload-policy-bundles, which were never released and are
+	// removed: a source that sets it is refused (CheckSourceAnnotations).
 	AnnotationParameterTypes = annotationPrefix + "parameter-types"
 	// AnnotationParameters records, on a rendered policy, the parameters
-	// it was rendered with (Contribution.Parameters): the canonical typed
-	// parameters, or under the generic contract the canonical effective
-	// parameters of a policy with a schema. It is absent when the policy
-	// has none.
+	// it was rendered with (Contribution.Parameters): under the generic
+	// contract the canonical effective parameters of a policy with a
+	// schema. It is absent when the policy has none.
 	AnnotationParameters = annotationPrefix + "parameters"
 	// AnnotationBaseline records, on a rendered policy, the named baseline
 	// of its contribution (Contribution.Baseline). It is absent for content
@@ -83,19 +83,17 @@ func PolicyHash(policy string) string { return hexSum([]byte(policy))[:40] }
 // Render produces the engine policy for one contribution from its unmodified
 // source. It replaces only what Konstapel owns: name, labels, annotations,
 // owner, validation action, background evaluation and namespace selector, and
-// the parameter variables: for content under the generic parameter contract
+// for content under the generic parameter contract
 // (PolicySource.ParameterContract) the expression of the reserved variable
 // params, which becomes the CEL literal of the contribution's effective
-// parameters (parameters.RenderPolicy); for other content that declares
-// typed parameters (PolicyParameterTypes) the expression of each declared
-// variable, which becomes a CEL literal of the contribution's canonical
-// parameters. Both literals come from the one shared bounded encoder
-// (parameters.Literal). The source's rules, other variables and validations
+// parameters (parameters.RenderPolicy, the shared bounded encoder
+// parameters.Literal). The source's rules, other variables and validations
 // are untouched, and the owned fields are set after the parameters, so no
 // parameter value can change them. Parameters are never dropped: a
-// contribution with parameters for a source that declares none, without
-// parameters for a source that declares some, or with parameters that are
-// not canonical and valid is an error.
+// contribution with parameters for content without the contract, or with
+// parameters that are not the canonical effective ones, is an error. A
+// source that sets an owned or removed annotation (CheckSourceAnnotations)
+// is an error.
 func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error) {
 	if s, err := PolicyScopeOf(src.Manifest, StandardWorkloadScopes); err != nil {
 		return nil, err
@@ -117,31 +115,18 @@ func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error
 		return nil, fmt.Errorf("policy %s: unsupported mode %q", c.Policy, c.Mode)
 	}
 	recordParameters := false
-	var declared []TypedParameter
 	if src.ParameterContract != "" {
 		if err := renderGenericParameters(c, src, obj.Object); err != nil {
 			return nil, fmt.Errorf("policy %s: %w", c.Policy, err)
 		}
 		recordParameters = len(src.ParameterSchema) > 0
-	} else if declared, err = PolicyParameterTypes(src.Manifest); err != nil {
-		return nil, fmt.Errorf("policy %s: %w", c.Policy, err)
-	}
-	switch {
-	case src.ParameterContract != "":
-	case len(declared) == 0 && len(c.Parameters) > 0:
-		return nil, fmt.Errorf("policy %s: the source declares no typed parameters; parameters are rejected, never dropped", c.Policy)
-	case len(declared) > 0:
-		canonical, err := CanonicalTypedParameters(c.Policy, declared, c.Parameters)
-		if err != nil {
-			return nil, err
-		}
-		if !bytes.Equal(canonical, c.Parameters) {
-			return nil, fmt.Errorf("policy %s: contribution parameters are not in canonical form", c.Policy)
-		}
-		if err := renderTypedParameters(obj.Object, declared, canonical); err != nil {
+	} else {
+		if err := CheckSourceAnnotations(src.Manifest); err != nil {
 			return nil, fmt.Errorf("policy %s: %w", c.Policy, err)
 		}
-		recordParameters = true
+		if len(c.Parameters) > 0 {
+			return nil, fmt.Errorf("policy %s: the content declares no parameter contract; parameters are rejected, never dropped", c.Policy)
+		}
 	}
 
 	obj.SetName(PolicyName(c))

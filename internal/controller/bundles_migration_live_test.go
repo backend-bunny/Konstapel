@@ -11,7 +11,11 @@ package controller
 // Both OCI revisions are built from this checkout (released/0.1.0.json and
 // definition.json), signed with one per-run in-memory key and served from a
 // disposable TLS registry through the production verifier; the vendored pin
-// is the image's own content tree. Admission is real Kyverno. One Deny
+// is the image's own content tree. 0.1.0 is format v1 (no named baselines),
+// 0.2.0 is format v2 with the baseline nist-800-53-rev5-moderate, so only
+// the replacement profile selects a baseline, and the controller runs at
+// the higher minimum version of the two (0.2.0 declares 0.7.0), which
+// satisfies both. Admission is real Kyverno. One Deny
 // binding pins OCI 0.1.0 (hm-oci), another the vendored bundle (hm-vendored),
 // and an unrelated Audit binding shares the OCI 0.1.0 profile (hm-unrelated).
 //
@@ -40,6 +44,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/mod/semver"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -144,9 +149,11 @@ func (p *hmProbe) stop() {
 	<-p.done
 }
 
-func (s *baScenario) hmProfile(name, bundleName, digest string, checks []string) {
+// hmProfile creates a profile that pins bundleName@digest, selects
+// baseline (liveProfileBaseline; none for format v1 content) and checks.
+func (s *baScenario) hmProfile(name, bundleName, digest, baseline string, checks []string) {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: bundleName, Digest: digest}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: bundleName, Digest: digest}, Baseline: baseline}}
 	for _, c := range checks {
 		p.Spec.Policies = append(p.Spec.Policies, v1alpha1.ProfilePolicy{Name: c})
 	}
@@ -218,8 +225,17 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 	newA, _ := bhBuildFrom(t, hmLiveDefinition)
 	oldDigest, newDigest := oldA.ManifestDigest, newA.ManifestDigest
 	if oldA.Descriptor.Version != "0.1.0" || newA.Descriptor.Version != "0.2.0" || oldDigest == newDigest ||
-		oldA.Descriptor.Compatibility != newA.Descriptor.Compatibility {
+		oldA.Descriptor.Compatibility.Provider != newA.Descriptor.Compatibility.Provider {
 		t.Fatalf("digest fixtures: %s@%s, %s@%s", oldA.Descriptor.Version, oldDigest, newA.Descriptor.Version, newDigest)
+	}
+	// One controller serves both revisions: the higher declared minimum.
+	controllerVersion := newA.Descriptor.Compatibility.Konstapel
+	if semver.Compare("v"+oldA.Descriptor.Compatibility.Konstapel, "v"+controllerVersion) > 0 {
+		controllerVersion = oldA.Descriptor.Compatibility.Konstapel
+	}
+	oldBaseline, newBaseline := liveProfileBaseline(t, oldA), liveProfileBaseline(t, newA)
+	if oldBaseline != "" || newBaseline != liveBaseline {
+		t.Fatalf("baselines: 0.1.0 %q, 0.2.0 %q; want none and %s", oldBaseline, newBaseline, liveBaseline)
 	}
 	var oldChecks, newChecks []string
 	for _, p := range oldA.Descriptor.Policies {
@@ -246,7 +262,8 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 	vendored := digest(t)
 	l.record("fixtures", map[string]any{"bundle": bhBundle, "old": map[string]any{"version": "0.1.0", "digest": oldDigest, "content": oldA.Descriptor.ContentDigest()},
 		"new":      map[string]any{"version": "0.2.0", "digest": newDigest, "content": newA.Descriptor.ContentDigest(), "publishedAt": "step 2"},
-		"vendored": vendored, "sourceRevision": revision, "proofsPerRevision": len(oldRes.Proofs)})
+		"vendored": vendored, "sourceRevision": revision, "proofsPerRevision": len(oldRes.Proofs),
+		"controllerVersion": controllerVersion, "oldBaseline": oldBaseline, "newBaseline": newBaseline})
 
 	const ns = "konstapel-bundles-migration"
 	s.namespace(ns)
@@ -259,7 +276,7 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 	} {
 		l.obApply(o)
 	}
-	stop := l.startBundleManagerAt(ns, t.TempDir(), oldA.Descriptor.Compatibility.Konstapel)
+	stop := l.startBundleManagerAt(ns, t.TempDir(), controllerVersion)
 	t.Cleanup(func() { s.teardown(); stop() })
 
 	// 0. The original revision enforces: OCI 0.1.0 and vendored Deny, and
@@ -267,8 +284,8 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 	for _, n := range []string{"hm-oci", "hm-vendored", "hm-unrelated"} {
 		s.namespace(n)
 	}
-	s.hmProfile("hm-old-oci", bhBundle, oldDigest, oldChecks)
-	s.hmProfile("hm-old-vendored", content.Name, vendored, oldChecks)
+	s.hmProfile("hm-old-oci", bhBundle, oldDigest, oldBaseline, oldChecks)
+	s.hmProfile("hm-old-vendored", content.Name, vendored, "", oldChecks)
 	s.hmBind("hm-old-oci", "hm-oci", "hm-old-oci", v1alpha1.ModeDeny)
 	s.hmBind("hm-old-vendored", "hm-vendored", "hm-old-vendored", v1alpha1.ModeDeny)
 	s.hmBind("hm-unrelated", "hm-unrelated", "hm-old-oci", v1alpha1.ModeAudit)
@@ -283,7 +300,7 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 
 	// 1. Staged before the replacement content is available: nothing is
 	// delivered for it, and the old bindings keep enforcing unchanged.
-	s.hmProfile("hm-new", bhBundle, newDigest, newChecks)
+	s.hmProfile("hm-new", bhBundle, newDigest, newBaseline, newChecks)
 	s.hmBind("hm-new-oci", "hm-oci", "hm-new", v1alpha1.ModeDeny)
 	s.hmBind("hm-new-vendored", "hm-vendored", "hm-new", v1alpha1.ModeDeny)
 	unavailable := l.waitProfile("hm-new", v1alpha1.ReasonContentUnavailable, "")

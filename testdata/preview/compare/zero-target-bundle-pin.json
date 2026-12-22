@@ -144,8 +144,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Audit",
@@ -153,7 +156,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:820cc69b3024dc1fc611078e863e8d71dcdd02f91489ae6faf20ec57b8785512",
+        "desiredRevision": "sha256:1a7746bd1897eb46e46d4b4c9a3c19ad61dbfaf2ac66403433bb6ac9df986ac5",
         "targets": [
           {
             "name": "dev",
@@ -175,8 +178,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Audit",
@@ -312,8 +318,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Deny",
@@ -325,7 +334,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:87e19946f96fdb5ba59143e7010e2b0e53393acb166e4c1a1f416bed32d2fecb",
+        "desiredRevision": "sha256:933139b408c1fbf2389cf9b8cb791e8b8bbcfaa097c23db661029e13208dd4d1",
         "targets": [],
         "targetCount": 0
       },
@@ -334,8 +343,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Deny",
@@ -472,8 +484,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Deny",
@@ -485,7 +500,7 @@
         "exceptions": {
           "eligibility": "Forbidden"
         },
-        "desiredRevision": "sha256:6a51d6049a365837587cb325f5357ce9e73630c4ab6d36c589bb5647071e6e27",
+        "desiredRevision": "sha256:edd07893db0976f34d6e842cca8f1c431582feaeb5ff5d85ac9c97273ad5cfa0",
         "targets": [
           {
             "name": "prod",
@@ -499,8 +514,11 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:fe1ad795b3f4ed2e211f00284391d95d5485ecfd510ef0bf47e3d6a5ce77480c",
+        "configurationDigest": "sha256:5356f662e80eef079b144bf4ab93ea94c0d6d1be5d4a21d52846f60d8923a7b1",
         "parameters": {
+          "runAsUser": 1000
+        },
+        "effectiveParameters": {
           "runAsUser": 1000
         },
         "mode": "Deny",

@@ -39,9 +39,9 @@ func Descriptor() provider.Descriptor {
 			Delivery: true,
 			Modes:    []v1alpha1.EnforcementMode{v1alpha1.ModeAudit, v1alpha1.ModeDeny},
 			// Bundle content declares each policy's parameter schema;
-			// delivery renders only the typed parameters a source policy
-			// declares (targeting.PolicyParameterTypes), so any others are
-			// rejected.
+			// delivery renders parameters only under the generic parameter
+			// contract (targeting.BundlePolicy.GenericParameters), so any
+			// others are rejected.
 			Parameters: provider.ParameterContract{Source: provider.ParametersFromContent},
 			// Policies accept SelfService exception eligibility, realized as
 			// workload-selector ComplianceExceptions.
@@ -50,7 +50,7 @@ func Descriptor() provider.Descriptor {
 		// The prototype's single-policy capture (1), the controller's
 		// CaptureV2 (2), CaptureV3 (3, a CaptureV2 with its frozen
 		// evaluation inputs, in an envelope only) and payload 4 (a payload
-		// 3 whose contributions record typed parameters) are read. The
+		// 3 whose contributions record parameters or baselines) are read. The
 		// controller writes 3 (readers shipped in 0.4.0, so 0.3.0 and
 		// earlier cannot read new packages), and 4 instead for a capture
 		// whose contributions record parameters (collector.FrozenPayloadVersion;

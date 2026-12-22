@@ -4,6 +4,7 @@ apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   annotations:
+    compliance.erenius.io/baseline: nist-800-53-rev5-moderate
     compliance.erenius.io/binding: images
     compliance.erenius.io/bundle: konstapel-image-sources
     compliance.erenius.io/bundle-digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
@@ -14,8 +15,8 @@ metadata:
     compliance.erenius.io/profile: images
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-images
-    compliance.erenius.io/revision: sha256:1deb9214854ac73e9b61b70e923759c7a54279fc1b1ad805bdaa6a78d5fd94bf
-    compliance.erenius.io/source-digest: sha256:6ab722954bf7fb8f28d0f5f6e07eec347256d811d49f718990c028cec7dd2c9a
+    compliance.erenius.io/revision: sha256:a86187bfd77207b7a6d2bc08d01bae0ef0ac731469bd2f4a5e31fee51d53db44
+    compliance.erenius.io/source-digest: sha256:569d199104a92a99aec2e7f4c8611254cb400c4ec80e67ed969b862bfae26f50
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
       best-practices-vpol/restrict-image-registries
@@ -27,7 +28,8 @@ metadata:
       of 64 lowercase hexadecimal characters. A tag alone fails; a tag with a digest
       passes. Other digest algorithms and unparsable references fail. The check does
       not verify that the digest exists, nor signatures, provenance or vulnerabilities.
-      It has no registry parameter. Windows Pods are out of scope.
+      It has no registry parameter. It applies to Windows Pods as to other Pods, because
+      an image reference does not depend on the operating system.
     policies.kyverno.io/minversion: 1.19.1
     policies.kyverno.io/severity: medium
     policies.kyverno.io/subject: Pod
@@ -36,7 +38,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-images
     compliance.erenius.io/policy-hash: dcb49ad7efa916101eff83cac9cd4b2d4f08cef7
-  name: konstapel-require-image-digest-7af24f44a7a66e58
+  name: konstapel-require-image-digest-d05c572bad461fbc
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
@@ -103,7 +105,7 @@ spec:
   validationActions:
   - Audit
   validations:
-  - expression: variables.isWindowsPod || variables.allContainers.all(container, (has(exceptions.allowedImages)
+  - expression: variables.allContainers.all(container, (has(exceptions.allowedImages)
       && container.image in exceptions.allowedImages) || (isImage(container.image)
       && parseImageReference(container.image).digest().matches('^sha256:[0-9a-f]{64}$')))
     message: An image reference has no sha256 digest, or it cannot be parsed. Use
@@ -115,27 +117,25 @@ spec:
   - expression: variables.podSpec.containers + variables.podSpec.?initContainers.orValue([])
       + variables.podSpec.?ephemeralContainers.orValue([])
     name: allContainers
-  - expression: variables.podSpec.?os.?name.orValue('') == 'windows'
-    name: isWindowsPod
 ---
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   annotations:
+    compliance.erenius.io/baseline: nist-800-53-rev5-moderate
     compliance.erenius.io/binding: images
     compliance.erenius.io/bundle: konstapel-image-sources
     compliance.erenius.io/bundle-digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
     compliance.erenius.io/cluster: kube-system:cluster-uid
-    compliance.erenius.io/configuration-digest: sha256:d45dc3653c7c9452dc107dcf36152af2bd1df3d8577fe4d5f71f010a35e013b9
+    compliance.erenius.io/configuration-digest: sha256:1a20edfb0cd06acb3f2bc5e6765e4e3af0cab7a619b09051852524c8fa230b96
     compliance.erenius.io/mode: Audit
-    compliance.erenius.io/parameter-types: '{"allowedRegistries":"RegistryAuthorities"}'
-    compliance.erenius.io/parameters: '{"allowedRegistries":["index.docker.io","registry.example.com:5000","trusted.example"]}'
+    compliance.erenius.io/parameters: '{"allowedRegistries":["trusted.example","registry.example.com:5000","docker.io"]}'
     compliance.erenius.io/policy: restrict-image-registries
     compliance.erenius.io/profile: images
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-images
-    compliance.erenius.io/revision: sha256:36efd9e22ec254126d2b8f35f4c231a6a1e4ac0ea63e07228ba83cbd316e6bfa
-    compliance.erenius.io/source-digest: sha256:89bc3b78b4fb5a20b1e0a8cf0ce5fae98daede307a824fedc205042a0f6e811c
+    compliance.erenius.io/revision: sha256:ef94235652547e3aa1ecc64212543558d63b2b9fd84d59d98e17383fc07fa55d
+    compliance.erenius.io/source-digest: sha256:de6bb7c191a28c85b9873c9553838265569cfd924e4ca679a8843bc00b73e954
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
       best-practices-vpol/restrict-image-registries
@@ -146,11 +146,14 @@ metadata:
       of risk. Requiring use of known, approved registries helps reduce threat exposure
       by ensuring image pulls only come from them. This policy validates that the
       parsed registry of every regular, init and ephemeral container image is exactly
-      one of the allowed registries. Konstapel renders the allowedRegistries variable
-      from the required profile parameter of the same name; unrendered, the empty
-      list allows no registry. An unparsable image reference fails. The check does
-      not verify signatures, provenance or vulnerabilities. Windows Pods are out of
-      scope.
+      one of the allowed registries. Konstapel renders the params variable from the
+      profile parameters under the parameter contract konstapel.policy.parameters/v1;
+      the schema requires allowedRegistries. The entry docker.io allows the registry
+      index.docker.io, which the parser reports for Docker Hub. Unrendered, the empty
+      params object allows no registry. An unparsable image reference fails. The check
+      does not verify signatures, provenance or vulnerabilities. It applies to Windows
+      Pods as to other Pods, because an image reference does not depend on the operating
+      system.
     policies.kyverno.io/minversion: 1.19.1
     policies.kyverno.io/severity: medium
     policies.kyverno.io/subject: Pod
@@ -159,7 +162,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-images
     compliance.erenius.io/policy-hash: 5b01d4998e8c5550b056a3801b1578fed950ad69
-  name: konstapel-restrict-image-registries-367d945e8c40b589
+  name: konstapel-restrict-image-registries-7bb93a20c9dedd28
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
@@ -226,41 +229,43 @@ spec:
   validationActions:
   - Audit
   validations:
-  - expression: variables.isWindowsPod || variables.allContainers.all(container, (has(exceptions.allowedImages)
+  - expression: variables.allContainers.all(container, (has(exceptions.allowedImages)
       && container.image in exceptions.allowedImages) || (isImage(container.image)
       && parseImageReference(container.image).registry() in variables.allowedRegistries))
     message: An image registry is not in the allowed registries, or an image reference
       cannot be parsed. The registry of an image without a registry is index.docker.io.
   variables:
+  - expression: '{"allowedRegistries": dyn(["trusted.example", "registry.example.com:5000",
+      "docker.io"])}'
+    name: params
   - expression: 'object.kind == ''CronJob'' ? object.spec.jobTemplate.spec.template.spec
       : (has(object.spec.template) ? object.spec.template.spec : object.spec)'
     name: podSpec
   - expression: variables.podSpec.containers + variables.podSpec.?initContainers.orValue([])
       + variables.podSpec.?ephemeralContainers.orValue([])
     name: allContainers
-  - expression: variables.podSpec.?os.?name.orValue('') == 'windows'
-    name: isWindowsPod
-  - expression: '["index.docker.io", "registry.example.com:5000", "trusted.example"]'
+  - expression: 'variables.params.?allowedRegistries.orValue([]).map(registry, registry
+      == ''docker.io'' ? ''index.docker.io'' : registry)'
     name: allowedRegistries
 ---
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   annotations:
+    compliance.erenius.io/baseline: nist-800-53-rev5-moderate
     compliance.erenius.io/binding: no-docker-hub
     compliance.erenius.io/bundle: konstapel-image-sources
     compliance.erenius.io/bundle-digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
     compliance.erenius.io/cluster: kube-system:cluster-uid
-    compliance.erenius.io/configuration-digest: sha256:14ebd02bf8dde36ba877afe9fcfa6e2b87471770182eb9b6f0ed6603954bbb0d
+    compliance.erenius.io/configuration-digest: sha256:7a7535077b9b3d584661b7834c9fe4588ad588874e795d801e48efff6857ac7e
     compliance.erenius.io/mode: Deny
-    compliance.erenius.io/parameter-types: '{"allowedRegistries":"RegistryAuthorities"}'
-    compliance.erenius.io/parameters: '{"allowedRegistries":["registry.example.com:5000","trusted.example"]}'
+    compliance.erenius.io/parameters: '{"allowedRegistries":["trusted.example","registry.example.com:5000"]}'
     compliance.erenius.io/policy: restrict-image-registries
     compliance.erenius.io/profile: no-docker-hub
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-no-docker-hub
-    compliance.erenius.io/revision: sha256:0583c64d4298499c3bbe9971755341fd517735d196fe3edfeea5ca516e55bd31
-    compliance.erenius.io/source-digest: sha256:89bc3b78b4fb5a20b1e0a8cf0ce5fae98daede307a824fedc205042a0f6e811c
+    compliance.erenius.io/revision: sha256:0005e490ea51b81cdba82cb58881d4726f041cfc2c64517475c419a73d6b6bb3
+    compliance.erenius.io/source-digest: sha256:de6bb7c191a28c85b9873c9553838265569cfd924e4ca679a8843bc00b73e954
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
       best-practices-vpol/restrict-image-registries
@@ -271,11 +276,14 @@ metadata:
       of risk. Requiring use of known, approved registries helps reduce threat exposure
       by ensuring image pulls only come from them. This policy validates that the
       parsed registry of every regular, init and ephemeral container image is exactly
-      one of the allowed registries. Konstapel renders the allowedRegistries variable
-      from the required profile parameter of the same name; unrendered, the empty
-      list allows no registry. An unparsable image reference fails. The check does
-      not verify signatures, provenance or vulnerabilities. Windows Pods are out of
-      scope.
+      one of the allowed registries. Konstapel renders the params variable from the
+      profile parameters under the parameter contract konstapel.policy.parameters/v1;
+      the schema requires allowedRegistries. The entry docker.io allows the registry
+      index.docker.io, which the parser reports for Docker Hub. Unrendered, the empty
+      params object allows no registry. An unparsable image reference fails. The check
+      does not verify signatures, provenance or vulnerabilities. It applies to Windows
+      Pods as to other Pods, because an image reference does not depend on the operating
+      system.
     policies.kyverno.io/minversion: 1.19.1
     policies.kyverno.io/severity: medium
     policies.kyverno.io/subject: Pod
@@ -284,7 +292,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-no-docker-hub
     compliance.erenius.io/policy-hash: 5b01d4998e8c5550b056a3801b1578fed950ad69
-  name: konstapel-restrict-image-registries-5bbe931f070414d8
+  name: konstapel-restrict-image-registries-16defd7d4d26dc82
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
@@ -351,27 +359,29 @@ spec:
   validationActions:
   - Deny
   validations:
-  - expression: variables.isWindowsPod || variables.allContainers.all(container, (has(exceptions.allowedImages)
+  - expression: variables.allContainers.all(container, (has(exceptions.allowedImages)
       && container.image in exceptions.allowedImages) || (isImage(container.image)
       && parseImageReference(container.image).registry() in variables.allowedRegistries))
     message: An image registry is not in the allowed registries, or an image reference
       cannot be parsed. The registry of an image without a registry is index.docker.io.
   variables:
+  - expression: '{"allowedRegistries": dyn(["trusted.example", "registry.example.com:5000"])}'
+    name: params
   - expression: 'object.kind == ''CronJob'' ? object.spec.jobTemplate.spec.template.spec
       : (has(object.spec.template) ? object.spec.template.spec : object.spec)'
     name: podSpec
   - expression: variables.podSpec.containers + variables.podSpec.?initContainers.orValue([])
       + variables.podSpec.?ephemeralContainers.orValue([])
     name: allContainers
-  - expression: variables.podSpec.?os.?name.orValue('') == 'windows'
-    name: isWindowsPod
-  - expression: '["registry.example.com:5000", "trusted.example"]'
+  - expression: 'variables.params.?allowedRegistries.orValue([]).map(registry, registry
+      == ''docker.io'' ? ''index.docker.io'' : registry)'
     name: allowedRegistries
 ---
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   annotations:
+    compliance.erenius.io/baseline: nist-800-53-rev5-moderate
     compliance.erenius.io/binding: digest-only
     compliance.erenius.io/bundle: konstapel-image-sources
     compliance.erenius.io/bundle-digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
@@ -382,8 +392,8 @@ metadata:
     compliance.erenius.io/profile: digest-only
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: uid-digest-only
-    compliance.erenius.io/revision: sha256:66d949bd1581444412cf234a2a8c9de33f51a0b53d9a056bc35f8a42b63c1fae
-    compliance.erenius.io/source-digest: sha256:6ab722954bf7fb8f28d0f5f6e07eec347256d811d49f718990c028cec7dd2c9a
+    compliance.erenius.io/revision: sha256:4d9d52674028908340d3ad90f0dd80135a1989ef3fe175ecc8e446d7f0e2ee86
+    compliance.erenius.io/source-digest: sha256:569d199104a92a99aec2e7f4c8611254cb400c4ec80e67ed969b862bfae26f50
     compliance.erenius.io/source-sha256: 70b046af34e53957db096fab6ee9f4d622c3a66bee80bb99493f6bd714e83347
     compliance.erenius.io/variant-of: kyverno/policies@39ad3cebdfcd9da4cd8129f36ae9b0f4016d5d27
       best-practices-vpol/restrict-image-registries
@@ -395,7 +405,8 @@ metadata:
       of 64 lowercase hexadecimal characters. A tag alone fails; a tag with a digest
       passes. Other digest algorithms and unparsable references fail. The check does
       not verify that the digest exists, nor signatures, provenance or vulnerabilities.
-      It has no registry parameter. Windows Pods are out of scope.
+      It has no registry parameter. It applies to Windows Pods as to other Pods, because
+      an image reference does not depend on the operating system.
     policies.kyverno.io/minversion: 1.19.1
     policies.kyverno.io/severity: medium
     policies.kyverno.io/subject: Pod
@@ -404,7 +415,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-digest-only
     compliance.erenius.io/policy-hash: dcb49ad7efa916101eff83cac9cd4b2d4f08cef7
-  name: konstapel-require-image-digest-7c7d9cba43895040
+  name: konstapel-require-image-digest-0bb123127cb6e5d4
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true
@@ -471,7 +482,7 @@ spec:
   validationActions:
   - Audit
   validations:
-  - expression: variables.isWindowsPod || variables.allContainers.all(container, (has(exceptions.allowedImages)
+  - expression: variables.allContainers.all(container, (has(exceptions.allowedImages)
       && container.image in exceptions.allowedImages) || (isImage(container.image)
       && parseImageReference(container.image).digest().matches('^sha256:[0-9a-f]{64}$')))
     message: An image reference has no sha256 digest, or it cannot be parsed. Use
@@ -483,5 +494,3 @@ spec:
   - expression: variables.podSpec.containers + variables.podSpec.?initContainers.orValue([])
       + variables.podSpec.?ephemeralContainers.orValue([])
     name: allContainers
-  - expression: variables.podSpec.?os.?name.orValue('') == 'windows'
-    name: isWindowsPod

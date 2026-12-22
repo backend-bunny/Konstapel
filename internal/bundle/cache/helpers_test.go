@@ -37,7 +37,7 @@ var (
 func official(t testing.TB) *bundle.Archive {
 	t.Helper()
 	officialOnce.Do(func() {
-		raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles/konstapel-privileged-containers/definition.json"))
+		raw, err := os.ReadFile(filepath.Join(repoRoot, "bundles/konstapel-privileged-containers/released/0.1.0.json"))
 		if err != nil {
 			officialErr = err
 			return

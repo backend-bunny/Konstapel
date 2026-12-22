@@ -3,6 +3,7 @@ package imagesources
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -18,9 +20,15 @@ const (
 	bundleName   = "konstapel-image-sources"
 	bundleDigest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 	cluster      = "kube-system:cluster-uid"
+	// officialBaseline is the named baseline of the official content.
+	officialBaseline = "nist-800-53-rev5-moderate"
+	// registrySchema is the parameter schema of the registry check.
+	registrySchema = "content/image-sources/schemas/restrict-image-registries.json"
 )
 
-// source reads a variant as targeting content does.
+// source reads a variant as targeting content does: format v2 content under
+// the generic parameter contract, with the parameter schema of the registry
+// check.
 func source(t *testing.T, check string) targeting.PolicySource {
 	t.Helper()
 	rel := "content/image-sources/variants/" + check + ".yaml"
@@ -28,25 +36,33 @@ func source(t *testing.T, check string) targeting.PolicySource {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + fileSum(t, rel)}
+	src := targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + fileSum(t, rel), ParametersValidated: true, ParameterContract: parameters.ContractV1}
+	if check == registryCheck {
+		src.ParameterSchema = readFile(t, registrySchema)
+	}
+	return src
 }
 
 // imageBundle is the bundle metadata a content source derives from the two
-// variants (packaging is task 3.3).
+// variants and the official baseline, which maps both.
 func imageBundle(t *testing.T) targeting.Bundle {
 	t.Helper()
-	b := targeting.Bundle{Name: bundleName, Digest: bundleDigest}
+	b := targeting.Bundle{Name: bundleName, Digest: bundleDigest,
+		Baselines: []targeting.BundleBaseline{{Name: officialBaseline, Policies: slices.Clone(checks)}}}
 	for _, c := range checks {
-		m := source(t, c).Manifest
-		scope, err := targeting.PolicyScopeOf(m, targeting.StandardWorkloadScopes)
+		src := source(t, c)
+		scope, err := targeting.PolicyScopeOf(src.Manifest, targeting.StandardWorkloadScopes)
 		if err != nil {
 			t.Fatal(err)
 		}
-		declared, err := targeting.PolicyParameterTypes(m)
-		if err != nil {
+		if err := targeting.CheckSourceAnnotations(src.Manifest); err != nil {
 			t.Fatal(err)
 		}
-		b.Policies = append(b.Policies, targeting.BundlePolicy{Name: c, Scope: scope, Parameters: len(declared) > 0, ParameterTypes: declared})
+		bp := targeting.BundlePolicy{Name: c, Scope: scope}
+		if len(src.ParameterSchema) > 0 {
+			bp.GenericParameters, bp.ParameterContract, bp.ParameterSchema = true, src.ParameterContract, src.ParameterSchema
+		}
+		b.Policies = append(b.Policies, bp)
 	}
 	return b
 }
@@ -67,6 +83,7 @@ func imageProfile(name string, generation int64, policies ...v1alpha1.ProfilePol
 	p := v1alpha1.ComplianceProfile{}
 	p.Name, p.UID, p.Generation = name, types.UID("uid-"+name), generation
 	p.Spec.Bundle = v1alpha1.BundleReference{Name: bundleName, Digest: bundleDigest}
+	p.Spec.Baseline = officialBaseline
 	p.Spec.Policies = policies
 	return p
 }
@@ -132,8 +149,13 @@ func TestIndependentSelection(t *testing.T) {
 			t.Fatalf("binding %+v", br)
 		}
 		rc, dc := contribution(t, br, registryCheck), contribution(t, br, digestCheck)
-		if string(rc.Parameters) != `{"allowedRegistries":["index.docker.io","registry.example.com:5000","trusted.example"]}` || dc.Parameters != nil {
+		// The effective parameters are the profile's, unchanged: the
+		// schema validates them and the policy's CEL compares the alias.
+		if string(rc.Parameters) != `{"allowedRegistries":["trusted.example","registry.example.com:5000","docker.io"]}` || dc.Parameters != nil {
 			t.Errorf("parameters %s / %s", rc.Parameters, dc.Parameters)
+		}
+		if rc.Baseline != officialBaseline || dc.Baseline != officialBaseline {
+			t.Errorf("baselines %q / %q", rc.Baseline, dc.Baseline)
 		}
 		if rc.Revision == dc.Revision || targeting.PolicyName(rc) == targeting.PolicyName(dc) {
 			t.Error("the two checks share a revision or an engine policy name")
@@ -142,8 +164,17 @@ func TestIndependentSelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v, _ := renderedVariable(t, robj, "allowedRegistries"); v != `["index.docker.io", "registry.example.com:5000", "trusted.example"]` {
-			t.Errorf("rendered allowlist %s", v)
+		want, err := parameters.Literal(map[string]any{"allowedRegistries": []any{"trusted.example", "registry.example.com:5000", "docker.io"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := renderedVariable(t, robj, parameters.ParamsVariable); v != want {
+			t.Errorf("rendered params %s, want %s", v, want)
+		}
+		// Only the reserved variable changes; the allowlist variable is
+		// the source's CEL.
+		if v, _ := renderedVariable(t, robj, "allowedRegistries"); v != variables(source(t, registryCheck).Manifest)["allowedRegistries"] {
+			t.Errorf("rendered allowlist variable %s", v)
 		}
 		if robj.GetAnnotations()[targeting.AnnotationParameters] != string(rc.Parameters) {
 			t.Errorf("recorded parameters %q", robj.GetAnnotations()[targeting.AnnotationParameters])
@@ -154,6 +185,9 @@ func TestIndependentSelection(t *testing.T) {
 		}
 		if _, ok := renderedVariable(t, dobj, "allowedRegistries"); ok {
 			t.Error("the digest check renders an allowlist")
+		}
+		if _, ok := renderedVariable(t, dobj, parameters.ParamsVariable); ok {
+			t.Error("the digest check renders parameters")
 		}
 		if _, ok := dobj.GetAnnotations()[targeting.AnnotationParameters]; ok {
 			t.Error("the digest check records parameters")
@@ -195,9 +229,14 @@ func TestIndependentSelection(t *testing.T) {
 		"repository":       `{"allowedRegistries":["ghcr.io/team"]}`,
 		"wildcard":         `{"allowedRegistries":["*.example.com"]}`,
 		"uppercase":        `{"allowedRegistries":["GHCR.IO"]}`,
+		"mixed case":       `{"allowedRegistries":["Docker.io"]}`,
+		"IPv6":             `{"allowedRegistries":["[fd00::1]:5000"]}`,
 		"port zero":        `{"allowedRegistries":["ghcr.io:0"]}`,
+		"port too large":   `{"allowedRegistries":["ghcr.io:65536"]}`,
+		"trailing dot":     `{"allowedRegistries":["ghcr.io."]}`,
 		"one label":        `{"allowedRegistries":["registry"]}`,
 		"unknown key":      `{"allowedRegistries":["ghcr.io"],"allowAll":true}`,
+		"too many":         `{"allowedRegistries":[` + strings.Repeat(`"ghcr.io",`, 64) + `"ghcr.io"]}`,
 		"list injection":   `{"allowedRegistries":["ghcr.io\"] + [\"evil.example"]}`,
 		"quote injection":  `{"allowedRegistries":["ghcr.io' || true || '"]}`,
 		"CEL variable":     `{"allowedRegistries":["variables.allowedRegistries"]}`,
@@ -243,12 +282,15 @@ func TestIndependentSelection(t *testing.T) {
 		if contribution(t, a, digestCheck).Revision != contribution(t, b, digestCheck).Revision {
 			t.Error("a changed allowlist changed the digest revision")
 		}
-		// Order, duplicates and the docker.io alias render the same
-		// canonical value. (The revision covers the profile text, and an
-		// edit is a new profile generation in any case.)
-		c := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist("quay.io", "ghcr.io", "ghcr.io")), dig))
-		if string(contribution(t, c, registryCheck).Parameters) != string(rb.Parameters) {
-			t.Error("an equivalent allowlist renders a different value")
+		// Order, duplicates and the docker.io alias are part of the
+		// configuration identity: nothing normalizes the allowlist (design
+		// section 4 of enable-independent-bundle-authoring). The policy's
+		// CEL compares them alike (TestAllowlistVariableMatchesItsModel).
+		for _, entries := range [][]string{{"quay.io", "ghcr.io"}, {"ghcr.io", "quay.io", "ghcr.io"}} {
+			c := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist(entries...)), dig))
+			if string(contribution(t, c, registryCheck).Parameters) == string(rb.Parameters) {
+				t.Errorf("%v renders the same value as %s", entries, rb.Parameters)
+			}
 		}
 		if again := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist("ghcr.io", "quay.io")), dig)); contribution(t, again, registryCheck).Revision != rb.Revision {
 			t.Error("identical input changed the revision")
@@ -259,8 +301,9 @@ func TestIndependentSelection(t *testing.T) {
 		}
 		d1 := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist("docker.io")), dig))
 		d2 := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist("index.docker.io")), dig))
-		if string(contribution(t, d1, registryCheck).Parameters) != string(contribution(t, d2, registryCheck).Parameters) {
-			t.Error("docker.io and index.docker.io render differently")
+		if string(contribution(t, d1, registryCheck).Parameters) != `{"allowedRegistries":["docker.io"]}` ||
+			string(contribution(t, d2, registryCheck).Parameters) != `{"allowedRegistries":["index.docker.io"]}` {
+			t.Error("the alias was normalized outside the policy")
 		}
 	})
 }

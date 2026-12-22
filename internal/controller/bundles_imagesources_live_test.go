@@ -9,18 +9,23 @@ package controller
 // konstapel-image-sources is built from this checkout (definition.json),
 // signed with a per-run in-memory key and served from a disposable TLS
 // registry through the production verifier, as in
-// TestLiveBundlesHostIsolationMatrix. One profile selects both checks; the
-// registry check gets the typed allowedRegistries parameter, written
-// unsorted and with a duplicate, which delivery renders in canonical form.
-// The profile is bound in Deny to img-deny and in Audit, with assessments,
-// to img-audit.
+// TestLiveBundlesHostIsolationMatrix. One profile selects both checks and
+// the bundle's one named baseline (format v2); the registry check gets the
+// allowedRegistries parameter under the generic parameter contract
+// konstapel.policy.parameters/v1, written unsorted and with a duplicate.
+// Delivery records and renders exactly these effective parameters, in order
+// and with the duplicate: nothing is sorted, removed or rewritten. The
+// profile is bound in Deny to img-deny and in Audit, with assessments, to
+// img-audit.
 //
 // The cases are both pass (also with an allowed port and a tag with a
 // digest), each check as the sole failure (the registry also through an
 // unqualified Docker Hub reference), both fail (also on two different
 // containers), each check failing on an init container or on an ephemeral
-// container, and an explicitly Windows workload, which both Linux-only
-// checks leave out of scope. Admission-only cases add deceptive registry
+// container, and an explicitly Windows workload with an image that fails
+// both checks: an image reference does not depend on the operating system,
+// so both checks apply to it as to a Linux workload (it is applicable,
+// counted and fails both). Admission-only cases add deceptive registry
 // hosts, other ports, Docker Hub forms, tags without digests and malformed
 // digests; no object with these images is ever stored. Workload Pods carry a
 // node selector that no node matches, and every controller has no replicas,
@@ -48,14 +53,19 @@ package controller
 //     and its own report result. Nothing is Missing: a missing sibling report
 //     would fail the run, never count as a pass.
 //   - Parameters and revisions: both rendered registry policies carry the
-//     canonical allowlist as data and record it; the digest policies have no
-//     parameter. The package freezes the same allowlist with the registry
-//     contribution and its engine policy, re-renders every engine policy from
-//     the packaged content, and an edited frozen allowlist does not verify.
+//     effective allowlist as the CEL literal of variables.params, keep the
+//     source allowedRegistries expression and record the effective
+//     parameters; the digest policies have no parameter. The configuration
+//     digest is the effective configuration digest of the contract and the
+//     effective parameters. The package freezes the same allowlist and the
+//     selected baseline with the registry contribution and its engine
+//     policy, re-renders every engine policy from the packaged content, and
+//     an edited frozen allowlist does not verify.
 //   - Export and replay: the package validates offline, replays to exactly
 //     its stored evaluation from its frozen inputs and applied content, and
 //     its OSCAL attributes every subject of every check to its own report
-//     result, with one finding per mapped statement.
+//     result, Windows subjects included, with one finding per mapped
+//     statement.
 //   - Negative cases: the run's own frozen capture, re-evaluated with a
 //     passing sibling result, a failing sibling result or a whole report
 //     removed, or with a subject's results older than the evidence-age
@@ -85,6 +95,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
+	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/publication"
@@ -100,12 +111,21 @@ const (
 	// imgParameters is the allowlist as the profile writes it: unsorted and
 	// with a duplicate. Docker Hub is not allowed.
 	imgParameters = `{"allowedRegistries":["trusted.example","registry.example.com:5000","trusted.example"]}`
-	// imgCanonical is the canonical allowlist that delivery renders and
-	// records, and imgLiteral its CEL literal.
-	imgCanonical = `{"allowedRegistries":["registry.example.com:5000","trusted.example"]}`
-	imgLiteral   = `["registry.example.com:5000", "trusted.example"]`
-	imgHex       = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	imgAt        = "@sha256:" + imgHex
+	// imgEffective is the effective parameters that delivery records
+	// (compliance.erenius.io/parameters) and freezes: the canonical JSON of
+	// imgParameters under the schema, which has no default. The contract
+	// keeps the order and the duplicate.
+	imgEffective = imgParameters
+	// imgLiteral is the CEL literal of imgEffective that delivery renders
+	// as variables.params (parameters.Literal).
+	imgLiteral = `{"allowedRegistries": dyn(["trusted.example", "registry.example.com:5000", "trusted.example"])}`
+	// imgAllowedExpression is the source expression of the allowedRegistries
+	// variable, which delivery keeps unchanged: the docker.io alias is CEL.
+	imgAllowedExpression = `variables.params.?allowedRegistries.orValue([]).map(registry, registry == 'docker.io' ? 'index.docker.io' : registry)`
+	// imgSchema is the registry check's parameter schema in this checkout.
+	imgSchema = "../../content/image-sources/schemas/restrict-image-registries.json"
+	imgHex    = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	imgAt     = "@sha256:" + imgHex
 )
 
 // imgChecks are the bundle's two checks, in definition order.
@@ -153,11 +173,9 @@ func (c imgCase) images() []imgImage {
 	return out
 }
 
-// fails are the checks the case fails, in check order.
+// fails are the checks the case fails, in check order. A Windows case
+// fails like a Linux case: both checks apply to it.
 func (c imgCase) fails() []string {
-	if c.windows {
-		return nil
-	}
 	var out []string
 	for _, check := range imgChecks {
 		for _, i := range c.images() {
@@ -329,32 +347,40 @@ func (l *live) imgEngineFiltered() map[string]bool {
 	return out
 }
 
-// imgVariable is the allowedRegistries variable expression of an engine
-// policy, and whether it has one.
-func imgVariable(p assessment.Object) (string, bool) {
+// imgVariable is the expression of the variable name of an engine policy,
+// and whether it has one.
+func imgVariable(p assessment.Object, name string) (string, bool) {
 	vs, _ := assessment.At(p, "spec", "variables").([]any)
 	for _, v := range vs {
-		if vm := assessment.Map(v); vm["name"] == "allowedRegistries" {
+		if vm := assessment.Map(v); vm["name"] == name {
 			return assessment.Str(vm["expression"]), true
 		}
 	}
 	return "", false
 }
 
-// imgParametersOf checks that an engine policy of check renders and
-// records exactly the canonical allowlist (registry check), or no
-// parameter (digest check); it returns a mismatch or "".
+// imgParametersOf checks that an engine policy of check records exactly the
+// effective allowlist, renders it as the literal of variables.params and
+// keeps the source allowedRegistries expression (registry check), or has no
+// parameter (digest check); it returns a mismatch or "". The removed typed
+// parameters must not appear.
 func imgParametersOf(check string, p assessment.Object) string {
-	ann, recorded := assessment.Map(assessment.At(p, "metadata", "annotations"))[targeting.AnnotationParameters]
-	variable, has := imgVariable(p)
+	anns := assessment.Map(assessment.At(p, "metadata", "annotations"))
+	ann, recorded := anns[targeting.AnnotationParameters]
+	if types, ok := anns["compliance.erenius.io/parameter-types"]; ok {
+		return fmt.Sprintf("records the removed typed parameters %v", types)
+	}
+	params, hasParams := imgVariable(p, "params")
+	allowed, hasAllowed := imgVariable(p, "allowedRegistries")
 	switch check {
 	case imgRegistry:
-		if !recorded || assessment.Str(ann) != imgCanonical || variable != imgLiteral {
-			return fmt.Sprintf("records %v and renders %q, want %s as %s", ann, variable, imgCanonical, imgLiteral)
+		if !recorded || assessment.Str(ann) != imgEffective || params != imgLiteral || allowed != imgAllowedExpression {
+			return fmt.Sprintf("records %v, renders params %q and allowedRegistries %q; want %s, %s and %s",
+				ann, params, allowed, imgEffective, imgLiteral, imgAllowedExpression)
 		}
 	case imgDigest:
-		if recorded || has {
-			return fmt.Sprintf("records %v and renders %q; the check has no parameter", ann, variable)
+		if recorded || hasParams || hasAllowed {
+			return fmt.Sprintf("records %v and renders params %q, allowedRegistries %q; the check has no parameter", ann, params, allowed)
 		}
 	}
 	return ""
@@ -406,7 +432,7 @@ func imgPublish(t *testing.T, l *live, s *baScenario, ns string) hiPublished {
 		l.obApply(o)
 	}
 	return hiPublished{digest: bundleDigest, version: a.Descriptor.Version, content: a.Descriptor.ContentDigest(), revision: revision,
-		konstapel: a.Descriptor.Compatibility.Konstapel, checks: checks, namespace: ns}
+		konstapel: a.Descriptor.Compatibility.Konstapel, baseline: liveProfileBaseline(t, a), checks: checks, namespace: ns}
 }
 
 func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
@@ -464,7 +490,7 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	stop := l.startBundleManagerAt(ns, t.TempDir(), img.konstapel)
 	t.Cleanup(func() { s.teardown(); stop() })
 	profile := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "img-sources"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: imgBundle, Digest: bundleDigest}, Policies: []v1alpha1.ProfilePolicy{
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: imgBundle, Digest: bundleDigest}, Baseline: img.baseline, Policies: []v1alpha1.ProfilePolicy{
 			{Name: imgRegistry, Parameters: &apiextensionsv1.JSON{Raw: []byte(imgParameters)}},
 			{Name: imgDigest},
 		}}}
@@ -484,13 +510,32 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	audit := l.hmDelivered("img-audit", imgBundle, bundleDigest, v1alpha1.ModeAudit, checks)
 	l.record("delivered", map[string]any{"deny": deny, "audit": audit})
 
-	// Typed parameters: each delivered registry policy renders the canonical
-	// allowlist as a CEL literal and records it; the digest policies have
-	// no parameter. Both checks of a binding have their own revision, and
-	// the configuration digest covers the parameters as the profile wrote
-	// them.
+	// Generic parameters: each delivered registry policy records the
+	// effective allowlist, in the profile's order and with its duplicate,
+	// and renders it as the CEL literal of variables.params; the digest
+	// policies have no parameter. Both checks of a binding have their own
+	// revision. The registry check's configuration digest is the effective
+	// configuration digest of the contract and the effective parameters
+	// (computed here with the pinned schema), the digest check's the
+	// configuration digest of its profile policy.
+	schemaRaw, err := os.ReadFile(imgSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := parameters.CompileSchema(schemaRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, effective, err := schema.EffectiveJSON([]byte(imgParameters)); err != nil || string(effective) != imgEffective {
+		t.Fatalf("effective parameters %s (%v), want %s", effective, err, imgEffective)
+	}
 	configs := map[string]string{}
 	for _, pp := range profile.Spec.Policies {
+		if pp.Name == imgRegistry {
+			configs[pp.Name] = targeting.EffectiveConfigurationDigest(parameters.ContractV1, json.RawMessage(imgEffective),
+				v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsForbidden})
+			continue
+		}
 		if configs[pp.Name], err = targeting.ConfigurationDigest(pp); err != nil {
 			t.Fatal(err)
 		}
@@ -515,8 +560,8 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 			t.Errorf("%s: both checks have revision %s", binding, revisions[pols[imgRegistry]])
 		}
 	}
-	l.record("parameters", map[string]any{"profile": json.RawMessage(imgParameters), "canonical": json.RawMessage(imgCanonical), "literal": imgLiteral,
-		"configurations": configs, "revisions": revisions})
+	l.record("parameters", map[string]any{"profile": json.RawMessage(imgParameters), "effective": json.RawMessage(imgEffective), "literal": imgLiteral,
+		"allowedRegistries": imgAllowedExpression, "contract": parameters.ContractV1, "configurations": configs, "revisions": revisions})
 
 	// Deny: wait until Kyverno enforces every case, then check the whole
 	// matrix on every form once.
@@ -573,10 +618,8 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	}
 	ephemeralImages := map[string]imgImage{}
 	for _, c := range slices.Concat(cases, imgAdmissionCases()) {
-		if !c.windows {
-			for _, i := range c.images() {
-				ephemeralImages[i.ref] = i
-			}
+		for _, i := range c.images() {
+			ephemeralImages[i.ref] = i
 		}
 	}
 	for ref, i := range ephemeralImages {
@@ -669,16 +712,13 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	}
 
 	// Every case is each form (and the Deployment's ReplicaSet), or one Pod
-	// for an ephemeral case. Both checks are Linux only, so the Windows
-	// subjects are not applicable to both; each other subject fails exactly
-	// its case's checks.
+	// for an ephemeral case. Both checks apply to Windows subjects as to
+	// Linux subjects, so nothing is not applicable; each subject fails
+	// exactly its case's checks (a Windows subject both).
 	subjects := len(caseOf)
 	expectedCount, fails, notApplicable := int32(len(checks)*subjects), int32(0), int32(0)
 	for _, c := range caseOf {
 		fails += int32(len(c.fails()))
-		if c.windows {
-			notApplicable += int32(len(checks))
-		}
 	}
 	sum := run.Status.Summary
 	if sum == nil || sum.Export != "Assessment" || sum.Evidence.Completeness != "Complete" || sum.Evidence.Expected != expectedCount ||
@@ -722,10 +762,9 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 		check, c := e.Contribution.LogicalPolicy, caseOf[e.Workload.UID]
 		seen[e.Workload.UID+"/"+check]++
 		results[fmt.Sprintf("%s/%s/%d", e.Workload.UID, o.Report, o.Index)]++
-		wantApplicability := map[bool]string{true: collector.NotApplicable}[c.windows]
-		if o.State != collector.Attributable || o.Evaluated == nil || o.Report == "" || o.Applicability != wantApplicability {
-			t.Errorf("%s %s: state %s evaluated %v report %q applicability %q (want %q) reasons %v",
-				e.Workload.Name, check, o.State, o.Evaluated, o.Report, o.Applicability, wantApplicability, o.Reasons)
+		if o.State != collector.Attributable || o.Evaluated == nil || o.Report == "" || o.Applicability != "" {
+			t.Errorf("%s (%s) %s: state %s evaluated %v report %q applicability %q (want applicable) reasons %v",
+				e.Workload.Name, c.name, check, o.State, o.Evaluated, o.Report, o.Applicability, o.Reasons)
 			continue
 		}
 		if o.Evaluated.Before(seededAt.Add(-5 * time.Second)) {
@@ -736,7 +775,7 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 			e.Contribution.Mode != string(v1alpha1.ModeAudit) || e.Cluster != capture.Cluster {
 			t.Errorf("%s %s: not attributed to its own policy, check 0, binding %s and revision %s: %+v", e.Workload.Name, check, bindingUID, revisions[audit[check]], e)
 		}
-		want := "pass" // the raw outcome of a Windows subject, never counted
+		want := "pass"
 		if slices.Contains(c.fails(), check) {
 			want = "fail"
 		}
@@ -772,18 +811,18 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 		}
 	}
 
-	imgFrozenParameters(t, l, dir, capture, audit)
+	imgFrozenParameters(t, l, dir, capture, audit, img.baseline)
 	hiReplay(t, l, dir, evaluation, bundleDigest)
 	imgOSCAL(t, l, dir, checks, caseOf, audit, revisions, bindingUID)
 	imgNegative(t, l, frozen, caseOf, audit)
 }
 
 // imgFrozenParameters checks the parameters that the package freezes: the
-// registry contribution records the canonical allowlist and the digest
-// contribution none, the captured engine policies render them as delivered,
-// every engine policy re-renders from the packaged content, and an edited
-// frozen allowlist does not verify.
-func imgFrozenParameters(t *testing.T, l *live, dir string, c collector.CaptureV2, audit map[string]string) {
+// registry contribution records the effective allowlist and the digest
+// contribution none, both record the selected baseline, the captured engine
+// policies render them as delivered, every engine policy re-renders from
+// the packaged content, and an edited frozen allowlist does not verify.
+func imgFrozenParameters(t *testing.T, l *live, dir string, c collector.CaptureV2, audit map[string]string, baseline string) {
 	t.Helper()
 	byName := map[string]assessment.Object{}
 	for _, p := range c.EnginePolicies {
@@ -796,9 +835,9 @@ func imgFrozenParameters(t *testing.T, l *live, dir string, c collector.CaptureV
 			continue
 		}
 		frozen[cb.Policy] = string(cb.Parameters)
-		want := map[string]string{imgRegistry: imgCanonical, imgDigest: ""}[cb.Policy]
-		if string(cb.Parameters) != want {
-			t.Errorf("frozen %s contribution parameters %s, want %q", cb.Policy, cb.Parameters, want)
+		want := map[string]string{imgRegistry: imgEffective, imgDigest: ""}[cb.Policy]
+		if string(cb.Parameters) != want || cb.Baseline != baseline {
+			t.Errorf("frozen %s contribution parameters %s baseline %q, want %q and %q", cb.Policy, cb.Parameters, cb.Baseline, want, baseline)
 		}
 		p, ok := byName[name]
 		if !ok {
@@ -841,10 +880,10 @@ func imgFrozenParameters(t *testing.T, l *live, dir string, c collector.CaptureV
 }
 
 // imgOSCAL checks the package's assessment results: per check, one OSCAL
-// subject per Linux subject, attributed to its own engine policy, binding,
-// revision, index 0 and report result, with its own outcome; Windows
-// subjects are out of scope; findings target the mapped statements only,
-// each once.
+// subject per subject, Windows subjects included, attributed to its own
+// engine policy, binding, revision, index 0 and report result, with its
+// own outcome; no subject is out of scope; findings target the mapped
+// statements only, each once.
 func imgOSCAL(t *testing.T, l *live, dir string, checks []string, caseOf map[string]imgCase, audit, revisions map[string]string, bindingUID string) {
 	t.Helper()
 	var ar assessment.Object
@@ -867,31 +906,37 @@ func imgOSCAL(t *testing.T, l *live, dir string, checks []string, caseOf map[str
 			by[check] = append(by[check], assessment.Map(s))
 		}
 	}
-	linux := 0
+	subjects, windows := len(caseOf), 0
 	for _, c := range caseOf {
-		if !c.windows {
-			linux++
+		if c.windows {
+			windows++
 		}
+	}
+	if windows == 0 {
+		t.Fatal("the matrix has no Windows subject")
 	}
 	results := map[string]int{} // report / result index -> subjects
 	for _, check := range checks {
 		ss := by[check]
-		if len(ss) != linux {
-			t.Errorf("OSCAL %s: %d subjects, want %d", check, len(ss), linux)
+		if len(ss) != subjects {
+			t.Errorf("OSCAL %s: %d subjects, want %d (%d Windows)", check, len(ss), subjects, windows)
 		}
-		if !strings.Contains(desc[check], "out of scope (declares Windows)") {
-			t.Errorf("OSCAL %s does not state that the Windows subjects are out of scope: %s", check, desc[check])
+		if strings.Contains(desc[check], "out of scope (declares Windows)") {
+			t.Errorf("OSCAL %s states that Windows subjects are out of scope; the check applies to them: %s", check, desc[check])
 		}
-		seen := map[string]bool{}
+		seen, seenWindows := map[string]bool{}, 0
 		for _, s := range ss {
 			p := func(name string) string { v, _ := hiProp(s, name); return v }
 			uid := p("resource-uid")
 			c, ok := caseOf[uid]
-			if !ok || seen[uid] || c.windows {
-				t.Errorf("OSCAL %s: unexpected, repeated or Windows subject %s", check, uid)
+			if !ok || seen[uid] {
+				t.Errorf("OSCAL %s: unexpected or repeated subject %s", check, uid)
 				continue
 			}
 			seen[uid] = true
+			if c.windows {
+				seenWindows++
+			}
 			if p("evidence-state") != string(collector.Attributable) || p("binding-uid") != bindingUID || p("enforcement-revision") != revisions[audit[check]] ||
 				p("engine-policy") != audit[check] || p("validation-index") != "0" || p("mode") != string(v1alpha1.ModeAudit) {
 				t.Errorf("OSCAL %s %s: not attributed to its own policy, revision, binding and index 0: %v", check, uid, s["props"])
@@ -905,14 +950,17 @@ func imgOSCAL(t *testing.T, l *live, dir string, checks []string, caseOf map[str
 				t.Errorf("OSCAL %s %s (%s): outcome %q, want %q", check, uid, c.name, p("source-outcome"), want)
 			}
 		}
+		if seenWindows != windows {
+			t.Errorf("OSCAL %s: %d Windows subjects, want %d", check, seenWindows, windows)
+		}
 	}
 	for k, n := range results {
 		if n != 1 {
 			t.Errorf("OSCAL: report result %s backs %d subjects, want 1", k, n)
 		}
 	}
-	if len(results) != len(checks)*linux {
-		t.Errorf("OSCAL: %d distinct report results, want %d", len(results), len(checks)*linux)
+	if len(results) != len(checks)*subjects {
+		t.Errorf("OSCAL: %d distinct report results, want %d", len(results), len(checks)*subjects)
 	}
 	findings, _ := r["findings"].([]any)
 	targets := map[string][]string{}
@@ -931,7 +979,7 @@ func imgOSCAL(t *testing.T, l *live, dir string, checks []string, caseOf map[str
 			t.Errorf("OSCAL finding targets unmapped %s", id)
 		}
 	}
-	l.record("oscal", map[string]any{"subjectsPerCheck": linux, "results": len(results), "findings": targets})
+	l.record("oscal", map[string]any{"subjectsPerCheck": subjects, "windowsSubjectsPerCheck": windows, "results": len(results), "findings": targets})
 }
 
 // imgNegative re-evaluates the run's own frozen capture with evidence

@@ -34,16 +34,6 @@ const (
 type BundlePolicy struct {
 	Name  string      `json:"name"`
 	Scope PolicyScope `json:"scope"`
-	// Parameters is true when the content defines how profile parameters are
-	// rendered. Parameters for any other policy are rejected, never dropped.
-	// Content sources set it exactly when the source policy declares typed
-	// parameters (ParameterTypes).
-	Parameters bool `json:"parameters,omitempty"`
-	// ParameterTypes are the typed parameters the source policy declares
-	// (PolicyParameterTypes), sorted by name. Every one is required: the
-	// resolver validates and canonicalizes the profile's parameters against
-	// them for every contribution of the policy.
-	ParameterTypes []TypedParameter `json:"parameterTypes,omitempty"`
 	// Kind is the policy document's check kind ("<group>/<version>/<Kind>")
 	// when the content source states it; empty for a source that does not
 	// (LocalContent), whose policies are engine policies.
@@ -52,7 +42,9 @@ type BundlePolicy struct {
 	// schema under the generic parameter contract
 	// (PolicySource.ParameterContract): ParameterContract and
 	// ParameterSchema are then set, and the resolver computes the
-	// contribution's effective parameters (EffectiveParameters).
+	// contribution's effective parameters (EffectiveParameters). It is the
+	// only way a policy accepts parameters: parameters for any other policy
+	// are rejected, never dropped.
 	GenericParameters bool `json:"genericParameters,omitempty"`
 	// ParameterContract is the generic parameter contract of the content
 	// (PolicySource.ParameterContract) when the policy declares a schema
@@ -275,7 +267,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 		req := SelectionRequest{Provider: bundle.Provider, Mode: b.Spec.Mode}
 		for _, pol := range p.Spec.Policies {
 			if bp, known := meta[pol.Name]; known && bp.Scope == ScopeNamespaced && baseline.Unmapped(pol.Name) == "" {
-				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.Parameters || bp.GenericParameters,
+				req.Checks = append(req.Checks, SelectedCheck{Name: pol.Name, Kind: bp.Kind, Parameters: pol.Parameters, Rendered: bp.GenericParameters,
 					Exceptions: pol.Exceptions.Eligibility})
 			}
 		}
@@ -316,7 +308,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 				fail(e.Reason, p.Name, pol.Name, "%s", e.Message)
 			}
 			continue
-		case !selecting && hasParameters(pol) && !bp.Parameters && !bp.GenericParameters:
+		case !selecting && hasParameters(pol) && !bp.GenericParameters:
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q does not accept parameters", pol.Name)
 			continue
 		case blocked:
@@ -329,7 +321,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 		}
 		pol.Exceptions = ex
 		var cfg string
-		var typed json.RawMessage
+		var effective json.RawMessage
 		if bp.GenericParameters {
 			// The effective parameters are the configuration: the profile
 			// values with the pinned schema's defaults, validated and
@@ -338,28 +330,14 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q: parameters under the generic parameter contract are rendered only into engine policies", pol.Name)
 				continue
 			}
-			if typed, err = schemas.effective(bundle.Ref(), bp, pol); err != nil {
+			if effective, err = schemas.effective(bundle.Ref(), bp, pol); err != nil {
 				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
 				continue
 			}
-			cfg = EffectiveConfigurationDigest(bp.ParameterContract, typed, ex)
+			cfg = EffectiveConfigurationDigest(bp.ParameterContract, effective, ex)
 		} else if cfg, err = ConfigurationDigest(pol); err != nil {
 			fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
 			continue
-		}
-		if len(bp.ParameterTypes) > 0 {
-			if evaluator != nil {
-				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "policy %q: typed parameters are rendered only into engine policies", pol.Name)
-				continue
-			}
-			var raw []byte
-			if pol.Parameters != nil {
-				raw = pol.Parameters.Raw
-			}
-			if typed, err = CanonicalTypedParameters(pol.Name, bp.ParameterTypes, raw); err != nil {
-				fail(ReasonInvalidConfiguration, p.Name, pol.Name, "%v", err)
-				continue
-			}
 		}
 		c := Contribution{
 			Cluster:             cluster,
@@ -373,7 +351,7 @@ func resolveBinding(cluster string, b *v1alpha1.ComplianceBinding, profiles map[
 			Mode:                b.Spec.Mode,
 			NamespaceSelector:   selectorCopy,
 			Exceptions:          ex,
-			Parameters:          typed,
+			Parameters:          effective,
 		}
 		if evaluator != nil {
 			// A reporting-only check: identified by its CheckRevision,

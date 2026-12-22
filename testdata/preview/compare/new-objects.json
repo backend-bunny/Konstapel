@@ -49,7 +49,8 @@
         "bundleName": "hardening",
         "bundleDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "bundleDigestKind": "unknown",
-        "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+        "configurationDigest": "sha256:16fd88f13030bf5f3e817ce34263b204e78e0571adb949bda46dc0831aa291f6",
+        "effectiveParameters": {},
         "mode": "Deny",
         "namespaceSelector": {},
         "exceptions": {
