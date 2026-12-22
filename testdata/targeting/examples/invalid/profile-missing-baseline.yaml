@@ -1,0 +1,9 @@
+# Scenario: Missing or unknown baseline (the profile omits the required selector)
+# expect: spec.baseline: Required value
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata: {name: missing-baseline}
+spec:
+  bundle: {name: acme-labels, digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"}
+  policies:
+    - name: require-team-label

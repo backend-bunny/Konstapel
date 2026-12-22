@@ -1,6 +1,6 @@
 # Scenario: An administrator configures a binding (the profile selects one named baseline)
-# Content with named baselines (bundle format v2) requires spec.baseline.
-# Content without them (format v1) refuses it.
+# spec.baseline is required. Content without named baselines (bundle
+# format v1) does not resolve.
 apiVersion: compliance.erenius.io/v1alpha1
 kind: ComplianceProfile
 metadata:

@@ -56,16 +56,10 @@ spec:
               baseline:
                 description: |-
                   baseline names one named baseline of the pinned bundle, for example
-                  "ccm-v4". Content with named baselines (bundle format v2) requires it:
-                  the profile then assesses only that baseline, and each selected policy
-                  must have a mapping in it. Konstapel never chooses a baseline. Content
-                  without named baselines (bundle format v1 and the built-in vendored
-                  content) refuses it.
-
-                  The field is optional in the schema only during the 0.7.0 transition
-                  (enable-independent-bundle-authoring): it becomes required when
-                  official and vendored content declare baselines. No release ships the
-                  optional form.
+                  "nist-800-53-rev5-moderate" or "ccm-v4". It is required: the profile
+                  assesses only that baseline, and each selected policy must have a
+                  mapping in it. Konstapel never chooses a baseline. Content without
+                  named baselines (bundle format v1) does not resolve.
                 maxLength: 63
                 minLength: 1
                 pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
@@ -141,6 +135,7 @@ spec:
                 - name
                 x-kubernetes-list-type: map
             required:
+            - baseline
             - bundle
             - policies
             type: object

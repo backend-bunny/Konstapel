@@ -33,16 +33,16 @@ type BaselineSelection struct {
 }
 
 // SelectBaseline checks the baseline that a profile selects against its
-// content. These rules hold during the 0.7.0 transition
-// (enable-independent-bundle-authoring):
+// content (enable-independent-bundle-authoring, task 6.1):
 //
-//   - Content with named baselines (bundle.Baselines not empty: format
-//     v2, and the vendored LocalContent since task 6.1) requires an
-//     explicit baseline that the content declares. Nothing is chosen for
-//     the profile: not a first-listed, a single or a NIST baseline.
-//   - Content without named baselines (format v1, a historical vendored
-//     tree) refuses a baseline, and resolves a profile without one exactly
-//     as before.
+//   - The content must declare named baselines (format v2 content and the
+//     built-in vendored content). Content without them (format v1, a
+//     historical vendored tree) does not resolve, with or without a selected baseline: v1 targeting is
+//     removed. Historical packages are read and replayed from their own
+//     records, not through this check.
+//   - The profile must select one baseline that the content declares.
+//     Nothing is chosen for the profile: not a first-listed, a single or a
+//     NIST baseline.
 //
 // Selecting a baseline never adds a target, a policy or an exception
 // eligibility: it only restricts the selectable policies (Unmapped). The
@@ -50,10 +50,7 @@ type BaselineSelection struct {
 // its revision (contract version 2).
 func SelectBaseline(baseline string, b *Bundle) BaselineSelection {
 	if len(b.Baselines) == 0 {
-		if baseline != "" {
-			return BaselineSelection{Problem: fmt.Sprintf("baseline %q is selected, but bundle %s@%s declares no named baselines; remove spec.baseline or pin content that declares baselines", baseline, b.Name, b.Digest)}
-		}
-		return BaselineSelection{}
+		return BaselineSelection{Problem: fmt.Sprintf("bundle %s@%s declares no named baselines (bundle format v1), and content without named baselines no longer resolves; pin bundle content that declares baselines (format v2) and name one of them in spec.baseline", b.Name, b.Digest)}
 	}
 	names := make([]string, 0, len(b.Baselines))
 	for _, bl := range b.Baselines {
@@ -78,8 +75,9 @@ func SelectBaseline(baseline string, b *Bundle) BaselineSelection {
 
 // Unmapped explains why a selected policy cannot be selected under a valid
 // baseline selection: it has no mapping in the selected baseline. It is
-// empty for a mapped policy and for content without named baselines. The
-// policy is rejected, never dropped and never moved to another baseline.
+// empty for a mapped policy. The policy is rejected, never dropped and
+// never moved to another baseline. A selection with a Problem resolves no
+// policy, so callers check Problem first.
 func (s BaselineSelection) Unmapped(policy string) string {
 	if s.Baseline == "" || s.mapped[policy] {
 		return ""

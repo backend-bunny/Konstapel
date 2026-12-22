@@ -132,29 +132,36 @@ func TestUnmappedSelectedCheck(t *testing.T) {
 	}
 }
 
-// Transition rule (owner decision 2026-12-21): content without named
-// baselines (bundle format v1, LocalContent) refuses a baseline, and
-// resolves a profile without one exactly as before.
-func TestBaselineOnContentWithoutBaselines(t *testing.T) {
-	p := baselineProfile("custom", v1alpha1.ProfilePolicy{Name: "p1"})
-	br := resolveOne(v1Bundle(), p, nil)
-	if len(br.Contributions) != 0 || len(br.Errors) != 1 || br.Errors[0].Policy != "" ||
-		!strings.Contains(br.Errors[0].Message, "declares no named baselines") {
-		t.Fatalf("contributions %v, errors %+v", contributedPolicies(br), br.Errors)
-	}
-
-	before := resolveOne(v1Bundle(), v1Profile("prof", v1alpha1.ProfilePolicy{Name: "p1"}, v1alpha1.ProfilePolicy{Name: "p2"}), nil)
-	if got := contributedPolicies(before); !slices.Equal(got, []string{"p1", "p2"}) || len(before.Errors) != 0 {
-		t.Fatalf("v1 profile without baseline: contributions %v, errors %+v", got, before.Errors)
+// Task 6.1 removed v1 targeting: content without named baselines (bundle
+// format v1) resolves no policy of a profile, with or without a selected
+// baseline, and the problem names the bundle and the migration. Nothing
+// falls back to the earlier unscoped resolution.
+func TestContentWithoutBaselinesDoesNotResolve(t *testing.T) {
+	v1 := v1Bundle()
+	for _, baseline := range []string{"", "custom", "nist-800-53-rev5-moderate"} {
+		p := baselineProfile(baseline, v1alpha1.ProfilePolicy{Name: "p1"}, v1alpha1.ProfilePolicy{Name: "p2"})
+		br := resolveOne(v1, p, nil)
+		if len(br.Contributions) != 0 || len(br.Errors) != 1 || br.Errors[0].Policy != "" ||
+			br.Errors[0].Reason != ReasonInvalidConfiguration ||
+			!strings.Contains(br.Errors[0].Message, "declares no named baselines") ||
+			!strings.Contains(br.Errors[0].Message, "no longer resolves") ||
+			!strings.Contains(br.Errors[0].Message, v1.Name+"@"+v1.Digest) {
+			t.Fatalf("baseline %q: contributions %v, errors %+v", baseline, contributedPolicies(br), br.Errors)
+		}
+		sel := SelectBaseline(baseline, &v1)
+		if sel.Problem == "" || sel.Baseline != "" || sel.Unmapped("p1") != "" {
+			t.Fatalf("baseline %q: selection %+v", baseline, sel)
+		}
 	}
 }
 
 // Unchanged administrator authority: selecting a baseline restricts what a
 // profile resolves and never adds a target, a policy or an exception
-// eligibility. A profile whose baseline maps all its policies resolves
-// exactly what the same profile resolves for content without baselines,
-// apart from the baseline identity that each contribution records and its
-// revision covers (contract version 2).
+// eligibility. Two baselines that both map all policies of a profile
+// resolve the same targets, policies and eligibility, apart from the
+// baseline identity that each contribution records and its revision covers
+// (contract version 2). Before task 6.1 the reference was the same profile
+// on content without baselines, which no longer resolves.
 func TestBaselineSelectionAddsNoAuthority(t *testing.T) {
 	policies := []v1alpha1.ProfilePolicy{selfService("p1", time.Hour), {Name: "p2"}}
 	in := func(b Bundle, p v1alpha1.ComplianceProfile) Input {
@@ -163,11 +170,28 @@ func TestBaselineSelectionAddsNoAuthority(t *testing.T) {
 				v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "a"}})},
 			Namespaces: []Namespace{ns("team-a", "team", "a"), ns("other")}}
 	}
-	plain := Resolve(in(v1Bundle(), v1Profile("prof", policies...)))
-	selected := Resolve(in(baselineBundle(), baselineProfile("custom", policies...)))
+	twoFull := baselineBundle()
+	twoFull.Baselines = append(twoFull.Baselines, BundleBaseline{Name: "all", Policies: []string{"p1", "p2"}})
+	plain := Resolve(in(twoFull, baselineProfile("all", policies...)))
+	selected := Resolve(in(twoFull, baselineProfile("custom", policies...)))
 	for _, c := range selected.Bindings[0].Contributions {
 		if c.Baseline != "custom" {
 			t.Fatalf("contribution %s records baseline %q", c.Policy, c.Baseline)
+		}
+	}
+	if got := contributedPolicies(selected.Bindings[0]); !slices.Equal(got, []string{"p1", "p2"}) {
+		t.Fatalf("contributions %v, want p1 and p2", got)
+	}
+	if got := targetNames(selected, "bind"); !slices.Equal(got, []string{"team-a"}) {
+		t.Fatalf("targets %v: the binding selects only team-a", got)
+	}
+	for _, e := range selected.Eligibility {
+		want := v1alpha1.ExceptionsForbidden
+		if e.Policy == "p1" {
+			want = v1alpha1.ExceptionsSelfService
+		}
+		if e.Effective != want {
+			t.Fatalf("eligibility %+v, want %s", e, want)
 		}
 	}
 	withoutIdentity := func(r Result) Result {
@@ -191,7 +215,7 @@ func TestBaselineSelectionAddsNoAuthority(t *testing.T) {
 	}
 	plain, selected = withoutIdentity(plain), withoutIdentity(selected)
 	if !equalJSON(plain, selected) {
-		t.Fatalf("a fully mapped baseline changed the result\nplain    %+v\nselected %+v", plain, selected)
+		t.Fatalf("two fully mapped baselines differ apart from identity\nall    %+v\ncustom %+v", plain, selected)
 	}
 
 	// Under a baseline that does not map p2, p2 is not contributed and its

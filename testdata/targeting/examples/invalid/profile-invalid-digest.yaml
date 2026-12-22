@@ -5,5 +5,6 @@ kind: ComplianceProfile
 metadata: {name: invalid-digest}
 spec:
   bundle: {name: example-workload-hardening, digest: "latest"}
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privileged-containers
