@@ -16,7 +16,22 @@ import (
 
 const testDigest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
+// testBaseline is the one named baseline of testBundle. It maps every
+// policy of the bundle, so a profile that selects it resolves every policy
+// it selects (enable-independent-bundle-authoring 6.1).
+const testBaseline = "nist-800-53-rev5-moderate"
+
+// testBundle is content with the named baseline testBaseline (bundle format
+// v2) that maps all its policies.
 func testBundle() Bundle {
+	b := v1Bundle()
+	b.Baselines = []BundleBaseline{{Name: testBaseline, Policies: []string{"cluster-check", "p1", "p2"}}}
+	return b
+}
+
+// v1Bundle is testBundle without named baselines (bundle format v1). Only
+// the tests of the transition rule for such content use it.
+func v1Bundle() Bundle {
 	return Bundle{Name: "b", Digest: testDigest, Policies: []BundlePolicy{
 		{Name: "p1", Scope: ScopeNamespaced},
 		{Name: "p2", Scope: ScopeNamespaced},
@@ -24,7 +39,16 @@ func testBundle() Bundle {
 	}}
 }
 
+// profile selects policies of testBundle under testBaseline.
 func profile(name string, policies ...v1alpha1.ProfilePolicy) v1alpha1.ComplianceProfile {
+	p := v1Profile(name, policies...)
+	p.Spec.Baseline = testBaseline
+	return p
+}
+
+// v1Profile is profile without a baseline, for content without named
+// baselines (v1Bundle).
+func v1Profile(name string, policies ...v1alpha1.ProfilePolicy) v1alpha1.ComplianceProfile {
 	p := v1alpha1.ComplianceProfile{}
 	p.Name, p.UID, p.Generation = name, types.UID("uid-"+name), 1
 	p.Spec.Bundle = v1alpha1.BundleReference{Name: "b", Digest: testDigest}
@@ -302,8 +326,9 @@ func TestContributionsCarryProvenance(t *testing.T) {
 	c := r.Bindings[0].Contributions[0]
 	cfg, _ := ConfigurationDigest(p.Spec.Policies[0])
 	want := EnforcementRevision(EnforcementInput{Cluster: "kube-system:abc", BindingUID: b.UID, BindingEpoch: 9, ProfileUID: p.UID, ProfileGeneration: 4,
-		Policy: "p1", BundleDigest: testDigest, ConfigurationDigest: cfg, Mode: v1alpha1.ModeDeny, NamespaceSelector: v1alpha1.NamespaceSelector{}})
-	if c.Cluster != "kube-system:abc" || c.Binding.Generation != 9 || c.Profile.Generation != 4 || c.BundleName != "b" || c.BundleDigest != testDigest || c.ConfigurationDigest != cfg || c.Revision != want {
+		Policy: "p1", BundleDigest: testDigest, Baseline: testBaseline, ConfigurationDigest: cfg, Mode: v1alpha1.ModeDeny, NamespaceSelector: v1alpha1.NamespaceSelector{}})
+	if c.Cluster != "kube-system:abc" || c.Binding.Generation != 9 || c.Profile.Generation != 4 || c.BundleName != "b" || c.BundleDigest != testDigest ||
+		c.Baseline != testBaseline || c.ConfigurationDigest != cfg || c.Revision != want {
 		t.Fatalf("provenance mismatch: %+v", c)
 	}
 }

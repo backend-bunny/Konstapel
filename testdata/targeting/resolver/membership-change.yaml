@@ -12,10 +12,14 @@ input:
         - {name: require-run-as-non-root, scope: Namespaced}
         - {name: restrict-capabilities, scope: Namespaced}
         - {name: restrict-cluster-role-bindings, scope: Cluster}
+      baselines:
+        - name: nist-800-53-rev5-moderate
+          policies: [disallow-privileged-containers, require-run-as-non-root, restrict-capabilities, restrict-cluster-role-bindings]
   profiles:
     - metadata: {name: baseline, uid: p-baseline, generation: 1}
       spec:
         bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+        baseline: nist-800-53-rev5-moderate
         policies: [{name: disallow-privileged-containers}]
   bindings:
     - metadata: {name: audit-all, uid: b-audit, generation: 1}

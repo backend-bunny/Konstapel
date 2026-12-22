@@ -192,6 +192,10 @@ func checkedPolicy(scope targeting.PolicyScope, rendered bool) targeting.BundleP
 	return bp
 }
 
+// matrixBaseline is the named baseline of the matrix content, which maps
+// both its policies (enable-independent-bundle-authoring 6.1).
+const matrixBaseline = "nist-800-53-rev5-moderate"
+
 func matrixInput(mode v1alpha1.EnforcementMode, scope targeting.PolicyScope, rendered bool, params string) targeting.Input {
 	ref := v1alpha1.BundleReference{Name: "b", Digest: "sha256:" + strings.Repeat("1", 64)}
 	pol := v1alpha1.ProfilePolicy{Name: "checked"}
@@ -201,9 +205,10 @@ func matrixInput(mode v1alpha1.EnforcementMode, scope targeting.PolicyScope, ren
 	return targeting.Input{
 		Cluster: "kube-system:c",
 		Bundles: []targeting.Bundle{{Name: ref.Name, Digest: ref.Digest, Policies: []targeting.BundlePolicy{
-			checkedPolicy(scope, rendered), {Name: "plain", Scope: targeting.ScopeNamespaced}}}},
+			checkedPolicy(scope, rendered), {Name: "plain", Scope: targeting.ScopeNamespaced}},
+			Baselines: []targeting.BundleBaseline{{Name: matrixBaseline, Policies: []string{"checked", "plain"}}}}},
 		Profiles: []v1alpha1.ComplianceProfile{{ObjectMeta: metav1.ObjectMeta{Name: "p", UID: "p-uid", Generation: 1},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{pol, {Name: "plain"}}}}},
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: matrixBaseline, Policies: []v1alpha1.ProfilePolicy{pol, {Name: "plain"}}}}},
 		Bindings: []v1alpha1.ComplianceBinding{{ObjectMeta: metav1.ObjectMeta{Name: "b", UID: "b-uid", Generation: 1},
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "p"}, NamespaceSelector: &v1alpha1.NamespaceSelector{}, Mode: mode}}},
 		Namespaces: []targeting.Namespace{{Name: "ns", UID: types.UID("ns-uid")}},

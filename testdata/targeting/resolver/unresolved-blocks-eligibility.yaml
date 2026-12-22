@@ -8,10 +8,14 @@ input:
       digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
       policies:
         - {name: disallow-privileged-containers, scope: Namespaced}
+      baselines:
+        - name: nist-800-53-rev5-moderate
+          policies: [disallow-privileged-containers]
   profiles:
     - metadata: {name: self-service, uid: p-ss, generation: 1}
       spec:
         bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+        baseline: nist-800-53-rev5-moderate
         policies:
           - {name: disallow-privileged-containers, exceptions: {eligibility: SelfService, maxLifetime: 720h}}
   bindings:

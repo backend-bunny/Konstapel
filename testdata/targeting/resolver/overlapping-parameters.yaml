@@ -18,15 +18,20 @@ input:
             properties:
               allowedCapabilities: {type: array, items: {type: string}}
         - {name: restrict-cluster-role-bindings, scope: Cluster}
+      baselines:
+        - name: nist-800-53-rev5-moderate
+          policies: [disallow-privileged-containers, require-run-as-non-root, restrict-capabilities, restrict-cluster-role-bindings]
   profiles:
     - metadata: {name: lenient, uid: p-lenient, generation: 3}
       spec:
         bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+        baseline: nist-800-53-rev5-moderate
         policies:
           - {name: restrict-capabilities, parameters: {allowedCapabilities: [NET_BIND_SERVICE, NET_RAW]}}
     - metadata: {name: strict, uid: p-strict, generation: 1}
       spec:
         bundle: {name: example-workload-hardening, digest: sha256:1111111111111111111111111111111111111111111111111111111111111111}
+        baseline: nist-800-53-rev5-moderate
         policies:
           - {name: restrict-capabilities, parameters: {allowedCapabilities: []}}
   bindings:

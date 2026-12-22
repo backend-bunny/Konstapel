@@ -43,7 +43,8 @@ func (registeredContent) Content(ctx context.Context, ref v1alpha1.BundleReferen
 		return content{}.Content(ctx, ref)
 	}
 	return &targeting.Content{Bundle: targeting.Bundle{Name: ref.Name, Digest: registeredDigest, Provider: registeredContract,
-		Policies: []targeting.BundlePolicy{{Name: registeredCheck, Scope: targeting.ScopeNamespaced, Kind: registeredKind}}}}, nil
+		Policies:  []targeting.BundlePolicy{{Name: registeredCheck, Scope: targeting.ScopeNamespaced, Kind: registeredKind}},
+		Baselines: []targeting.BundleBaseline{{Name: testBaseline, Policies: []string{registeredCheck}}}}}, nil
 }
 
 func TestRegisteredChecksRefuseWorkloadExceptions(t *testing.T) {
@@ -55,6 +56,7 @@ func TestRegisteredChecksRefuseWorkloadExceptions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rp := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "registered", UID: types.UID("p-registered"), Generation: 1}}
 			rp.Spec.Bundle = v1alpha1.BundleReference{Name: "reporting-checks", Digest: registeredDigest}
+			rp.Spec.Baseline = testBaseline
 			rp.Spec.Policies = []v1alpha1.ProfilePolicy{{Name: registeredCheck, Exceptions: ex}}
 			rb := binding("registered", "registered", nil)
 			rb.Spec.Mode = v1alpha1.ModeAudit

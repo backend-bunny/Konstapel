@@ -340,8 +340,8 @@ func requireCrafted(t *testing.T, dir string, ref v1alpha1.BundleReference) {
 	if !strings.Contains(ssp, `"`+bundletest.Statement+`"`) || strings.Contains(ssp, `"`+bundletest.VendoredStatement+`"`) || !strings.Contains(ar, bundletest.Rationale) {
 		t.Fatal("the exported mapping is not the bundle's (vendored content substituted)")
 	}
-	if !strings.Contains(read(publication.ContentPath(ref.Digest)+"/"+assessment.NIST+"NIST_SP-800-53_rev5_catalog.json"), bundletest.CatalogTitle) {
-		t.Fatal("the packaged catalog is not the bundle's")
+	if !strings.Contains(read(publication.ContentPath(ref.Digest)+"/"+bundletest.OfficialResolvedCatalog), bundletest.CatalogTitle) {
+		t.Fatal("the packaged resolved catalog of the baseline is not the bundle's")
 	}
 }
 
@@ -379,7 +379,7 @@ type craftedWorld struct {
 
 func newCraftedWorld(t *testing.T) *craftedWorld {
 	t.Helper()
-	a, err := bundletest.Differing(stack.RepoRoot, bundletest.Options{})
+	a, err := bundletest.Differing(stack.RepoRoot, bundletest.Options{V2: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -582,7 +582,7 @@ func TestOCIRunLostFrozenContentIsDiagnostic(t *testing.T) {
 	for name, damage := range map[string]func(dir string) error{
 		"removed": os.RemoveAll,
 		"mapping edited": func(dir string) error {
-			p := filepath.Join(dir, "content/component-definition.json")
+			p := filepath.Join(dir, filepath.FromSlash(bundletest.OfficialMapping))
 			b, err := os.ReadFile(p)
 			if err != nil {
 				return err

@@ -137,13 +137,13 @@ func TestUnmappedSelectedCheck(t *testing.T) {
 // resolves a profile without one exactly as before.
 func TestBaselineOnContentWithoutBaselines(t *testing.T) {
 	p := baselineProfile("custom", v1alpha1.ProfilePolicy{Name: "p1"})
-	br := resolveOne(testBundle(), p, nil)
+	br := resolveOne(v1Bundle(), p, nil)
 	if len(br.Contributions) != 0 || len(br.Errors) != 1 || br.Errors[0].Policy != "" ||
 		!strings.Contains(br.Errors[0].Message, "declares no named baselines") {
 		t.Fatalf("contributions %v, errors %+v", contributedPolicies(br), br.Errors)
 	}
 
-	before := resolveOne(testBundle(), profile("prof", v1alpha1.ProfilePolicy{Name: "p1"}, v1alpha1.ProfilePolicy{Name: "p2"}), nil)
+	before := resolveOne(v1Bundle(), v1Profile("prof", v1alpha1.ProfilePolicy{Name: "p1"}, v1alpha1.ProfilePolicy{Name: "p2"}), nil)
 	if got := contributedPolicies(before); !slices.Equal(got, []string{"p1", "p2"}) || len(before.Errors) != 0 {
 		t.Fatalf("v1 profile without baseline: contributions %v, errors %+v", got, before.Errors)
 	}
@@ -163,7 +163,7 @@ func TestBaselineSelectionAddsNoAuthority(t *testing.T) {
 				v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "a"}})},
 			Namespaces: []Namespace{ns("team-a", "team", "a"), ns("other")}}
 	}
-	plain := Resolve(in(testBundle(), profile("prof", policies...)))
+	plain := Resolve(in(v1Bundle(), v1Profile("prof", policies...)))
 	selected := Resolve(in(baselineBundle(), baselineProfile("custom", policies...)))
 	for _, c := range selected.Bindings[0].Contributions {
 		if c.Baseline != "custom" {

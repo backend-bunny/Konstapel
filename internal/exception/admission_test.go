@@ -64,12 +64,19 @@ func (content) Content(_ context.Context, ref v1alpha1.BundleReference) (*target
 		return nil, targeting.ErrContentUnavailable
 	}
 	return &targeting.Content{Bundle: targeting.Bundle{Name: ref.Name, Digest: digest,
-		Policies: []targeting.BundlePolicy{{Name: policy, Scope: targeting.ScopeNamespaced}}}}, nil
+		Policies:  []targeting.BundlePolicy{{Name: policy, Scope: targeting.ScopeNamespaced}},
+		Baselines: []targeting.BundleBaseline{{Name: testBaseline, Policies: []string{policy}}}}}, nil
 }
+
+// testBaseline is the one named baseline of the synthetic content of these
+// tests. It maps every policy of the content, and every profile selects it
+// (enable-independent-bundle-authoring 6.1).
+const testBaseline = "nist-800-53-rev5-moderate"
 
 func profile(name string, el v1alpha1.ExceptionEligibility, lifetime time.Duration) *v1alpha1.ComplianceProfile {
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("p-" + name), Generation: 1}}
 	p.Spec.Bundle = v1alpha1.BundleReference{Name: "example", Digest: digest}
+	p.Spec.Baseline = testBaseline
 	ex := v1alpha1.ExceptionSettings{Eligibility: el}
 	if lifetime > 0 {
 		ex.MaxLifetime = &metav1.Duration{Duration: lifetime}

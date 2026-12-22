@@ -33,12 +33,12 @@ func TestRegistrationChangesDoNotReverifyBundles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kyv, err := bundletest.Official(stack.RepoRoot, bundletest.OfficialOptions{Version: "0.1.0"})
+	kyv, err := bundletest.Official(stack.RepoRoot, bundletest.OfficialOptions{V2: true, Version: "0.1.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := strings.LastIndex(externaltest.CheckKindName, "/")
-	rep, err := bundletest.Reporting(stack.RepoRoot, bundletest.ReportingOptions{Contract: externaltest.Provider + "/v1",
+	rep, err := bundletest.Reporting(stack.RepoRoot, bundletest.ReportingOptions{V2: true, Contract: externaltest.Provider + "/v1",
 		APIVersion: externaltest.CheckKindName[:i], Kind: externaltest.CheckKindName[i+1:],
 		Source: bundle.Source{Repository: provfixture.SourceRepository, Revision: strings.Repeat("f", 40)}})
 	if err != nil {
@@ -59,7 +59,7 @@ func TestRegistrationChangesDoNotReverifyBundles(t *testing.T) {
 	f.serve(reportingRepo, repRes)
 	var attempts atomic.Int64
 	w := &stack.World{T: t, Client: c, Opts: stack.Options{SourcesConfigMap: stack.TestConfigMap, Namespace: stack.TestNamespace,
-		CacheDir: t.TempDir() + "/cache", ControllerVersion: "0.3.0"}}
+		CacheDir: t.TempDir() + "/cache", ControllerVersion: stack.ControllerVersion}}
 	w.Deps = stack.WithTestClock(stack.WithTestFetcher(stack.Deps{APIReader: c, Config: c, Providers: installed.Registry().Contracts(),
 		RegisteredProviders: true, ObserveResolution: func(error, time.Duration) { attempts.Add(1) }}, f), func() time.Time { return stack.TestT0 })
 	rule := func(name, repo string) bundle.BundleSource {
@@ -101,7 +101,7 @@ func TestRegistrationChangesDoNotReverifyBundles(t *testing.T) {
 	for i, a := range []*bundle.Archive{kyv, rep} {
 		name := []string{"kyverno", "reporting"}[i]
 		p := v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("p-" + name), Generation: 1},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref(a), Policies: []v1alpha1.ProfilePolicy{{Name: a.Descriptor.Policies[0].Name}}}}
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref(a), Baseline: stack.BaselineFor(ref(a)), Policies: []v1alpha1.ProfilePolicy{{Name: a.Descriptor.Policies[0].Name}}}}
 		in.Profiles = append(in.Profiles, p)
 		in.Bindings = append(in.Bindings, v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("b-" + name), Generation: 1},
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: name}, NamespaceSelector: &v1alpha1.NamespaceSelector{}, Mode: v1alpha1.ModeAudit}})

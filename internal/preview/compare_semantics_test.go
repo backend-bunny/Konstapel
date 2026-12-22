@@ -159,6 +159,7 @@ spec:
       name: run-as-non-root
     - {name: privileged, exceptions: {}}
   bundle: {digest: ` + digestA + `, name: hardening}
+  baseline: ` + testBaseline + `
 `
 	c := w.compare(mustSet(t, exported), nil)
 	if !c.Complete || c.ImpactCount != 0 || len(c.Contributions) != 0 || len(c.Namespaces) != 0 {

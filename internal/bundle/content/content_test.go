@@ -138,10 +138,16 @@ var selfService = v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsSel
 func run(t *testing.T, c *targeting.Content, pols ...v1alpha1.ProfilePolicy) (targeting.BindingResult, []map[string]any) {
 	t.Helper()
 	ref := v1alpha1.BundleReference{Name: c.Bundle.Name, Digest: c.Bundle.Digest}
+	prof := profile("p", ref, pols...)
+	if len(c.Bundle.Baselines) > 0 {
+		// Every format v2 fixture here has the one baseline of the
+		// official candidate.
+		prof.Spec.Baseline = provfixture.Baseline
+	}
 	res := targeting.Resolve(targeting.Input{
 		Cluster:    cluster,
 		Bundles:    []targeting.Bundle{c.Bundle},
-		Profiles:   []v1alpha1.ComplianceProfile{profile("p", ref, pols...)},
+		Profiles:   []v1alpha1.ComplianceProfile{prof},
 		Bindings:   []v1alpha1.ComplianceBinding{binding("b", "p")},
 		Namespaces: []targeting.Namespace{{Name: "ns1", UID: "ns1-uid", Labels: map[string]string{"team": "a"}}},
 	})
@@ -167,7 +173,9 @@ func run(t *testing.T, c *targeting.Content, pols ...v1alpha1.ProfilePolicy) (ta
 // revision input is the OCI manifest digest.
 func TestTargetingPath(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	// The OCI content is the official candidate with its named baseline;
+	// LocalContent declares no named baseline.
+	w := newV2World(t)
 	oc := w.mustContent()
 	_, lc := localContent(t)
 	pol := v1alpha1.ProfilePolicy{Name: assessment.PolicyName, Exceptions: selfService}
@@ -178,18 +186,19 @@ func TestTargetingPath(t *testing.T) {
 		t.Fatalf("oci %+v, local %+v", ob, lb)
 	}
 	octr, lctr := ob.Contributions[0], lb.Contributions[0]
-	if octr.BundleDigest != w.f.Subject || octr.BundleName != provfixture.Name {
-		t.Fatalf("contribution bundle %s@%s", octr.BundleName, octr.BundleDigest)
+	if octr.BundleDigest != w.f.Subject || octr.BundleName != provfixture.Name || octr.Baseline != provfixture.Baseline || lctr.Baseline != "" {
+		t.Fatalf("contribution bundle %s@%s baseline %q, local baseline %q", octr.BundleName, octr.BundleDigest, octr.Baseline, lctr.Baseline)
 	}
 	want := targeting.EnforcementRevision(targeting.EnforcementInput{Cluster: cluster, BindingUID: "b-uid", BindingEpoch: 4,
-		ProfileUID: "p-uid", ProfileGeneration: 3, Policy: assessment.PolicyName, BundleDigest: w.f.Subject,
+		ProfileUID: "p-uid", ProfileGeneration: 3, Policy: assessment.PolicyName, BundleDigest: w.f.Subject, Baseline: provfixture.Baseline,
 		ConfigurationDigest: octr.ConfigurationDigest, Mode: v1alpha1.ModeDeny, NamespaceSelector: octr.NamespaceSelector})
 	if octr.Revision != want {
 		t.Fatalf("revision %s, want %s from the manifest digest", octr.Revision, want)
 	}
-	// Governance is identical apart from the bundle identity.
+	// Governance is identical apart from the bundle identity and the
+	// selected baseline.
 	strip := func(c targeting.Contribution) targeting.Contribution {
-		c.BundleName, c.BundleDigest, c.Revision = "", "", ""
+		c.BundleName, c.BundleDigest, c.Baseline, c.Revision = "", "", "", ""
 		return c
 	}
 	if !reflect.DeepEqual(strip(octr), strip(lctr)) {
@@ -249,7 +258,7 @@ func TestTargetingPath(t *testing.T) {
 	})
 
 	t.Run("a new manifest digest advances the revision", func(t *testing.T) {
-		a1, a2 := build(t, crafted{version: "0.1.1"}), build(t, crafted{version: "0.1.2"})
+		a1, a2 := build(t, crafted{v2: true, version: "0.1.1"}), build(t, crafted{v2: true, version: "0.1.2"})
 		cw := newCraftedWorld(t, nil, a1, a2)
 		c1, err := cw.oci.Content(context.Background(), refOf(a1))
 		if err != nil {
@@ -302,6 +311,7 @@ func pol(name, path string) bundle.Policy {
 // policy entry names.
 func scopeBundle(t *testing.T) *bundle.Archive {
 	return build(t, crafted{
+		v2:      true,
 		version: "0.2.0",
 		policies: []bundle.Policy{
 			pol("cluster-scoped", "content/policies/cluster-scoped.yaml"),
