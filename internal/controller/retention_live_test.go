@@ -62,7 +62,7 @@ func TestLiveRetentionLifecycle(t *testing.T) {
 
 	l.setNamespace("rl-team", "rl-production")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rl-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	b := bindingObj("rl-audit", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "rl-production"})
 	b.Spec.Assessment = &v1alpha1.BindingAssessment{Interval: "24h", CollectionTimeout: "20s", Retention: "45s"}
 	yes := true

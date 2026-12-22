@@ -155,6 +155,7 @@ func TestAttachmentAssociationsAcrossBaselineSwitch(t *testing.T) {
 func TestCoverageInputsFollowTheBaseline(t *testing.T) {
 	b := resolvedBinding("a", "uid-a", 1, vendoredDigest(t))
 	p := baselineProfile(vendoredDigest(t))
+	p.Spec.Baseline = "" // a profile without a baseline
 	var c collector.CaptureV2
 	plain := currentCoverageInputs(b, c, p)
 	sel := coverage.Selection{Bundle: p.Spec.Bundle, Policies: []coverage.SelectedPolicy{{Name: "p"}}}

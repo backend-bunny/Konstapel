@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,7 +114,7 @@ func TestExportRefusesUnverifiedOrNamespaceSupporting(t *testing.T) {
 		Scope: publication.Scope{Kind: publication.ScopeNamespace, ClusterID: run.ClusterID, BindingUID: run.BindingUID,
 			Request:       &publication.RequestRef{Namespace: "shop-dev", Name: "r", UID: "req-1", NamespaceUID: "uid-shop-dev"},
 			NamespaceUIDs: []string{"uid-shop-dev"}, Revision: "s"},
-		Capture: p, Evaluation: evaluate(t, p, nil, maxAge),
+		Capture: p, Evaluation: evaluate(t, p, nil, maxAge), Inputs: frozenInputs(p),
 		Supporting: &SupportingFiles{Context: []byte("{}"), Documents: []SupportingDocument{stagedCopy(t, []byte("doc"))}}}
 	if _, err := Export(context.Background(), ns); err == nil || !strings.Contains(err.Error(), "cannot carry protected supporting evidence") {
 		t.Fatalf("a namespace package accepted protected supporting evidence: %v", err)
@@ -129,7 +130,9 @@ func TestDiagnosticPackageKeepsSupportingEvidence(t *testing.T) {
 	if err := os.CopyFS(filepath.Join(root, "content"), os.DirFS(filepath.Join(repo(t), "content"))); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "content/component-definition.json"), []byte(`{"component-definition": {}}`), 0o644); err != nil {
+	// The named baseline's mapping no longer matches SHA256SUMS: the
+	// vendored content fails, and the package is a Diagnostic.
+	if err := os.WriteFile(filepath.Join(root, vendored.MappingPaths[0]), []byte(`{"component-definition": {}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := freshCapture(t)

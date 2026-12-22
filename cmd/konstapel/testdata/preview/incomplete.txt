@@ -22,8 +22,8 @@ Changes
     ComplianceBinding/deny-prod: replaced; configuration changed, stored spec different, server identity pending application, observed uid b-deny-prod generation 1
   Contributions
     binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation: changed, revision replacement-required
-      observed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], mode Deny, selector env=production, 1 target namespace
-      proposed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], mode Deny, selector env=staging, 1 target namespace
+      observed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], baseline nist-800-53-rev5-moderate, mode Deny, selector env=production, 1 target namespace
+      proposed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], baseline nist-800-53-rev5-moderate, mode Deny, selector env=staging, 1 target namespace
       namespaces added: staging (ns-staging)
       namespaces removed: prod (ns-prod)
       responsible: ComplianceBinding/deny-prod (replaced) at ../../testdata/preview/cli/proposed.yaml#1:1
@@ -32,8 +32,8 @@ Changes
       namespace-removed [scope] prod (ns-prod) -> (none): these observed namespace instances leave this contribution; other contributions may still apply there
       revision-replaced [enforcement]: the controller computes a new enforcement revision: the engine policy is replaced under a new name and anything bound to the current revision, such as an accepted exception, no longer matches it
     binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers: changed, revision replacement-required
-      observed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], mode Deny, selector env=production, 1 target namespace
-      proposed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], mode Deny, selector env=staging, 1 target namespace
+      observed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], baseline nist-800-53-rev5-moderate, mode Deny, selector env=production, 1 target namespace
+      proposed: profile baseline, bundle konstapel-vendored@sha256:<vendored-digest> [vendored-checksum-manifest], baseline nist-800-53-rev5-moderate, mode Deny, selector env=staging, 1 target namespace
       namespaces added: staging (ns-staging)
       namespaces removed: prod (ns-prod)
       responsible: ComplianceBinding/deny-prod (replaced) at ../../testdata/preview/cli/proposed.yaml#1:1
@@ -75,9 +75,9 @@ Evidence (context, never an impact)
   analysis available: the assessment owner's current evidence (status.assessment.current) of each observed binding the proposal involves, judged at the end of the observation, for the subjects targeting.ExpectedEvidence derives from the observed configuration; evidence is context, never an impact, and a proposed revision is never shown as evaluated
   binding deny-prod (uid b-deny-prod, generation 1, observed generation 0): missing, 2 expected subjects: no current evidence is recorded: continuous assessment is not installed or has not evaluated this binding yet
   subjects (state of the observed revision; proposed)
-    binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace prod (ns-prod): missing, observed revision sha256:e2a33af4cc1e9862ce8524d93069446c344a5550aaa72f81ca698a6fd8af30e4; proposed withdrawn
+    binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace prod (ns-prod): missing, observed revision sha256:1f9451c2eeb64e7ff2e63764b75518d95585ba4755a90bd79c75951ba62bd713; proposed withdrawn
     binding deny-prod (uid b-deny-prod) policy disallow-privilege-escalation namespace staging (ns-staging): not-observed, no observed revision; proposed not-evaluated
-    binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace prod (ns-prod): missing, observed revision sha256:87272023cd52493e9732a05d654f4c21f4cb02f9a8ea754ee7099e154c66bc6c; proposed withdrawn
+    binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace prod (ns-prod): missing, observed revision sha256:82a2ecaa25a402b374a95f33c190483cecabf556c229f312d40527054070dd24; proposed withdrawn
     binding deny-prod (uid b-deny-prod) policy disallow-privileged-containers namespace staging (ns-staging): not-observed, no observed revision; proposed not-evaluated
 
 Limitations (informational)

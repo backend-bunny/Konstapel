@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -20,7 +22,6 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
-	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/internal/provfixture"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
@@ -61,9 +62,19 @@ func fixtures(t testing.TB) *provfixture.Fixtures {
 	return fix
 }
 
+// BaselineFor is the baseline that a profile pinning ref selects in these
+// tests: the vendored content's named baseline (task 6.1) for the vendored
+// bundle, and none for the fixture bundles.
+func BaselineFor(ref v1alpha1.BundleReference) string {
+	if ref.Name == VendoredName {
+		return vendored.BaselineName
+	}
+	return ""
+}
+
 // LocalContent is the vendored content source the controller uses.
 func LocalContent() targeting.LocalContent {
-	return targeting.LocalContent{Root: filepath.Join(RepoRoot, "content"), Name: VendoredName, Policies: assessment.ShippedPolicies}
+	return bundlecontent.Vendored(filepath.Join(RepoRoot, "content"), VendoredName)
 }
 
 // FakeFetcher serves the Cosign-signed fixture bundle; it can be taken down.

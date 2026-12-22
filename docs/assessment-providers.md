@@ -1531,6 +1531,13 @@ It checks the capture against the copy (`TestNamedBaselinePackageRefusesMismatch
 - The frozen copy must have the bytes of the bundle. This includes the
   baseline closure and the parameter schemas.
 
+A vendored run has no frozen copy. Its package holds the vendored `content/`
+tree. Verification reads the named baselines of that tree with the shared
+vendored reader (`internal/bundle/vendored`). Since task 6.1, a contribution
+of the vendored tree must record the baseline `nist-800-53-rev5-moderate`. A
+package of a vendored tree before task 6.1 records no baseline, and it
+verifies and replays as before.
+
 The rules for payload 4 are these (`TestTypedParameterCaptureVersions`,
 `TestTypedParameterCaptureWriter`, `TestBaselineCaptureVersions`,
 `TestPayload4Joins`):
@@ -2650,7 +2657,14 @@ The tests:
   closure and re-evaluates to the closure evaluation.
   `TestRunWritesPayload3WithFrozenInputs` and
   `TestClosureWithoutInputsIsNotCompletedFromCurrentState` cover the writer
-  and a closure staged without inputs.
+  and a closure staged without inputs. These two tests use the vendored
+  tree before task 6.1.
+- `TestRunWritesPayload4ForTheVendoredBaseline` covers a run of a profile
+  that selects the vendored named baseline. The capture records the
+  baseline, so the package is payload 4 with the frozen inputs.
+  `TestNamedClosureWithoutInputsIsNotCompletedFromCurrentState` covers such
+  a closure staged without inputs. The export refuses it, and the run
+  fails. The controller never completes it from current state.
 - `TestCaptureV3Validation`, `TestStoredEvaluationMustBeTheReevaluation`,
   `TestEarlierReadersRefuseEvaluationInputs` and
   `TestReplayCommandExitStatuses` cover the payload's rules, the

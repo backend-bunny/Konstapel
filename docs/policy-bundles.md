@@ -2672,7 +2672,7 @@ in `spec.baseline`. These conditions give `InvalidConfiguration`:
 | The profile has no `spec.baseline`. | No policy of the profile resolves. Konstapel does not select a first, single or NIST baseline. |
 | The bundle does not declare the baseline. | No policy of the profile resolves. |
 | A selected policy has no mapping in the baseline. | That policy does not resolve. The other policies resolve. |
-| The content has no named baselines (format v1, vendored content), and the profile sets `spec.baseline`. | No policy of the profile resolves. |
+| The content has no named baselines (format v1, or a vendored tree before task 6.1), and the profile sets `spec.baseline`. | No policy of the profile resolves. |
 
 The selection of a baseline does not change the namespaces of a binding or
 the exception eligibility. Each contribution records the selected baseline,
@@ -2942,12 +2942,17 @@ What ships:
   reads format v2. The earlier candidate declared `0.2.0`. The provider
   `konstapel-kyverno/v1` and the scope `linux` do not change.
 
-**The vendored bundle does not change.** The owner decided on 2026-11-27 to
+**The vendored policies do not change.** The owner decided on 2026-11-27 to
 ship the split only through this separately versioned OCI bundle. The
-vendored content, `content/SHA256SUMS` and the vendored digest
-(`sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71`)
-stay byte-unchanged. Saved captures and rendered fixtures pin that digest. The
-revision's files have their own `content/linux-hardening/split/SHA256SUMS`.
+vendored content still ships the original five policies.
+
+Task 6.1 gave the vendored content the named baseline
+`nist-800-53-rev5-moderate`. For this baseline, `content/SHA256SUMS` lists
+four more files. Thus the vendored digest changed from
+`sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71` to
+`sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245`.
+Saved captures pin the earlier digest. The revision's files have their own
+`content/linux-hardening/split/SHA256SUMS`.
 
 To get independent outcomes, users must explicitly pin a profile to the 0.2.0
 digest. See the example `docs/examples/bundles/linux-hardening-0.2.0.yaml`. A
@@ -7260,7 +7265,8 @@ admission webhooks.
   `content/SHA256SUMS`. That name is reserved for the image's own content. The
   controller never consults a source of that name in the ConfigMap. Therefore a
   profile that names the vendored bundle keeps working unchanged. Its digest is
-  never confused with an OCI manifest digest.
+  never confused with an OCI manifest digest. Since task 6.1, such a profile
+  must also set `spec.baseline: nist-800-53-rev5-moderate`.
 - `OCIContent` resolves every other name (the OCI manifest digest) when the
   feature is enabled. When the feature is not enabled, the result is a
   `*targeting.ContentError` of class `Config` ("no source is configured: OCI

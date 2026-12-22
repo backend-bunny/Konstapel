@@ -215,6 +215,7 @@ func TestTypedParameterCaptureWriter(t *testing.T) {
 			t.Fatal(err)
 		}
 		req := exportReq(t, x.capture, ev, repo(t))
+		req.Inputs = nil // exportReq freezes inputs for a payload 4 capture
 		if err := os.MkdirAll(req.Out, 0o755); err != nil {
 			t.Fatal(err)
 		}

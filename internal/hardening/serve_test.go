@@ -16,6 +16,8 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -30,7 +32,7 @@ func served(t *testing.T) (*targeting.Content, v1alpha1.BundleReference) {
 		t.Fatal(err)
 	}
 	ref := v1alpha1.BundleReference{Name: "konstapel-vendored", Digest: "sha256:" + hexSum(sums)}
-	lc := targeting.LocalContent{Root: filepath.Join(root, "content"), Name: ref.Name, Policies: assessment.ShippedPolicies}
+	lc := bundlecontent.Vendored(filepath.Join(root, "content"), ref.Name)
 	c, err := lc.Content(context.Background(), ref)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +85,7 @@ func TestRenderedBundleInstancesKeepIdentityAndDigests(t *testing.T) {
 		policies = append(policies, v1alpha1.ProfilePolicy{Name: p.Name})
 	}
 	profile := v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "linux-hardening", UID: "p-1", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: policies}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: vendored.BaselineName, Policies: policies}}
 	bindings := []v1alpha1.ComplianceBinding{
 		{ObjectMeta: metav1.ObjectMeta{Name: "audit-all", UID: "b-audit", Generation: 1},
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: profile.Name}, Mode: v1alpha1.ModeAudit, NamespaceSelector: &v1alpha1.NamespaceSelector{}, EnforcementEpoch: 1}},

@@ -140,14 +140,17 @@ revision, and the engine policies get new names. A change back to the earlier
 baseline also gets a new revision.
 
 > **Status.** Partial. During the 0.7.0 transition, `spec.baseline` is optional
-> in the CRD schema. Content in bundle format v1 and the vendored content have
-> no named baselines. A profile of this content must not set `spec.baseline`,
-> and it resolves as before. No release contains the optional form.
+> in the CRD schema. Content in bundle format v1 has no named baselines. A
+> profile of this content must not set `spec.baseline`, and it resolves as
+> before. No release contains the optional form.
 
-> **Planned.** Task 6.1 of `enable-independent-bundle-authoring` makes
-> `spec.baseline` necessary in the schema. It gives named baselines to the
-> official and vendored content, and it stops the targeting of format v1
-> content.
+> **Status.** Implemented. Task 6.1 of `enable-independent-bundle-authoring`
+> gave the official content and the vendored content the named baseline
+> `nist-800-53-rev5-moderate`. A profile that pins the vendored content must
+> set this baseline. No release contains this function.
+
+> **Planned.** Task 6.1 makes `spec.baseline` necessary in the schema, and it
+> stops the targeting of format v1 content.
 
 ## Who controls scope
 
@@ -318,7 +321,11 @@ cluster-scoped and owned by the binding.
 `bundle.name` and `bundle.digest` of a profile, or `ErrContentUnavailable`.
 `LocalContent` serves the vendored `content/` tree under a configured bundle
 name. Its digest is `sha256:` plus the sha256 of `content/SHA256SUMS`. On each
-call, it checks every listed file against that file.
+call, it checks every listed file against that file. The controller and the
+preview also give it the named baselines of the tree. The shared vendored
+reader (`internal/bundle/vendored`) verifies them with the same checks as the
+baselines of format v2 content. A tree before task 6.1 has no named
+baselines.
 `add-policy-bundle-distribution` supplies the verified OCI source behind the same
 interface.
 
@@ -686,7 +693,9 @@ Remove it through the own workflow of the prototype.
 | `--leader-election-namespace` | `$POD_NAMESPACE` | Namespace of the Lease. |
 
 Profiles pin the vendored content as bundle `konstapel-vendored` at
-`sha256:` plus the sha256 of the shipped `content/SHA256SUMS`:
+`sha256:` plus the sha256 of the shipped `content/SHA256SUMS`. They select its
+named baseline with `spec.baseline: nist-800-53-rev5-moderate`. To get the
+digest, run this command:
 
 ```sh
 echo "sha256:$(sha256sum content/SHA256SUMS | cut -d' ' -f1)"

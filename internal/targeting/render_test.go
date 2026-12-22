@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,15 +20,42 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	vendoredpkg "github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 )
 
 var update = flag.Bool("update", false, "rewrite golden rendered policies")
 
 const vendoredPolicy = "content/upstream/kyverno/disallow-privileged-containers/disallow-privileged-containers.yaml"
 
+// vendoredBaseline is the named baseline of the vendored content.
+const vendoredBaseline = vendoredpkg.BaselineName
+
+// vendored serves the vendored privileged-container policy with the named
+// baselines that the shared vendored reader verifies, as the controller's
+// content source (content.Vendored) does.
 func vendored() LocalContent {
 	return LocalContent{Root: "../../content", Name: "konstapel-vendored",
-		Policies: map[string]string{"disallow-privileged-containers": vendoredPolicy}}
+		Policies:  map[string]string{"disallow-privileged-containers": vendoredPolicy},
+		Baselines: vendoredBaselines("../../content")}
+}
+
+// vendoredBaselines is content.VendoredBaselines, which targeting tests
+// cannot import: the named baselines of the tree under dir.
+func vendoredBaselines(dir string) func(string) ([]BundleBaseline, error) {
+	return func(digest string) ([]BundleBaseline, error) {
+		t, err := vendoredpkg.Read(os.DirFS(filepath.Dir(dir)))
+		if err != nil {
+			return nil, err
+		}
+		if t.Digest != digest {
+			return nil, fmt.Errorf("vendored content is %s, not %s", t.Digest, digest)
+		}
+		var out []BundleBaseline
+		for _, b := range t.Baselines {
+			out = append(out, BundleBaseline{Name: b.Name, Policies: b.Policies})
+		}
+		return out, nil
+	}
 }
 
 func vendoredDigest(t *testing.T) string {
@@ -117,7 +145,7 @@ func renderedFixture(t *testing.T) map[string]*unstructured.Unstructured {
 		t.Fatal(err)
 	}
 	p := profile("baseline", selfService("disallow-privileged-containers", 720*time.Hour))
-	p.Spec.Bundle = ref
+	p.Spec.Bundle, p.Spec.Baseline = ref, vendoredBaseline
 	in := Input{Cluster: "kube-system:fixture", Bundles: []Bundle{content.Bundle}, Profiles: []v1alpha1.ComplianceProfile{p},
 		Bindings: []v1alpha1.ComplianceBinding{
 			binding("audit-all", "baseline", v1alpha1.ModeAudit, v1alpha1.NamespaceSelector{}),

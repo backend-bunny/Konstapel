@@ -592,6 +592,7 @@ kind: ComplianceProfile
 metadata: {name: lc-profile}
 spec:
   bundle: ` + bundle + `
+  baseline: ` + vendoredBaseline + `
   policies: [{name: ` + pol + `}]`,
 		expect: []lcField{{[]any{"spec", "policies", 0, "exceptions", "eligibility"}, "Forbidden"}},
 		invalid: []lcInvalid{

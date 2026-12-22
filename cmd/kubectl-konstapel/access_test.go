@@ -21,6 +21,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -502,7 +503,7 @@ func previewWorld(t *testing.T) map[string][]map[string]any {
 			obj(t, ns("prod", "ns-prod", "env: production")), obj(t, ns("staging", "ns-staging", "env: staging"))},
 		pathProfiles: {obj(t, `{apiVersion: compliance.erenius.io/v1alpha1, kind: ComplianceProfile,
   metadata: {name: baseline, uid: p-baseline, resourceVersion: "11", generation: 1},
-  spec: {bundle: {name: konstapel-vendored, digest: "`+d+`"}, policies: [
+  spec: {bundle: {name: konstapel-vendored, digest: "`+d+`"}, baseline: nist-800-53-rev5-moderate, policies: [
     {name: disallow-privileged-containers, exceptions: {eligibility: Forbidden}},
     {name: disallow-privilege-escalation, exceptions: {eligibility: Forbidden}}]}}`)},
 		pathBindings: {
@@ -1114,6 +1115,14 @@ func replayPackage(t *testing.T, frozen bool) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The capture was recorded against the vendored tree before it declared
+	// a named baseline: export it from that historical tree.
+	for _, k := range c.Contributions {
+		if k.BundleDigest != vendoredtest.HistoricalDigest {
+			t.Fatalf("the saved capture names %s, not the historical vendored digest", k.BundleDigest)
+		}
+	}
+	root = vendoredtest.HistoricalRoot(t, root)
 	const age = 2 * time.Hour
 	ev, err := kyverno.Evaluate(kyverno.EvaluationInput{Capture: c, MaxEvidenceAge: age}, c.Window.Closed)
 	if err != nil {

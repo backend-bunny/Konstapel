@@ -185,7 +185,7 @@ func TestLiveExceptionAdmission(t *testing.T) {
 	ns := "exc-admission"
 	l.setNamespace(ns, "exc-admission")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "exc-self-service"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)},
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline,
 			Policies: []v1alpha1.ProfilePolicy{{Name: pol, Exceptions: v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsSelfService, MaxLifetime: &metav1.Duration{Duration: 720 * time.Hour}}}}}}
 	b := bindingObj("exc-audit", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "exc-admission"})
 	// The shipped namespace self-service role, bound per namespace (task 2.4).
@@ -315,7 +315,7 @@ func TestLiveExceptionAdmission(t *testing.T) {
 	// 6. A Forbidden contribution overlapping the namespace rejects new
 	// acceptances and renewals, and names the restrictive binding.
 	fp := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "exc-forbidden"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	fb := bindingObj("exc-pci", fp.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "exc-admission"})
 	for _, o := range []client.Object{fp, fb} {
 		if err := l.c.Create(l.ctx, o); err != nil {
@@ -444,7 +444,7 @@ func (l *live) authorizationChecks(team client.Client, ex *v1alpha1.ComplianceEx
 	forbidden("write exception status", team.Status().Update(l.ctx, withStatus.DeepCopy()))
 
 	prof := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "team-owned"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	forbidden("create a ComplianceProfile", team.Create(l.ctx, prof))
 	forbidden("create a ComplianceBinding", team.Create(l.ctx, bindingObj("team-owned", "team-owned", v1alpha1.ModeAudit, nil)))
 	snapshot := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "forged-acceptance", Namespace: "konstapel-system"}}

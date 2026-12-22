@@ -281,8 +281,11 @@ func TestLiveHelmInstall(t *testing.T) {
 	// provider migration (add-assessment-provider-contract 5.1): it
 	// validates offline (capture read through the provider boundary,
 	// schema-valid OSCAL, policies re-rendered from the packaged content),
-	// and its capture is the Kyverno payload 3 envelope (the readers
-	// shipped in 0.4.0), carrying the frozen evaluation inputs.
+	// and its capture carries the frozen evaluation inputs. The installed
+	// descriptor writes payload 3, and a capture that records a named
+	// baseline is payload 4 only: the profile selects the vendored named
+	// baseline (enable-independent-bundle-authoring 6.1), so the capture
+	// is the Kyverno payload 4 envelope that records it.
 	pkg := t.TempDir()
 	if err := publication.Extract(bytes.NewReader(body), pkg); err != nil {
 		t.Fatal(err)
@@ -298,11 +301,15 @@ func TestLiveHelmInstall(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the installed controller's capture is unreadable: %v", err)
 	}
-	if doc.Header.Provider != collector.LegacyProvider || doc.Header.PayloadVersion != collector.CaptureV3Version {
-		t.Fatalf("the installed controller wrote %s, want %s payload %d", doc.Header, collector.LegacyProvider, collector.CaptureV3Version)
+	if doc.Header.Provider != collector.LegacyProvider || doc.Header.PayloadVersion != collector.CaptureV4Version {
+		t.Fatalf("the installed controller wrote %s, want %s payload %d", doc.Header, collector.LegacyProvider, collector.CaptureV4Version)
 	}
-	if _, err := doc.Frozen(); err != nil {
-		t.Fatalf("the installed controller's payload 3 carries no frozen inputs: %v", err)
+	frozen, err := doc.Frozen()
+	if err != nil {
+		t.Fatalf("the installed controller's payload 4 carries no frozen inputs: %v", err)
+	}
+	if !frozen.Capture.HasBaselines() {
+		t.Fatal("the installed controller's payload 4 records no baseline")
 	}
 	l.record("package-contract", map[string]any{"validated": true, "captureVersion": doc.Header.PayloadVersion})
 

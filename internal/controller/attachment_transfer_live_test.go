@@ -63,6 +63,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/download"
 	"github.com/backend-bunny/Konstapel/internal/s3store"
 )
@@ -229,7 +230,7 @@ func TestLiveAttachmentTransfer(t *testing.T) {
 		t.Fatal(err)
 	}
 	regC := saClient(platform, "at-registrar")
-	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root))
+	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root), vendored.BaselineName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +250,7 @@ func TestLiveAttachmentTransfer(t *testing.T) {
 
 	// A binding the document supports; it selects no namespace.
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "at-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	b := bindingObj("at-audit", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "at-none"})
 	var created []string
 	t.Cleanup(func() {

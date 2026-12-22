@@ -427,12 +427,15 @@ func indexOf(inv *ContainerInventory, workload string) int {
 // was recorded on main before task 3.1, and recorded again when targeting
 // contract version 2 (enable-independent-bundle-authoring task 3.3) changed
 // the revisions and engine policy names of the pinned targeting fixtures
-// that this test reads; FreezeScope itself did not change.
+// that this test reads; FreezeScope itself did not change. Since task 6.1
+// gave the vendored content a named baseline, the test reads the fixtures
+// as rendered for the historical vendored tree (historicalGoldens), so the
+// pin still holds.
 func TestFreezeScopeBytesUnchangedByContainerInventory(t *testing.T) {
-	subjects, stale := contractSubjects(t)
+	subjects, stale := contractSubjectsIn(t, historicalGoldens)
 	var rendered []assessment.Object
 	for _, f := range []string{"audit-all.yaml", "deny-production.yaml"} {
-		raw, err := os.ReadFile(filepath.Join(repo(t), "testdata/targeting/rendered", f))
+		raw, err := os.ReadFile(filepath.Join(historicalGoldens, "rendered", f))
 		if err != nil {
 			t.Fatal(err)
 		}

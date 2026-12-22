@@ -6,14 +6,19 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
 	"github.com/backend-bunny/Konstapel/internal/publication"
@@ -50,7 +55,37 @@ func backgroundRunEnv(t *testing.T, write int) (*runEnv, string) {
 	t.Helper()
 	b := shortTimeout(epochBinding("audit-prod", production))
 	b.Spec.Assessment.MaxEvidenceAge = "30m"
+	return backgroundRunOf(t, newRunEnv(t, b), write)
+}
+
+// historicalBackgroundRunEnv is backgroundRunEnv on the historical vendored
+// tree (vendoredtest.HistoricalRoot): the vendored content before it
+// declared a named baseline, whose profile selects none. Its runs keep the
+// assessment.Shipped path and the payload versions they had before
+// (enable-independent-bundle-authoring 6.1).
+func historicalBackgroundRunEnv(t *testing.T, write int) (*runEnv, string) {
+	t.Helper()
+	b := shortTimeout(epochBinding("audit-prod", production))
+	b.Spec.Assessment.MaxEvidenceAge = "30m"
 	e := newRunEnv(t, b)
+	repo, _ := filepath.Abs("../..")
+	root := vendoredtest.HistoricalRoot(t, repo)
+	historical := bundlecontent.Vendored(filepath.Join(root, "content"), content.Name)
+	e.tr.Content, e.ar.Content = historical, historical
+	e.ar.Runtime.ContentRoot, e.rr.Runtime.ContentRoot = root, root
+	p := &v1alpha1.ComplianceProfile{}
+	if err := e.c.Get(context.Background(), client.ObjectKey{Name: "baseline"}, p); err != nil {
+		t.Fatal(err)
+	}
+	p.Spec.Bundle.Digest, p.Spec.Baseline = vendoredtest.HistoricalDigest, ""
+	if err := e.c.Update(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	return backgroundRunOf(t, e, write)
+}
+
+func backgroundRunOf(t *testing.T, e *runEnv, write int) (*runEnv, string) {
+	t.Helper()
 	e.rr.Instance = "process-1"
 	e.rr.CaptureWrite = write
 	e.deliver("audit-prod")
@@ -92,9 +127,24 @@ func (e *runEnv) published(name string) (string, c2p.Replay) {
 // evaluated with. A crash after export, a binding edited afterwards and a
 // restarted controller with an empty tracker change nothing: the package
 // is exported again from closed.json, records the frozen inputs, and
-// re-evaluates from them alone to the closure evaluation.
+// re-evaluates from them alone to the closure evaluation. The capture of
+// the vendored named baseline records it, so its package is payload 4; the
+// historical vendored tree keeps payload 3.
 func TestRunFreezesEvaluationInputsAtClosure(t *testing.T) {
-	e, name := backgroundRunEnv(t, collector.CaptureV3Version)
+	for _, tc := range []struct {
+		name    string
+		env     func(*testing.T, int) (*runEnv, string)
+		payload int
+	}{
+		{"named baseline", backgroundRunEnv, collector.CaptureV4Version},
+		{"historical", historicalBackgroundRunEnv, collector.CaptureV3Version},
+	} {
+		t.Run(tc.name, func(t *testing.T) { runFreezesEvaluationInputsAtClosure(t, tc.env, tc.payload) })
+	}
+}
+
+func runFreezesEvaluationInputsAtClosure(t *testing.T, env func(*testing.T, int) (*runEnv, string), payload int) {
+	e, name := env(t, collector.CaptureV3Version)
 	e.now = a0.Add(2*time.Minute + 5*time.Minute + time.Second)
 	e.rr.Client = crashAtPublishing{e.c}
 	if _, err := e.rr.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); err == nil {
@@ -130,8 +180,8 @@ func TestRunFreezesEvaluationInputsAtClosure(t *testing.T) {
 	e.step(name)
 	e.step(name)
 	dir, replay := e.published(name)
-	if replay.Status != c2p.Recomputed || replay.Capture.PayloadVersion != collector.CaptureV3Version {
-		t.Fatalf("replay %s %s", replay.Status, replay.Capture)
+	if replay.Status != c2p.Recomputed || replay.Capture.PayloadVersion != payload {
+		t.Fatalf("replay %s %s, want payload %d", replay.Status, replay.Capture, payload)
 	}
 	if replay.Inputs.MaxEvidenceAge != "30m0s" || len(replay.Inputs.Boundaries) != 1 || !replay.Inputs.Boundaries[0].Since.Equal(a0) {
 		t.Fatalf("the package records %+v, not the inputs frozen at closure", replay.Inputs)
@@ -159,14 +209,17 @@ func TestRunFreezesEvaluationInputsAtClosure(t *testing.T) {
 	}
 }
 
-// The installed descriptor writes payload 3: a new run's package carries the
-// evaluation inputs frozen at closure and re-evaluates from its files alone.
+// The installed descriptor writes payload 3: a new run's package on the
+// historical vendored tree carries the evaluation inputs frozen at closure
+// and re-evaluates from its files alone.
 // An existing payload 2 package still reads and verifies exactly as before
 // (TestEarlierCapturesReevaluationUnavailable, TestLegacyCapturesReadUnchanged),
 // and readers before 0.4.0 refuse payload 3 explicitly
 // (TestEarlierReadersRefuseEvaluationInputs, TestVersion030ReadersRefusePayload3).
+// A run of the vendored named baseline writes payload 4
+// (TestRunWritesPayload4ForTheVendoredBaseline).
 func TestRunWritesPayload3WithFrozenInputs(t *testing.T) {
-	e, name := backgroundRunEnv(t, 0)
+	e, name := historicalBackgroundRunEnv(t, 0)
 	e.now = a0.Add(2*time.Minute + 5*time.Minute + time.Second)
 	e.step(name)
 	e.step(name)
@@ -182,11 +235,68 @@ func TestRunWritesPayload3WithFrozenInputs(t *testing.T) {
 	}
 }
 
+// With the installed descriptor's writer, a run whose profile selects the
+// vendored named baseline records that baseline in its capture, so its
+// package is payload 4 with the frozen inputs and re-evaluates from its
+// files alone.
+func TestRunWritesPayload4ForTheVendoredBaseline(t *testing.T) {
+	e, name := backgroundRunEnv(t, 0)
+	e.now = a0.Add(2*time.Minute + 5*time.Minute + time.Second)
+	e.step(name)
+	e.step(name)
+	dir, replay := e.published(name)
+	if _, err := os.Stat(filepath.Join(dir, collector.CaptureFile)); err != nil {
+		t.Fatal(err)
+	}
+	if replay.Status != c2p.Recomputed || replay.Capture.PayloadVersion != collector.CaptureV4Version {
+		t.Fatalf("replay %s %s", replay.Status, replay.Capture)
+	}
+	if replay.Stored.Evidence.Attributable != 1 || replay.Inputs.MaxEvidenceAge != "30m0s" {
+		t.Fatalf("stored %+v inputs %+v", replay.Stored.Evidence, replay.Inputs)
+	}
+}
+
 // A closure staged without inputs (before they were recorded) is exported
 // without them even when the writer is enabled: the limit and boundaries
 // are never read again from the binding or the tracker.
 func TestClosureWithoutInputsIsNotCompletedFromCurrentState(t *testing.T) {
+	e, name := historicalBackgroundRunEnv(t, collector.CaptureV3Version)
+	stageClosureWithoutInputs(t, e, name)
+	e.step(name)
+	e.step(name)
+	_, replay := e.published(name)
+	if replay.Status != c2p.Unavailable || replay.Capture.PayloadVersion != collector.CaptureV2Version {
+		t.Fatalf("a closure without inputs was completed: %s %s", replay.Status, replay.Capture)
+	}
+}
+
+// A capture that records the vendored named baseline is payload 4 only, and
+// payload 4 requires the frozen inputs. A closure of such a capture staged
+// without inputs is therefore refused at export: the run fails and is never
+// completed from current state.
+func TestNamedClosureWithoutInputsIsNotCompletedFromCurrentState(t *testing.T) {
 	e, name := backgroundRunEnv(t, collector.CaptureV3Version)
+	stageClosureWithoutInputs(t, e, name)
+	e.step(name)
+	e.step(name)
+	r := e.run(name)
+	if r.Status.Phase != v1alpha1.RunFailed {
+		t.Fatalf("a named closure without inputs was not refused: %s %+v", r.Status.Phase, r.Status.Conditions)
+	}
+	if c := meta.FindStatusCondition(r.Status.Conditions, "Published"); c == nil || c.Status != metav1.ConditionFalse ||
+		c.Reason != "ExportFailed" || !strings.Contains(c.Message, "the run froze none") {
+		t.Fatalf("conditions %+v", r.Status.Conditions)
+	}
+	if e.pub.Commits() != 0 {
+		t.Fatal("a named closure without inputs was published")
+	}
+}
+
+// stageClosureWithoutInputs crashes the run after export and removes the
+// inputs from its staged closure, as a closure staged before they were
+// recorded has none.
+func stageClosureWithoutInputs(t *testing.T, e *runEnv, name string) {
+	t.Helper()
 	e.now = a0.Add(2*time.Minute + 5*time.Minute + time.Second)
 	e.rr.Client = crashAtPublishing{e.c}
 	if _, err := e.rr.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: name}}); err == nil {
@@ -207,10 +317,4 @@ func TestClosureWithoutInputsIsNotCompletedFromCurrentState(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.rr.Client = e.c
-	e.step(name)
-	e.step(name)
-	_, replay := e.published(name)
-	if replay.Status != c2p.Unavailable || replay.Capture.PayloadVersion != collector.CaptureV2Version {
-		t.Fatalf("a closure without inputs was completed: %s %s", replay.Status, replay.Capture)
-	}
 }

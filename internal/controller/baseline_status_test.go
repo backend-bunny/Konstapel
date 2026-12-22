@@ -15,13 +15,16 @@ import (
 
 // The profile condition and the binding report the same baseline
 // selection problems (targeting.SelectBaseline), and nothing is applied for
-// an invalid selection. Content with named baselines is simulated by adding
-// baselines to the vendored content: "custom" maps the policy, "other" does
-// not.
+// an invalid selection. Content with named baselines is simulated by
+// replacing the baselines of the vendored content: "custom" maps the
+// policy, "other" does not. Content without baselines is simulated by
+// removing them (the vendored content declares the named baseline
+// nist-800-53-rev5-moderate since enable-independent-bundle-authoring 6.1).
 func TestBaselineSelectionStatus(t *testing.T) {
 	withBaselines := func(c *targeting.Content) {
 		c.Bundle.Baselines = []targeting.BundleBaseline{{Name: "custom", Policies: []string{pol}}, {Name: "other", Policies: []string{"another-policy"}}}
 	}
+	withoutBaselines := func(c *targeting.Content) { c.Bundle.Baselines = nil }
 	cases := []struct {
 		name      string
 		baselines bool
@@ -45,7 +48,7 @@ func TestBaselineSelectionStatus(t *testing.T) {
 				p.Spec.Policies[0].Parameters = &apiextensionsv1.JSON{Raw: []byte(tc.params)}
 			}
 			e := newEnv(t, nsObj("prod"), p, bindingObj("all", "baseline", v1alpha1.ModeAudit, nil))
-			sc := &switchContent{inner: content}
+			sc := &switchContent{inner: content, edit: withoutBaselines}
 			if tc.baselines {
 				sc.edit = withBaselines
 			}

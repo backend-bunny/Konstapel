@@ -56,7 +56,7 @@ func TestLiveTargetingWorkflow(t *testing.T) {
 	l.setNamespace("wf-prod", "wf-production")
 	l.setNamespace("wf-dev", "wf-development")
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "wf-baseline"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	// An explicit empty selector selects every namespace, including later ones.
 	auditAll := bindingObj("wf-audit-all", p.Name, v1alpha1.ModeAudit, nil)
 	denyProd := bindingObj("wf-deny-prod", p.Name, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{envLabel: "wf-production"})

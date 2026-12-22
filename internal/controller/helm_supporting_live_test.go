@@ -49,6 +49,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/s3store"
@@ -232,7 +233,7 @@ func TestLiveHelmSupportingEvidence(t *testing.T) {
 	// before any byte is read, and its retention is frozen into the
 	// commitment.
 	root, _ := filepath.Abs("../..")
-	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root))
+	catalog, err := attachments.ReadVendoredBaseline(os.DirFS(root), vendored.BaselineName)
 	if err != nil {
 		t.Fatal(err)
 	}

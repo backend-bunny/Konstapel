@@ -22,6 +22,14 @@ func freshCapture(t *testing.T) CaptureV2 {
 	return c
 }
 
+// historicalFreshCapture is freshCapture as recorded against the historical
+// vendored tree (historicalCaptureV2).
+func historicalFreshCapture(t *testing.T) CaptureV2 {
+	c := historicalCaptureV2(t)
+	c.Stale = nil
+	return c
+}
+
 func result(policyName string, index int, uid, outcome string, at time.Time) assessment.Object {
 	r := assessment.Object{"policy": policyName, "result": outcome, "source": "KyvernoValidatingPolicy",
 		"properties": assessment.Object{"cel.validationIndex": strconv.Itoa(index)}}

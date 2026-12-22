@@ -100,8 +100,22 @@ type Packaging struct {
 	// files: "" for the package root (a vendored run's content/ tree), or
 	// "bundles/<hex>" for one member of a run's content set.
 	ContentPath string
+	// PackagePath, when set, maps a path of the content handle to the path
+	// of its file under ContentPath. The vendored tree's format v2 handle
+	// (internal/bundle/vendored) serves its closure documents at
+	// content/oscal/X from the packaged files at content/X. Nil keeps the
+	// handle path.
+	PackagePath func(string) string
 	// Evidence are the packaged capture and evaluation files.
 	Evidence []Source
+}
+
+// file is the package path of the handle path p.
+func (p Packaging) file(h string) string {
+	if p.PackagePath != nil {
+		h = p.PackagePath(h)
+	}
+	return path.Join(p.ContentPath, h)
 }
 
 // Scope identifies the assessment scope a report describes.
@@ -422,7 +436,7 @@ func sources(r *Report, p Packaging) []Source {
 		if d == nil || d.Digest == "" {
 			return
 		}
-		add(Source{Path: path.Join(p.ContentPath, d.Path), Kind: d.Model, SHA256: strings.TrimPrefix(d.Digest, "sha256:")})
+		add(Source{Path: p.file(d.Path), Kind: d.Model, SHA256: strings.TrimPrefix(d.Digest, "sha256:")})
 	}
 	inv := r.Inventory
 	doc(inv.Profile)
@@ -434,9 +448,9 @@ func sources(r *Report, p Packaging) []Source {
 		doc(&inv.Documents[i])
 	}
 	if nb := inv.Baseline; nb != nil {
-		add(Source{Path: path.Join(p.ContentPath, nb.Resolution.Path), Kind: SourceResolution, SHA256: strings.TrimPrefix(nb.Resolution.Digest, "sha256:")})
+		add(Source{Path: p.file(nb.Resolution.Path), Kind: SourceResolution, SHA256: strings.TrimPrefix(nb.Resolution.Digest, "sha256:")})
 		for _, s := range nb.Sources {
-			add(Source{Path: path.Join(p.ContentPath, s.Path), Kind: s.Model, SHA256: strings.TrimPrefix(s.Digest, "sha256:")})
+			add(Source{Path: p.file(s.Path), Kind: s.Model, SHA256: strings.TrimPrefix(s.Digest, "sha256:")})
 		}
 	}
 	for i := range r.Mappings.Definitions {

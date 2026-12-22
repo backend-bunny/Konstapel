@@ -128,7 +128,7 @@ func newRunCluster(t *testing.T, router *stack.Router, ref v1alpha1.BundleRefere
 			&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "app", Name: "web", UID: "pod-1"},
 				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "c", Image: "x", SecurityContext: &corev1.SecurityContext{Privileged: &yes}}}}},
 			&v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "org", UID: "uid-org", Generation: 1},
-				Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: assessment.PolicyName}}}},
+				Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: stack.BaselineFor(ref), Policies: []v1alpha1.ProfilePolicy{{Name: assessment.PolicyName}}}},
 			&v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: "org", UID: "uid-binding", Generation: 1},
 				Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "org"}, Mode: v1alpha1.ModeAudit, EnforcementEpoch: 1,
 					NamespaceSelector: &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "a"}},
@@ -503,7 +503,7 @@ func TestOCIRunObservedSelectionChangeKeepsFrozenDescriptor(t *testing.T) {
 	observed := v1alpha1.BundleReference{Name: "observed-bundle", Digest: "sha256:" + strings.Repeat("e", 64)}
 	p := &v1alpha1.ComplianceProfile{}
 	rc.must(rc.c.Get(context.Background(), client.ObjectKey{Name: "org"}, p))
-	p.Spec.Bundle = observed
+	p.Spec.Bundle, p.Spec.Baseline = observed, stack.BaselineFor(observed)
 	rc.must(rc.c.Update(context.Background(), p))
 	observedAt := runT0.Add(2 * time.Minute)
 	rc.now = observedAt

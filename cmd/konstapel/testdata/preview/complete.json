@@ -272,12 +272,13 @@
           "bundleDigest": "sha256:<vendored-digest>",
           "bundleDigestKind": "vendored-checksum-manifest",
           "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+          "baseline": "nist-800-53-rev5-moderate",
           "mode": "Audit",
           "namespaceSelector": {},
           "exceptions": {
             "eligibility": "Forbidden"
           },
-          "desiredRevision": "sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a",
+          "desiredRevision": "sha256:9f9f3691a9e6d2bb8889fc142ee452d6c16ee45073664048e174e1f067e49db7",
           "targets": [
             {
               "name": "konstapel-system",
@@ -350,12 +351,13 @@
           "bundleDigest": "sha256:<vendored-digest>",
           "bundleDigestKind": "vendored-checksum-manifest",
           "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+          "baseline": "nist-800-53-rev5-moderate",
           "mode": "Audit",
           "namespaceSelector": {},
           "exceptions": {
             "eligibility": "Forbidden"
           },
-          "desiredRevision": "sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726",
+          "desiredRevision": "sha256:e8a6b6e9b6b3db7699730d63a8050427aa18bd1a0f1f5910bfdadbe0567fc2e0",
           "targets": [
             {
               "name": "konstapel-system",
@@ -429,6 +431,7 @@
           "bundleDigest": "sha256:<vendored-digest>",
           "bundleDigestKind": "vendored-checksum-manifest",
           "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+          "baseline": "nist-800-53-rev5-moderate",
           "mode": "Deny",
           "namespaceSelector": {
             "matchLabels": {
@@ -438,7 +441,7 @@
           "exceptions": {
             "eligibility": "Forbidden"
           },
-          "desiredRevision": "sha256:e2a33af4cc1e9862ce8524d93069446c344a5550aaa72f81ca698a6fd8af30e4",
+          "desiredRevision": "sha256:1f9451c2eeb64e7ff2e63764b75518d95585ba4755a90bd79c75951ba62bd713",
           "targets": [
             {
               "name": "prod",
@@ -453,6 +456,7 @@
           "bundleDigest": "sha256:<vendored-digest>",
           "bundleDigestKind": "vendored-checksum-manifest",
           "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+          "baseline": "nist-800-53-rev5-moderate",
           "mode": "Deny",
           "namespaceSelector": {
             "matchLabels": {
@@ -535,6 +539,7 @@
           "bundleDigest": "sha256:<vendored-digest>",
           "bundleDigestKind": "vendored-checksum-manifest",
           "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+          "baseline": "nist-800-53-rev5-moderate",
           "mode": "Deny",
           "namespaceSelector": {
             "matchLabels": {
@@ -544,7 +549,7 @@
           "exceptions": {
             "eligibility": "Forbidden"
           },
-          "desiredRevision": "sha256:87272023cd52493e9732a05d654f4c21f4cb02f9a8ea754ee7099e154c66bc6c",
+          "desiredRevision": "sha256:82a2ecaa25a402b374a95f33c190483cecabf556c229f312d40527054070dd24",
           "targets": [
             {
               "name": "prod",
@@ -559,6 +564,7 @@
           "bundleDigest": "sha256:<vendored-digest>",
           "bundleDigestKind": "vendored-checksum-manifest",
           "configurationDigest": "sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022",
+          "baseline": "nist-800-53-rev5-moderate",
           "mode": "Deny",
           "namespaceSelector": {
             "matchLabels": {
@@ -936,7 +942,7 @@
           "uid": "ns-konstapel"
         },
         "state": "stale",
-        "observedRevision": "sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a",
+        "observedRevision": "sha256:9f9f3691a9e6d2bb8889fc142ee452d6c16ee45073664048e174e1f067e49db7",
         "proposed": "withdrawn"
       },
       {
@@ -951,7 +957,7 @@
           "uid": "ks-0001"
         },
         "state": "stale",
-        "observedRevision": "sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a",
+        "observedRevision": "sha256:9f9f3691a9e6d2bb8889fc142ee452d6c16ee45073664048e174e1f067e49db7",
         "proposed": "withdrawn"
       },
       {
@@ -966,7 +972,7 @@
           "uid": "ns-prod"
         },
         "state": "stale",
-        "observedRevision": "sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a",
+        "observedRevision": "sha256:9f9f3691a9e6d2bb8889fc142ee452d6c16ee45073664048e174e1f067e49db7",
         "proposed": "withdrawn"
       },
       {
@@ -981,7 +987,7 @@
           "uid": "ns-staging"
         },
         "state": "stale",
-        "observedRevision": "sha256:73d91c99ed652e942c0e97f85922429af3481a4207d0d1c8cf07074f2aff6a2a",
+        "observedRevision": "sha256:9f9f3691a9e6d2bb8889fc142ee452d6c16ee45073664048e174e1f067e49db7",
         "proposed": "withdrawn"
       },
       {
@@ -996,7 +1002,7 @@
           "uid": "ns-konstapel"
         },
         "state": "stale",
-        "observedRevision": "sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726",
+        "observedRevision": "sha256:e8a6b6e9b6b3db7699730d63a8050427aa18bd1a0f1f5910bfdadbe0567fc2e0",
         "proposed": "withdrawn"
       },
       {
@@ -1011,7 +1017,7 @@
           "uid": "ks-0001"
         },
         "state": "stale",
-        "observedRevision": "sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726",
+        "observedRevision": "sha256:e8a6b6e9b6b3db7699730d63a8050427aa18bd1a0f1f5910bfdadbe0567fc2e0",
         "proposed": "withdrawn"
       },
       {
@@ -1026,7 +1032,7 @@
           "uid": "ns-prod"
         },
         "state": "stale",
-        "observedRevision": "sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726",
+        "observedRevision": "sha256:e8a6b6e9b6b3db7699730d63a8050427aa18bd1a0f1f5910bfdadbe0567fc2e0",
         "proposed": "withdrawn"
       },
       {
@@ -1041,7 +1047,7 @@
           "uid": "ns-staging"
         },
         "state": "stale",
-        "observedRevision": "sha256:3f66ac376efad16e68fa3ed981a3fcf0d13988219db3ce8ee4462e9c2ddd3726",
+        "observedRevision": "sha256:e8a6b6e9b6b3db7699730d63a8050427aa18bd1a0f1f5910bfdadbe0567fc2e0",
         "proposed": "withdrawn"
       },
       {
@@ -1056,7 +1062,7 @@
           "uid": "ns-prod"
         },
         "state": "current",
-        "observedRevision": "sha256:e2a33af4cc1e9862ce8524d93069446c344a5550aaa72f81ca698a6fd8af30e4",
+        "observedRevision": "sha256:1f9451c2eeb64e7ff2e63764b75518d95585ba4755a90bd79c75951ba62bd713",
         "evaluatedAt": "2026-11-20T08:40:00Z",
         "proposed": "withdrawn"
       },
@@ -1086,7 +1092,7 @@
           "uid": "ns-prod"
         },
         "state": "current",
-        "observedRevision": "sha256:87272023cd52493e9732a05d654f4c21f4cb02f9a8ea754ee7099e154c66bc6c",
+        "observedRevision": "sha256:82a2ecaa25a402b374a95f33c190483cecabf556c229f312d40527054070dd24",
         "evaluatedAt": "2026-11-20T08:40:00Z",
         "proposed": "withdrawn"
       },

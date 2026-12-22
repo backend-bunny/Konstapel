@@ -20,16 +20,33 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
+// targetingGoldens is the directory of targeting's pinned outputs for the
+// current vendored content, which records its named baseline.
+func targetingGoldens(t *testing.T) string { return filepath.Join(repo(t), "testdata/targeting") }
+
+// historicalGoldens holds the same targeting outputs as they were rendered
+// for the historical vendored tree (vendoredtest.HistoricalDigest), before
+// the vendored content declared a named baseline (6.1). They are saved
+// evidence and are never regenerated: tests of the version 2 document and
+// of payloads 2 and 3 export captures built from them against
+// vendoredtest.HistoricalRoot, as a run before 6.1 did.
+const historicalGoldens = "testdata/vendored-39dcd9f6"
+
 // contractSubjects reads targeting's pinned ExpectedEvidence golden file, so
 // these tests break if the targeting contract changes underneath them.
 func contractSubjects(t *testing.T) ([]targeting.EvidenceSubject, []targeting.StaleScope) {
+	t.Helper()
+	return contractSubjectsIn(t, targetingGoldens(t))
+}
+
+func contractSubjectsIn(t *testing.T, goldens string) ([]targeting.EvidenceSubject, []targeting.StaleScope) {
 	t.Helper()
 	var golden struct {
 		ContractVersion int                         `json:"contractVersion"`
 		Subjects        []targeting.EvidenceSubject `json:"subjects"`
 		Stale           []targeting.StaleScope      `json:"stale"`
 	}
-	if err := assessment.Read(filepath.Join(repo(t), "testdata/targeting/contract/evidence.json"), &golden); err != nil {
+	if err := assessment.Read(filepath.Join(goldens, "contract/evidence.json"), &golden); err != nil {
 		t.Fatal(err)
 	}
 	if golden.ContractVersion != targeting.ContractVersion {
@@ -40,9 +57,14 @@ func contractSubjects(t *testing.T) ([]targeting.EvidenceSubject, []targeting.St
 
 func renderedChecks(t *testing.T) []Check {
 	t.Helper()
+	return renderedChecksIn(t, targetingGoldens(t))
+}
+
+func renderedChecksIn(t *testing.T, goldens string) []Check {
+	t.Helper()
 	var out []Check
 	for _, f := range []string{"audit-all.yaml", "deny-production.yaml"} {
-		raw, err := os.ReadFile(filepath.Join(repo(t), "testdata/targeting/rendered", f))
+		raw, err := os.ReadFile(filepath.Join(goldens, "rendered", f))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,9 +89,14 @@ func renderedChecks(t *testing.T) []Check {
 // renderedPolicies reads targeting's pinned rendered engine policies.
 func renderedPolicies(t *testing.T) []assessment.Object {
 	t.Helper()
+	return renderedPoliciesIn(t, targetingGoldens(t))
+}
+
+func renderedPoliciesIn(t *testing.T, goldens string) []assessment.Object {
+	t.Helper()
 	var out []assessment.Object
 	for _, f := range []string{"audit-all.yaml", "deny-production.yaml"} {
-		raw, err := os.ReadFile(filepath.Join(repo(t), "testdata/targeting/rendered", f))
+		raw, err := os.ReadFile(filepath.Join(goldens, "rendered", f))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,8 +117,13 @@ func renderedPolicies(t *testing.T) []assessment.Object {
 // pinned rendered policies from their provenance annotations and spec.
 func contractContributions(t *testing.T) []targeting.Contribution {
 	t.Helper()
+	return contractContributionsIn(t, targetingGoldens(t))
+}
+
+func contractContributionsIn(t *testing.T, goldens string) []targeting.Contribution {
+	t.Helper()
 	var out []targeting.Contribution
-	for _, p := range renderedPolicies(t) {
+	for _, p := range renderedPoliciesIn(t, goldens) {
 		a := assessment.Map(assessment.At(p, "metadata", "annotations"))
 		get := func(k string) string { return assessment.Str(a["compliance.erenius.io/"+k]) }
 		gen, _ := strconv.ParseInt(get("profile-generation"), 10, 64)
@@ -104,7 +136,7 @@ func contractContributions(t *testing.T) []targeting.Contribution {
 			Binding:    targeting.ObjectRevision{Name: get("binding"), UID: types.UID(assessment.Str(assessment.At(p, "metadata", "labels", targeting.LabelBindingUID)))},
 			Profile:    targeting.ObjectRevision{Name: get("profile"), UID: types.UID(get("profile-uid")), Generation: gen},
 			BundleName: get("bundle"), BundleDigest: get("bundle-digest"), ConfigurationDigest: get("configuration-digest"),
-			Mode: v1alpha1.EnforcementMode(get("mode")), NamespaceSelector: sel, Revision: get("revision")})
+			Mode: v1alpha1.EnforcementMode(get("mode")), NamespaceSelector: sel, Revision: get("revision"), Baseline: get("baseline")})
 	}
 	return out
 }
@@ -240,8 +272,24 @@ func TestExpectedIdentityDistinguishesEveryDimension(t *testing.T) {
 
 func captureV2(t *testing.T) CaptureV2 {
 	t.Helper()
-	subjects, stale := contractSubjects(t)
-	checks := renderedChecks(t)
+	return captureV2In(t, targetingGoldens(t))
+}
+
+// historicalCaptureV2 is captureV2 as a run recorded it against the
+// historical vendored tree: it records no named baseline.
+func historicalCaptureV2(t *testing.T) CaptureV2 {
+	t.Helper()
+	c := captureV2In(t, historicalGoldens)
+	if c.RecordsPayload4() {
+		t.Fatal("the historical capture records a named baseline")
+	}
+	return c
+}
+
+func captureV2In(t *testing.T, goldens string) CaptureV2 {
+	t.Helper()
+	subjects, stale := contractSubjectsIn(t, goldens)
+	checks := renderedChecksIn(t, goldens)
 	workloads := []Workload{workload("shop-dev", "uid-shop-dev", "web", "pod-dev", false), workload("shop-prod", "uid-shop-prod", "web", "pod-prod", true)}
 	inv, err := BuildInventory(subjects, checks, workloads, "mapping-1")
 	if err != nil {
@@ -250,7 +298,7 @@ func captureV2(t *testing.T) CaptureV2 {
 	now := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
 	return CaptureV2{Version: CaptureV2Version, Cluster: subjects[0].Cluster, Window: CaptureWindow{Started: now, Closed: now.Add(5 * time.Minute)},
 		MappingSHA256: "mapping-1", Subjects: subjects, Stale: stale, Checks: checks, Workloads: workloads, Expected: inv, Reports: []assessment.Object{},
-		Contributions: contractContributions(t), EnginePolicies: renderedPolicies(t)}
+		Contributions: contractContributionsIn(t, goldens), EnginePolicies: renderedPoliciesIn(t, goldens)}
 }
 
 func TestCaptureV2RoundTripAndInventoryBinding(t *testing.T) {

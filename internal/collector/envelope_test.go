@@ -408,7 +408,7 @@ func TestReadersBeforeWriters(t *testing.T) {
 // an envelope's payload against the packaged content like a legacy capture,
 // and refuses anything else. It never rewrites the capture.
 func TestPackageVerificationReadsBothForms(t *testing.T) {
-	req, d := exported(t)
+	req, d := historicalExported(t)
 	path := filepath.Join(req.Out, "capture.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {

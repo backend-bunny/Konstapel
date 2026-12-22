@@ -25,7 +25,12 @@ func clone[T any](v T) T { b, _ := json.Marshal(v); var x T; _ = json.Unmarshal(
 // so tests read them instead of hard-coding them.
 func renderedName(t *testing.T, file string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(repo(t), "testdata/targeting/rendered", file))
+	return renderedNameIn(t, targetingGoldens(t), file)
+}
+
+func renderedNameIn(t *testing.T, goldens, file string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(goldens, "rendered", file))
 	if err != nil {
 		t.Fatal(err)
 	}

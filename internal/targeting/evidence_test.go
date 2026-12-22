@@ -24,7 +24,7 @@ func evidenceFixture(t *testing.T) (Input, map[v1alpha1.BundleReference]*Content
 		t.Fatal(err)
 	}
 	p := profile("baseline", selfService(pol, 720*time.Hour))
-	p.Spec.Bundle = ref
+	p.Spec.Bundle, p.Spec.Baseline = ref, vendoredBaseline
 	in := Input{Cluster: "kube-system:fixture", Bundles: []Bundle{c.Bundle}, Profiles: []v1alpha1.ComplianceProfile{p},
 		Bindings: []v1alpha1.ComplianceBinding{
 			binding("audit-all", "baseline", v1alpha1.ModeAudit, v1alpha1.NamespaceSelector{}),

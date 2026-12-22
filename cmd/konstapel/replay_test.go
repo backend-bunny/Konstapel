@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,14 @@ func replayPackage(t *testing.T, frozen bool) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The capture was recorded against the vendored tree before it declared
+	// a named baseline: export it from that historical tree.
+	for _, k := range c.Contributions {
+		if k.BundleDigest != vendoredtest.HistoricalDigest {
+			t.Fatalf("the saved capture names %s, not the historical vendored digest", k.BundleDigest)
+		}
+	}
+	root = vendoredtest.HistoricalRoot(t, root)
 	const age = 2 * time.Hour
 	ev, err := kyverno.Evaluate(kyverno.EvaluationInput{Capture: c, MaxEvidenceAge: age}, c.Window.Closed)
 	if err != nil {

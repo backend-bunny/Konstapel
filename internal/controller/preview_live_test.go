@@ -123,7 +123,7 @@ func TestLivePolicyPreviewObservation(t *testing.T) {
 		t.Cleanup(func() { _ = l.c.Delete(l.ctx, o) })
 	}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "preview-shared"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	deny := bindingObj("preview-deny-prod", p.Name, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{previewEnvLabel: "production"})
 	audit := bindingObj("preview-audit-dev", p.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{previewEnvLabel: "development"})
 	for _, o := range []client.Object{p, deny, audit} {

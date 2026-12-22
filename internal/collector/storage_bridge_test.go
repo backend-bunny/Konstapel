@@ -2,6 +2,7 @@ package collector
 
 import (
 	"context"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -43,19 +44,46 @@ func NamespaceDiagnosticPackage(t *testing.T, failure *ContentFailure) (string, 
 	return dir, d
 }
 
+// HistoricalExportedPackage is ExportedPackage for a capture recorded
+// against the historical vendored tree and exported from it: its capture is
+// the version 2 document.
+func HistoricalExportedPackage(t *testing.T) (string, publication.Descriptor) {
+	t.Helper()
+	req, d := historicalExported(t)
+	return req.Out, d
+}
+
+// HistoricalNamespacePackage is NamespacePackage for a capture recorded
+// against the historical vendored tree: its projection is the version 2
+// document.
+func HistoricalNamespacePackage(t *testing.T) (string, publication.Descriptor) {
+	t.Helper()
+	c, _ := historicalMixedCapture(t)
+	dir, d := namespacePackageOf(t, c, vendoredtest.HistoricalRoot(t, repo(t)), nil)
+	if d.PackageKind != publication.KindAssessment {
+		t.Fatalf("%+v", d.Diagnostic)
+	}
+	return dir, d
+}
+
 func namespacePackage(t *testing.T, content *RunContent) (string, publication.Descriptor) {
 	t.Helper()
 	c, _ := mixedCapture(t)
+	return namespacePackageOf(t, c, repo(t), content)
+}
+
+func namespacePackageOf(t *testing.T, c CaptureV2, root string, content *RunContent) (string, publication.Descriptor) {
+	t.Helper()
 	p, err := Project(c, "uid-shop-dev")
 	if err != nil {
 		t.Fatal(err)
 	}
 	run := publication.RunRef{ClusterID: p.Cluster, BindingUID: "uid-audit-all", RunUID: "run-ns"}
-	req := ExportRequest{Root: repo(t), Out: filepath.Join(t.TempDir(), "pkg"), Run: run, BindingConfiguration: "b",
+	req := ExportRequest{Root: root, Out: filepath.Join(t.TempDir(), "pkg"), Run: run, BindingConfiguration: "b",
 		Scope: publication.Scope{Kind: publication.ScopeNamespace, ClusterID: run.ClusterID, BindingUID: run.BindingUID,
 			Request:       &publication.RequestRef{Namespace: "shop-dev", Name: "r", UID: "req-1", NamespaceUID: "uid-shop-dev"},
 			NamespaceUIDs: []string{"uid-shop-dev"}, Revision: "s"},
-		Capture: p, Evaluation: evaluate(t, p, nil, maxAge), Content: content}
+		Capture: p, Evaluation: evaluate(t, p, nil, maxAge), Inputs: frozenInputs(p), Content: content}
 	d, err := Export(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -98,10 +126,13 @@ func ScanPackages(t *testing.T, namespace bool, scan *publication.ScanDispositio
 
 func frozenRequest(t *testing.T, namespace bool) (ExportRequest, CaptureV3) {
 	t.Helper()
+	// Payload 3 records no named baseline: the capture is recorded against
+	// the historical vendored tree and exported from it.
+	root := vendoredtest.HistoricalRoot(t, repo(t))
 	c, _ := continuousCapture(t)
-	req := exportReq(t, c, Evaluation{}, repo(t))
+	req := exportReq(t, c, Evaluation{}, root)
 	if namespace {
-		m, _ := mixedCapture(t)
+		m, _ := historicalMixedCapture(t)
 		for i := range m.Reports {
 			for _, r := range m.Reports[i]["results"].([]any) {
 				r.(map[string]any)["timestamp"] = map[string]any{"seconds": float64(m.Window.Started.Add(-30 * time.Minute).Unix()), "nanos": float64(0)}
@@ -113,7 +144,7 @@ func frozenRequest(t *testing.T, namespace bool) (ExportRequest, CaptureV3) {
 		}
 		c = p
 		run := publication.RunRef{ClusterID: p.Cluster, BindingUID: "uid-audit-all", RunUID: "run-ns"}
-		req = ExportRequest{Root: repo(t), Out: filepath.Join(t.TempDir(), "pkg"), Run: run, BindingConfiguration: "b",
+		req = ExportRequest{Root: root, Out: filepath.Join(t.TempDir(), "pkg"), Run: run, BindingConfiguration: "b",
 			Scope: publication.Scope{Kind: publication.ScopeNamespace, ClusterID: run.ClusterID, BindingUID: run.BindingUID,
 				Request:       &publication.RequestRef{Namespace: "shop-dev", Name: "r", UID: "req-1", NamespaceUID: "uid-shop-dev"},
 				NamespaceUIDs: []string{"uid-shop-dev"}, Revision: "s"}}

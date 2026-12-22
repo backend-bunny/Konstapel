@@ -13,43 +13,75 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 )
 
-func vendored(t *testing.T) *Baseline {
+// vendoredBaseline is the named baseline of the repository's vendored
+// content, as a binding that selects it resolves it.
+func vendoredBaseline(t *testing.T) *Baseline {
 	t.Helper()
-	b, err := ReadVendoredBaseline(os.DirFS("../.."))
+	b, err := ReadVendoredBaseline(os.DirFS("../.."), vendored.BaselineName)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b
 }
 
+// The vendored content's named baseline is the build-resolved Moderate
+// catalog (enable-independent-bundle-authoring 6.1): its digest qualifies
+// the controls, and a historical tree without named baselines still
+// resolves the Moderate profile against the NIST catalog. Both select the
+// same physical controls and statements.
 func TestVendoredBaselineSelectsPhysicalControls(t *testing.T) {
-	b := vendored(t)
-	raw, err := os.ReadFile("../../" + CatalogPath)
+	historical, err := ReadVendoredBaseline(os.DirFS(vendoredtest.HistoricalRoot(t, "../..")), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(raw)
-	if want := "sha256:" + hex.EncodeToString(sum[:]); b.CatalogDigest != want {
-		t.Fatalf("catalog digest %s, want %s", b.CatalogDigest, want)
+	if _, err := ReadVendoredBaseline(os.DirFS("../.."), ""); !errors.Is(err, ErrBaseline) {
+		t.Fatalf("vendored content with named baselines and no selection: %v", err)
 	}
-	// Moderate selects PE-3 (no technical mapping) and its statements, not
-	// PE-3(1) or AC-2(6).
-	if !b.Controls["pe-3"]["pe-3_smt.a"] || !b.Controls["pe-3"]["pe-3_smt"] {
-		t.Fatalf("pe-3 statements missing: %v", b.Controls["pe-3"])
+	if _, err := ReadVendoredBaseline(os.DirFS(vendoredtest.HistoricalRoot(t, "../..")), vendored.BaselineName); !errors.Is(err, ErrBaseline) {
+		t.Fatalf("historical content with a selected baseline: %v", err)
 	}
-	if b.Controls["pe-3"]["pe-3_gdn"] || b.Controls["pe-3"]["pe-3_obj.a"] {
-		t.Fatal("guidance or assessment-objective parts counted as statements")
+	for name, tc := range map[string]struct {
+		b       *Baseline
+		catalog string
+	}{
+		"named baseline":  {vendoredBaseline(t), vendored.CatalogPath},
+		"historical tree": {historical, CatalogPath},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := tc.b
+			raw, err := os.ReadFile("../../" + tc.catalog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := sha256.Sum256(raw)
+			if want := "sha256:" + hex.EncodeToString(sum[:]); b.CatalogDigest != want {
+				t.Fatalf("catalog digest %s, want %s", b.CatalogDigest, want)
+			}
+			// Moderate selects PE-3 (no technical mapping) and its statements, not
+			// PE-3(1) or AC-2(6).
+			if !b.Controls["pe-3"]["pe-3_smt.a"] || !b.Controls["pe-3"]["pe-3_smt"] {
+				t.Fatalf("pe-3 statements missing: %v", b.Controls["pe-3"])
+			}
+			if b.Controls["pe-3"]["pe-3_gdn"] || b.Controls["pe-3"]["pe-3_obj.a"] {
+				t.Fatal("guidance or assessment-objective parts counted as statements")
+			}
+			if !b.Controls["ac-2"]["ac-2_smt.d.1"] {
+				t.Fatal("nested statement items missing")
+			}
+			for _, id := range []string{"pe-3.1", "ac-2.6"} {
+				if _, ok := b.Controls[id]; ok {
+					t.Fatalf("%s is not in the Moderate baseline", id)
+				}
+			}
+		})
 	}
-	if !b.Controls["ac-2"]["ac-2_smt.d.1"] {
-		t.Fatal("nested statement items missing")
-	}
-	for _, id := range []string{"pe-3.1", "ac-2.6"} {
-		if _, ok := b.Controls[id]; ok {
-			t.Fatalf("%s is not in the Moderate baseline", id)
-		}
+	if named := vendoredBaseline(t); named.Name != vendored.BaselineName || historical.Name != "" || len(named.Controls) != len(historical.Controls) {
+		t.Fatalf("named %q (%d controls), historical %q (%d controls)", named.Name, len(named.Controls), historical.Name, len(historical.Controls))
 	}
 }
 
@@ -58,7 +90,7 @@ func assoc(digest string, controls ...v1alpha1.AttachmentControl) v1alpha1.Attac
 }
 
 func TestCheckAssociations(t *testing.T) {
-	b := vendored(t)
+	b := vendoredBaseline(t)
 	other := "sha256:" + strings.Repeat("0", 64)
 	cases := []struct {
 		name   string
@@ -88,7 +120,7 @@ func TestCheckAssociations(t *testing.T) {
 }
 
 func TestMismatchMessagesAreBounded(t *testing.T) {
-	b := vendored(t)
+	b := vendoredBaseline(t)
 	var cs []v1alpha1.AttachmentControl
 	for i := range 64 {
 		cs = append(cs, v1alpha1.AttachmentControl{ID: "zz-" + strings.Repeat("x", 100) + string(rune('a'+i%26)) + strings.Repeat("y", i)})
@@ -102,8 +134,11 @@ func TestMismatchMessagesAreBounded(t *testing.T) {
 // The coverage owner's reader resolves the baseline; whatever it cannot
 // resolve is a resolution failure (pending), never a mismatch, and never a
 // guessed inventory. The digest of other content is never substituted.
+// This is the historical tree without named baselines, which resolves the
+// Moderate profile (TestUnresolvedNamedBaselinesFailClosed checks the
+// named baseline).
 func TestUnresolvedBaselinesFailClosed(t *testing.T) {
-	src := os.DirFS("../..")
+	src := os.DirFS(vendoredtest.HistoricalRoot(t, "../.."))
 	tree := func(edit func(m fstest.MapFS)) fstest.MapFS {
 		m := fstest.MapFS{}
 		for _, p := range []string{"content/SHA256SUMS", CatalogPath, BaselinePath} {
@@ -123,7 +158,7 @@ func TestUnresolvedBaselinesFailClosed(t *testing.T) {
 		edit(m)
 		return m
 	}
-	if _, err := ReadVendoredBaseline(tree(func(fstest.MapFS) {})); err != nil {
+	if _, err := ReadVendoredBaseline(tree(func(fstest.MapFS) {}), ""); err != nil {
 		t.Fatalf("intact copy: %v", err)
 	}
 	for name, edit := range map[string]func(fstest.MapFS){
@@ -134,7 +169,7 @@ func TestUnresolvedBaselinesFailClosed(t *testing.T) {
 		"no trusted schema":                  func(m fstest.MapFS) { delete(m, "content/schemas/oscal-1.2.3.json") },
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := ReadVendoredBaseline(tree(edit))
+			_, err := ReadVendoredBaseline(tree(edit), "")
 			if !errors.Is(err, ErrBaseline) {
 				t.Fatalf("got %v, want ErrBaseline", err)
 			}
@@ -142,12 +177,67 @@ func TestUnresolvedBaselinesFailClosed(t *testing.T) {
 	}
 	// An unresolved coverage inventory is both ErrBaseline and
 	// coverage.ErrUnresolved: callers treat it as resolution, not mismatch.
-	_, err := ReadVendoredBaseline(tree(func(m fstest.MapFS) { delete(m, CatalogPath) }))
+	_, err := ReadVendoredBaseline(tree(func(m fstest.MapFS) { delete(m, CatalogPath) }), "")
 	if !errors.Is(err, coverage.ErrUnresolved) {
 		t.Fatalf("got %v, want coverage.ErrUnresolved", err)
 	}
 	if _, err := ReadBaseline(coverage.Content{}, coverage.Options{}); !errors.Is(err, ErrBaseline) {
 		t.Fatalf("zero handle: %v", err)
+	}
+}
+
+// The vendored content's named baseline is read with the shared vendored
+// reader and the coverage owner's named-baseline reader: a changed,
+// missing or unverifiable document, a missing selection or an unknown
+// baseline is a resolution failure, never a mismatch or a guessed
+// inventory.
+func TestUnresolvedNamedBaselinesFailClosed(t *testing.T) {
+	src := os.DirFS("../..")
+	sums, err := fs.ReadFile(src, "content/SHA256SUMS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := func(edit func(m fstest.MapFS)) fstest.MapFS {
+		m := fstest.MapFS{"content/SHA256SUMS": &fstest.MapFile{Data: sums}}
+		for _, line := range strings.Split(strings.TrimSpace(string(sums)), "\n") {
+			_, p, _ := strings.Cut(line, "  ")
+			b, err := fs.ReadFile(src, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m[p] = &fstest.MapFile{Data: b}
+		}
+		edit(m)
+		return m
+	}
+	b, err := ReadVendoredBaseline(tree(func(fstest.MapFS) {}), vendored.BaselineName)
+	if err != nil {
+		t.Fatalf("intact copy: %v", err)
+	}
+	if want := vendoredBaseline(t); b.CatalogDigest != want.CatalogDigest || len(b.Controls) != len(want.Controls) {
+		t.Fatal("the copy resolves another baseline")
+	}
+	for name, tc := range map[string]struct {
+		edit     func(fstest.MapFS)
+		baseline string
+	}{
+		"resolved catalog changed after its checksum": {func(m fstest.MapFS) {
+			m[vendored.CatalogPath].Data = append([]byte(" "), m[vendored.CatalogPath].Data...)
+		}, vendored.BaselineName},
+		"resolved catalog missing":  {func(m fstest.MapFS) { delete(m, vendored.CatalogPath) }, vendored.BaselineName},
+		"resolution record missing": {func(m fstest.MapFS) { delete(m, vendored.ResolutionPath) }, vendored.BaselineName},
+		"mapping missing":           {func(m fstest.MapFS) { delete(m, vendored.MappingPaths[0]) }, vendored.BaselineName},
+		"no checksums":              {func(m fstest.MapFS) { delete(m, "content/SHA256SUMS") }, vendored.BaselineName},
+		"no trusted schema":         {func(m fstest.MapFS) { delete(m, "content/schemas/oscal-1.2.3.json") }, vendored.BaselineName},
+		"no baseline selected":      {func(fstest.MapFS) {}, ""},
+		"unknown baseline":          {func(fstest.MapFS) {}, "other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ReadVendoredBaseline(tree(tc.edit), tc.baseline)
+			if !errors.Is(err, ErrBaseline) {
+				t.Fatalf("got %v, want ErrBaseline", err)
+			}
+		})
 	}
 }
 

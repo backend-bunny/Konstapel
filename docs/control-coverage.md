@@ -41,9 +41,21 @@ Coverage reads exactly one verified content handle:
 The reader opens only the files that the inventory of the handle lists. It
 checks each file against its recorded digest again before it uses the file.
 Imports must resolve inside that set of files. The reader never fetches an
-import. The vendored `SHA256SUMS` does not list the authored component
-definitions. A vendored handle therefore resolves the baseline when the caller
-names the profile (`Options.Profile`), but its mappings are unresolved.
+import.
+
+Since task 6.1, the vendored `SHA256SUMS` lists the files of the named
+baseline `nist-800-53-rev5-moderate`. The controller then reads the vendored
+tree as format v2 content with `coverage.FromDescriptor`. The shared vendored
+reader (`internal/bundle/vendored`) supplies the descriptor and the payload.
+A vendored tree before task 6.1 does not list the authored component
+definitions. Its handle (`coverage.FromVendored`) therefore resolves the
+baseline when the caller names the profile (`Options.Profile`), but its
+mappings are unresolved.
+
+The format v2 handle of the vendored tree serves each closure document at
+`content/oscal/X` from the file `content/X`. A report of a vendored run names
+the documents at `content/oscal/X`. Its `sources` name the packaged files at
+`content/X` (`Packaging.PackagePath`).
 
 The caller supplies the trusted OSCAL schemas that the controller owns
 (`Options.Schemas`, keyed by version). The caller never supplies the copy
@@ -537,10 +549,13 @@ it. `sources` lists every file that the report was built from, by
 package-relative path and sha256. These files are each OSCAL document that the
 reader read, `capture.json` and `evaluation.json`.
 
-The `SHA256SUMS` of a vendored run does not list the shipped component
-definitions (see [Inputs](#inputs)). The report of that run therefore resolves
-the Moderate inventory, but it reports the mappings as unresolved and every
-control as `unknown`. A run of an OCI bundle resolves both.
+Since task 6.1, the `SHA256SUMS` of a vendored run lists the files of the
+named baseline (see [Inputs](#inputs)). The report of that run resolves the
+Moderate inventory and the mappings, as for a run of an OCI bundle. The
+`SHA256SUMS` of a vendored tree before task 6.1 does not list the shipped
+component definitions. The report of a run of that tree resolves the Moderate
+inventory, but it reports the mappings as unresolved and every control as
+`unknown`.
 
 ### Determinism and the text rendering
 
@@ -712,36 +727,34 @@ until `validUntil`:
   },
   "summary": {
     "asOf": "2026-11-05T12:01:30Z",
-    "sha256": "185d0006c8391fa5bd8b7fb15f8e59e680640e457d0fcb1697e2a43ed00b3c8a",
-    "inputsSha256": "e17942c563078477d54bf85674273b35d54102f49f4a4b98a581d2d439468f8c",
+    "sha256": "2a4a50801866e06e659fc9ca805b4f2f78933eea2baee66577fc8765a06cebd5",
+    "inputsSha256": "9a016a298aa8fc441b16e87b11344339fc05d4c11e418292b2fab1ee99498f82",
     "bundle": {
       "name": "konstapel-vendored",
-      "digest": "sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71"
+      "digest": "sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245"
     },
     "inventoryResolved": true,
-    "mappingsResolved": false,
+    "mappingsResolved": true,
     "controls": 287,
     "enhancements": 110,
     "automation": {
-      "none": 0,
-      "unselected": 3,
-      "partial": 0,
-      "unknown": 284
+      "none": 284,
+      "unselected": 2,
+      "partial": 1,
+      "unknown": 0
     },
     "technicalEvidence": "resolved",
     "validUntil": "2026-11-05T14:01:00Z",
-    "limitations": 2,
-    "blockingCodes": [
-      "DocumentUnavailable"
-    ]
+    "limitations": 0
   }
 }
 ```
 <!-- coverage-status:end -->
 
-That run read the vendored content, so its mappings are unresolved and most
-of its controls are `unknown` (see [What a report is built from](#what-a-report-is-built-from)).
-A run of an OCI bundle reports resolved mappings.
+That run read the vendored content with its named baseline, so its mappings
+are resolved (see [What a report is built from](#what-a-report-is-built-from)).
+The selected policy partially automates one control. Policies that the profile
+does not select map two controls.
 
 ### Package files
 

@@ -117,7 +117,7 @@ func newFakeCluster(t *testing.T) *fakeCluster {
 		},
 		pathProfiles: {obj(t, `{apiVersion: compliance.erenius.io/v1alpha1, kind: ComplianceProfile,
   metadata: {name: baseline, uid: p-baseline, resourceVersion: "11", generation: 1},
-  spec: {bundle: {name: konstapel-vendored, digest: "`+d+`"}, policies: [
+  spec: {bundle: {name: konstapel-vendored, digest: "`+d+`"}, baseline: nist-800-53-rev5-moderate, policies: [
     {name: disallow-privileged-containers, exceptions: {eligibility: Forbidden}},
     {name: disallow-privilege-escalation, exceptions: {eligibility: Forbidden}}]}}`)},
 		pathBindings: {
@@ -336,6 +336,7 @@ spec:
   bundle:
     name: konstapel-vendored
     digest: "` + vendoredDigest(t) + `"
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privilege-escalation
     - name: disallow-privileged-containers

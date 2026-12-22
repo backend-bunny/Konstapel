@@ -285,7 +285,7 @@ func TestLiveBundlesHardeningMigration(t *testing.T) {
 		s.namespace(n)
 	}
 	s.hmProfile("hm-old-oci", bhBundle, oldDigest, oldBaseline, oldChecks)
-	s.hmProfile("hm-old-vendored", content.Name, vendored, "", oldChecks)
+	s.hmProfile("hm-old-vendored", content.Name, vendored, vendoredBaseline, oldChecks)
 	s.hmBind("hm-old-oci", "hm-oci", "hm-old-oci", v1alpha1.ModeDeny)
 	s.hmBind("hm-old-vendored", "hm-vendored", "hm-old-vendored", v1alpha1.ModeDeny)
 	s.hmBind("hm-unrelated", "hm-unrelated", "hm-old-oci", v1alpha1.ModeAudit)

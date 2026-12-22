@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored/vendoredtest"
 	"go/parser"
 	"go/token"
 	"net/http"
@@ -108,7 +109,16 @@ func exportSnapshot(t *testing.T, c collector.CaptureV2, ev collector.Evaluation
 // evaluation inputs when they are given (Kyverno payload 3).
 func exportWith(t *testing.T, c collector.CaptureV2, ev collector.Evaluation, inputs *collector.EvaluationInputs) exported {
 	t.Helper()
-	root := repoRoot(t)
+	// Every capture here is the saved capture or derived from it: it was
+	// recorded against the vendored tree before that tree declared a named
+	// baseline, so it is exported from that historical tree, byte for byte
+	// the package it always was.
+	for _, k := range c.Contributions {
+		if k.BundleDigest != vendoredtest.HistoricalDigest {
+			t.Fatalf("contribution of %s, not of the historical vendored tree", k.BundleDigest)
+		}
+	}
+	root := vendoredtest.HistoricalRoot(t, repoRoot(t))
 	nsUIDs := []string{}
 	var rules []string
 	for _, s := range c.Subjects {

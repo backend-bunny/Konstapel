@@ -19,6 +19,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -141,15 +142,31 @@ func PackageSources(dir string, c CaptureV2) (map[string]targeting.PolicySource,
 	if err != nil {
 		return nil, err
 	}
+	mapped, err := vendoredBaselines(dir)
+	if err != nil {
+		return nil, err
+	}
 	for _, x := range c.Contributions {
 		if x.BundleDigest != digest {
 			return nil, fmt.Errorf("packaged content %s is not bundle %s of %s", digest, x.BundleDigest, x.Policy)
 		}
-		if err := (packagedMember{digest: digest}).checkBaseline(x); err != nil {
+		if err := (packagedMember{digest: digest, baselines: mapped}).checkBaseline(x); err != nil {
 			return nil, err
 		}
 	}
 	return sources, nil
+}
+
+// vendoredBaselines are the named baselines of the packaged vendored tree
+// under base, each with the logical policies that it maps, read with the
+// shared vendored reader from the packaged bytes; nil for a tree without
+// named baselines (a historical tree).
+func vendoredBaselines(base string) (map[string][]string, error) {
+	t, err := vendored.Read(os.DirFS(base))
+	if err != nil {
+		return nil, err
+	}
+	return t.Mapped(), nil
 }
 
 // vendoredSources verifies the content/ tree under base by its
@@ -195,15 +212,17 @@ type packagedMember struct {
 	digest string
 	// frozen is nil for the vendored member.
 	frozen *bundle.Frozen
-	// baselines are, for format v2 content, the logical policies that each
-	// named baseline maps (baselinecheck.CheckContent); nil otherwise.
+	// baselines are, for format v2 content and a vendored tree with named
+	// baselines, the logical policies that each named baseline maps
+	// (baselinecheck.CheckContent, vendored.Read); nil otherwise.
 	baselines map[string][]string
 }
 
 // checkBaseline checks the named baseline that a contribution records
-// against the packaged content it was applied from: format v2 content must
-// declare the baseline and map the contribution's policy in it, and other
-// content (format v1, the vendored tree) has no named baselines, so the
+// against the packaged content it was applied from: content with named
+// baselines (format v2, the vendored tree since 6.1) must declare the
+// baseline and map the contribution's policy in it, and other content
+// (format v1, a historical vendored tree) has no named baselines, so the
 // contribution records none. The rendered policy's baseline annotation is
 // checked against the contribution by the re-render.
 func (m packagedMember) checkBaseline(x targeting.Contribution) error {
@@ -252,8 +271,12 @@ func packagedMembers(dir string, wanted map[string]bool) (map[string]packagedMem
 			if got != digest {
 				return nil, nil, fmt.Errorf("%s/%s: packaged content is %s", bundlesDir, e.Name(), got)
 			}
+			mapped, err := vendoredBaselines(base)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s/%s: %w", bundlesDir, e.Name(), err)
+			}
 			maps.Copy(sources, src)
-			members[digest] = packagedMember{digest: digest}
+			members[digest] = packagedMember{digest: digest, baselines: mapped}
 			continue
 		}
 		f, err := bundle.ReadFrozen(base)

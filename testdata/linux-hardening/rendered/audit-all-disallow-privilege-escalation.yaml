@@ -3,9 +3,10 @@ apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   annotations:
+    compliance.erenius.io/baseline: nist-800-53-rev5-moderate
     compliance.erenius.io/binding: audit-all
     compliance.erenius.io/bundle: konstapel-vendored
-    compliance.erenius.io/bundle-digest: sha256:39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71
+    compliance.erenius.io/bundle-digest: sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245
     compliance.erenius.io/cluster: kube-system:fixture
     compliance.erenius.io/configuration-digest: sha256:bc5b5a5615116d7f2c71a9877158bf8ab2bc0a4108d759cf86fc5771b1283022
     compliance.erenius.io/mode: Audit
@@ -13,7 +14,7 @@ metadata:
     compliance.erenius.io/profile: linux-hardening
     compliance.erenius.io/profile-generation: "1"
     compliance.erenius.io/profile-uid: p-hardening
-    compliance.erenius.io/revision: sha256:6c98ec2a3fd6ee29e1896d0c9e59f8996a863d1c57a0868d6de99395c21b73c7
+    compliance.erenius.io/revision: sha256:9a198fd00097abcda2834f3f98a5f6ced7f62da64952505d94eb996c64d61a2f
     compliance.erenius.io/source-digest: sha256:e24055b5145d0473f311ed32d47a5cb874572e0f52064017a1dad85eb16a3c84
     compliance.erenius.io/source-sha256: 8298294ae338afca75bd016a327d9b64343344d3f10421134ca6e2351c0589ea
     compliance.erenius.io/variant-of: kyverno/policies@fac1ccda72ab53594921ca1c040ac90b80afadcd
@@ -32,7 +33,7 @@ metadata:
     app.kubernetes.io/managed-by: konstapel
     compliance.erenius.io/binding-uid: uid-audit-all
     compliance.erenius.io/policy-hash: 5626a522ac5ae8895b4fce1c449f87c0ae9b2b2b
-  name: konstapel-disallow-privilege-escalation-43ec191b2583a8e4
+  name: konstapel-disallow-privilege-escalation-88fcdadfe48d9bc0
   ownerReferences:
   - apiVersion: compliance.erenius.io/v1alpha1
     controller: true

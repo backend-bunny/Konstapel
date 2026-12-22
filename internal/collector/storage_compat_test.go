@@ -15,6 +15,7 @@ import (
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/provider"
 	"github.com/backend-bunny/Konstapel/internal/provider/c2p"
+	"github.com/backend-bunny/Konstapel/internal/provider/installed"
 	"github.com/backend-bunny/Konstapel/internal/publication"
 	"github.com/backend-bunny/Konstapel/internal/s3store"
 )
@@ -29,15 +30,49 @@ func envelope(t *testing.T, contract string, payloadVersion, evaluatorVersion in
 	return b
 }
 
+// A package of the vendored tree with the named baseline (task 6.1) records
+// a payload 4 capture. The storage backend validates it, binding and
+// namespace scope alike, and keeps its bytes.
+func TestStorageValidationOfNamedVendoredPackages(t *testing.T) {
+	for name, build := range map[string]func(*testing.T) (string, publication.Descriptor){
+		"binding":   collector.ExportedPackage,
+		"namespace": collector.NamespacePackage,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, d := build(t)
+			path := filepath.Join(dir, collector.CaptureFile)
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc, err := collector.ReadCapture(raw, installed.Registry().Readers())
+			if err != nil || doc.Header.PayloadVersion != collector.CaptureV4Version {
+				t.Fatalf("capture %s: %v", doc.Header, err)
+			}
+			got, err := s3store.ValidatePackage(dir)
+			if err != nil {
+				t.Fatalf("a named vendored package does not validate: %v", err)
+			}
+			if got.Digest() != d.Digest() {
+				t.Fatal("validation changed the descriptor")
+			}
+			if after, _ := os.ReadFile(path); !bytes.Equal(after, raw) {
+				t.Fatal("validation rewrote the capture")
+			}
+		})
+	}
+}
+
 // The storage backend's pre-archive validation reads a package's capture
 // through the boundary, against the production registry. A legacy package
-// validates as before and keeps its bytes. A Kyverno envelope package
+// (of the historical vendored tree) validates as before and keeps its
+// bytes. A Kyverno envelope package
 // validates with the same meaning, so this build can archive what a later
 // writer staged. Unknown providers, payloads and evaluators are refused.
 func TestStorageValidationOfCapturePackages(t *testing.T) {
 	for name, build := range map[string]func(*testing.T) (string, publication.Descriptor){
-		"binding":   collector.ExportedPackage,
-		"namespace": collector.NamespacePackage,
+		"binding":   collector.HistoricalExportedPackage,
+		"namespace": collector.HistoricalNamespacePackage,
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, d := build(t)

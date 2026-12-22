@@ -17,8 +17,6 @@
 package attachments
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -28,6 +26,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/vendored"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 )
 
@@ -87,20 +86,31 @@ func ReadBaseline(c coverage.Content, o coverage.Options) (*Baseline, error) {
 
 // VendoredContent is the coverage handle of the image's vendored content
 // tree at root (the parent of content/), served under name, with the
-// options that resolve its Moderate baseline against the image's own
-// trusted OSCAL schemas (content/schemas). Its digest is the sha256 of
-// content/SHA256SUMS.
+// options that read its baseline against the image's own trusted OSCAL
+// schemas (content/schemas). Its digest is the sha256 of
+// content/SHA256SUMS. A tree with named baselines (the built-in vendored
+// content since enable-independent-bundle-authoring 6.1) is read with the
+// shared vendored reader (internal/bundle/vendored): the handle has its
+// verified format v2 descriptor, so the selected named baseline's
+// resolved catalog is the inventory, as for format v2 content. A
+// historical tree without named baselines resolves its Moderate profile.
 func VendoredContent(root fs.FS, name string) (coverage.Content, coverage.Options, error) {
-	sums, err := fs.ReadFile(root, "content/SHA256SUMS")
+	tree, err := vendored.Read(root)
 	if err != nil {
 		return coverage.Content{}, coverage.Options{}, fmt.Errorf("%w: %v", ErrBaseline, err)
 	}
-	ref := v1alpha1.BundleReference{Name: name, Digest: bundleDigest(sums)}
-	c, err := coverage.FromVendored(root, ref, []bundle.OSCALDocument{{Path: CatalogPath, Version: "1.2.3"}, {Path: BaselinePath, Version: "1.2.3"}}, nil)
+	ref := v1alpha1.BundleReference{Name: name, Digest: tree.Digest}
+	var c coverage.Content
+	o := coverage.Options{Schemas: map[string][]byte{}}
+	if tree.Named() {
+		c, err = coverage.FromDescriptor(ref, tree.DescriptorFor(name), tree.Payload)
+	} else {
+		c, err = coverage.FromVendored(root, ref, []bundle.OSCALDocument{{Path: CatalogPath, Version: "1.2.3"}, {Path: BaselinePath, Version: "1.2.3"}}, nil)
+		o.Profile = BaselinePath
+	}
 	if err != nil {
 		return coverage.Content{}, coverage.Options{}, fmt.Errorf("%w: %v", ErrBaseline, err)
 	}
-	o := coverage.Options{Profile: BaselinePath, Schemas: map[string][]byte{}}
 	for _, v := range coverage.SupportedOSCAL {
 		b, err := fs.ReadFile(root, "content/schemas/oscal-"+v+".json")
 		if err != nil {
@@ -111,12 +121,15 @@ func VendoredContent(root fs.FS, name string) (coverage.Content, coverage.Option
 	return c, o, nil
 }
 
-// ReadVendoredBaseline resolves the vendored content's baseline.
-func ReadVendoredBaseline(root fs.FS) (*Baseline, error) {
+// ReadVendoredBaseline resolves the vendored content's baseline: the named
+// baseline name of a tree with named baselines, or the Moderate profile of
+// a historical tree (name empty).
+func ReadVendoredBaseline(root fs.FS, name string) (*Baseline, error) {
 	c, o, err := VendoredContent(root, "vendored")
 	if err != nil {
 		return nil, err
 	}
+	o.Baseline = name
 	return ReadBaseline(c, o)
 }
 
@@ -174,9 +187,4 @@ func list(ids []string) string {
 		return strings.Join(ids[:maxListed], ", ") + fmt.Sprintf(" and %d more", len(ids)-maxListed)
 	}
 	return strings.Join(ids, ", ")
-}
-
-func bundleDigest(b []byte) string {
-	h := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(h[:])
 }

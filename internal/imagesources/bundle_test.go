@@ -40,7 +40,7 @@ const (
 	registrySchemaFile   = "content/image-sources/schemas/restrict-image-registries.json"
 	// vendoredDigest is the sha256 of content/SHA256SUMS: the identity of the
 	// vendored bundle, which the image-source packaging must not change.
-	vendoredDigest = "39dcd9f643a36ab2302f1959c8fa5089e91c11977f427359aa315606354bba71"
+	vendoredDigest = "7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245"
 	// minController is the first Konstapel release that reads format v2
 	// content with named baselines and renders parameters under the generic
 	// parameter contract (enable-independent-bundle-authoring). Release

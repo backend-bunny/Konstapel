@@ -57,7 +57,9 @@ func ociCapture(t *testing.T, name, digest string) CaptureV2 {
 	src := targeting.PolicySource{Manifest: m, SourceDigest: "sha256:" + assessment.Hash(raw)}
 	var policies []assessment.Object
 	for i := range c.Contributions {
-		c.Contributions[i].BundleName, c.Contributions[i].BundleDigest = name, digest
+		// The crafted bundles are format v1: their contributions record no
+		// baseline.
+		c.Contributions[i].BundleName, c.Contributions[i].BundleDigest, c.Contributions[i].Baseline = name, digest, ""
 		u, err := targeting.Render(c.Contributions[i], src)
 		if err != nil {
 			t.Fatal(err)
@@ -66,7 +68,7 @@ func ociCapture(t *testing.T, name, digest string) CaptureV2 {
 	}
 	c.EnginePolicies = policies
 	for i := range c.Subjects {
-		c.Subjects[i].BundleName, c.Subjects[i].BundleDigest = name, digest
+		c.Subjects[i].BundleName, c.Subjects[i].BundleDigest, c.Subjects[i].Baseline = name, digest, ""
 	}
 	return c
 }

@@ -390,7 +390,7 @@ func requireVendoredStillServed(t *testing.T, cl *cluster) {
 	ctx := context.Background()
 	for _, o := range []client.Object{
 		&v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "vendored", UID: "uid-vendored", Generation: 1},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: assessment.PolicyName}}}},
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: stack.BaselineFor(ref), Policies: []v1alpha1.ProfilePolicy{{Name: assessment.PolicyName}}}},
 		&v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: "vendored", UID: "uid-vendored-binding", Generation: 1},
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "vendored"}, Mode: v1alpha1.ModeAudit,
 				NamespaceSelector: &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "a"}}}},

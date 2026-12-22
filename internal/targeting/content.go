@@ -165,6 +165,13 @@ type LocalContent struct {
 	// Policies maps logical policy names to manifest paths listed in SHA256SUMS.
 	Policies map[string]string
 	Scope    ScopeFunc
+	// Baselines, when set, returns the named baselines of the tree whose
+	// SHA256SUMS hashes to digest, each with the logical policies that it
+	// maps. Content calls it after every listed file is verified. The
+	// caller supplies the verified reader (internal/bundle/vendored through
+	// content.Vendored); targeting never reads a mapping itself. Nil means
+	// that the tree declares no named baselines.
+	Baselines func(digest string) ([]BundleBaseline, error)
 }
 
 // Content implements ContentSource.
@@ -215,6 +222,13 @@ func (l LocalContent) Content(_ context.Context, ref v1alpha1.BundleReference) (
 		}
 		c.Bundle.Policies = append(c.Bundle.Policies, BundlePolicy{Name: name, Scope: s})
 		c.Policies[name] = PolicySource{Manifest: m, SourceDigest: "sha256:" + sum}
+	}
+	if l.Baselines != nil {
+		bls, err := l.Baselines(digest)
+		if err != nil {
+			return nil, fmt.Errorf("%w: named baselines: %v", ErrContentUnavailable, err)
+		}
+		c.Bundle.Baselines = cloneBaselines(bls)
 	}
 	return c, nil
 }

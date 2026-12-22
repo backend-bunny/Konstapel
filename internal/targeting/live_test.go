@@ -342,6 +342,7 @@ func TestLiveDelivery(t *testing.T) {
 
 	profile := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "live-baseline"}, Spec: v1alpha1.ComplianceProfileSpec{
 		Bundle:   e.ref,
+		Baseline: vendoredBaseline,
 		Policies: []v1alpha1.ProfilePolicy{{Name: pol}},
 	}}
 	sel := func(m map[string]v1alpha1.LabelValue) *v1alpha1.NamespaceSelector {

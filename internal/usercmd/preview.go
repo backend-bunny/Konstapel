@@ -13,10 +13,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/util/validation"
 
-	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/preview"
-	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
 // `konstapel preview` (add-policy-change-preview group 6). An entry point
@@ -162,7 +160,7 @@ func parsePreview(args []string, version string, executable func() (string, erro
 			ControllerNamespace: *f.namespace, SourcesConfigMap: *f.sources, SourcesExplicit: set["bundle-sources-configmap"],
 			ObserveLimits: preview.ObserveLimits{Timeout: *f.timeout},
 			Content: preview.ContentOptions{
-				Vendored:          targeting.LocalContent{Root: contentRoot, Name: VendoredBundle, Policies: assessment.ShippedPolicies},
+				Vendored:          content.Vendored(contentRoot, VendoredBundle),
 				CacheDir:          dir,
 				ControllerVersion: *f.controllerVersion,
 			},
