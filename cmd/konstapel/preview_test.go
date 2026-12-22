@@ -358,6 +358,7 @@ spec:
   bundle:
     name: acme-hardening
     digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-privileged-containers
 `

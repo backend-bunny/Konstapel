@@ -53,7 +53,7 @@ func trivyRegistry(t *testing.T) *provider.Registry {
 func TestTrivyBindingReportsProviderReadinessSeparately(t *testing.T) {
 	ref := v1alpha1.BundleReference{Name: "trivy-checks", Digest: "sha256:" + strings.Repeat("4", 64)}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "scan", UID: "uid-scan", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "coverage"}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "coverage"}}}}
 	e := newEnv(t, nsObj("team", "t", "x"), p, bindingObj("scan", "scan", v1alpha1.ModeAudit, nil))
 	apis := newClusterAPIs(reportsAPI(), vulnerabilityReportsAPI())
 	e.r.Content = trivySource{ref}

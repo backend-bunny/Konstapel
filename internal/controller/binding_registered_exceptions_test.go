@@ -36,7 +36,7 @@ func (s registeredChecks) Content(ctx context.Context, ref v1alpha1.BundleRefere
 		c.Policies[name] = targeting.PolicySource{Manifest: map[string]any{"apiVersion": "reporting.example.io/v1", "kind": "Posture"},
 			ParametersValidated: true, Resources: []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}}
 	}
-	return c, nil
+	return withReportingBaseline(c), nil
 }
 
 // Owner decision 2026-12-11, through the binding controller with the
@@ -52,7 +52,7 @@ func TestRegisteredSelfServiceIsInvalidConfiguration(t *testing.T) {
 	ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
 	selfService := v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsSelfService, MaxLifetime: &metav1.Duration{Duration: time.Hour}}
 	rp := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{
 			{Name: "self", Exceptions: selfService},
 			{Name: "forbidden", Exceptions: v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsForbidden}},
 			{Name: "unset"},

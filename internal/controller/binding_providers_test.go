@@ -14,6 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/provider/external"
 	"github.com/backend-bunny/Konstapel/internal/provider/external/externaltest"
 	"github.com/backend-bunny/Konstapel/internal/provider/installed"
@@ -21,6 +22,24 @@ import (
 )
 
 var providersNow = time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+
+// reportingBaseline is the one named baseline of the reporting-only test
+// content (format v2, the official candidate's NIST SP 800-53 Rev 5
+// Moderate baseline). Content without named baselines no longer resolves
+// (enable-independent-bundle-authoring 6.1), so every test profile of it
+// selects this baseline.
+const reportingBaseline = bundletest.OfficialBaseline
+
+// withReportingBaseline gives in-memory content the one named baseline
+// reportingBaseline, which maps every policy of the content.
+func withReportingBaseline(c *targeting.Content) *targeting.Content {
+	var names []string
+	for _, p := range c.Bundle.Policies {
+		names = append(names, p.Name)
+	}
+	c.Bundle.Baselines = []targeting.BundleBaseline{{Name: reportingBaseline, Policies: names}}
+	return c
+}
 
 // reportingSource serves one verified reporting-only bundle of the
 // registered example contract by reference, and the vendored content
@@ -35,12 +54,12 @@ func (s *reportingSource) Content(ctx context.Context, ref v1alpha1.BundleRefere
 	if ref != s.ref {
 		return content.Content(ctx, ref)
 	}
-	return &targeting.Content{
+	return withReportingBaseline(&targeting.Content{
 		Bundle: targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: externaltest.Provider + "/v1",
 			Policies: []targeting.BundlePolicy{{Name: "posture", Scope: targeting.ScopeNamespaced, Kind: externaltest.CheckKindName}}},
 		Policies: map[string]targeting.PolicySource{"posture": {Manifest: map[string]any{"apiVersion": "reporting.example.io/v1", "kind": "Posture"},
 			ParametersValidated: true, Resources: []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}}},
-	}, nil
+	}), nil
 }
 
 func readyRegistration(mutate ...func(*v1alpha1.AssessmentProvider)) *v1alpha1.AssessmentProvider {
@@ -57,7 +76,7 @@ func readyRegistration(mutate ...func(*v1alpha1.AssessmentProvider)) *v1alpha1.A
 func TestRegisteredReportingBindingFollowsItsRegistration(t *testing.T) {
 	ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
 	e := newEnv(t, nsObj("team", "t", "x"), p, bindingObj("rep", "rep", v1alpha1.ModeAudit, nil), readyRegistration())
 	src := &reportingSource{ref: ref}
 	e.r.Content = src
@@ -113,7 +132,7 @@ func TestRegisteredReportingBindingFollowsItsRegistration(t *testing.T) {
 func TestBindingsForProviderMapsOnlyItsContent(t *testing.T) {
 	ref := v1alpha1.BundleReference{Name: "reporting-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
 	rep := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
 	e := newEnv(t, rep, profileObj(t, "kyv", pol), bindingObj("r1", "rep", v1alpha1.ModeAudit, nil), bindingObj("r2", "rep", v1alpha1.ModeAudit, nil),
 		bindingObj("k", "kyv", v1alpha1.ModeDeny, nil))
 	src := &reportingSource{ref: ref}

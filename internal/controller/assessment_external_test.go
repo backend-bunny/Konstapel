@@ -151,7 +151,7 @@ func newExtEnv(t *testing.T, doc func(*providerv1.CollectRequest) string, mutate
 	src := newFrozenReporting(t)
 	ref := src.ref
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "rep", UID: "uid-rep", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "posture"}}}}
 	b := bindingObj("rep", "rep", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"})
 	b.Spec.EnforcementEpoch = 1
 	b.Spec.Assessment = &v1alpha1.BindingAssessment{CollectionTimeout: "5m"}

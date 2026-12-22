@@ -26,7 +26,7 @@ func (s trivySource) Content(ctx context.Context, ref v1alpha1.BundleReference) 
 		return content.Content(ctx, ref)
 	}
 	deployments := []schema.GroupVersionResource{{Group: "apps", Version: "v1", Resource: "deployments"}}
-	return &targeting.Content{
+	return withReportingBaseline(&targeting.Content{
 		Bundle: targeting.Bundle{Name: ref.Name, Digest: ref.Digest, Provider: trivy.Contract, Policies: []targeting.BundlePolicy{
 			{Name: "coverage", Scope: targeting.ScopeNamespaced, Kind: trivy.CoverageKind},
 			{Name: "exposure", Scope: targeting.ScopeNamespaced, Kind: trivy.ExposureKind},
@@ -35,7 +35,7 @@ func (s trivySource) Content(ctx context.Context, ref v1alpha1.BundleReference) 
 			"coverage": {Manifest: map[string]any{"apiVersion": trivy.CheckAPIVersion, "kind": "ImageScanCoverage"}, ParametersValidated: true, Resources: deployments},
 			"exposure": {Manifest: map[string]any{"apiVersion": trivy.CheckAPIVersion, "kind": "ImageVulnerabilityExposure"}, ParametersValidated: true, Resources: deployments},
 		},
-	}, nil
+	}), nil
 }
 
 // add-trivy-vulnerability-assessment 2.5, through the binding controller with
@@ -51,7 +51,7 @@ func TestTrivySelfServiceMakesTheBindingInvalid(t *testing.T) {
 	ref := v1alpha1.BundleReference{Name: "trivy-image-checks", Digest: "sha256:" + strings.Repeat("3", 64)}
 	selfService := v1alpha1.ExceptionSettings{Eligibility: v1alpha1.ExceptionsSelfService, MaxLifetime: &metav1.Duration{Duration: time.Hour}}
 	tp := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "trivy", UID: "uid-trivy", Generation: 1},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Policies: []v1alpha1.ProfilePolicy{{Name: "coverage"}, {Name: "exposure", Exceptions: selfService}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "coverage"}, {Name: "exposure", Exceptions: selfService}}}}
 	kp := profileObj(t, "kyv", pol)
 	kp.Spec.Policies[0].Exceptions = selfService
 	e := newEnv(t, nsObj("team", "t", "x"), tp, bindingObj("trivy", "trivy", v1alpha1.ModeAudit, nil), kp, bindingObj("kyv", "kyv", v1alpha1.ModeDeny, nil))
