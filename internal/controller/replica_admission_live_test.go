@@ -227,7 +227,7 @@ func TestLiveReplicaAdmission(t *testing.T) {
 	// by digest alone made ra-team unresolved too whenever it saw ra-org
 	// first (it sorts first by name).
 	pOrg := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "ra-org"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: "ra-org-bundle", Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: "ra-org-bundle", Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	bOrg := bindingObj("ra-org", pOrg.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "ra-oci"})
 	editor := l.shippedClusterRole("../../config/rbac/exception-editor.yaml", "konstapel-exception-editor")
 	var objs []client.Object

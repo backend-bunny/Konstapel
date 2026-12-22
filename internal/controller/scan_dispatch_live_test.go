@@ -179,7 +179,7 @@ func (l *live) scanDispatch(release, workerDNS string, hostLeaf refLeaf, ca *ref
 		External: &ExternalCollection{Catalog: catalog, Dialer: dialer}}
 	runs := &AssessmentRunReconciler{Client: l.c, Assess: assess, Runtime: rt, Instance: "live-scan-dispatch"}
 	profile := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "scan-dispatch"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Policies: []v1alpha1.ProfilePolicy{{Name: "workload-owner"}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: src.ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "workload-owner"}}}}
 	if err := l.c.Create(l.ctx, profile); err != nil {
 		t.Fatal(err)
 	}

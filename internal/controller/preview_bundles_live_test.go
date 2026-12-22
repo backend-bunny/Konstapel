@@ -68,7 +68,7 @@ func TestLivePolicyPreviewPrivateBundle(t *testing.T) {
 		t.Cleanup(func() { _ = l.c.Delete(l.ctx, o) })
 	}
 	p := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "preview-private"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: obBundle, Digest: f.subject}, Policies: []v1alpha1.ProfilePolicy{{Name: obPolicy}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: obBundle, Digest: f.subject}, Baseline: liveBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: obPolicy}}}}
 	b := bindingObj("preview-private-deny", p.Name, v1alpha1.ModeDeny, map[string]v1alpha1.LabelValue{previewEnvLabel: "production"})
 	for _, o := range []client.Object{p, b} {
 		o.SetUID("")

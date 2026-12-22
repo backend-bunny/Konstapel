@@ -704,9 +704,10 @@ spec:
   bundle:
     name: %s
     digest: %s
+  baseline: %s
   policies:
     - name: %s
-`, pcliProfile, obBundle, f.subject, pol))
+`, pcliProfile, obBundle, f.subject, liveBaseline, pol))
 	empty := input("empty.yaml", "")
 	cache := t.TempDir()
 	ref := func(ns string) targeting.NamespaceRef { return targeting.NamespaceRef{Name: ns, UID: nsUID[ns]} }

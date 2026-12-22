@@ -575,7 +575,7 @@ func TestLiveExceptionRevocation(t *testing.T) {
 		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: content.Name, Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	fb := bindingObj("exc-revoke-pci", fp.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "exc-revoke"})
 	up := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "exc-revoke-unresolved"},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: "exc-revoke-unconfigured", Digest: digest(t)}, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: v1alpha1.BundleReference{Name: "exc-revoke-unconfigured", Digest: digest(t)}, Baseline: vendoredBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: pol}}}}
 	ub := bindingObj("exc-revoke-unresolved", up.Name, v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{envLabel: "exc-revoke"})
 	t.Cleanup(func() {
 		for _, o := range []client.Object{ub, up, fb, fp} {

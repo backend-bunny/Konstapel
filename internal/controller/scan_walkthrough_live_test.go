@@ -123,7 +123,7 @@ func (l *live) scanWalkthrough(env scanWalkthroughEnv) {
 	// The page's prerequisite: a profile whose bundle has the reporting
 	// check workload-owner for example-reporting/v1.
 	profile := &v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: walkthroughBinding},
-		Spec: v1alpha1.ComplianceProfileSpec{Bundle: env.content.ref, Policies: []v1alpha1.ProfilePolicy{{Name: "workload-owner"}}}}
+		Spec: v1alpha1.ComplianceProfileSpec{Bundle: env.content.ref, Baseline: reportingBaseline, Policies: []v1alpha1.ProfilePolicy{{Name: "workload-owner"}}}}
 	if err := l.c.Create(l.ctx, profile); err != nil {
 		t.Fatal(err)
 	}
