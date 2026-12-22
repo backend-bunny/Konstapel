@@ -2137,8 +2137,10 @@ credentials in the command.
 > `bundle build` command (task 5.2) resolve each baseline and examine its
 > mappings. A ComplianceProfile selects a baseline (task 3.2,
 > [Baseline selection at runtime](#baseline-selection-at-runtime)).
-> Planned: coverage (task 4.2) and
-> the C2P export (task 4.1). No release contains this function.
+> Partial: the C2P export has no fixed framework (task 4.1, refer to
+> [OSCAL versions and the C2P conversion](#oscal-versions-and-the-c2p-conversion)).
+> Planned: coverage (task 4.2) and the export of format v2 evidence (task
+> 4.3). No release contains this function.
 
 A bundle can have more than one named baseline. A baseline is a set of
 controls from one OSCAL profile. Each baseline in `bundle.yaml` has a name,
@@ -2323,6 +2325,79 @@ mapping for each baseline.
 OSCAL control parameters, for example `set-parameters`, are part of the
 resolved catalog. They do not set policy parameters. Refer to
 [OSCAL control parameters and policy parameters](#oscal-control-parameters-and-policy-parameters).
+
+### OSCAL versions and the C2P conversion
+
+> **Status.** Implemented for the mapping validation and the C2P export in
+> `internal/assessment` and `internal/collector` (task 4.1 of
+> `enable-independent-bundle-authoring`). The vendored content and format v1
+> bundles use this function now. A frozen copy of format v2 content is not
+> exported yet (task 4.3).
+
+Konstapel converts mappings to an assessment plan and assessment results
+with C2P. The conversion has no built-in framework, catalog or identifier
+convention. It uses only the content set of the assessed content:
+
+- `Catalog` is the catalog. The `source` of each control implementation
+  must be this catalog. The control source of the plan links to it.
+- `Profile` is the profile. It selects the controls of the catalog that a
+  mapping can use. The generated system context imports it.
+- The C2P framework is the `Framework_Short_Name` property of the assessed
+  control implementations.
+
+The vendored content and format v1 bundles have a fixed closure. It is the
+NIST SP 800-53 Rev 5 catalog and the Moderate profile at their `content/`
+paths (`assessment.V1Catalog` and `assessment.V1Profile`). The export of this
+content does not change. Format v2 content uses the catalog and profile of
+its named baseline.
+
+Konstapel supports these OSCAL versions:
+
+| Document | Supported versions | Use |
+| --- | --- | --- |
+| Component definition | `1.1.3` | C2P reads only this version. |
+| Catalog and profile | Each version with a schema in `content/schemas` (`1.1.3` and `1.2.3`) | Konstapel reads the structure. C2P does not read these documents. |
+| Plan, results and system context | `1.1.3` | Konstapel writes these documents. |
+
+Konstapel does not drop an OSCAL field silently. It refuses the document
+instead. These rules apply:
+
+- A component definition must state OSCAL `1.1.3`. C2P decodes it with the
+  OSCAL 1.1.3 model. Each member and each array element must stay after the
+  decode. Otherwise the validation stops with an error that gives the JSON
+  path of the member. A time stamp can change its format, but not its
+  time.
+- Konstapel puts each source document into the package with its bytes. The
+  plan and the results contain only the data that the conversion makes, and
+  they link to the source documents.
+- A statement of a mapping must be the part named `statement` of its
+  control, or a part in that part. Konstapel uses the structure of the
+  catalog, not the identifier. Thus `XWS-01_stm.1` and `ac-6_smt` are both
+  valid statements. A guidance part and a part of a nested control are not
+  statements of the control.
+- Each identifier in the catalog must be unique.
+- The profile must import only the catalog. It can select controls with
+  `include-all`, or with `include-controls` and `exclude-controls` by
+  `with-ids`, with `with-child-controls`. It can contain `merge` and
+  `modify` `set-parameters`. The validation stops with an error for each
+  other construct, for example `matching` or `alters`. To tailor a
+  catalog, use a format v2 baseline. The pinned resolver resolves it at
+  build time.
+- Each assessed control implementation must state the same
+  `Framework_Short_Name`. C2P converts only the control implementations of
+  one framework. Thus Konstapel refuses an implementation without the
+  property or with a different framework.
+- C2P gives a finding the target `<control>_smt`. Konstapel replaces this
+  target. A control with one mapped statement gets that statement. A control
+  with more mapped statements gets its statement part in the catalog. If a
+  target names no mapped control, the export stops with an error.
+- One package contains one baseline. A package with parts that use a
+  different catalog, profile or framework stops with the reason
+  `ContentIncompatible`.
+
+The framework name selects control implementations only. It does not select
+a provider or a plugin. The provider comes from the provider contract of the
+content.
 
 ### OSCAL control parameters and policy parameters
 

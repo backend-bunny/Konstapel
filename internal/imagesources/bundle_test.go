@@ -298,7 +298,7 @@ func TestBundleMappings(t *testing.T) {
 		t.Fatalf("oscal entry points %+v", got)
 	}
 	got := map[string]map[string][]string{}
-	set := assessment.ContentSet{Definitions: []string{componentDef}, Policies: map[string]string{}}
+	set := assessment.ContentSet{Definitions: []string{componentDef}, Policies: map[string]string{}, Catalog: assessment.V1Catalog, Profile: assessment.V1Profile}
 	for _, p := range a.Descriptor.Policies {
 		set.Policies[p.Name] = p.Path
 	}

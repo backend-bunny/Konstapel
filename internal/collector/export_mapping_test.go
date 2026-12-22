@@ -119,11 +119,42 @@ func TestFindingsTargetMappedStatements(t *testing.T) {
 func TestRetargetFindingsToMappedStatement(t *testing.T) {
 	cov := coverage{controls: map[string]map[string][]string{
 		"ac-6": {"ac-6_smt": {"x"}}, "cm-6": {"cm-6_smt.b": {"y"}}, "cm-7": {"cm-7_smt.a": {"z"}, "cm-7_smt.b": {"z"}},
-	}}
+	}, statement: map[string]string{"ac-6": "ac-6_smt", "cm-6": "cm-6_smt", "cm-7": "cm-7_smt"}}
 	fs := []oscal.Finding{{Target: oscal.FindingTarget{TargetId: "ac-6_smt"}}, {Target: oscal.FindingTarget{TargetId: "cm-6_smt"}}, {Target: oscal.FindingTarget{TargetId: "cm-7_smt"}}}
-	retargetFindings(&fs, cov)
+	if err := retargetFindings(&fs, cov); err != nil {
+		t.Fatal(err)
+	}
 	got := []string{fs[0].Target.TargetId, fs[1].Target.TargetId, fs[2].Target.TargetId}
 	if !slices.Equal(got, []string{"ac-6_smt", "cm-6_smt.b", "cm-7_smt"}) {
 		t.Fatalf("targets %v", got)
+	}
+
+	// Another catalog: C2P's "<control>_smt" is never kept. Several
+	// statements target the catalog's own statement part.
+	other := coverage{controls: map[string]map[string][]string{
+		"XWS-01": {"XWS-01_stm.1": {"r"}, "XWS-01_stm.2": {"r"}}, "XWS-02": {"XWS-02_stm": {"r"}},
+	}, statement: map[string]string{"XWS-01": "XWS-01_stm", "XWS-02": "XWS-02_stm"}}
+	fs = []oscal.Finding{{Target: oscal.FindingTarget{TargetId: "XWS-01_smt"}}, {Target: oscal.FindingTarget{TargetId: "XWS-02_smt"}}}
+	if err := retargetFindings(&fs, other); err != nil {
+		t.Fatal(err)
+	}
+	if got := []string{fs[0].Target.TargetId, fs[1].Target.TargetId}; !slices.Equal(got, []string{"XWS-01_stm", "XWS-02_stm"}) {
+		t.Fatalf("targets %v", got)
+	}
+	// A target that names no mapped control, or a control without a
+	// statement part, is refused rather than left dangling.
+	for _, c := range []struct {
+		target string
+		cov    coverage
+		want   string
+	}{
+		{"XID-01_smt", other, "names no mapped control"},
+		{"XWS-01", other, "names no mapped control"},
+		{"XWS-01_smt", coverage{controls: other.controls, statement: map[string]string{}}, "has no statement part"},
+	} {
+		fs := []oscal.Finding{{Target: oscal.FindingTarget{TargetId: c.target}}}
+		if err := retargetFindings(&fs, c.cov); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.target, err, c.want)
+		}
 	}
 }

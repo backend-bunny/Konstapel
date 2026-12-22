@@ -103,6 +103,9 @@ type ExportRequest struct {
 	// (add-narrow-scan-combined-evidence design Decision 5). It changes
 	// nothing else; without it the package is exactly as before.
 	Sources map[string]EvidenceSource
+	// vendored replaces assessment.Shipped as the content set of a run
+	// without Content: a test seam for content trees of other catalogs.
+	vendored *assessment.ContentSet
 }
 
 // EvidenceSource is the source of one expected observation of a combined
@@ -457,7 +460,11 @@ func exportParts(req ExportRequest) ([]*oscalPart, string, error) {
 		if req.Registered != nil {
 			return nil, "", contentFailure(ReasonContentMismatch, "a registered provider's capture is exported only from its run's frozen content selection")
 		}
-		return []*oscalPart{{root: req.Root, set: assessment.Shipped, capture: req.Capture, mapping: "content/component-definition.json"}}, req.Root, nil
+		set := assessment.Shipped
+		if req.vendored != nil {
+			set = *req.vendored
+		}
+		return []*oscalPart{{root: req.Root, set: set, capture: req.Capture, mapping: set.Definitions[0]}}, req.Root, nil
 	}
 	if req.TrustedRoot == "" {
 		return nil, "", contentFailure(ReasonContentIncompatible, "no trusted content root is configured to validate frozen bundle content")
@@ -513,6 +520,9 @@ func writeOSCAL(ctx context.Context, req ExportRequest) error {
 		if err := p.export(ctx, req); err != nil {
 			return err
 		}
+	}
+	if err := sameBaseline(parts); err != nil {
+		return err
 	}
 	if req.Content != nil {
 		// The controller's schemas, at the package path verifiers read.
@@ -578,7 +588,7 @@ func writeOSCAL(ctx context.Context, req ExportRequest) error {
 	if err := assessment.Write(filepath.Join(req.Out, "assessment-results.json"), assessment.Object{"assessment-results": ar}); err != nil {
 		return err
 	}
-	if err := assessment.Write(filepath.Join(req.Out, "system-security-plan.json"), contextSSP(req.Capture.Cluster, req.Capture.Window.Closed, mergeCoverage(parts), parts[0].prefix)); err != nil {
+	if err := assessment.Write(filepath.Join(req.Out, "system-security-plan.json"), contextSSP(req.Capture.Cluster, req.Capture.Window.Closed, mergeCoverage(parts), parts[0].prefix+parts[0].set.Profile)); err != nil {
 		return err
 	}
 	schema := filepath.Join(schemaRoot, "content/schemas/oscal-1.1.3.json")
@@ -627,15 +637,9 @@ func (p *oscalPart) export(ctx context.Context, req ExportRequest) error {
 			return err
 		}
 	}
-	if plan.BackMatter != nil && plan.BackMatter.Resources != nil {
-		for i := range *plan.BackMatter.Resources {
-			if r := &(*plan.BackMatter.Resources)[i]; r.Rlinks != nil {
-				for j := range *r.Rlinks {
-					(*r.Rlinks)[j].Href = p.prefix + assessment.NIST + "NIST_SP-800-53_rev5_catalog.json"
-				}
-			}
-		}
-	}
+	// The control source is the part's own catalog, packaged under its
+	// prefix: never a catalog the part's content does not name.
+	assessment.LinkControlSource(plan, p.prefix+p.set.Catalog)
 	p.plan = plan
 
 	// The part's results come from the same C2P dispatch the plugin
@@ -674,7 +678,9 @@ func (p *oscalPart) export(ctx context.Context, req ExportRequest) error {
 		if !attributableFail {
 			r.Findings = nil
 		}
-		retargetFindings(r.Findings, cov)
+		if err := retargetFindings(r.Findings, cov); err != nil {
+			return fmt.Errorf("report: %w", err)
+		}
 		if r.LocalDefinitions != nil && r.LocalDefinitions.InventoryItems != nil {
 			for j := range *r.LocalDefinitions.InventoryItems {
 				if item := &(*r.LocalDefinitions.InventoryItems)[j]; item.Props != nil && len(*item.Props) == 0 {
@@ -854,9 +860,10 @@ func mergeCoverage(parts []*oscalPart) coverage {
 	if len(parts) == 1 {
 		return parts[0].cov
 	}
-	out := coverage{controls: map[string]map[string][]string{}}
+	out := coverage{controls: map[string]map[string][]string{}, statement: map[string]string{}, framework: parts[0].cov.framework}
 	var summaries []string
 	for _, p := range parts {
+		maps.Copy(out.statement, p.cov.statement)
 		for ctl, stmts := range p.cov.controls {
 			if out.controls[ctl] == nil {
 				out.controls[ctl] = map[string][]string{}
@@ -973,16 +980,17 @@ func pvpResults(c CaptureV2, ev Evaluation, evaluatorReasons bool) ([]policy.PVP
 // contextSSP is the minimal system context the results import. It states
 // what it is not: Konstapel does not author a system security plan.
 //
-// It imports the profile packaged under prefix (the first part's content:
-// a generated context has one profile import even when the run's members
-// ship their own profiles, which stay packaged with each member).
-func contextSSP(cluster string, at time.Time, cov coverage, prefix string) assessment.Object {
+// It imports profile, the package path of the content's profile. A
+// generated context has one profile import: every part of a combined
+// package must use the same baseline (sameBaseline), and its members'
+// profiles stay packaged with each member.
+func contextSSP(cluster string, at time.Time, cov coverage, profile string) assessment.Object {
 	id := func() string { return uuid.NewString() }
 	note := "Generated assessment context for a Konstapel-assessed cluster; not an authored system security plan."
 	return assessment.Object{"system-security-plan": assessment.Object{
 		"uuid":           id(),
 		"metadata":       assessment.Object{"title": note, "last-modified": at, "version": "1.0.0", "oscal-version": "1.1.3"},
-		"import-profile": assessment.Object{"href": prefix + assessment.NIST + "NIST_SP-800-53_rev5_MODERATE-baseline_profile.json"},
+		"import-profile": assessment.Object{"href": profile},
 		"system-characteristics": assessment.Object{
 			"system-ids": []any{assessment.Object{"id": cluster}}, "system-name": "Kubernetes cluster " + cluster, "description": note,
 			"system-information":     assessment.Object{"information-types": []any{assessment.Object{"uuid": id(), "title": "Cluster workloads", "description": "Workloads selected by ComplianceBindings."}}},
@@ -1061,6 +1069,12 @@ type coverage struct {
 	// definitions are the component definitions (package-relative) that map
 	// the assessed checks, sorted.
 	definitions []string
+	// statement maps each mapped control to its statement part in the
+	// catalog, the finding target of a control mapped to several
+	// statements.
+	statement map[string]string
+	// framework is the C2P framework of the assessed mappings.
+	framework string
 }
 
 // coverageFor collects the mappings of the logical policies in the capture's
@@ -1079,18 +1093,22 @@ func coverageFor(root string, set assessment.ContentSet, c CaptureV2, frozen *bu
 	for _, e := range c.Expected {
 		policies[e.Contribution.LogicalPolicy] = true
 	}
+	// Only the vendored content itself has the first-loop fallback below.
+	shipped := frozen == nil && slices.Equal(set.Definitions, assessment.Shipped.Definitions) &&
+		set.Catalog == assessment.Shipped.Catalog && set.Profile == assessment.Shipped.Profile
 	where := "shipped"
 	if frozen != nil {
 		where = "frozen bundle " + frozen.Identity.Name + "@" + frozen.Identity.Version
-		if len(policies) == 0 {
-			// Nothing in scope: plan every check the frozen bundle maps,
-			// never the vendored first-loop check.
-			for rule := range all {
-				policies[rule] = true
-			}
+	}
+	if !shipped && len(policies) == 0 {
+		// Nothing in scope: plan every check the content maps, never
+		// the vendored first-loop check.
+		for rule := range all {
+			policies[rule] = true
 		}
 	}
-	cov := coverage{controls: map[string]map[string][]string{}}
+	cov := coverage{controls: map[string]map[string][]string{}, statement: map[string]string{}}
+	frameworks := map[string]bool{}
 	var parts []string
 	for _, p := range slices.Sorted(maps.Keys(policies)) {
 		ms, ok := all[p]
@@ -1099,6 +1117,8 @@ func coverageFor(root string, set assessment.ContentSet, c CaptureV2, frozen *bu
 		}
 		var ids []string
 		for _, m := range ms {
+			frameworks[m.Framework] = true
+			cov.statement[m.ControlID] = m.ControlStatement
 			if cov.controls[m.ControlID] == nil {
 				cov.controls[m.ControlID] = map[string][]string{}
 			}
@@ -1118,7 +1138,7 @@ func coverageFor(root string, set assessment.ContentSet, c CaptureV2, frozen *bu
 	}
 	cov.definitions = slices.Sorted(maps.Keys(defs))
 	if len(parts) == 0 {
-		if frozen != nil {
+		if !shipped {
 			return coverage{}, fmt.Errorf("%s maps no checks", where)
 		}
 		// Nothing in scope: plan the first-loop check so the package still
@@ -1127,7 +1147,16 @@ func coverageFor(root string, set assessment.ContentSet, c CaptureV2, frozen *bu
 		cov.definitions = []string{assessment.ComponentDefinitions[0]}
 		cov.summary = assessment.Coverage
 		cov.controls["ac-6"] = map[string][]string{"ac-6_smt": {assessment.Coverage}}
+		for _, m := range all[assessment.PolicyName] {
+			cov.statement[m.ControlID], cov.framework = m.ControlStatement, m.Framework
+		}
 		return cov, nil
+	}
+	if len(frameworks) != 1 {
+		return coverage{}, fmt.Errorf("the assessed mappings of %s state the C2P frameworks %q: one export converts one framework", where, slices.Sorted(maps.Keys(frameworks)))
+	}
+	for f := range frameworks {
+		cov.framework = f
 	}
 	cov.summary = "Partial technical evidence only. " + strings.Join(parts, " ")
 	return cov, nil
@@ -1150,21 +1179,58 @@ func (c coverage) requirements(id func() string) []any {
 	return out
 }
 
-// retargetFindings narrows C2P's findings, which target the whole control
-// statement (<control>_smt), to the single statement part a mapping claims
-// (for example cm-6_smt.b), so a finding never names more of a control than
-// was assessed. Controls mapped to several statements keep C2P's target.
-func retargetFindings(findings *[]oscal.Finding, cov coverage) {
+// retargetFindings replaces C2P's finding targets with statements of the
+// catalog. C2P targets every finding at "<control>_smt" (its own naming,
+// which only some catalogs use). A control whose mapping names one
+// statement part gets that part (for example cm-6_smt.b), so a finding
+// never names more of a control than was assessed. A control mapped to
+// several statements gets its statement part in the catalog (the part
+// named "statement"). A target that names no mapped control, or a control
+// without a statement part, is an error rather than a dangling target.
+func retargetFindings(findings *[]oscal.Finding, cov coverage) error {
 	if findings == nil {
-		return
+		return nil
 	}
 	for j := range *findings {
 		tgt := &(*findings)[j].Target
 		ctl, ok := strings.CutSuffix(tgt.TargetId, "_smt")
-		if stmts := cov.controls[ctl]; ok && len(stmts) == 1 {
+		stmts := cov.controls[ctl]
+		switch {
+		case !ok || len(stmts) == 0:
+			return fmt.Errorf("finding target %q names no mapped control", tgt.TargetId)
+		case len(stmts) == 1:
 			for st := range stmts {
 				tgt.TargetId = st
 			}
+		case cov.statement[ctl] == "":
+			return fmt.Errorf("control %s has no statement part in its catalog to target a finding", ctl)
+		default:
+			tgt.TargetId = cov.statement[ctl]
 		}
 	}
+	return nil
+}
+
+// sameBaseline checks that every part of a package uses one baseline: the
+// same catalog and profile paths in their content and the same C2P
+// framework. The merged plan, results and generated context then name one
+// control source and import one profile, and never attribute a control of
+// one catalog to another catalog because its identifier is the same.
+func sameBaseline(parts []*oscalPart) error {
+	first := parts[0]
+	for _, p := range parts[1:] {
+		if p.set.Catalog != first.set.Catalog || p.set.Profile != first.set.Profile || p.cov.framework != first.cov.framework {
+			return contentFailure(ReasonContentIncompatible, "the run's content set uses more than one baseline (%s: %s, %s, framework %q; %s: %s, %s, framework %q): one package converts one baseline",
+				first.label(), first.set.Catalog, first.set.Profile, first.cov.framework, p.label(), p.set.Catalog, p.set.Profile, p.cov.framework)
+		}
+	}
+	return nil
+}
+
+// label names a part's content in messages.
+func (p *oscalPart) label() string {
+	if p.member == nil {
+		return "vendored content"
+	}
+	return p.member.Ref.Name + "@" + p.member.Ref.Digest
 }

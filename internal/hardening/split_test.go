@@ -390,7 +390,7 @@ func TestSplitInventory(t *testing.T) {
 func TestSplitMappings(t *testing.T) {
 	m := loadSplit(t)
 	set := func(def string, side func(i int) splitRef) assessment.ContentSet {
-		cs := assessment.ContentSet{Definitions: []string{assessment.ComponentDefinitions[0], def}, Policies: map[string]string{}}
+		cs := assessment.ContentSet{Definitions: []string{assessment.ComponentDefinitions[0], def}, Policies: map[string]string{}, Catalog: assessment.V1Catalog, Profile: assessment.V1Profile}
 		for i := range m.Identities {
 			r := side(i)
 			cs.Policies[r.Check] = r.File
