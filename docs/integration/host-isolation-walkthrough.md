@@ -56,8 +56,9 @@ The test does not run these parts:
 
 You need these items:
 
-- A cluster with Kyverno and the Konstapel controller, with bundle sources
-  enabled. Use `bundles/official-sources.yaml` for the sources ConfigMap
+- A cluster with Kyverno and the Konstapel controller `0.7.0` or later, with
+  bundle sources enabled. Use `bundles/official-sources.yaml` for the sources
+  ConfigMap
   ([Central source configuration](../policy-bundles.md#central-source-configuration)).
 - A central default evidence destination for the assessment packages.
 - The Kyverno permissions in [Kyverno permissions](kyverno-rbac.md).
@@ -219,10 +220,13 @@ pod/node-agent created
 
 ## 2. Apply the checks in Audit mode
 
-The profile pins the bundle by its digest and selects the five checks. It
-does not set `exceptions`, so each check keeps the default eligibility
-`Forbidden`. Do not change it. The binding applies the profile in `Audit`
-mode to the namespaces with the label. It also schedules assessments.
+The profile pins the bundle by its digest and selects the five checks. The
+bundle declares one named baseline, `nist-800-53-rev5-moderate`. The profile
+must select it in `spec.baseline` ([Targeting API](targeting-api.md)).
+
+The profile does not set `exceptions`, so each check keeps the default
+eligibility `Forbidden`. Do not change it. The binding applies the profile in
+`Audit` mode to the namespaces with the label. It also schedules assessments.
 
 <!-- host-isolation-walkthrough: audit -->
 ```sh
@@ -232,6 +236,7 @@ kind: ComplianceProfile
 metadata: {name: host-isolation}
 spec:
   bundle: {name: $BUNDLE, digest: $DIGEST}
+  baseline: nist-800-53-rev5-moderate
   policies:
     - name: disallow-host-network
     - name: disallow-host-pid

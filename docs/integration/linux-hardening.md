@@ -459,6 +459,12 @@ conjunction of its pair. Version 0.2.0 is the next version of
 It is not published yet. Its publication needs separate release
 authorization.
 
+Task 6.1 of `enable-independent-bundle-authoring` changed 0.2.0 to format v2
+content with the named baseline `nist-800-53-rev5-moderate`. Thus 0.2.0 needs
+controller 0.7.0 or later. A profile that pins 0.2.0 must set
+`spec.baseline: nist-800-53-rev5-moderate`. A profile that pins the vendored
+bundle or 0.1.0 must not set `spec.baseline`.
+
 **You get independent outcomes only if you select it.** The owner decided on
 2026-11-27 to keep the vendored bundle stable. The vendored content, its
 `content/SHA256SUMS` and its digest
@@ -540,7 +546,8 @@ The procedure:
 1. **Keep the old binding.** Do not change it, its profile, or any other
    binding that shares that profile.
 2. **Stage the replacement.** Create a new profile that pins the 0.2.0
-   digest and selects the replacement checks. Create a new binding for it
+   digest, sets `spec.baseline: nist-800-53-rev5-moderate` and selects the
+   replacement checks. Create a new binding for it
    with the same `mode` and `namespaceSelector` as the old binding. Use the
    [identity mapping](#independently-reported-revision-oci-020) for each old
    ID that the old profile selects. Select every check that it lists for that

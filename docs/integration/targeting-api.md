@@ -200,8 +200,8 @@ of its input lists. For each binding, `Result` contains:
   configuration digest, mode, selector, normalised exception settings and its
   `revision`. For content with named baselines, it also carries the selected
   `baseline`.
-  A policy with typed parameters or with a schema under the generic parameter
-  contract also has `parameters`
+  A policy with a schema under the generic parameter contract also has
+  `parameters`
   ([Effective parameters](#effective-parameters)). A reporting-only check whose provider selection states its
   evaluator also carries `check` (see
   [Reporting-only check revisions](#reporting-only-check-revisions)).
@@ -329,8 +329,8 @@ cluster scope. The resolver reports `UnsupportedScope` for them.
 
 The resolver rejects profile `parameters` with `InvalidConfiguration` unless the
 content declares how to render them. It never drops them silently. The vendored
-policy accepts none. Konstapel renders only typed parameters. Refer to
-[Typed parameters](#typed-parameters).
+policy accepts none. Konstapel renders parameters only under the generic
+parameter contract. Refer to [Effective parameters](#effective-parameters).
 
 ### Rendering
 
@@ -345,10 +345,9 @@ Konstapel owns:
   (a hash, because policy names can exceed label limits).
 - Annotations under `compliance.erenius.io/`: revision, policy, binding name,
   profile name, UID and generation, bundle name and digest, configuration
-  digest, source file digest, cluster and mode. For a source with typed
-  parameters, `compliance.erenius.io/parameters` records the canonical value.
-  For a source with a schema under the generic parameter contract, it records
-  the canonical effective parameters. For content with named baselines,
+  digest, source file digest, cluster and mode. For a source with a schema
+  under the generic parameter contract, `compliance.erenius.io/parameters`
+  records the canonical effective parameters. For content with named baselines,
   `compliance.erenius.io/baseline` records the selected baseline. Render
   removes this annotation from a source.
   The own annotations of the source stay. There is no binding generation. Reporting-only edits such as
@@ -364,8 +363,7 @@ Konstapel owns:
   binding.
 
 Render rejects a source that sets its own `namespaceSelector`. It does not
-overwrite it. It never changes rules and validations. It changes only the
-variables that a source declares as typed parameters. Under the generic
+overwrite it. It never changes rules and validations. Under the generic
 parameter contract, it changes only the expression of the reserved variable
 `params`. Refer to
 [Rendering in a policy](../policy-bundles.md#rendering-in-a-policy).
@@ -375,39 +373,40 @@ The golden output for the Audit-all and Deny-production example is in
 against it. Kyverno CLI 1.19 reports resources that a selector excludes as
 passing. Therefore a Go test also checks selector inclusion.
 
-### Typed parameters
+### Image-registry allowlist
 
-A source policy declares typed parameters in the annotation
-`compliance.erenius.io/parameter-types`. The value is a JSON object. Each key is
-a parameter name, and each value is a parameter type. Konstapel supports one
-type, `RegistryAuthorities`. An unknown type or a malformed declaration makes
-the content unavailable.
+The registry check `restrict-image-registries` of `konstapel-image-sources`
+uses the generic parameter contract
+([Effective parameters](#effective-parameters)). Konstapel has no other
+parameter path. A source that sets the annotation
+`compliance.erenius.io/parameter-types` or `compliance.erenius.io/parameters`
+makes the content unavailable or `Malformed`.
 
-The profile must set each declared parameter. The source must have exactly one entry in
-`spec.variables` with the same name. Render replaces the `expression` of that
-entry with a CEL list of string literals. The list contains the canonical value.
-Render validates each profile string first and then encodes it as a CEL string
-literal. A profile string never becomes CEL source.
+The schema `content/image-sources/schemas/restrict-image-registries.json`
+requires one parameter, `allowedRegistries`. It is an array of 1 to 64
+strings. Each string has at most 259 characters, and it must agree with a
+pattern for a lowercase registry authority. The source declares the reserved
+variable `params` with the expression `"{}"`. Render replaces that expression
+with the CEL literal of the effective parameters. A profile string never
+becomes CEL source.
 
-The resolver validates the profile parameters for each contribution. It reports
-`InvalidConfiguration` on the policy for these conditions:
+The variable `allowedRegistries` of the source reads `variables.params` and
+changes the entry `docker.io` to `index.docker.io`:
 
-- The `parameters` object is missing, `null` or empty.
-- The object has an unknown name or a duplicate JSON key.
-- A value is not a list of strings.
-- A list is empty or has more than 64 entries.
-- An entry is not a registry authority. Refer to
-  [Registry authorities](#registry-authorities).
+```text
+variables.params.?allowedRegistries.orValue([]).map(registry, registry == 'docker.io' ? 'index.docker.io' : registry)
+```
 
-The profile status reports the same problems.
+The resolver reports `InvalidConfiguration` on the policy for a value that is
+not valid against the schema. The profile status reports the same problem.
 
 #### Registry authorities
 
-A `RegistryAuthorities` entry is a registry host name with an optional port. It
-is not a URL, a repository prefix, a wildcard or a CEL expression. The rules
-agree with the image reference parser of the pinned Kyverno release
-(`go-containerregistry` `pkg/name`). The canonical entry is the string that
-`parseImageReference(image).registry()` returns for an image from that registry.
+An entry is a registry host name with an optional port. It is not a URL, a
+repository prefix, a wildcard or a CEL expression. The check compares each
+entry exactly with the string that `parseImageReference(image).registry()`
+returns. That parser is the image reference parser of the pinned Kyverno
+release (`go-containerregistry` `pkg/name`).
 
 | Entry | Result |
 |---|---|
@@ -415,58 +414,52 @@ agree with the image reference parser of the pinned Kyverno release
 | `registry.example.com:5000` | Accepted. The port is part of the authority. The entry does not match `registry.example.com` or another port. |
 | `localhost`, `localhost:5000`, `registry:5000` | Accepted. |
 | `registry` (one label without a port) | Rejected. The parser reads `registry/app` as a Docker Hub repository, so the entry can never match. |
-| `docker.io` | Changed to `index.docker.io`. This is the only alias that the parser applies. |
+| `docker.io` | Accepted. The CEL expression of the source changes it to `index.docker.io`. This is the only alias that the parser applies. |
 | `index.docker.io` | Accepted. An unqualified reference such as `nginx` or `library/nginx` has this registry. |
 | `registry-1.docker.io` | Accepted as a different authority. It is not an alias. |
-| An entry with uppercase letters | Rejected. The parser does not change case, so the check compares exactly. An image with uppercase registry letters does not match. The error gives the entry in lowercase. |
+| An entry with uppercase letters | Rejected. The parser does not change case, so the check compares exactly. An image with uppercase registry letters does not match. |
 | Port `0`, a port above `65535`, a leading zero or an empty port | Rejected. |
 | An IPv6 address, such as `[fd00::1]:5000` or `fd00::1` | Rejected. Use a DNS host name of the registry. |
 | A scheme, a path, `*`, user information, a trailing dot or a space | Rejected. |
-| A host name of more than 253 characters or a label of more than 63 characters | Rejected. |
 | An entry of more than 259 characters | Rejected. |
+| More than 64 entries | Rejected. |
 
-Konstapel sorts the entries of the canonical value and removes duplicate entries.
-Therefore `docker.io` and `index.docker.io` give one entry.
+#### Changes from typed parameters
 
-#### Limits
+Earlier `main` commits used a typed parameter path. The schema
+keeps its limits, but these behaviors are different now:
 
-The owner decided three limits for Konstapel v1 on 2026-12-20. Each error
-tells you what to change (`TestRegistryAuthorityLimitErrors`):
-
-| Limit | Example error |
-|---|---|
-| No uppercase letters | `entry 0 "Registry.Example.com:5000" contains uppercase letters, which Konstapel does not accept in a registry host name: write it in lowercase, for example "registry.example.com:5000"` |
-| At most 64 entries in a list. Konstapel counts the entries before it removes duplicate entries | `lists 65 registry authorities; at most 64 are allowed: remove 1 entry (duplicates count before they are removed)` |
-| No IPv6 registry addresses | `entry 0 "[fd00::1]:5000" is an IPv6 address; Konstapel does not support IPv6 registry addresses: use a DNS host name of the registry, with an optional port` |
-
-Each message starts with the policy and the parameter, for example
-`policy "restrict-image-registries" parameter "allowedRegistries": `.
+- Konstapel does not sort the entries and does not remove duplicate entries.
+  The entries as written, with their order and duplicates, are part of the
+  effective parameters. Therefore a different order or an added duplicate
+  gives a new configuration digest, a new revision and a new engine policy
+  name.
+- The schema does not check the 253-character limit for a host name or the
+  63-character limit for a label. Only the 259-character limit for an entry
+  applies.
+- The errors are the generic messages of the schema validation, for example
+  `does not match the pattern`. The three custom messages of the owner
+  decision of 2026-12-20 are not available. The three limits of that decision
+  (no uppercase letters, at most 64 entries, no IPv6 addresses) still apply.
 
 #### Revisions and replay
 
-`ConfigurationDigest` covers the profile parameters as the profile writes them.
-Therefore a changed allowlist gives a new configuration digest, a new revision
-and a new engine policy name. Exception acceptances of the earlier revision do
-not apply to the new revision. A profile edit also changes the profile
-generation. Therefore an edit that keeps the same canonical value also gives a
-new revision.
+The configuration digest is `EffectiveConfigurationDigest(contract, effective
+parameters, exceptions)`. Therefore a changed allowlist gives a new
+configuration digest, a new revision and a new engine policy name. Exception
+acceptances of the earlier revision do not apply to the new revision.
 
-The contribution records the canonical value in `parameters`. The engine policy
-records it in `compliance.erenius.io/parameters`. Assessment captures freeze the
-contributions, so replay renders each policy with the frozen value. Drift checks
-render the policy again from the recorded value and compare the result. A source
-must not set `compliance.erenius.io/parameters`.
+The contribution records the effective parameters in
+`contributions[].parameters`, and the selected baseline in `baseline`. The
+engine policy records the parameters in `compliance.erenius.io/parameters`.
+Assessment captures freeze the contributions, so replay renders each policy
+with the frozen value. Drift checks render the policy again from the recorded
+value and compare the result.
 
-In OCI content, a policy with typed parameters must have a `parameterSchema`.
-That schema must be equal to `targeting.TypedParameterSchema` of the
-declaration. If it is not equal, the content is `Malformed`. The typed
-validation stays the authority.
-
-Controllers before this change do not render typed parameters. A bundle with
-typed parameters must state a minimum controller release that renders them.
-A capture that records typed parameters is Kyverno payload 4
+A capture that records parameters is Kyverno payload 4
 ([Kyverno payload 4](../assessment-providers.md#kyverno-payload-4-parameters-and-baselines)).
-Capture readers up to 0.6.0 refuse it explicitly.
+Capture readers up to 0.6.0 refuse it explicitly. The readers of this build
+continue to replay payload 4 and older captures.
 
 ### Effective parameters
 

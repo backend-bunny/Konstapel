@@ -42,9 +42,9 @@ NOT claim that the digest exists, is signed or identifies safe software.
 
 Registry parameters SHALL be schema-validated, rendered as data, included in
 revision identity and retained for replay. Parameter changes SHALL not reuse
-old exception revisions. Checks SHALL follow explicit Linux binding scope,
-Audit/Deny and supported Pod/template/container coverage without hidden
-namespace exclusions or credentials/network access during evaluation.
+old exception revisions. Checks SHALL follow the binding scope, Audit/Deny and
+supported Pod/template/container coverage without hidden namespace exclusions
+or credentials/network access during evaluation.
 
 #### Scenario: Change the registry allowlist
 
@@ -57,6 +57,20 @@ namespace exclusions or credentials/network access during evaluation.
 - **WHEN** an applicable init or ephemeral container uses an unapproved registry or tag-only reference
 - **THEN** its selected check reports the violation and Deny rejects applicable admission requests
 - **AND** Audit admits otherwise-valid requests and retains background evidence for existing subjects
+
+### Requirement: Image references are checked on Windows Pods
+
+An image reference does not depend on the operating system, so both
+image-source checks SHALL apply to explicit Windows Pods as to Linux Pods
+(owner decision 2026-12-20). Tests of Windows Pod manifests SHALL NOT be
+described as Windows-node runtime validation. Host-isolation scope is not
+changed by this requirement.
+
+#### Scenario: A Windows Pod uses an unapproved registry or a tag-only reference
+
+- **WHEN** a Pod or Pod template that declares `spec.os.name: windows` has a container with an unapproved registry or a tag-only reference
+- **THEN** the selected check reports the violation for that subject exactly as for a Linux Pod, and Deny rejects the applicable admission request
+- **AND** a Windows Pod with approved, digest-pinned images passes both checks, and the evidence describes manifest evaluation, not Windows-node runtime validation
 
 ### Requirement: Independent producer outcomes are a release gate
 

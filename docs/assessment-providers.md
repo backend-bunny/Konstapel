@@ -227,9 +227,9 @@ Notes on the Kyverno entry:
   per-provider security isolation.
 - Parameters keep today's behavior. A policy's bundle schema validates them,
   and delivery rejects all non-empty parameters and never drops them. The one
-  exception is the typed parameters that a source policy declares. Delivery
-  renders them. Refer to
-  [Typed parameters](integration/targeting-api.md#typed-parameters).
+  exception is a policy with a schema under the generic parameter contract.
+  Delivery renders its effective parameters. Refer to
+  [Effective parameters](integration/targeting-api.md#effective-parameters).
 
 The production registry's contracts:
 
@@ -1482,8 +1482,9 @@ A delivered contribution records its parameters in `parameters`. Under the
 generic parameter contract, these are the effective parameters: the profile
 values with the defaults of the pinned schema
 ([effective parameters](integration/targeting-api.md#effective-parameters)).
-For content with typed parameters, these are the canonical typed parameters
-([typed parameters](integration/targeting-api.md#typed-parameters)). A
+Konstapel does not render typed parameters now
+([Image-registry allowlist](integration/targeting-api.md#image-registry-allowlist)).
+The readers of this build still read payload 4 and older captures. A
 contribution of format v2 content records the selected `baseline`
 ([Contract version 2](integration/targeting-api.md#contract-version-2)).
 Each subject records the baseline of its contribution.
