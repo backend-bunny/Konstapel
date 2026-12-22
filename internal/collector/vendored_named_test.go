@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -214,6 +215,15 @@ func TestVendoredContentSet(t *testing.T) {
 	}
 	_, err = VendoredContentSet(partial, "vendored", vendored.BaselineName, partial)
 	requireContentFailure(t, err, ReasonContentIncompatible)
+
+	// A content root without a vendored tree cannot be read at all: the
+	// export fails (ExportFailed, no ContentFailure), as it did before
+	// the vendored content had named baselines (TestLiveIntegratedAssessments
+	// restarts the controller with an empty content root).
+	_, err = VendoredContentSet(t.TempDir(), "vendored", vendored.BaselineName, named)
+	if cf := (*ContentFailure)(nil); err == nil || errors.As(err, &cf) || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("empty content root: %v, want a plain not-exist error", err)
+	}
 }
 
 // Evidence of the historical vendored tree keeps its path: a capture

@@ -3,6 +3,7 @@ package collector
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -168,6 +169,12 @@ func memberContent(m ContentMember, baseline, trustedRoot string) (assessment.Co
 // baseline is then a mismatch.
 func VendoredContentSet(root, label, baseline, trustedRoot string) (assessment.ContentSet, error) {
 	t, err := vendored.Read(os.DirFS(root))
+	if errors.Is(err, fs.ErrNotExist) {
+		// The tree cannot be read at all (for example no content root):
+		// the export fails (ExportFailed), as it did before the vendored
+		// content had named baselines. It is not a property of the content.
+		return assessment.ContentSet{}, fmt.Errorf("%s: %w", label, err)
+	}
 	if err != nil {
 		return assessment.ContentSet{}, contentFailure(ReasonContentIncompatible, "%s: %v", label, err)
 	}
