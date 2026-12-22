@@ -58,8 +58,15 @@ const (
 	// of the baseline maps one of its checks.
 	AttributionUnmapped = "unmapped"
 	// AttributionUnresolved: the mapping, the check, or the evidence
-	// itself is unresolved, so the observations cannot be attributed.
+	// itself is unresolved, so the observations cannot be attributed. In a
+	// v2 report this includes a contribution whose baseline the capture
+	// does not record.
 	AttributionUnresolved = "unresolved"
+	// AttributionOtherBaseline (v2 reports): the contribution was applied
+	// under another named baseline of the same content. Its observations
+	// are never attributed to this baseline's controls, even where the
+	// same check maps a control with the same ID.
+	AttributionOtherBaseline = "otherBaseline"
 )
 
 // TechnicalEvidence is the report's technical-evidence section: the
@@ -167,6 +174,21 @@ type evidenceJoin struct {
 	// ambiguous policies declare several checks: their sub-validations
 	// cannot be attributed to one rule.
 	ambiguous map[string]bool
+	// baselineUnknown (v2 reports): policies with a contribution of this
+	// content whose baseline the capture does not record. Their views are
+	// unresolved: part of their evidence may belong to the baseline.
+	baselineUnknown map[string]bool
+}
+
+// contribBaselines are the named baselines that a capture records for its
+// contributions, by binding UID and revision. The revision covers the
+// baseline (targeting contract 2), so one key never has two baselines.
+func contribBaselines(c collector.CaptureV2) map[[2]string]string {
+	out := map[[2]string]string{}
+	for _, x := range c.Contributions {
+		out[[2]string{string(x.Binding.UID), x.Revision}] = x.Baseline
+	}
+	return out
 }
 
 // joinEvidence adds the evaluated capture to r. Rows are already built;
@@ -247,11 +269,30 @@ func joinEvidence(r *Report, in Input) {
 	for _, p := range in.Content.Policies {
 		checksOf[p.Name] = len(p.Checks)
 	}
-	j := &evidenceJoin{resolved: resolved, stale: c.Stale, byPolicy: map[string][]collector.Observation{}, expected: expected, ambiguous: map[string]bool{}}
+	j := &evidenceJoin{resolved: resolved, stale: c.Stale, byPolicy: map[string][]collector.Observation{}, expected: expected, ambiguous: map[string]bool{},
+		baselineUnknown: map[string]bool{}}
+	// A v2 report attributes only contributions that the capture records
+	// under its baseline (baselineOf).
+	named, baseline := r.SchemaVersion == SchemaVersionV2, r.Inputs.Selection.Baseline
+	recorded := contribBaselines(c)
+	baselineOf := func(k contribKey) (string, bool) {
+		b, ok := recorded[[2]string{k.binding, k.revision}]
+		return b, ok && b != ""
+	}
 	for _, k := range slices.Sorted(maps.Keys(obs)) {
 		e := expected[k]
 		if bundleOf[contribOf(e)] != in.Content.Bundle {
 			continue
+		}
+		if named {
+			b, ok := baselineOf(contribOf(e))
+			if !ok {
+				j.baselineUnknown[e.Contribution.LogicalPolicy] = true
+				continue
+			}
+			if b != baseline {
+				continue
+			}
 		}
 		j.byPolicy[e.Contribution.LogicalPolicy] = append(j.byPolicy[e.Contribution.LogicalPolicy], obs[k])
 	}
@@ -319,6 +360,10 @@ func joinEvidence(r *Report, in Input) {
 			ref.Attribution = AttributionUnresolved
 		case ref.Bundle != in.Content.Bundle:
 			ref.Attribution, code = AttributionOtherContent, CodeEvidenceOtherContent
+		case named && !hasBaseline(baselineOf, k):
+			ref.Attribution, code = AttributionUnresolved, CodeEvidenceBaselineUnknown
+		case named && otherBaseline(baselineOf, k, baseline):
+			ref.Attribution, code = AttributionOtherBaseline, CodeEvidenceOtherBaseline
 		case selectedIn[p]:
 			ref.Attribution = AttributionAttributed
 		case unresolvedIn[p] || checksOf[p] == 0 || !r.Inventory.Resolved || !r.Mappings.Resolved:
@@ -343,6 +388,10 @@ func joinEvidence(r *Report, in Input) {
 			lims = append(lims, *notice(code, "", p, "observations of %s are not attributed: the selection does not select it", p))
 		case CodeEvidenceUnmapped:
 			lims = append(lims, *notice(code, "", p, "observations of %s are not attributed: no selected baseline control maps its checks", p))
+		case CodeEvidenceBaselineUnknown:
+			lims = append(lims, *notice(code, "", p, "observations of %s are not attributed: the capture records no named baseline for a contribution of it", p))
+		case CodeEvidenceOtherBaseline:
+			lims = append(lims, *notice(code, "", p, "observations of %s applied under another named baseline are not attributed to baseline %s", p, baseline))
 		}
 	}
 	slices.SortFunc(te.Contributions, func(a, b ContributionRef) int {
@@ -367,7 +416,7 @@ func joinEvidence(r *Report, in Input) {
 
 // check is the evidence view of one selected check of policy p.
 func (j *evidenceJoin) check(p string) *CheckEvidence {
-	if !j.resolved || j.ambiguous[p] {
+	if !j.resolved || j.ambiguous[p] || j.baselineUnknown[p] {
 		return &CheckEvidence{EvidenceView: EvidenceView{}}
 	}
 	ce := &CheckEvidence{Contributions: []ContributionEvidence{}}
@@ -476,4 +525,14 @@ func sameObservation(a, b collector.Observation) bool {
 // printableKey renders an observation key's NUL separators visibly.
 func printableKey(k string) string {
 	return fmt.Sprintf("%q", strings.ReplaceAll(k, "\x00", "|"))
+}
+
+func hasBaseline(baselineOf func(contribKey) (string, bool), k contribKey) bool {
+	_, ok := baselineOf(k)
+	return ok
+}
+
+func otherBaseline(baselineOf func(contribKey) (string, bool), k contribKey, baseline string) bool {
+	b, ok := baselineOf(k)
+	return ok && b != baseline
 }

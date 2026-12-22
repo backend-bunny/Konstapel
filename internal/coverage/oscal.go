@@ -36,6 +36,11 @@ type Options struct {
 	// the content's single declared profile entry point; none or several is
 	// an unresolved inventory, never a guess.
 	Profile string
+	// Baseline is the name of the selected named baseline of format v2
+	// content (ComplianceProfile spec.baseline). Content that declares
+	// named baselines needs it; content without them refuses it. Neither
+	// case is ever guessed (named.go). Build takes it from the selection.
+	Baseline string
 	// Schemas maps each OSCAL version to the trusted schema bytes the
 	// controller ships (its own content/schemas/oscal-<version>.json, never
 	// the bundle's copy). A document of a version without a schema here, or

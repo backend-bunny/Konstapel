@@ -334,7 +334,7 @@ func TestContentBaselinesReadFrozenOCIContent(t *testing.T) {
 	c := &ContentBaselines{Freezer: fr, VendoredName: "vendored", Scratch: scratch, ContentRoot: root}
 	ref := v1alpha1.BundleReference{Name: "org-bundle", Digest: "sha256:" + hex.EncodeToString(make([]byte, 32))}
 	for range 2 {
-		b, err := c.Baseline(context.Background(), ref)
+		b, err := c.Baseline(context.Background(), ref, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -351,14 +351,14 @@ func TestContentBaselinesReadFrozenOCIContent(t *testing.T) {
 	// Content missing its catalog is unavailable, never an empty baseline.
 	fr.payload = map[string][]byte{}
 	ref.Digest = "sha256:" + hex.EncodeToString(append(make([]byte, 31), 1))
-	if _, err := c.Baseline(context.Background(), ref); err == nil {
+	if _, err := c.Baseline(context.Background(), ref, ""); err == nil {
 		t.Fatal("content without a catalog produced a baseline")
 	}
 	// The controller's own schemas are required: without a content root
 	// nothing resolves.
 	ref.Digest = "sha256:" + hex.EncodeToString(append(make([]byte, 31), 2))
 	fr.payload = payload
-	if _, err := (&ContentBaselines{Freezer: fr, Scratch: scratch}).Baseline(context.Background(), ref); err == nil {
+	if _, err := (&ContentBaselines{Freezer: fr, Scratch: scratch}).Baseline(context.Background(), ref, ""); err == nil {
 		t.Fatal("resolved without the controller's trusted schemas")
 	}
 }
@@ -373,10 +373,10 @@ func TestContentBaselinesVendoredDigestIsExact(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := sha256.Sum256(sums)
-	if _, err := c.Baseline(context.Background(), v1alpha1.BundleReference{Name: "vendored", Digest: "sha256:" + hex.EncodeToString(h[:])}); err != nil {
+	if _, err := c.Baseline(context.Background(), v1alpha1.BundleReference{Name: "vendored", Digest: "sha256:" + hex.EncodeToString(h[:])}, ""); err != nil {
 		t.Fatalf("own digest: %v", err)
 	}
-	if _, err := c.Baseline(context.Background(), v1alpha1.BundleReference{Name: "vendored", Digest: "sha256:" + strings.Repeat("0", 64)}); err == nil {
+	if _, err := c.Baseline(context.Background(), v1alpha1.BundleReference{Name: "vendored", Digest: "sha256:" + strings.Repeat("0", 64)}, ""); err == nil {
 		t.Fatal("another digest was served from the vendored tree")
 	}
 }

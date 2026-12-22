@@ -30,7 +30,7 @@ import (
 
 // CoverageSchemaVersions are the coverage report versions a package may
 // carry. Any other version fails verification (fail closed).
-var CoverageSchemaVersions = []string{"konstapel.io/coverage/v1"}
+var CoverageSchemaVersions = []string{"konstapel.io/coverage/v1", "konstapel.io/coverage/v2"}
 
 // CoveragePackage is what a CoverageProducer is given: the package
 // directory with its capture, evaluation and content written, its kind,

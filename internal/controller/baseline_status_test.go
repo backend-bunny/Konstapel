@@ -55,6 +55,11 @@ func TestBaselineSelectionStatus(t *testing.T) {
 			pc, _ := e.profileCond("baseline")
 			e.reconcile("all")
 			bc := cond(e.binding("all"), v1alpha1.ConditionResolved)
+			// The binding records the baseline of the profile revision it
+			// resolved (task 4.2: attachment associations compare it).
+			if rp := e.binding("all").Status.Profile; rp == nil || rp.Baseline != tc.baseline {
+				t.Fatalf("binding status profile %+v, want baseline %q", rp, tc.baseline)
+			}
 			if tc.want == "" {
 				if pc.Status != metav1.ConditionTrue || bc.Status != metav1.ConditionTrue || len(e.policies()) != 1 {
 					t.Fatalf("profile %+v binding %+v applied %d", pc, bc, len(e.policies()))

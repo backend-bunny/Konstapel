@@ -110,6 +110,9 @@ func ReadMappings(c Content, o Options, b *Baseline) *Mappings {
 }
 
 func readMappings(l *loader, b *Baseline) *Mappings {
+	if b.Named != nil {
+		return readNamedMappings(l, b)
+	}
 	m := &Mappings{Resolved: true, edges: map[string][]*edge{}}
 	checks := map[string]string{} // rule -> descriptor checkID
 	for _, p := range l.c.Policies {

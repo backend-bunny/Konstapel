@@ -135,7 +135,8 @@ func (r *BindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		Assessment:         b.Status.Assessment,
 	}
 	if profile != nil {
-		status.Profile = &v1alpha1.ResolvedProfile{Name: profile.Name, UID: profile.UID, Generation: profile.Generation, BundleDigest: profile.Spec.Bundle.Digest}
+		status.Profile = &v1alpha1.ResolvedProfile{Name: profile.Name, UID: profile.UID, Generation: profile.Generation, BundleDigest: profile.Spec.Bundle.Digest,
+			Baseline: profile.Spec.Baseline}
 	}
 	resolved := metav1.Condition{Type: v1alpha1.ConditionResolved, Status: metav1.ConditionTrue, Reason: v1alpha1.ReasonResolutionSucceeded, ObservedGeneration: b.Generation,
 		Message: fmt.Sprintf("%d contributions for %d namespaces", len(br.Contributions), br.TargetCount)}

@@ -11,6 +11,8 @@ import (
 	"testing/fstest"
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
+	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 )
 
@@ -146,5 +148,88 @@ func TestUnresolvedBaselinesFailClosed(t *testing.T) {
 	}
 	if _, err := ReadBaseline(coverage.Content{}, coverage.Options{}); !errors.Is(err, ErrBaseline) {
 		t.Fatalf("zero handle: %v", err)
+	}
+}
+
+// v2Content is the verified coverage handle of the synthetic format v2
+// bundle with two named baselines.
+func v2Content(t *testing.T, o bundletest.V2Options) (coverage.Content, fstest.MapFS) {
+	t.Helper()
+	a, err := bundletest.V2(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, payload, err := bundle.Unpack(a.Layer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := coverage.FromDescriptor(v1alpha1.BundleReference{Name: d.Name, Digest: a.ManifestDigest}, d, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, payload
+}
+
+func schemaOptions(t *testing.T, baseline string) coverage.Options {
+	t.Helper()
+	o := coverage.Options{Baseline: baseline, Schemas: map[string][]byte{}}
+	for _, v := range coverage.SupportedOSCAL {
+		b, err := os.ReadFile("../../content/schemas/oscal-" + v + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Schemas[v] = b
+	}
+	return o
+}
+
+// For format v2 content an association is validated against the selected
+// named baseline's resolved catalog. Both catalogs define lab-1; an
+// association of one baseline never applies to the other by control ID,
+// and content whose baseline is missing or unknown stays unresolved.
+func TestNamedBaselineAssociations(t *testing.T) {
+	c, payload := v2Content(t, bundletest.V2Options{SharedIDs: true})
+	read := func(name string) *Baseline {
+		t.Helper()
+		b, err := ReadBaseline(c, schemaOptions(t, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	custom, ccm := read(bundletest.V2Custom), read(bundletest.V2CCM)
+	sum := sha256.Sum256(payload["content/baselines/custom/resolved-catalog.json"].Data)
+	if want := "sha256:" + hex.EncodeToString(sum[:]); custom.CatalogDigest != want || custom.Name != bundletest.V2Custom {
+		t.Fatalf("custom baseline %s %s, want the resolved catalog %s", custom.Name, custom.CatalogDigest, want)
+	}
+	if custom.CatalogDigest == ccm.CatalogDigest {
+		t.Fatal("two baselines share a catalog identity")
+	}
+	lab1 := v1alpha1.AttachmentControl{ID: bundletest.V2SharedControl}
+	if m := custom.Check(assoc(custom.CatalogDigest, lab1)); m != nil {
+		t.Fatalf("own baseline: %v", m)
+	}
+	m := ccm.Check(assoc(custom.CatalogDigest, lab1))
+	if m == nil || m.Reason != v1alpha1.ReasonCatalogMismatch || !strings.Contains(m.Message, "baseline "+bundletest.V2CCM) {
+		t.Fatalf("other baseline: %v", m)
+	}
+	// The source catalog is not the baseline's identity either.
+	src := sha256.Sum256(payload["content/oscal/custom/catalog.json"].Data)
+	if m := custom.Check(assoc("sha256:"+hex.EncodeToString(src[:]), lab1)); m == nil || m.Reason != v1alpha1.ReasonCatalogMismatch {
+		t.Fatalf("source catalog: %v", m)
+	}
+	for _, name := range []string{"", "nist"} {
+		if _, err := ReadBaseline(c, schemaOptions(t, name)); !errors.Is(err, ErrBaseline) || !errors.Is(err, coverage.ErrUnresolved) {
+			t.Fatalf("baseline %q: %v", name, err)
+		}
+	}
+	// A vendored (v1) tree refuses a baseline name.
+	vc, vo, err := VendoredContent(os.DirFS("../.."), "vendored")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vo.Baseline = bundletest.V2Custom
+	if _, err := ReadBaseline(vc, vo); !errors.Is(err, ErrBaseline) {
+		t.Fatalf("vendored with a baseline: %v", err)
 	}
 }

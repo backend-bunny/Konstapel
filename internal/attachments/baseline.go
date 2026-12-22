@@ -7,9 +7,13 @@
 // against the catalog and selected baseline a binding resolves, as the
 // coverage owner's baseline reader (coverage.ReadBaseline) resolves them
 // from the same verified content the binding's bundle pins: its declared
-// baseline profile and the one catalog it resolves to. Content that does
-// not resolve is a resolution failure (the association stays pending),
-// never a mismatch.
+// baseline profile and the one catalog it resolves to. For format v2
+// content it is the named baseline that the profile selects
+// (spec.baseline), and the catalog is that baseline's build-resolved
+// catalog: an association names the resolved catalog digest, and one of
+// another baseline or source catalog never applies by control ID. Content
+// that does not resolve is a resolution failure (the association stays
+// pending), never a mismatch.
 package attachments
 
 import (
@@ -36,8 +40,12 @@ const (
 
 // Baseline is the control inventory an association is validated against.
 type Baseline struct {
+	// Name is the selected named baseline of format v2 content; empty for
+	// content without named baselines.
+	Name string
 	// CatalogDigest is "sha256:<hex>" of the catalog file bytes, the
-	// identity coverage qualifies controls with.
+	// identity coverage qualifies controls with: for a named baseline, of
+	// its build-resolved catalog.
 	CatalogDigest string
 	// Controls maps each selected control ID to the IDs of its statement
 	// parts (the "statement" part and its nested "item" parts). A control
@@ -52,14 +60,18 @@ type Baseline struct {
 var ErrBaseline = errors.New("catalog or baseline unavailable")
 
 // ReadBaseline resolves the content's baseline with the coverage owner's
-// reader (o carries the controller's trusted OSCAL schemas and, for
-// vendored content, the profile entry point).
+// reader (o carries the controller's trusted OSCAL schemas, for vendored
+// content the profile entry point, and for format v2 content the selected
+// named baseline).
 func ReadBaseline(c coverage.Content, o coverage.Options) (*Baseline, error) {
 	b, err := coverage.ReadBaseline(c, o)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
 	out := &Baseline{CatalogDigest: b.Catalog.Digest, Controls: make(map[string]map[string]bool, len(b.Controls))}
+	if b.Named != nil {
+		out.Name = b.Named.Name
+	}
 	for _, ctl := range b.Controls {
 		s := make(map[string]bool, len(ctl.Statements))
 		for _, id := range ctl.Statements {
@@ -125,8 +137,12 @@ const maxListed = 8
 // category with the offending identifiers (sorted, bounded).
 func (b *Baseline) Check(a v1alpha1.AttachmentAssociation) *Mismatch {
 	if a.CatalogDigest != b.CatalogDigest {
+		resolves := "the binding resolves catalog " + b.CatalogDigest
+		if b.Name != "" {
+			resolves = fmt.Sprintf("the binding's baseline %s resolves catalog %s", b.Name, b.CatalogDigest)
+		}
 		return &Mismatch{Reason: v1alpha1.ReasonCatalogMismatch,
-			Message: fmt.Sprintf("registered against catalog %s; the binding resolves catalog %s", a.CatalogDigest, b.CatalogDigest)}
+			Message: fmt.Sprintf("registered against catalog %s; %s", a.CatalogDigest, resolves)}
 	}
 	var missing, foreign []string
 	for _, c := range a.Controls {
