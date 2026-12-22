@@ -39,7 +39,7 @@
 
           nativeBuildInputs = [ pkgs.installShellFiles ];
 
-          vendorHash = "sha256-K+flKdYKkN3iFFx9vG4w5BBkYva+eJ60F9FhJkGRwao=";
+          vendorHash = "sha256-U4v0xdnffpTtUMIT/tA/wmdtG7T/JO3mh0i+g49J6Ao=";
 
           subPackages = [
             "cmd/konstapel"
