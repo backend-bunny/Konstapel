@@ -109,6 +109,11 @@ The status at `main` `ba24f66`:
   definitions do not change. Nobody released, tagged or signed the
   candidates. Refer to
   [Official definitions in format v2](policy-bundles.md#official-definitions-in-format-v2).
+- The owner decided on 2026-12-24 to change the output of a new namespace
+  coverage report v1. Such a report does not show supporting entries that
+  are not attributed to its baseline. One `SupportingWithheld` notice tells
+  this. Existing signed packages and historical reports do not change
+  ([Supporting evidence](control-coverage.md#supporting-evidence)).
 
 ## What changed since 0.5.0
 

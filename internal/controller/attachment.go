@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sync"
 	"time"
 
@@ -61,6 +62,9 @@ import (
 // +kubebuilder:rbac:groups=compliance.erenius.io,resources=evidenceattachments,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=compliance.erenius.io,resources=evidenceattachments/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=compliance.erenius.io,resources=evidenceattachments/finalizers,verbs=update
+
+// catalogDigestRef is a catalog identity: sha256:<hex> of the catalog.
+var catalogDigestRef = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // AttachmentBindingIndex indexes EvidenceAttachments by associated binding name.
 const AttachmentBindingIndex = "spec.associations.binding.name"
@@ -215,12 +219,20 @@ func (r *AttachmentReconciler) resolve(ctx context.Context, as v1alpha1.Attachme
 		return set(v1alpha1.AssociationMismatched, v1alpha1.ReasonBindingReplaced,
 			fmt.Sprintf("binding %s was recreated (UID %s, registered %s); associations are never inherited", b.Name, b.UID, as.Binding.UID))
 	}
-	// The binding's resolved profile revision is the content it enforces;
-	// an unobserved binding edit leaves that revision in force.
+	// The binding's resolved profile revision (status.profile) is the
+	// content it enforces. It is controller-observed state: only a current
+	// resolution authorizes an association, and a missing or stale one keeps
+	// it Pending (owner decision 2026-12-24). An unobserved reporting-only
+	// binding edit leaves that revision in force; a switch to another
+	// profile is pending until the binding resolves it.
 	resolved := meta.FindStatusCondition(b.Status.Conditions, v1alpha1.ConditionResolved)
 	if b.Status.Profile == nil || resolved == nil || resolved.Status != metav1.ConditionTrue {
 		return set(v1alpha1.AssociationPending, v1alpha1.ReasonBindingUnresolved,
 			fmt.Sprintf("binding %s has not resolved a profile", b.Name))
+	}
+	if b.Spec.ProfileRef.Name != b.Status.Profile.Name {
+		return set(v1alpha1.AssociationPending, v1alpha1.ReasonBindingUnresolved,
+			fmt.Sprintf("binding %s is resolving profile %s", b.Name, b.Spec.ProfileRef.Name))
 	}
 	p := &v1alpha1.ComplianceProfile{}
 	switch err := r.Client.Get(ctx, client.ObjectKey{Name: b.Status.Profile.Name}, p); {
@@ -231,11 +243,13 @@ func (r *AttachmentReconciler) resolve(ctx context.Context, as v1alpha1.Attachme
 		return s, err
 	}
 	// The resolved revision's content is identified by its bundle digest
-	// and, for content with named baselines, the selected baseline. A newer
-	// revision of the same profile with the same digest and baseline (a
-	// policy-parameter or exception-setting edit) selects the same catalog
-	// and baseline; other content or another baseline is validated once
-	// the binding resolves it.
+	// and, for content with named baselines, the selected baseline
+	// (status.profile.baseline; missing when the binding resolved none). A
+	// newer revision of the same profile with the same digest and baseline
+	// (a policy-parameter or exception-setting edit) selects the same
+	// catalog and baseline; other content or another baseline, including
+	// the same baseline name in other content, is validated once the
+	// binding resolves it.
 	if p.UID != b.Status.Profile.UID || p.Spec.Bundle.Digest != b.Status.Profile.BundleDigest {
 		return set(v1alpha1.AssociationPending, v1alpha1.ReasonBindingUnresolved,
 			fmt.Sprintf("binding %s is resolving changed content of profile %s", b.Name, p.Name))
@@ -251,6 +265,15 @@ func (r *AttachmentReconciler) resolve(ctx context.Context, as v1alpha1.Attachme
 		}
 		return set(v1alpha1.AssociationPending, v1alpha1.ReasonBaselineUnavailable,
 			fmt.Sprintf("catalog and baseline of %s@%s are unavailable: %v", p.Spec.Bundle.Name, p.Spec.Bundle.Digest, err))
+	}
+	// The association is validated against the baseline's qualified
+	// identity: the bundle digest and baseline name the binding resolved,
+	// and the resolved catalog digest the verified content gives for them.
+	// A source answer for another baseline, or without a catalog identity,
+	// authorizes nothing.
+	if base.Name != p.Spec.Baseline || !catalogDigestRef.MatchString(base.CatalogDigest) {
+		return set(v1alpha1.AssociationPending, v1alpha1.ReasonBaselineUnavailable,
+			fmt.Sprintf("the baseline read from %s@%s is not the qualified baseline %q of binding %s", p.Spec.Bundle.Name, p.Spec.Bundle.Digest, p.Spec.Baseline, b.Name))
 	}
 	s.ObservedCatalogDigest = base.CatalogDigest
 	if m := base.Check(as); m != nil {

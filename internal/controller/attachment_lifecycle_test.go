@@ -219,7 +219,7 @@ func TestAttachmentAssociationsAcrossBindingAndProfileEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reduced := &attachments.Baseline{CatalogDigest: full.CatalogDigest, Controls: map[string]map[string]bool{}}
+	reduced := &attachments.Baseline{Name: full.Name, CatalogDigest: full.CatalogDigest, Controls: map[string]map[string]bool{}}
 	for id, stmts := range full.Controls {
 		if id != "pe-3" {
 			reduced.Controls[id] = stmts

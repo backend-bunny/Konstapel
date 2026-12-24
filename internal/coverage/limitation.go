@@ -79,7 +79,7 @@ const (
 	CodeSupportingEvidenceUnavailable = "SupportingEvidenceUnavailable" // the enabled integration supplied no context
 	CodeSupportingContextInvalid      = "SupportingContextInvalid"      // the context breaks the contract
 	CodeSupportingNotAttributed       = "SupportingNotAttributed"       // non-blocking: not attributed
-	CodeSupportingWithheld            = "SupportingWithheld"            // non-blocking: entries of other baselines are not in a namespace projection
+	CodeSupportingWithheld            = "SupportingWithheld"            // non-blocking: entries not attributed to the baseline are not in a namespace projection (v1 and v2)
 )
 
 // Limitation is a coded, bounded explanation of what could not be resolved

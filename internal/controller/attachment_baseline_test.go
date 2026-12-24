@@ -169,3 +169,135 @@ func TestCoverageInputsFollowTheBaseline(t *testing.T) {
 		t.Fatal("the coverage inputs ignore the baseline")
 	}
 }
+
+// status.profile.baseline is controller-observed state (owner decision
+// 2026-12-24): only the binding's current resolution authorizes an
+// association, against the resolved baseline's qualified identity (bundle
+// digest, baseline name and resolved catalog digest), never its name or
+// control IDs alone. A missing or stale status keeps it Pending; once the
+// binding resolves a switch, it is Valid or Mismatched.
+func TestAttachmentBaselineStatusAuthorizesOnlyCurrentResolution(t *testing.T) {
+	digest := vendoredDigest(t)
+	newDigest := "sha256:" + strings.Repeat("3", 64)
+	b := resolvedBinding("a", "uid-a", 1, digest)
+	b.Status.Profile.Baseline = bundletest.V2Custom
+	ccmProfile := baselineProfile(digest)
+	ccmProfile.Name, ccmProfile.UID, ccmProfile.Spec.Baseline = "ccm", "ccm-uid", bundletest.V2CCM
+	f := newAttachmentFixture(t, b, ccmProfile)
+	ctx := context.Background()
+	profile := func(name string) *v1alpha1.ComplianceProfile {
+		t.Helper()
+		p := &v1alpha1.ComplianceProfile{}
+		if err := f.c.Get(ctx, client.ObjectKey{Name: name}, p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	binding := func() *v1alpha1.ComplianceBinding {
+		t.Helper()
+		bb := &v1alpha1.ComplianceBinding{}
+		if err := f.c.Get(ctx, client.ObjectKey{Name: "a"}, bb); err != nil {
+			t.Fatal(err)
+		}
+		return bb
+	}
+	setStatus := func(mutate func(*v1alpha1.ComplianceBinding)) {
+		t.Helper()
+		bb := binding()
+		mutate(bb)
+		if err := f.c.Status().Update(ctx, bb); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// resolve records what the binding controller writes once it resolves
+	// its profile reference.
+	resolve := func() {
+		t.Helper()
+		setStatus(func(bb *v1alpha1.ComplianceBinding) {
+			p := profile(bb.Spec.ProfileRef.Name)
+			bb.Status.Profile = &v1alpha1.ResolvedProfile{Name: p.Name, UID: p.UID, Generation: p.Generation, BundleDigest: p.Spec.Bundle.Digest, Baseline: p.Spec.Baseline}
+		})
+	}
+	editProfile := func(mutate func(*v1alpha1.ComplianceProfile)) {
+		t.Helper()
+		p := profile("baseline")
+		mutate(p)
+		p.Generation++
+		if err := f.c.Update(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(step string, cond metav1.ConditionStatus, state, reason string) {
+		t.Helper()
+		_, a := f.reconcile("dc")
+		t.Run(step, func(t *testing.T) { wantAssociations(t, a, cond, state, reason) })
+	}
+	editProfile(func(p *v1alpha1.ComplianceProfile) { p.Spec.Baseline = bundletest.V2Custom })
+	resolve()
+
+	customCatalog := "sha256:" + strings.Repeat("1", 64)
+	ccmCatalog := "sha256:" + strings.Repeat("2", 64)
+	changedCatalog := "sha256:" + strings.Repeat("4", 64)
+	lab1 := map[string]map[string]bool{bundletest.V2SharedControl: {"lab-1_smt": true}}
+	f.r.Baselines = digestBaselines{
+		digest + "#" + bundletest.V2Custom: {Name: bundletest.V2Custom, CatalogDigest: customCatalog, Controls: lab1},
+		// Overlapping control IDs in another baseline of the same content.
+		digest + "#" + bundletest.V2CCM: {Name: bundletest.V2CCM, CatalogDigest: ccmCatalog, Controls: lab1},
+		// The same baseline name and control IDs in other content, whose
+		// resolved catalog digest changed.
+		newDigest + "#" + bundletest.V2Custom: {Name: bundletest.V2Custom, CatalogDigest: changedCatalog, Controls: lab1},
+	}
+	f.catalog = customCatalog
+	f.create("dc", f.association("a", "uid-a", v1alpha1.AttachmentControl{ID: bundletest.V2SharedControl, Statements: []string{"lab-1_smt"}}))
+	want("resolved", metav1.ConditionTrue, "Valid", "Valid")
+
+	// Missing status: a binding status without the baseline its profile
+	// selects (for example written before the field existed), or without a
+	// resolved profile, authorizes nothing.
+	setStatus(func(bb *v1alpha1.ComplianceBinding) { bb.Status.Profile.Baseline = "" })
+	want("missing status baseline", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBindingUnresolved)
+	setStatus(func(bb *v1alpha1.ComplianceBinding) { bb.Status.Profile = nil })
+	want("missing status profile", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBindingUnresolved)
+	resolve()
+	want("resolved again", metav1.ConditionTrue, "Valid", "Valid")
+
+	// Same-name baseline whose catalog digest changes: Pending while the
+	// binding still records the earlier content, then Mismatched although
+	// the name and the control IDs are the same.
+	editProfile(func(p *v1alpha1.ComplianceProfile) { p.Spec.Bundle.Digest = newDigest })
+	want("same name, unresolved new content", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBindingUnresolved)
+	resolve()
+	want("same name, changed catalog", metav1.ConditionFalse, "Mismatched", v1alpha1.ReasonCatalogMismatch)
+	editProfile(func(p *v1alpha1.ComplianceProfile) { p.Spec.Bundle.Digest = digest })
+	want("back to the earlier content, unresolved", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBindingUnresolved)
+	resolve()
+	want("back to the earlier content", metav1.ConditionTrue, "Valid", "Valid")
+
+	// Stale status: the binding switches to a profile of another baseline
+	// with overlapping control IDs. Its status still names the earlier
+	// profile, which authorizes nothing; once the binding resolves the
+	// switch, the association is validated against the new baseline.
+	bb := binding()
+	bb.Spec.ProfileRef.Name = "ccm"
+	if err := f.c.Update(ctx, bb); err != nil {
+		t.Fatal(err)
+	}
+	want("profile switch, unresolved", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBindingUnresolved)
+	resolve()
+	want("profile switch, overlapping IDs", metav1.ConditionFalse, "Mismatched", v1alpha1.ReasonCatalogMismatch)
+	bb = binding()
+	bb.Spec.ProfileRef.Name = "baseline"
+	if err := f.c.Update(ctx, bb); err != nil {
+		t.Fatal(err)
+	}
+	want("profile switch back, unresolved", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBindingUnresolved)
+	resolve()
+	want("profile switch back", metav1.ConditionTrue, "Valid", "Valid")
+
+	// A content source answer for another baseline, or without a catalog
+	// identity, is not the qualified baseline: nothing is authorized.
+	f.r.Baselines = digestBaselines{digest + "#" + bundletest.V2Custom: {Name: bundletest.V2CCM, CatalogDigest: customCatalog, Controls: lab1}}
+	want("source answers another baseline", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBaselineUnavailable)
+	f.r.Baselines = digestBaselines{digest + "#" + bundletest.V2Custom: {Name: bundletest.V2Custom, Controls: lab1}}
+	want("source answers no catalog identity", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBaselineUnavailable)
+}

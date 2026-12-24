@@ -105,8 +105,9 @@ func (e *supportEnv) attach(name, binding string, body []byte, opts ...attOpt) *
 	}
 	st := a.Status
 	a.Status = v1alpha1.EvidenceAttachmentStatus{
-		Associations: []v1alpha1.AttachmentAssociationStatus{{Binding: a.Spec.Associations[0].Binding, State: v1alpha1.AssociationValid, Reason: v1alpha1.ReasonAssociationsValid}},
-		Content:      &v1alpha1.AttachmentContentStatus{State: v1alpha1.ContentAvailable, Reason: v1alpha1.ReasonContentVerified},
+		Associations: []v1alpha1.AttachmentAssociationStatus{{Binding: a.Spec.Associations[0].Binding, State: v1alpha1.AssociationValid, Reason: v1alpha1.ReasonAssociationsValid,
+			ObservedCatalogDigest: a.Spec.Associations[0].CatalogDigest}},
+		Content: &v1alpha1.AttachmentContentStatus{State: v1alpha1.ContentAvailable, Reason: v1alpha1.ReasonContentVerified},
 		Storage: &v1alpha1.AttachmentStorage{Destination: &v1alpha1.DestinationReference{Name: "primary", UID: "dest-1"},
 			Commitment: &v1alpha1.AttachmentCommitment{ManifestKey: rc.ManifestKey, DocumentKey: rc.DocumentKey, DocumentVersionID: rc.DocumentVersionID,
 				SHA256: rc.Document.SHA256, Size: rc.Document.Size, SpecDigest: rc.SpecDigest, Uploader: v1alpha1.Requester{Username: rc.Uploader.Username},
@@ -619,8 +620,8 @@ func TestSharedDocumentSupportsSeveralBindings(t *testing.T) {
 		second.Binding = v1alpha1.ExactBindingReference{Name: "audit-prod-2", UID: string(e.bindingUID("audit-prod-2"))}
 		a.Spec.Associations = append(a.Spec.Associations, second)
 		a.Status.Associations = []v1alpha1.AttachmentAssociationStatus{
-			{Binding: a.Spec.Associations[0].Binding, State: v1alpha1.AssociationValid, Reason: v1alpha1.ReasonAssociationsValid},
-			{Binding: second.Binding, State: v1alpha1.AssociationValid, Reason: v1alpha1.ReasonAssociationsValid}}
+			{Binding: a.Spec.Associations[0].Binding, State: v1alpha1.AssociationValid, Reason: v1alpha1.ReasonAssociationsValid, ObservedCatalogDigest: e.catalog},
+			{Binding: second.Binding, State: v1alpha1.AssociationValid, Reason: v1alpha1.ReasonAssociationsValid, ObservedCatalogDigest: e.catalog}}
 	})
 	with := publishBoth(e)
 	for b, d := range with {

@@ -466,6 +466,128 @@ func TestNamespaceReportIsProjected(t *testing.T) {
 	}
 }
 
+// A v1 namespace report withholds every entry that is not attributed to
+// its baseline, as a v2 report does (owner decision 2026-12-24): another
+// catalog (also with the same control IDs), a control or statement outside
+// the baseline, and an unresolved inventory. One generic notice says so
+// and names no withheld catalog, control, statement or document. The
+// platform report of the same input still lists every entry, and readers
+// accept both the new output and a historical namespace report that
+// listed such entries.
+func TestNamespaceReportWithholdsOutOfScopeEntriesV1(t *testing.T) {
+	own := supportingFixture(t, "current").Entries[0]
+	otherCatalog := "sha256:" + strings.Repeat("c0ffee", 10) + "c0ff"
+	ctx := namedContext(own,
+		// The same control IDs under another catalog digest (for example
+		// a same-name baseline whose catalog changed).
+		supportingEntry("doc-other-catalog", "bind-a", otherCatalog, "pe-3", "pe-6"),
+		supportingEntry("doc-not-selected", "bind-a", own.CatalogDigest, "pe-3.1"),
+		withStatements(supportingEntry("doc-foreign-statement", "bind-a", own.CatalogDigest, "pe-3"), []string{"pe-3_smt.zz"}),
+		supportingEntry("doc-other-binding", "bind-b", own.CatalogDigest, "pe-6"),
+	)
+	withheld := []string{otherCatalog, strings.TrimPrefix(otherCatalog, "sha256:"), "pe-3.1", "pe-3_smt.zz", "doc-other-catalog", "doc-not-selected",
+		"doc-foreign-statement", "doc-other-binding", "bind-b", "Private title", "Private issuer"}
+
+	in := namespaceInput(t)
+	in.Supporting = ctx
+	platform := in
+	platform.Scope.Kind = "Binding"
+	pr := Build(platform)
+	got := map[string]string{}
+	for _, e := range pr.SupportingEvidence.Entries {
+		got[e.Source] = e.Attribution
+	}
+	if !mapsEqual(got, map[string]string{own.Source: SupportingAttributed, "doc-other-catalog": SupportingOtherCatalog,
+		"doc-not-selected": SupportingNotInBaseline, "doc-foreign-statement": SupportingNotInBaseline, "doc-other-binding": SupportingOtherBinding}) {
+		t.Fatalf("platform attributions %v", got)
+	}
+	if hasCode(pr.Limitations, CodeSupportingWithheld) {
+		t.Fatal("the platform report withholds entries")
+	}
+
+	nr := Build(in)
+	if nr.SchemaVersion != SchemaVersion {
+		t.Fatalf("schema %s", nr.SchemaVersion)
+	}
+	se := nr.SupportingEvidence
+	if len(se.Entries) != 1 || se.Entries[0].Source != own.Source || se.Entries[0].Attribution != SupportingAttributed ||
+		se.Entries[0].Access != AccessRestricted || se.Entries[0].Document != nil {
+		t.Fatalf("namespace entries %+v", se.Entries)
+	}
+	if !hasCode(nr.Limitations, CodeSupportingWithheld) || hasCode(nr.Limitations, CodeSupportingNotAttributed) {
+		t.Fatalf("namespace limitations %+v", nr.Limitations)
+	}
+	if refs := row(t, nr, "pe-3").SupportingEvidence; len(refs) != 1 || refs[0].Source != own.Source {
+		t.Fatalf("pe-3 refs %+v", refs)
+	}
+	leaks(t, nr)
+	noneOf(t, nr, withheld)
+	readable(t, nr)
+
+	// An unresolved inventory establishes no scope: nothing is shown.
+	ur := Unavailable(in, CodeContentUnavailable, "", "no content")
+	if len(ur.SupportingEvidence.Entries) != 0 || !hasCode(ur.Limitations, CodeSupportingWithheld) {
+		t.Fatalf("unresolved namespace entries %+v", ur.SupportingEvidence.Entries)
+	}
+	noneOf(t, ur, append(withheld, own.Source))
+	readable(t, ur)
+
+	// Nothing to withhold: no notice.
+	in.Supporting = namedContext(own)
+	if r := Build(in); hasCode(r.Limitations, CodeSupportingWithheld) || len(r.SupportingEvidence.Entries) != 1 {
+		t.Fatalf("withheld without cause: %+v", r.Limitations)
+	}
+
+	// Reader compatibility with historical artifacts: a v1 namespace
+	// report written before this change listed non-attributed entries with
+	// a SupportingNotAttributed notice. It still parses and verifies; it
+	// is read as written, never rewritten.
+	old := clone(*nr)
+	old.Limitations = slices.DeleteFunc(slices.Clone(old.Limitations), func(l Limitation) bool { return l.Code == CodeSupportingWithheld })
+	rec := pr.SupportingEvidence.Entries[1]
+	rec.Document, rec.Revision, rec.Access = nil, "", AccessRestricted
+	old.SupportingEvidence.Entries = append(slices.Clone(old.SupportingEvidence.Entries), rec)
+	old.Limitations = append(old.Limitations, *notice(CodeSupportingNotAttributed, "", rec.Source,
+		"supporting document %s is not attributed to a control (%s)", rec.Source, rec.Attribution))
+	readable(t, &old)
+}
+
+// withStatements sets the statements of an entry's first control.
+func withStatements(e SupportingEntry, statements []string) SupportingEntry {
+	e.Controls[0].Statements = statements
+	return e
+}
+
+// noneOf fails when a rendering of r contains one of the strings.
+func noneOf(t *testing.T, r *Report, strs []string) {
+	t.Helper()
+	f := must(Render(r))
+	for _, out := range [][]byte{f.JSON, f.Text} {
+		for _, s := range strs {
+			if bytes.Contains(out, []byte(s)) {
+				t.Errorf("the namespace report discloses %q", s)
+			}
+		}
+	}
+}
+
+// readable checks reader compatibility: the rendering parses strictly as
+// its own schema version, verifies, and parses back to the same bytes.
+func readable(t *testing.T, r *Report) {
+	t.Helper()
+	f := must(Render(r))
+	if err := VerifyFiles(f); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Parse(f.JSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.SchemaVersion != r.SchemaVersion || !bytes.Equal(must(Render(back)).JSON, f.JSON) {
+		t.Fatal("the report does not read back as written")
+	}
+}
+
 // Hand-break guards (leaks through error paths): whatever is wrong with a
 // namespace report's inputs, its renderings and diagnostics never contain
 // sibling evidence or private document metadata.

@@ -197,8 +197,8 @@ condition:
 | State | Reason | When |
 | --- | --- | --- |
 | `Valid` | `Valid` | The binding exists with the registered UID and has resolved a profile revision. That revision's verified bundle has the registered catalog digest, and its baseline selects every control. Every statement is a `statement` or `item` part of its own control. |
-| `Pending` | `BindingUnresolved` | The binding did not resolve a profile, or its resolution failed. Also: the binding did not yet resolve the current profile revision with other bundle content or another named baseline. Rechecked every minute and on binding changes. |
-| `Pending` | `BaselineUnavailable` | The bundle's catalog and baseline do not resolve. The controller reads vendored content of its own digest, or a frozen copy of verified OCI content, with the coverage reader. Other content is never substituted. |
+| `Pending` | `BindingUnresolved` | The binding did not resolve a profile, or its resolution failed. Also: the binding did not yet resolve its current `spec.profileRef`, or the current profile revision with other bundle content or another named baseline. Rechecked every minute and on binding changes. |
+| `Pending` | `BaselineUnavailable` | The bundle's catalog and baseline do not resolve. The controller reads vendored content of its own digest, or a frozen copy of verified OCI content, with the coverage reader. Other content is never substituted. Also: the content gives a baseline with another name or without a catalog digest. |
 | `Mismatched` | `BindingNotFound` | No binding has that name. |
 | `Mismatched` | `BindingReplaced` | The binding was recreated, so its UID changed. The association is never inherited. |
 | `Mismatched` | `CatalogMismatch` | The binding now resolves a different catalog revision. |
@@ -234,10 +234,23 @@ one of them in `spec.baseline`. The binding records the selected baseline in
   association that names a source catalog or the resolved catalog of another
   baseline is `Mismatched` (`CatalogMismatch`), also when the control IDs are
   the same.
-- A change of `spec.baseline` makes the association `Pending`
+- `status.profile.baseline` is a status field that the controller writes.
+  It is not configuration. The controller validates an association against
+  the qualified identity of the baseline. This identity is the bundle digest,
+  the baseline name and the digest of the resolved catalog.
+- A missing or old binding status does not make an association `Valid`. The
+  association stays `Pending` (`BindingUnresolved`) until the status records
+  the current profile reference, bundle digest and baseline.
+- A change of `spec.baseline`, of the bundle digest of the profile or of
+  `spec.profileRef` of the binding makes the association `Pending`
   (`BindingUnresolved`) until the binding resolves the new baseline. The
-  controller then examines the association against the new baseline. An
-  association never moves to another baseline by its control IDs.
+  controller then examines the association against the new baseline. It
+  becomes `Valid` or `Mismatched`. An association never moves to another
+  baseline by its control IDs.
+- The same baseline name in other content is a different baseline when its
+  resolved catalog digest is different. An association of the earlier
+  catalog is then `Mismatched` (`CatalogMismatch`), also when the control IDs
+  are the same.
 - Content that declares named baselines without a selected baseline, or a
   selected baseline that the content does not declare, keeps the association
   `Pending` (`BaselineUnavailable`).
@@ -265,6 +278,7 @@ the whole time, including while the binding re-resolves:
 
 A profile revision with other bundle content makes the association
 `Pending` until the binding resolves it, and then `Valid` or `Mismatched`.
+A change of `spec.profileRef` of the binding has the same effect.
 
 Associations can target physical or organizational controls that have no
 technical mapping. One record can support several explicitly named bindings
@@ -948,11 +962,18 @@ reports such a context as `ContextInvalid` instead.
 
 A team's namespace package never carries a document copy, the context file,
 or a protected role. The descriptor verifier rejects them, and the exporter
-refuses them. Its coverage report lists the binding's entries as
+refuses them. Its coverage report lists the binding's entries that are
+attributed to the baseline of the report as
 `restricted`: the opaque record UID, the associated controls, the declared
 validity and the content, association and withdrawal states. There is no
 title, issuer, scope description, registration digest, document digest,
 copy or link. The report does not claim to hold the restricted evidence.
+
+The namespace report does not show the other entries of the binding, in
+report v1 and in report v2. A `SupportingWithheld` notice tells that the
+platform report lists them. The notice does not identify a document, a
+catalog, a control or a statement
+([Supporting evidence](control-coverage.md#supporting-evidence)).
 
 ### Downloading a protected package
 
@@ -995,7 +1016,9 @@ Read them as follows:
 - `content: available` with `access: included` means the package holds
   verified bytes. It says nothing about the truth of the document's claims.
 - `association: valid` means the controller resolved the association
-  against the binding's baseline when the run started.
+  against the binding's baseline when the run started. A `Valid` status that
+  does not record the catalog digest of the association is shown as
+  `pending`.
 - `withdrawn: true` means the record was withdrawn during the capture.
   `changed: true` means its association or content state changed during
   the capture. Neither is current, unconditional evidence.
