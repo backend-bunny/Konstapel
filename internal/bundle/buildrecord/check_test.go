@@ -156,6 +156,16 @@ func TestCheckRefusesMismatch(t *testing.T) {
 		"another Kyverno CLI": {func(_ map[string][]byte, rec *buildrecord.Record, _ *buildrecord.Result) {
 			rec.Tools.Kyverno = "1.19.1"
 		}, "Kyverno CLI"},
+		// The profiles import catalog.json by a relative path: a local
+		// import in the profile closure. The payload is consistent with its
+		// inventory, but not with the resolution record that the build
+		// wrote when it read the commit.
+		"local import with other bytes": {func(files map[string][]byte, _ *buildrecord.Record, _ *buildrecord.Result) {
+			files["content/oscal/custom/catalog.json"] = append(files["content/oscal/custom/catalog.json"], '\n')
+		}, "source oscal/custom/catalog.json does not match its resolution record"},
+		"profile with other bytes": {func(files map[string][]byte, _ *buildrecord.Record, _ *buildrecord.Result) {
+			files["content/oscal/ccm/profile.json"] = append(files["content/oscal/ccm/profile.json"], '\n')
+		}, "source oscal/ccm/profile.json does not match its resolution record"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, payload := project(t, projecttest.ProjectOptions{Mutate: tc.fn})

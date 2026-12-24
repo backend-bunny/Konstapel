@@ -97,8 +97,10 @@ func (res *Result) TestFiles() []string {
 // the files below content/policies/, content/schemas/ and content/tests/
 // plus bundle.yaml with the recorded digest; each policy is in the result
 // with its check; and each baseline's resolution record names the
-// recorded resolver and its sources and mappings have the inventory role
-// of their model. It does not validate the content itself
+// recorded resolver, each document of its profile closure (the profile,
+// local imports and locked copies) is in the payload with the role of its
+// model and the recorded size and SHA-256, and its mappings have the
+// inventory role of their model. It does not validate the content itself
 // (bundle.ValidateContent).
 func Check(d *bundle.Descriptor, payload fs.FS) (*Record, *Result, error) {
 	if d.Format != bundle.FormatV2 {
@@ -223,13 +225,23 @@ func Check(d *bundle.Descriptor, payload fs.FS) (*Record, *Result, error) {
 		if _, err := read(b.Catalog, bundle.RoleResolvedCatalog); err != nil {
 			return nil, nil, err
 		}
+		// Every document of the profile closure, the profile, each local
+		// import and each locked copy, is a committed project file that the
+		// build read at the recorded commit. Its bytes in the payload must
+		// be the bytes that the resolution record pins, so a source commit
+		// claim covers the whole closure, not only bundle.yaml.
 		for _, s := range r.Sources {
 			want := bundle.RoleCatalog
 			if s.Model == "profile" {
 				want = bundle.RoleProfile
 			}
-			if roles[ContentDir+s.Path] != want {
-				return nil, nil, fmt.Errorf("baseline %s: source %s is not in the inventory with the role %s", b.Name, s.Path, want)
+			data, err := read(ContentDir+s.Path, want)
+			if err != nil {
+				return nil, nil, fmt.Errorf("baseline %s: source %s: %w", b.Name, s.Path, err)
+			}
+			if int64(len(data)) != s.Size || hexSum(data) != s.SHA256 {
+				return nil, nil, fmt.Errorf("baseline %s: source %s does not match its resolution record: %d bytes, sha256 %s in the bundle; %d bytes, sha256 %s recorded",
+					b.Name, s.Path, len(data), hexSum(data), s.Size, s.SHA256)
 			}
 		}
 		for _, m := range b.Mappings {

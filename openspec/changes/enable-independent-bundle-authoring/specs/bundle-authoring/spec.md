@@ -60,6 +60,11 @@ The bundle provenance contract SHALL stay one verification contract with explici
 - **WHEN** the build record or fixture result of a payload names another commit, definition digest or test input than the built one, or a failed result
 - **THEN** build writes no provenance and no layout
 
+#### Scenario: Local imports belong to the source commit
+
+- **WHEN** a document of a baseline's profile closure, such as a local import, differs from the document that the resolution record pins, or a local import has an uncommitted change
+- **THEN** build writes no provenance and the verifier refuses the project provenance
+
 ### Requirement: Explicit cluster trust for project provenance
 
 A cluster SHALL accept project provenance only when its subject is the pinned manifest digest, its signer is the key or keyless identity of the central rule, and its source repository, builder, definition digest, tests and tools match the rule and the payload. Project rules MUST NOT inherit the official GitHub release workflow identity.

@@ -3,6 +3,8 @@ package projectbuild
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -93,6 +95,9 @@ func TestProvenanceRefusesMismatch(t *testing.T) {
 		"project path that needs escapes": {func(_ map[string][]byte, rec *Record, _ *buildrecord.Result) {
 			rec.Source.Path = "policies/acme labels"
 		}, "project path"},
+		"local import that is not the recorded document": {func(files map[string][]byte, _ *Record, _ *buildrecord.Result) {
+			files["content/oscal/custom/catalog.json"] = append(files["content/oscal/custom/catalog.json"], '\n')
+		}, "source oscal/custom/catalog.json does not match its resolution record"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, err := projecttest.Project(projecttest.ProjectOptions{Mutate: tc.fn})
@@ -200,5 +205,91 @@ func TestBuildRefusesNonPortablePath(t *testing.T) {
 	commitAll(t, repo, "acme bundle")
 	if _, err := build(t, project); err == nil || !strings.Contains(err.Error(), "project path") {
 		t.Fatalf("error %v", err)
+	}
+}
+
+// TestLocalImportIsPartOfTheSourceCommit: the scaffold profile imports
+// oscal/catalog.json by a relative path, a local import. An uncommitted
+// change to it stops the build. A committed change is a new build: another
+// manifest digest, a resolution record that pins the committed bytes of the
+// file, and a provenance of the new commit. The provenance of the earlier
+// build does not verify for the new payload.
+func TestLocalImportIsPartOfTheSourceCommit(t *testing.T) {
+	repo, project := newRepo(t)
+	first := mustBuild(t, project)
+	firstOut := filepath.Join(t.TempDir(), "first")
+	firstV, err := Write(firstOut, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	local := filepath.Join(project, "oscal", "catalog.json")
+	raw, err := os.ReadFile(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	meta := doc["catalog"].(map[string]any)["metadata"].(map[string]any)
+	meta["title"] = meta["title"].(string) + ", local copy of 2026-12-24"
+	changed, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed = append(changed, '\n')
+	write(t, local, string(changed))
+	if _, err := build(t, project); !errors.Is(err, ErrUncommitted) || !strings.Contains(err.Error(), "M "+projName+"/oscal/catalog.json") {
+		t.Fatalf("uncommitted local import: %v", err)
+	}
+
+	rev := commitAll(t, repo, "update the local catalog")
+	second := mustBuild(t, project)
+	if second.Archive.ManifestDigest == first.Archive.ManifestDigest {
+		t.Fatal("a changed local import gave the same manifest digest")
+	}
+	v, err := Write(filepath.Join(t.TempDir(), "second"), second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	committed := gitIn(t, repo, "show", "HEAD:"+projName+"/oscal/catalog.json")
+	if committed+"\n" != string(changed) && committed != string(changed) {
+		t.Fatal("the committed catalog is not the changed file")
+	}
+	pinned := false
+	for _, b := range v.Descriptor.Baselines {
+		recRaw, err := fs.ReadFile(v.Payload, b.Resolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rec struct {
+			Sources []struct {
+				Path   string `json:"path"`
+				SHA256 string `json:"sha256"`
+			} `json:"sources"`
+		}
+		if err := json.Unmarshal(recRaw, &rec); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range rec.Sources {
+			if s.Path == "oscal/catalog.json" {
+				pinned = s.SHA256 == sum(changed)
+			}
+		}
+	}
+	if !pinned {
+		t.Error("no resolution record pins the committed bytes of oscal/catalog.json")
+	}
+	rule := bundle.ProvenanceRule{SourceRepository: repoURL, Builder: ProvenanceBuilder}
+	p, err := verify.CheckClaims(rule, v.Descriptor, v.Payload, v.Provenance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.SourceRevision != rev {
+		t.Errorf("provenance of commit %s, want %s", p.SourceRevision, rev)
+	}
+	if _, err := verify.CheckClaims(rule, v.Descriptor, v.Payload, firstV.Provenance); !errors.Is(err, verify.ErrProvenanceSource) && !errors.Is(err, verify.ErrProvenanceMaterial) {
+		t.Errorf("the provenance of the earlier build for the new payload: %v", err)
 	}
 }

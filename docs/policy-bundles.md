@@ -1432,6 +1432,10 @@ Git, the pinned resolver and the Kyverno CLI. They check these items:
 - The complete inventory with the roles, and the descriptor. Also the
   artifact type in the manifest and in the index, the archive entries, the
   build record and `SHA256SUMS`.
+- A changed local import of the profile closure. A change that is not
+  committed stops the build. A committed change gives a new manifest digest,
+  a resolution record with the new SHA-256 and a provenance of the new
+  commit.
 - The refusal of a directory outside Git and of a repository without a
   commit. Also the refusal of a SHA-256 repository, a commit without the
   project, a committed symbolic link and a missing Git program.
@@ -2569,6 +2573,17 @@ download. The build records the SHA-256 of each document of the profile
 closure in the resolution record. This includes the local file and each
 locked copy. Konstapel does not download the local file again. To update
 it, download the new version, examine the changes and commit the file.
+
+A change to the local file changes the bundle. Do these steps after the
+change:
+
+1. Run `konstapel bundle validate` and `konstapel bundle test` again.
+2. Commit the file.
+3. Build, push, sign and attest the bundle again.
+
+The build refuses a local file with a change that is not committed. The new
+build has a new manifest digest. Its provenance names the new commit. Its
+resolution record gives the SHA-256 of the new file.
 
 Konstapel 0.7.0 does not download from an authenticated source. Such
 downloads are a possible future enhancement.
@@ -6783,6 +6798,12 @@ These checks are in addition to everything in
   test or a tool that did not run and a failed fixture result. It also
   refuses a `bundle.yaml` digest, path or commit of another build
   (`ErrProvenanceMaterial`).
+- **Profile closure.** For a project build, the verifier also examines each
+  document of the profile closure of each baseline. This includes the
+  profile, each local import and each locked copy. Each document in the
+  payload must have the size and the SHA-256 of the resolution record
+  (`ErrProvenanceMaterial`). Thus the attested commit applies to each local
+  import, not only to `bundle.yaml`.
 
 The result, `VerifiedProvenance`, carries these items:
 

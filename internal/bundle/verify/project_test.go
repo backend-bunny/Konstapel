@@ -337,6 +337,12 @@ func TestProjectProvenanceRejected(t *testing.T) {
 		{name: "build record of another tool", payload: inconsistent(func(_ map[string][]byte, rec *buildrecord.Record, _ *buildrecord.Result) {
 			rec.Tools.Kyverno = "1.19.1"
 		}), want: []error{ErrProvenanceMaterial}},
+		// A local import of the profile closure (catalog.json, imported by
+		// a relative path) that is not the document its resolution record
+		// pins: the attested source commit does not cover these bytes.
+		{name: "mismatched local import", payload: inconsistent(func(files map[string][]byte, _ *buildrecord.Record, _ *buildrecord.Result) {
+			files["content/oscal/custom/catalog.json"] = append(files["content/oscal/custom/catalog.json"], '\n')
+		}), want: []error{ErrProvenanceMaterial}},
 		// Bounds.
 		{name: "oversized predicate", pred: edit(func(p map[string]any) {
 			l := pDeps(p)
