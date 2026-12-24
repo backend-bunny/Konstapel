@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/bundle/internal/verifiedcache"
 	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
@@ -266,11 +267,29 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 	}
 
 	// Declared OSCAL entry points.
+	inventory := make(map[string]File, len(d.Files))
+	for _, f := range d.Files {
+		inventory[f.Path] = f
+	}
 	componentDefs := []string{}
 	for _, o := range d.OSCAL {
 		raw, err := read(o.Path)
 		if err != nil {
 			fail("%v", err)
+			continue
+		}
+		if v2 {
+			// Unique keys, one root and the declared version. Imports and
+			// sources of a v2 closure (locked https imports included) are
+			// checked against the resolution records by verifyBaselines.
+			e, err := oscalEntryV2(raw, inventory[o.Path])
+			if err != nil {
+				fail("%s: %v", o.Path, err)
+				continue
+			}
+			if e.version != o.Version {
+				fail("%s: document says oscal-version %q but the descriptor declares %q", o.Path, e.version, o.Version)
+			}
 			continue
 		}
 		if err := noDuplicateJSONKeys(raw); err != nil {
@@ -286,12 +305,6 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 			got, _ := assessment.At(assessment.Map(body), "metadata", "oscal-version").(string)
 			if got != o.Version {
 				fail("%s: document says oscal-version %q but the descriptor declares %q", o.Path, got, o.Version)
-			}
-			if v2 {
-				// Imports and sources of a v2 closure (locked https
-				// imports included) are checked against the resolution
-				// records by verifyBaselines.
-				continue
 			}
 			if root == "component-definition" {
 				componentDefs = append(componentDefs, o.Path)
@@ -421,6 +434,61 @@ func validateContent(d *Descriptor, payload fs.FS, root string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// oscalEntryVerifier names and versions the cached entry check of a format
+// v2 OSCAL document (oscalEntryOf). Its result is a function of the
+// document bytes alone. Change the version when oscalEntryOf or
+// noDuplicateJSONKeys changes what it accepts or returns.
+const oscalEntryVerifier = "bundle.oscal-entry/v1"
+
+// verifiedCatalogEntries caches the successful entry check of the catalogs
+// and resolved catalogs of format v2 content by verifier, SHA-256 and size
+// (owner decision of 2026-12-24): each read of frozen format v2 content
+// validates it again, and decoding the catalogs was most of that work.
+// Every lookup hashes the bytes and checks the digest of the file
+// inventory first. The comparison with the declared version, and every
+// other content check, runs on each call.
+var verifiedCatalogEntries = verifiedcache.New(oscalEntryVerifier, 64, 128<<20, func(e oscalEntry) oscalEntry { return e })
+
+// oscalEntry is the result of the entry check of an OSCAL document: its
+// root model and the oscal-version of its metadata ("" when there is none).
+type oscalEntry struct{ root, version string }
+
+var errNotSingleRoot = errors.New("not a single-root OSCAL document")
+
+// oscalEntryOf checks that raw repeats no key and is one JSON object with
+// one member, and returns that member's name and oscal-version.
+func oscalEntryOf(raw []byte) (oscalEntry, error) {
+	if err := noDuplicateJSONKeys(raw); err != nil {
+		return oscalEntry{}, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc) != 1 {
+		return oscalEntry{}, errNotSingleRoot
+	}
+	var e oscalEntry
+	for root, body := range doc {
+		e.root = root
+		e.version, _ = assessment.At(assessment.Map(body), "metadata", "oscal-version").(string)
+	}
+	return e, nil
+}
+
+// oscalEntryV2 is oscalEntryOf for an OSCAL document of format v2 content
+// with its inventory entry f. The result of a catalog or resolved catalog
+// is cached (verifiedCatalogEntries) when the bytes have the inventoried
+// SHA-256. ValidateContent does not verify the inventory, so other bytes
+// are checked without the cache.
+func oscalEntryV2(raw []byte, f File) (oscalEntry, error) {
+	if f.Role != RoleCatalog && f.Role != RoleResolvedCatalog {
+		return oscalEntryOf(raw)
+	}
+	e, err := verifiedCatalogEntries.Verify(raw, f.SHA256, oscalEntryOf)
+	if errors.Is(err, verifiedcache.ErrDigestMismatch) {
+		return oscalEntryOf(raw)
+	}
+	return e, err
 }
 
 // baselineVerifier verifies the named baselines of format v2 content. The

@@ -3089,6 +3089,15 @@ Content that fails this verification is not available. The content source
 reads the baselines again from the same bytes, one time for each digest.
 Targeting gets each baseline name and the policies that it maps.
 
+The verifier keeps the result of each catalog and source document that it
+accepted in memory, with limits on their number and total size. The key of a
+result is the SHA-256 and the size of the bytes and the version of the
+verifier. Before the verifier uses a kept result, it calculates the SHA-256
+of the bytes that it read. It compares this value with the resolution record
+or the file inventory. The verifier keeps no failure. The record checks, the
+mappings, the bundle trust, the signatures, the baseline selection and the
+authorization do not use the kept results.
+
 Each ComplianceProfile must name one of these baselines in
 `spec.baseline`. These conditions give `InvalidConfiguration`:
 
