@@ -18,13 +18,14 @@ import (
 )
 
 // kyvernoEnv is a CEL environment with the literal rules of the pinned
-// Kyverno CEL environment: aggregate literals must be homogeneous, and an
-// expression has at most 100000 code points (the cel-go default, which
-// Kyverno keeps). testdata/targeting/rendered/params checks the same
-// literals with the Kyverno CLI itself.
+// Kyverno CEL environment: aggregate literals must be homogeneous, and the
+// parser limits are the cel-go defaults, which Kyverno keeps (an expression
+// has at most 100000 code points and 100000 nodes;
+// TestKyvernoParserLimits). testdata/targeting/rendered/params checks the
+// same literals with the Kyverno CLI itself.
 func kyvernoEnv(t testing.TB) *cel.Env {
 	t.Helper()
-	env, err := cel.NewEnv(cel.HomogeneousAggregateLiterals(), cel.ParserExpressionSizeLimit(MaxLiteralBytes))
+	env, err := cel.NewEnv(cel.HomogeneousAggregateLiterals())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,9 +238,15 @@ func FuzzLiteral(f *testing.F) {
 		lit, err := Literal(v)
 		if err != nil {
 			if utf8.ValidString(key) && utf8.ValidString(value) {
-				t.Fatalf("valid UTF-8 refused: %v", err)
+				var e *ExpressionTooLargeError
+				if !errors.As(err, &e) || e.Size != len(reference(v)) {
+					t.Fatalf("valid UTF-8 refused: %v", err)
+				}
 			}
 			return
+		}
+		if lit != reference(v) {
+			t.Fatalf("Literal differs from the reference encoder: %s", lit)
 		}
 		requireData(t, lit)
 		if got := evaluate(t, lit); !equalValues(got, v) {
@@ -270,48 +277,9 @@ func TestLiteralRefusals(t *testing.T) {
 	} {
 		if lit, err := Literal(v); err == nil {
 			t.Errorf("%s: rendered %s", name, lit)
-		} else if errors.Is(err, ErrLiteralTooLarge) {
+		} else if errors.Is(err, ErrExpressionTooLarge) {
 			t.Errorf("%s: wrong error %v", name, err)
 		}
-	}
-}
-
-func TestLiteralSizeLimit(t *testing.T) {
-	// `{"a": dyn("` + s + `")}` has 14 bytes beside s.
-	at := map[string]any{"a": strings.Repeat("x", MaxLiteralBytes-14)}
-	lit, err := Literal(at)
-	if err != nil || len(lit) != MaxLiteralBytes {
-		t.Fatalf("a literal of exactly %d bytes: %d bytes, %v", MaxLiteralBytes, len(lit), err)
-	}
-	roundTrip(t, at)
-	over := map[string]any{"a": strings.Repeat("x", MaxLiteralBytes-13)}
-	if _, err := Literal(over); !errors.Is(err, ErrLiteralTooLarge) {
-		t.Fatalf("one byte over the limit: %v", err)
-	}
-	if _, iss := kyvernoEnv(t).Parse(`"` + strings.Repeat("x", MaxLiteralBytes-1) + `"`); iss.Err() == nil {
-		t.Fatal("the test environment accepts an expression over the Kyverno limit")
-	}
-	// Escapes make a literal longer than the canonical JSON: parameters
-	// that the contract accepts can still be too large to render.
-	s := mustCompile(t, `{"type":"object","additionalProperties":false,"properties":{"v":{"type":"array","maxItems":256,"items":{"type":"string"}}}}`)
-	items := make([]any, 256)
-	for i := range items {
-		items[i] = strings.Repeat("é", 120)
-	}
-	eff, enc, err := s.Effective(map[string]any{"v": items})
-	if err != nil || len(enc) > MaxParameterBytes {
-		t.Fatalf("the parameters must be valid: %d bytes, %v", len(enc), err)
-	}
-	if _, err := Literal(eff); !errors.Is(err, ErrLiteralTooLarge) || !strings.Contains(err.Error(), "more than 100000 characters") {
-		t.Fatalf("want the literal size error, got %v", err)
-	}
-	// The encoder stops early: a huge value fails without a huge literal.
-	huge := make([]any, 1<<20)
-	for i := range huge {
-		huge[i] = "xxxxxxxx"
-	}
-	if _, err := Literal(huge); !errors.Is(err, ErrLiteralTooLarge) {
-		t.Fatalf("huge value: %v", err)
 	}
 }
 
@@ -464,19 +432,6 @@ func TestReservedVariableErrors(t *testing.T) {
 		if err := CheckPolicy(policyDoc(t, strings.Replace(renderSource, "name: params", "name: '"+other+"'", 1)), false); err != nil {
 			t.Errorf("%q: %v", other, err)
 		}
-	}
-}
-
-// The rendered literal of a too large value is refused before the policy
-// changes.
-func TestRenderPolicyRefusesTooLargeLiteral(t *testing.T) {
-	doc := policyDoc(t, renderSource)
-	err := RenderPolicy(doc, map[string]any{"a": strings.Repeat("\x01", MaxLiteralBytes/6)})
-	if !errors.Is(err, ErrLiteralTooLarge) {
-		t.Fatalf("got %v", err)
-	}
-	if !reflect.DeepEqual(doc, policyDoc(t, renderSource)) {
-		t.Error("a refused render changed the policy")
 	}
 }
 
