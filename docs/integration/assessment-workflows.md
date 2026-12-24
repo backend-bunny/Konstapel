@@ -111,6 +111,13 @@ kubectl -n team-a get assessmentrequest nightly-check -o jsonpath='{.status.phas
 `Rejected` (binding missing or the namespace not selected) and `Failed` give
 the reason in the status conditions.
 
+A run of content that the controller does not assess ends `Failed` with the
+reason `UnsupportedContent`. Examples are a profile without `spec.baseline`
+and content without named baselines. Nothing is frozen or published, and the
+run is not tried again. After you migrate the profile, start a new
+assessment
+([Upgrade procedure for 0.7.0](../policy-bundles.md#upgrade-procedure-for-070)).
+
 ## Reading results
 
 The `status.summary` of a run and the `status.summary` of the request report

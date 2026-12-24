@@ -857,6 +857,15 @@ func awaitDelivery(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, a
 }
 
 func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, now time.Time) (ctrl.Result, error) {
+	// A profile of content that this controller no longer assesses (no
+	// spec.baseline, or content without named baselines) ends the run
+	// before anything is frozen or published (owner decision 11).
+	switch why, err := r.unsupportedSelection(ctx, b); {
+	case err != nil:
+		return ctrl.Result{}, err
+	case why != "":
+		return ctrl.Result{}, r.failUnsupported(ctx, run, why)
+	}
 	if x := r.Assess.External; x != nil {
 		// A registered reporting-only contract collects remotely
 		// (assessment_external.go); every other binding continues below.
@@ -885,6 +894,12 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 	c, limits, _, profile, awaiting, err := r.Assess.snapshotContent(ctx, b, now)
 	if err != nil {
 		return ctrl.Result{}, err
+	}
+	// Engine policies that a release before 0.7.0 delivered (kept while
+	// the binding does not resolve) are not assessed again under this
+	// controller's content.
+	if why := unsupportedContributions(c.Contributions, c.Subjects); why != "" {
+		return ctrl.Result{}, r.failUnsupported(ctx, run, why)
 	}
 	var selected *v1alpha1.BundleReference
 	if profile != nil {
@@ -1024,6 +1039,13 @@ func (r *AssessmentRunReconciler) collect(ctx context.Context, run *v1alpha1.Ass
 				"the staged capture was lost before closure; it is not reconstructed from the changed cluster, and a later run assesses current state")
 		}
 		return ctrl.Result{}, err
+	}
+	// A capture that a release before 0.7.0 staged, and that survived the
+	// upgrade, is not finished or exported by this controller: it records
+	// no baseline, and it is never assessed again against other content or
+	// a baseline (owner decision 11).
+	if why := r.unsupportedStaged(run, c); why != "" {
+		return ctrl.Result{}, r.failUnsupported(ctx, run, why)
 	}
 	var frozen closedRun
 	switch err := assessment.Read(filepath.Join(r.staging(run), "closed.json"), &frozen); {
@@ -1552,6 +1574,7 @@ var requestMessages = map[string]string{
 	v1alpha1.ReasonSigningFailed:       "the evidence package could not be signed as its destination requires; it was not published unsigned and is retained until its retention expiry",
 	ReasonEvaluationUnavailable:        "the registered provider's evidence was collected, but its evaluator is unavailable or incompatible; nothing was published",
 	ReasonProviderUnavailable:          "the registered provider of the binding's content is not available",
+	ReasonUnsupportedContent:           "the binding's content is not supported by this controller version; nothing was assessed or published",
 }
 
 // finishRequest copies a namespace run's sanitized outcome to its request.
