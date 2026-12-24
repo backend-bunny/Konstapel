@@ -2579,10 +2579,11 @@ origin also gets no credential.
 Do not put a credential in a URL. The lock file and the documents record
 the URLs. Konstapel refuses a URL with user information before a request to
 that URL. This applies to an import, to an import of a downloaded document
-and to a redirect target. A credential does not occur in an error message
-or in the lock file. An error message shows only the scheme, the host and
-the path of a URL. It does not show user information, a query or a
-fragment.
+and to a redirect target.
+
+A credential does not occur in an error message or in the lock file. An
+error message shows only the scheme, the host and the path of a URL. It
+does not show user information, a query or a fragment.
 
 Konstapel does not use cookies. It uses the system TLS roots and the proxy
 settings of the environment. It refuses a transport without TLS certificate
@@ -2661,7 +2662,8 @@ https test server. They check these items:
   request and no secret part of the URL in the message.
 - The command sends no `Authorization` value. This is also true when
   registry credentials, a `.netrc` file and a Docker configuration for the
-  source host are present, and after an HTTP 401 response with a challenge.
+  source host are present. It is also true after an HTTP 401 response with
+  a challenge.
 
 The tests of the kubectl plugin and of the runtime image make sure that
 they do not have the `bundle lock` command or `internal/bundle/importlock`.
