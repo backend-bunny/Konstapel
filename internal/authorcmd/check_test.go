@@ -120,6 +120,31 @@ func TestValidate(t *testing.T) {
 	if code, _, errOut := run("validate"); code != 0 {
 		t.Fatalf("validate in the project: %s", errOut)
 	}
+	// A component definition that the C2P conversion of the export would
+	// refuse does not validate: the same check, with the JSON pointer.
+	cdPath := filepath.Join("oscal", "component-definition.json")
+	cdRaw, err := os.ReadFile(cdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ from, to, want string }{
+		{`"oscal-version": "1.1.3"`, `"oscal-version": "1.2.3"`, `states OSCAL "1.2.3" at /component-definition/metadata/oscal-version: the C2P conversion reads only OSCAL 1.1.3 component definitions`},
+		{`"oscal-version": "1.1.3"`, `"oscal-version": "1.1.3", "x-review": "kept?"`, `the C2P OSCAL 1.1.3 model does not keep /component-definition/metadata/x-review`},
+	} {
+		edited := strings.Replace(string(cdRaw), c.from, c.to, 1)
+		if edited == string(cdRaw) {
+			t.Fatalf("%q not in the component definition", c.from)
+		}
+		if err := os.WriteFile(cdPath, []byte(edited), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := run("validate"); code != 1 || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "The project is not valid.") {
+			t.Errorf("%s: exit %d stderr %q", c.to, code, errOut)
+		}
+	}
+	if err := os.WriteFile(cdPath, cdRaw, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	pol := filepath.Join("policies", "require-labels.yaml")
 	raw, _ := os.ReadFile(pol)
 	if err := os.WriteFile(pol, []byte(strings.Replace(string(raw), "  validations:\n", "  validations:\n    - expression: \"true\"\n", 1)), 0o644); err != nil {

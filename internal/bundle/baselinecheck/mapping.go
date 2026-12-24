@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/backend-bunny/Konstapel/internal/assessment"
 )
 
 // C2P property names of a component definition.
@@ -85,8 +87,8 @@ func NewMappedBaseline(record *Record, catalog []byte, read ReadFunc, mappings [
 	return MappedBaseline{Record: record, catalog: ix, Mappings: mappings}, nil
 }
 
-// Component definition shapes. Unknown OSCAL members are allowed: only the
-// members that a mapping uses are read.
+// Component definition shapes. Only the members that a mapping uses are
+// read here; decodeDefinition refuses members that C2P would not keep.
 type prop struct {
 	Name    string `json:"name"`
 	Value   string `json:"value"`
@@ -170,6 +172,10 @@ type target struct {
 //   - In one baseline, a rule has its mappings in one component definition
 //     and no mapping repeats. Each check of the bundle is mapped in at least
 //     one baseline.
+//   - Each component definition passes the C2P check of the export
+//     (assessment.DecodeComponentDefinition): it states OSCAL 1.1.3 and
+//     the C2P model keeps each of its members. The error wraps the
+//     *assessment.C2PError with the JSON pointer.
 func ValidateMappings(in MappingInput) (map[string][]Mapping, error) {
 	var errs []error
 	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
@@ -186,7 +192,7 @@ func ValidateMappings(in MappingInput) (map[string][]Mapping, error) {
 	for _, p := range paths {
 		d, err := decodeDefinition(p, in.Definitions[p], in.Provider, in.Checks)
 		if err != nil {
-			fail("%v", err)
+			errs = append(errs, err) // keeps an *assessment.C2PError
 			continue
 		}
 		defs[p] = d
@@ -354,6 +360,14 @@ func decodeDefinition(p string, raw []byte, provider string, checks map[string]s
 	}
 	if model != "component-definition" {
 		return nil, fmt.Errorf("%s: the document is a %s, not a component definition", p, model)
+	}
+	// The export converts the component definitions of a baseline with
+	// C2P. Apply the export's own check here (OSCAL version and a lossless
+	// decode, with the JSON pointer of a refused member), so content that
+	// the export would refuse does not validate. Catalogs and profiles do
+	// not go through C2P and do not get this check.
+	if _, err := assessment.DecodeComponentDefinition(raw); err != nil {
+		return nil, fmt.Errorf("%s: %w", p, err)
 	}
 	// Decode the typed view from the already checked body.
 	enc, err := json.Marshal(body)
