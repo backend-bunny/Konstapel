@@ -410,6 +410,8 @@ The loader of `bash-completion` also finds the name `konstapel.bash`. For the ac
 
 The package contains the bundle authoring commands in `konstapel` and not in `kubectl-konstapel`. It does not contain the external authoring tools. The `nix` workflow runs `scripts/native-smoke.sh authoring` on the built package (refer to [Authoring workflow in the smoke check](#authoring-workflow-in-the-smoke-check)).
 
+The `nix` workflow runs only on x86_64 Linux. `flake.nix` declares outputs for aarch64-linux, x86_64-darwin and aarch64-darwin, but no CI job builds or tests them. The `nix/oscal-cli` flake has no x86_64-darwin output. Thus the Nix package is verified only on x86_64 Linux. The [native smoke checks](#native-smoke-checks) test the native archives and not the Nix package.
+
 To build the package, run `nix build github:backend-bunny/Konstapel`. The flake also gives the overlay `overlays.default`, which adds `konstapel` to `pkgs`.
 
 The `vendorHash` value in `flake.nix` must agree with `go.sum`. The `nix` workflow builds the package and checks the hash. A stale hash gives a warning with the new hash, but it does not fail the workflow. After `main` receives a change to `go.mod` or `go.sum`, the `nix-vendor-hash` workflow opens the PR `chore/nix-vendor-hash` with the new hash. To write the new hash in your own PR, run `sh scripts/nix/vendor-hash.sh --write`.
