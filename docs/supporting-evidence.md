@@ -962,7 +962,9 @@ reports such a context as `ContextInvalid` instead.
 
 A team's namespace package never carries a document copy, the context file,
 or a protected role. The descriptor verifier rejects them, and the exporter
-refuses them. Its coverage report lists the binding's entries that are
+refuses them.
+
+Its coverage report lists the binding's entries that are
 attributed to the baseline of the report. Each entry is `restricted`. It
 shows the opaque record UID, the associated controls, the declared
 validity and the content, association and withdrawal states. There is no
