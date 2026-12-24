@@ -256,6 +256,10 @@ type ReadFunc func(path string) ([]byte, error)
 // same order, and each control has exactly one source identity (no two
 // source catalogs with different bytes define it). It returns the index of
 // the resolved catalog for the mapping validation.
+//
+// The decoding and indexing of each document is cached by its SHA-256
+// (verifiedDocuments); the cache hashes the bytes again before each
+// lookup. Every other check of this record runs on each call.
 func (r *Record) Check(catalog []byte, read ReadFunc) (*catalogIndex, error) {
 	if err := r.Validate(); err != nil {
 		return nil, err
@@ -264,7 +268,7 @@ func (r *Record) Check(catalog []byte, read ReadFunc) (*catalogIndex, error) {
 		return nil, fmt.Errorf("baseline %s: the resolved catalog (%d bytes, sha256 %s) is not the catalog of its resolution record (%d bytes, sha256 %s)",
 			r.Baseline, len(catalog), digest(catalog), r.Catalog.Size, r.Catalog.SHA256)
 	}
-	resolved, err := parseCatalog(catalog)
+	resolved, err := verifiedCatalog(catalog, r.Catalog.SHA256)
 	if err != nil {
 		return nil, fmt.Errorf("baseline %s: resolved catalog: %w", r.Baseline, err)
 	}
@@ -284,17 +288,20 @@ func (r *Record) Check(catalog []byte, read ReadFunc) (*catalogIndex, error) {
 			return nil, fmt.Errorf("baseline %s: source %s (%d bytes, sha256 %s) does not match its resolution record (%d bytes, sha256 %s)",
 				r.Baseline, s.Path, len(raw), digest(raw), s.Size, s.SHA256)
 		}
-		model, body, err := oscalModel(raw)
-		if err != nil {
+		doc, err := verifiedDocument(raw, s.SHA256)
+		var ie *indexError
+		switch {
+		case errors.As(err, &ie) && s.Model != "catalog":
+			// A catalog that does not index: report the model first.
+			return nil, fmt.Errorf("baseline %s: source %s is a catalog, not a %s", r.Baseline, s.Path, s.Model)
+		case errors.As(err, &ie):
+			return nil, fmt.Errorf("baseline %s: source catalog %s: %w", r.Baseline, s.Path, ie.err)
+		case err != nil:
 			return nil, fmt.Errorf("baseline %s: source %s: %w", r.Baseline, s.Path, err)
-		}
-		if model != s.Model {
-			return nil, fmt.Errorf("baseline %s: source %s is a %s, not a %s", r.Baseline, s.Path, model, s.Model)
-		}
-		if model == "catalog" {
-			if sources[s.Path], err = indexCatalog(body); err != nil {
-				return nil, fmt.Errorf("baseline %s: source catalog %s: %w", r.Baseline, s.Path, err)
-			}
+		case doc.model != s.Model:
+			return nil, fmt.Errorf("baseline %s: source %s is a %s, not a %s", r.Baseline, s.Path, doc.model, s.Model)
+		case doc.model == "catalog":
+			sources[s.Path] = doc.catalog
 		}
 	}
 	controls, err := attribute(r.Baseline, resolved, r.Sources, sources)
