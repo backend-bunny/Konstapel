@@ -53,6 +53,10 @@ type V2Options struct {
 	// identical control IDs and different bytes, each in its own baseline.
 	// The CCM baseline then maps V2TeamPolicy to its own lab-1.
 	SharedIDs bool
+	// ClosureOSCALVersion, when set, is the OSCAL version of the source
+	// catalogs, the profiles and the resolved catalogs (not of the
+	// component definition), for example 1.2.3 as in the NIST documents.
+	ClosureOSCALVersion string
 }
 
 // V2SharedControl is the control that both catalogs define with
@@ -85,6 +89,16 @@ spec:
     - expression: "has(object.metadata.labels) && '` + label + `' in object.metadata.labels"
       message: "The workload has no ` + label + ` label."
 `
+}
+
+// withOSCALVersion returns the document raw (written by mustJSON) with the
+// OSCAL version v.
+func withOSCALVersion(raw []byte, v string) []byte {
+	out := bytes.Replace(raw, []byte(`"oscal-version": "1.1.3"`), []byte(`"oscal-version": "`+v+`"`), 1)
+	if bytes.Equal(out, raw) {
+		panic("no OSCAL version to replace")
+	}
+	return out
 }
 
 func mustJSON(v any) []byte {
@@ -226,8 +240,18 @@ func V2(o V2Options) (*bundle.Archive, error) {
 		"content/oscal/ccm/profile.json":          v2Profile("6b0c7c55-6c62-4f62-9d53-000000000013", "catalog.json"),
 		"content/oscal/component-definition.json": v2ComponentDefinition(ccmIDs[0]),
 	}
+	closure := []string{"content/oscal/custom/catalog.json", "content/oscal/custom/profile.json", "content/oscal/ccm/catalog.json", "content/oscal/ccm/profile.json"}
+	if o.ClosureOSCALVersion != "" {
+		for _, p := range closure {
+			files[p] = withOSCALVersion(files[p], o.ClosureOSCALVersion)
+		}
+	}
 	customResolved := v2Resolved("6b0c7c55-6c62-4f62-9d53-000000000020", "oscal/custom/profile.json", "lab-1", "lab-2")
 	ccmResolved := v2Resolved("6b0c7c55-6c62-4f62-9d53-000000000021", "oscal/ccm/profile.json", ccmIDs...)
+	if o.ClosureOSCALVersion != "" {
+		customResolved = withOSCALVersion(customResolved, o.ClosureOSCALVersion)
+		ccmResolved = withOSCALVersion(ccmResolved, o.ClosureOSCALVersion)
+	}
 	files["content/baselines/custom/resolved-catalog.json"] = customResolved
 	files["content/baselines/ccm/resolved-catalog.json"] = ccmResolved
 	files["content/baselines/custom/resolution.json"] = v2Record(V2Custom, "oscal/custom/profile.json", "oscal/custom/catalog.json", files, customResolved, "6b0c7c55-6c62-4f62-9d53-000000000020", "lab-1", "lab-2")
@@ -268,7 +292,11 @@ func V2(o V2Options) (*bundle.Archive, error) {
 	}
 	for p, role := range roles {
 		if role == bundle.RoleCatalog || role == bundle.RoleProfile || role == bundle.RoleComponentDefinition || role == bundle.RoleResolvedCatalog {
-			d.OSCAL = append(d.OSCAL, bundle.OSCALDocument{Path: p, Version: "1.1.3"})
+			v := "1.1.3"
+			if o.ClosureOSCALVersion != "" && role != bundle.RoleComponentDefinition {
+				v = o.ClosureOSCALVersion
+			}
+			d.OSCAL = append(d.OSCAL, bundle.OSCALDocument{Path: p, Version: v})
 		}
 	}
 	sort.Slice(d.OSCAL, func(i, j int) bool { return d.OSCAL[i].Path < d.OSCAL[j].Path })

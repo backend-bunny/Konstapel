@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -385,12 +387,39 @@ func (b *baseline) importsCatalog(profile Object, href string) error {
 
 func asList(v any) []any { l, _ := v.([]any); return l }
 
+// C2PError is the refusal of DecodeComponentDefinition: the component
+// definition states another OSCAL version, or the C2P model does not keep
+// one of its members. Pointer is the JSON pointer (RFC 6901) of that member
+// or of metadata/oscal-version. The mapping validation of format v2
+// content (internal/bundle/baselinecheck) and the export use this one
+// check, so they refuse the same documents with the same pointer.
+type C2PError struct {
+	// Pointer is the JSON pointer of the refused member.
+	Pointer string
+	msg     string
+}
+
+func (e *C2PError) Error() string { return e.msg }
+
+// versionPointer is the JSON pointer of the OSCAL version of a component
+// definition.
+const versionPointer = "/component-definition/metadata/oscal-version"
+
 // DecodeComponentDefinition decodes an OSCAL component definition through
 // the C2P model (go-oscal oscal-1-1-3). It refuses a document that does
 // not state OSCAL C2POSCALVersion and a document that the model cannot
 // hold without loss: each member and array element must survive a round
 // trip, so the conversion never drops a field silently. (Time stamps may
-// change their representation, not their instant.)
+// change their representation, not their instant.) A refusal is a
+// *C2PError with the JSON pointer of the member; when several members are
+// lost, it names the first in member-name and array order, so the pointer
+// does not depend on map order.
+//
+// It is the only check of this rule. The export applies it to the
+// component definitions it converts, and the mapping validation of format
+// v2 content applies it to the component definitions of each baseline
+// (bundle validate, bundle build and the runtime reader). Catalogs and
+// profiles do not go through C2P and have their own rules.
 func DecodeComponentDefinition(raw []byte) (*oscal.ComponentDefinition, error) {
 	var original map[string]any
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -399,11 +428,11 @@ func DecodeComponentDefinition(raw []byte) (*oscal.ComponentDefinition, error) {
 		return nil, err
 	}
 	body := Map(original["component-definition"])
-	if len(original) != 1 || body == nil {
+	if body == nil {
 		return nil, errors.New("not an OSCAL component definition")
 	}
 	if v := Str(At(body, "metadata", "oscal-version")); v != C2POSCALVersion {
-		return nil, fmt.Errorf("the component definition states OSCAL %q: the C2P conversion reads only OSCAL %s component definitions", v, C2POSCALVersion)
+		return nil, &C2PError{Pointer: versionPointer, msg: fmt.Sprintf("the component definition states OSCAL %q at %s: the C2P conversion reads only OSCAL %s component definitions", v, versionPointer, C2POSCALVersion)}
 	}
 	var env struct {
 		Definition oscal.ComponentDefinition `json:"component-definition"`
@@ -421,14 +450,21 @@ func DecodeComponentDefinition(raw []byte) (*oscal.ComponentDefinition, error) {
 	if err := dec.Decode(&round); err != nil {
 		return nil, err
 	}
+	// A top-level member other than component-definition (for example
+	// $schema) is not in the model either: lossAt reports it.
 	if p := lossAt(original, round, ""); p != "" {
-		return nil, fmt.Errorf("the C2P OSCAL %s model does not keep %s: Konstapel does not drop fields silently", C2POSCALVersion, p)
+		return nil, &C2PError{Pointer: p, msg: fmt.Sprintf("the C2P OSCAL %s model does not keep %s: Konstapel does not drop fields silently", C2POSCALVersion, p)}
 	}
 	return &env.Definition, nil
 }
 
-// lossAt returns the JSON path of the first value of a that b does not
-// keep, or "".
+// pointerToken escapes a member name for a JSON pointer (RFC 6901).
+func pointerToken(k string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(k, "~", "~0"), "/", "~1")
+}
+
+// lossAt returns the JSON pointer of the first value of a that b does not
+// keep, or "". It visits object members in name order.
 func lossAt(a, b any, at string) string {
 	switch x := a.(type) {
 	case map[string]any:
@@ -436,18 +472,18 @@ func lossAt(a, b any, at string) string {
 		if !ok {
 			return at
 		}
-		for k, v := range x {
+		for _, k := range slices.Sorted(maps.Keys(x)) {
 			w, ok := y[k]
 			if !ok {
-				return at + "/" + k
+				return at + "/" + pointerToken(k)
 			}
-			if p := lossAt(v, w, at+"/"+k); p != "" {
+			if p := lossAt(x[k], w, at+"/"+pointerToken(k)); p != "" {
 				return p
 			}
 		}
-		for k := range y {
+		for _, k := range slices.Sorted(maps.Keys(y)) {
 			if _, ok := x[k]; !ok {
-				return at + "/" + k
+				return at + "/" + pointerToken(k)
 			}
 		}
 		return ""

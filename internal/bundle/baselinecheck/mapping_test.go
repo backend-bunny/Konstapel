@@ -350,6 +350,10 @@ func TestValidateMappingsRefusals(t *testing.T) {
 	}
 }
 
+// cdHead starts a component definition that passes the C2P check: a
+// test document lists its components after it and closes two objects.
+const cdHead = `{"component-definition":{"uuid":"00000000-0000-4000-8000-000000000009","metadata":{"title":"t","last-modified":"2026-01-01T00:00:00Z","version":"1","oscal-version":"1.1.3"},`
+
 func TestComponentDefinitionRuleSets(t *testing.T) {
 	cases := map[string]struct{ props, want string }{
 		"rule without remarks":   {`[{"name":"Rule_Id","value":"require-labels"}]`, `has no remarks`},
@@ -360,20 +364,20 @@ func TestComponentDefinitionRuleSets(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			comps := `{"type":"software","title":"a","props":` + c.props + `}`
+			comps := `{"uuid":"00000000-0000-4000-8000-00000000000a","type":"software","title":"a","description":"d","props":` + c.props + `}`
 			if name == "rule in two components" {
-				comps += `,{"type":"software","title":"b","props":` + c.props + `}`
+				comps += `,{"uuid":"00000000-0000-4000-8000-00000000000b","type":"software","title":"b","description":"d","props":` + c.props + `}`
 			}
-			raw := `{"component-definition":{"components":[` + comps + `,{"type":"validation","title":"konstapel-kyverno","props":[{"name":"Rule_Id","value":"require-labels","remarks":"s"},{"name":"Check_Id","value":"require-labels","remarks":"s"}]}]}}`
+			raw := cdHead + `"components":[` + comps + `,{"uuid":"00000000-0000-4000-8000-00000000000c","type":"validation","title":"konstapel-kyverno","description":"d","props":[{"name":"Rule_Id","value":"require-labels","remarks":"s"},{"name":"Check_Id","value":"require-labels","remarks":"s"}]}]}}`
 			_, err := decodeDefinition("cd.json", []byte(raw), provider, checks)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("got %v, want %q", err, c.want)
 			}
 		})
 	}
-	raw := `{"component-definition":{"components":[{"type":"software","title":"a","props":[{"name":"Rule_Id","value":"require-labels","remarks":"s"},{"name":"Rule_Description","value":"x","remarks":"s"}]},` +
-		`{"type":"validation","title":"konstapel-kyverno","props":[{"name":"Rule_Id","value":"require-labels","remarks":"s"},{"name":"Check_Id","value":"other","remarks":"s"},{"name":"Rule_Id","value":"x","remarks":"t"},{"name":"Check_Id","value":"x","remarks":"t"}]},` +
-		`{"type":"service","title":"svc","props":[{"name":"Rule_Id","value":"y","remarks":"u"}]}]}}`
+	raw := cdHead + `"components":[{"uuid":"00000000-0000-4000-8000-00000000000a","type":"software","title":"a","description":"d","props":[{"name":"Rule_Id","value":"require-labels","remarks":"s"},{"name":"Rule_Description","value":"x","remarks":"s"}]},` +
+		`{"uuid":"00000000-0000-4000-8000-00000000000c","type":"validation","title":"konstapel-kyverno","description":"d","props":[{"name":"Rule_Id","value":"require-labels","remarks":"s"},{"name":"Check_Id","value":"other","remarks":"s"},{"name":"Rule_Id","value":"x","remarks":"t"},{"name":"Check_Id","value":"x","remarks":"t"}]},` +
+		`{"uuid":"00000000-0000-4000-8000-00000000000d","type":"service","title":"svc","description":"d","props":[{"name":"Rule_Id","value":"y","remarks":"u"}]}]}}`
 	_, err := decodeDefinition("cd.json", []byte(raw), provider, checks)
 	for _, want := range []string{`rule require-labels has Check_Id "other", but the bundle declares checkID "require-labels"`, `names rule x, which no software component declares`, `a "service" component cannot declare or map rules`} {
 		if err == nil || !strings.Contains(err.Error(), want) {

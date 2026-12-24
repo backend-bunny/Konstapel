@@ -149,16 +149,20 @@ func namedInput(root string, set ContentSet, rules []string) (*actions.InputCont
 			return nil, nil, err
 		}
 		path := filepath.Join(root, filepath.FromSlash(rel))
-		if err := Schema(path, schema); err != nil {
-			return nil, nil, fmt.Errorf("schema %s: %w", rel, err)
-		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return nil, nil, err
 		}
+		// The C2P check first: the mapping validation of format v2
+		// content applies the same check, so a document that it refuses
+		// is refused here with the same JSON pointer. The schema check
+		// follows.
 		def, err := DecodeComponentDefinition(raw)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", rel, err)
+		}
+		if err := Schema(path, schema); err != nil {
+			return nil, nil, fmt.Errorf("schema %s: %w", rel, err)
 		}
 		scoped, err := scopeNamed(*def, rel, n, byDef[rel])
 		if err != nil {

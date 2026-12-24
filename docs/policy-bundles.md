@@ -911,6 +911,9 @@ not run Kyverno. It refuses the project for these conditions:
   mapping that the resolved catalog does not support (refer to
   [Named baselines](#named-baselines)). Install the resolver (refer to
   [Install the resolver](#install-the-resolver)).
+- A component definition that the C2P conversion of the export cannot read
+  without loss (refer to
+  [OSCAL versions and the C2P conversion](#oscal-versions-and-the-c2p-conversion)).
 
 The command also shows the state of `test-result.json`. This state does
 not change the exit status.
@@ -1236,6 +1239,9 @@ The command refuses the build for these conditions:
 - A baseline profile that the pinned resolver cannot resolve offline, or a
   mapping that the resolved catalog does not support (refer to
   [Named baselines](#named-baselines)).
+- A component definition that the C2P conversion of the export cannot read
+  without loss (refer to
+  [OSCAL versions and the C2P conversion](#oscal-versions-and-the-c2p-conversion)).
 
 The command needs the pinned OSCAL resolver (refer to
 [Install the resolver](#install-the-resolver)). It does not need the
@@ -2872,6 +2878,9 @@ The validation fails in these conditions:
 - A check of the bundle has no mapping in any baseline.
 - The `source` is not a relative path in the project or an https URL, or it
   has a query or a fragment.
+- A component definition does not state OSCAL `1.1.3`, or the C2P model does
+  not keep one of its members. Refer to
+  [OSCAL versions and the C2P conversion](#oscal-versions-and-the-c2p-conversion).
 
 The mapping placeholder of `konstapel bundle init` names a control that does
 not exist. Thus the validation also fails for it.
@@ -2899,6 +2908,10 @@ resolved catalog. They do not set policy parameters. Refer to
 > The export of the vendored content also uses these rules (task 6.1). No
 > release contains the export of format v2 content.
 
+> **Validation.** Implemented: the mapping validation of format v2 content in
+> `internal/bundle/baselinecheck` applies the C2P check of component
+> definitions (owner decision of 2026-12-24).
+
 Konstapel converts mappings to an assessment plan and assessment results
 with C2P. The conversion has no built-in framework, catalog or identifier
 convention. It uses only the content set of the assessed content:
@@ -2925,13 +2938,31 @@ Konstapel supports these OSCAL versions:
 | Plan, results and system context | `1.1.3` | Konstapel writes these documents. |
 
 Konstapel does not drop an OSCAL field silently. It refuses the document
-instead. These rules apply:
+instead. This error shows a member that the C2P model does not keep:
+
+```text
+oscal/component-definition.json: the C2P OSCAL 1.1.3 model does not keep /component-definition/metadata/x-review: Konstapel does not drop fields silently
+```
+
+These rules apply:
 
 - A component definition must state OSCAL `1.1.3`. C2P decodes it with the
   OSCAL 1.1.3 model. Each member and each array element must stay after the
   decode. Otherwise the validation stops with an error that gives the JSON
   path of the member. A time stamp can change its format, but not its
   time.
+- For format v2 content, one function does this check. The mapping
+  validation of each baseline runs it on the component definitions of that
+  baseline. Thus `konstapel bundle validate`, `konstapel bundle build` and
+  the runtime reader of the bundle refuse the document. No flag stops the
+  check. The export runs the same check again before the schema check. The
+  two errors give the same JSON path.
+- If the C2P model does not keep more than one member, the error gives the
+  first member. The order is the order of the member names and of the array
+  elements. Konstapel does not remove a member to make a document valid.
+- This rule applies only to component definitions. C2P does not read
+  catalogs and profiles. Thus a catalog or a profile of OSCAL `1.2.3` stays
+  valid.
 - Konstapel puts each source document into the package with its bytes. The
   plan and the results contain only the data that the conversion makes, and
   they link to the source documents.
@@ -2997,7 +3028,8 @@ apply:
 - Two parts of a package use the same baseline when their baseline names,
   resolved catalog bytes and source profile bytes are equal.
 - The export checks the component definitions of format v2 content against
-  the OSCAL schemas of the controller.
+  the OSCAL schemas of the controller. The validation of format v2 content
+  does not do this schema check.
 
 The framework name selects control implementations only. It does not select
 a provider or a plugin. The provider comes from the provider contract of the

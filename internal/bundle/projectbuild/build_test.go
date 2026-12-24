@@ -22,6 +22,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/cache"
@@ -136,6 +137,29 @@ func resolveMapping(t *testing.T, dir, control string) {
 			}
 		}
 	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// editDefinition edits the component-definition object of the project's
+// component definition.
+func editDefinition(t *testing.T, dir string, edit func(cd map[string]any)) {
+	t.Helper()
+	p := filepath.Join(dir, "oscal", "component-definition.json")
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	edit(doc["component-definition"].(map[string]any))
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -670,6 +694,14 @@ func TestBuildGate(t *testing.T) {
 			write(t, filepath.Join(project, filepath.FromSlash(importlock.LocalPath(u))), doc)
 		}, nil, "no profile imports https://oscal.example.com/unused.json"},
 		{"invalid mapping", func() { resolveMapping(t, project, "no-such-control") }, nil, "no-such-control"},
+		// The C2P check of the export (owner decision 2026-12-24): the
+		// build has no flag that skips it.
+		{"component definition of another OSCAL version", func() {
+			editDefinition(t, project, func(cd map[string]any) { cd["metadata"].(map[string]any)["oscal-version"] = "1.2.3" })
+		}, nil, "oscal/component-definition.json: the component definition states OSCAL \"1.2.3\" at /component-definition/metadata/oscal-version"},
+		{"member that the C2P model does not keep", func() {
+			editDefinition(t, project, func(cd map[string]any) { cd["metadata"].(map[string]any)["x-review"] = "kept?" })
+		}, nil, "oscal/component-definition.json: the C2P OSCAL 1.1.3 model does not keep /component-definition/metadata/x-review"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := gitIn(t, repo, "rev-parse", "HEAD")
@@ -685,6 +717,10 @@ func TestBuildGate(t *testing.T) {
 			_, err := build(t, project)
 			if err == nil || (tc.is != nil && !errors.Is(err, tc.is)) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err %v, want %v %q", err, tc.is, tc.want)
+			}
+			var c2p *assessment.C2PError
+			if strings.Contains(tc.want, "/component-definition/") && (!errors.As(err, &c2p) || !strings.Contains(tc.want, c2p.Pointer)) {
+				t.Fatalf("err %v is not the C2P check's error", err)
 			}
 		})
 	}
