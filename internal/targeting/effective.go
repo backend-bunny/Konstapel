@@ -25,8 +25,10 @@ import (
 // EffectiveParameters returns the canonical effective parameters of one
 // profile policy for a policy with GenericParameters. An absent parameters
 // object means no supplied values ({}), so the schema defaults apply and a
-// required property without a default fails. Errors name the policy and the
-// path of each problem.
+// required property without a default fails. Effective parameters whose
+// rendered expression is too long for Kyverno fail with
+// parameters.ExpressionTooLargeError. Errors name the policy and the path of
+// each problem, never a value of a too-long expression.
 func EffectiveParameters(bp BundlePolicy, pol v1alpha1.ProfilePolicy) (json.RawMessage, error) {
 	schema, err := compilePolicySchema(bp)
 	if err != nil {
@@ -56,8 +58,18 @@ func effectiveWith(schema *parameters.Schema, pol v1alpha1.ProfilePolicy) (json.
 	if pol.Parameters != nil && len(pol.Parameters.Raw) > 0 {
 		raw = pol.Parameters.Raw
 	}
-	_, canonical, err := schema.EffectiveJSON(raw)
+	effective, canonical, err := schema.EffectiveJSON(raw)
 	if err != nil {
+		return nil, fmt.Errorf("policy %q parameters: %w", pol.Name, err)
+	}
+	// The effective parameters must also render: the shared renderer
+	// measures the final expression of variables.params against the limit
+	// of Kyverno, so a profile, a binding, the preview and the authoring
+	// tools refuse the same values with the same error as Render.
+	if err := parameters.CheckExpression(effective); err != nil {
+		if located := parameters.AtPolicy(err, pol.Name); located != nil {
+			return nil, located
+		}
 		return nil, fmt.Errorf("policy %q parameters: %w", pol.Name, err)
 	}
 	return canonical, nil

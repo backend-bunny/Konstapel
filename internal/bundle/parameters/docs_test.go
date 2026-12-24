@@ -72,7 +72,7 @@ func TestDocumentedContract(t *testing.T) {
 		"| Pattern | 512 bytes and 1024 compiled RE2 instructions |",
 		"| JSON nesting of a schema document | 32 levels |",
 		"| Problems in one error | 16 |",
-		"| CEL literal of the parameters | 100000 characters |",
+		"| Rendered expression of `params` | 100000 characters (CEL parser of Kyverno) |",
 	} {
 		if !strings.Contains(sec, row) {
 			t.Errorf("limits table lacks %q", row)
@@ -81,7 +81,7 @@ func TestDocumentedContract(t *testing.T) {
 	if MaxSchemaBytes != 65536 || MaxParameterBytes != 65536 || MaxDepth != 8 || MaxProperties != 128 ||
 		MaxItems != 256 || MaxStringBytes != 4096 || MaxSchemaNodes != 4096 || MaxPatternBytes != 512 ||
 		MaxPatternInstructions != 1024 || maxSchemaDocumentDepth != 32 || MaxIssues != 16 || MaxDefinitionName != 64 ||
-		MaxLiteralBytes != 100000 {
+		MaxExpressionSize != 100000 {
 		t.Fatal("a limit changed: update the documentation and the contract version")
 	}
 
@@ -119,7 +119,7 @@ func TestDocumentedContract(t *testing.T) {
 		tooLargeErr(t),
 		renderErr(t, `{"apiVersion":"policies.kyverno.io/v1","kind":"ValidatingPolicy","spec":{"variables":[{"name":"labels","expression":"{}"}]}}`, true),
 		renderErr(t, `{"apiVersion":"policies.kyverno.io/v1","kind":"ValidatingPolicy","spec":{"variables":[{"name":"params","expression":"{}"}]}}`, false),
-		literalTooLarge.Error(),
+		expressionErr(t),
 	}
 	var documented []string
 	for _, b := range fenced(sec, "text") {
@@ -152,6 +152,27 @@ func tooLargeErr(t *testing.T) string {
 		t.Fatal("the effective parameters are not too large")
 	}
 	return err.Error()
+}
+
+// expressionErr is the error of the documented example: 256 strings of
+// 120 "é" are valid parameters, but their expression is too long. It is the
+// text of every caller (parameters.AtPolicy).
+func expressionErr(t *testing.T) string {
+	t.Helper()
+	s := mustCompile(t, obj(`"v":{"type":"array","maxItems":256,"items":{"type":"string"}}`))
+	items := make([]string, 256)
+	for i := range items {
+		items[i] = `"` + strings.Repeat("é", 120) + `"`
+	}
+	eff, _, err := s.EffectiveJSON([]byte(`{"v":[` + strings.Join(items, ",") + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	located := AtPolicy(CheckExpression(eff), "require-labels")
+	if located == nil {
+		t.Fatal("the expression is not too long")
+	}
+	return located.Error()
 }
 
 // TestDocumentedDefaults keeps the default examples of the bundle guide equal

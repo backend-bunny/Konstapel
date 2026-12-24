@@ -2028,11 +2028,48 @@ The first example in [Defaults](#defaults) gives this literal:
 {"labels": dyn([{"allowedValues": dyn(["web"]), "key": dyn("app")}]), "settings": dyn({"allowedTeams": dyn(["platform"]), "enforce": dyn(true), "minimumReplicas": dyn(2)})}
 ```
 
-The CEL parser of Kyverno accepts at most 100000 characters in one
-expression. Konstapel refuses parameters with a longer literal. Escapes and
-`dyn` make the literal longer than the canonical JSON. Thus effective
-parameters near the limit of 65536 bytes can fail. For example, an array of
-256 strings with 120 `é` characters each fails.
+The effective parameters must satisfy two limits:
+
+- The canonical JSON of the effective parameters is at most 65536 bytes.
+- The rendered expression of `params` is at most 100000 characters.
+
+Kyverno compiles each `spec.variables` expression separately. The CEL parser
+of Kyverno 1.19.2 refuses an expression with more than 100000 characters
+(Unicode code points). The literal is the full expression of `params`.
+Konstapel counts all of the literal, with each escape and each `dyn(...)`.
+The literal contains only ASCII, thus one character is one byte.
+
+Escapes and `dyn` make the literal longer than the canonical JSON. A
+character that is not printable ASCII becomes 6 or 10 characters. A `"` or
+a `\` becomes 2 characters. Each object member adds `dyn(` and `)`. Thus
+parameters in the 65536-byte limit can fail the 100000-character limit.
+
+For example, look at a member `v` with an array of 256 strings. Each string
+has 120 `é` characters. The canonical JSON has 62215 bytes, but the literal
+has 185356 characters. Thus the parameters fail. Parameters with more than
+65536 bytes fail also when their literal is short.
+
+Konstapel uses the same renderer for this check in all tools.
+`konstapel bundle validate`, `konstapel bundle test`, `konstapel bundle
+build`, `konstapel bundle profile`, the policy-change preview and the
+controller refuse the same parameters with the same error. The controller
+sets the `Resolved` condition of the ComplianceProfile and of the
+ComplianceBinding to `False` with the reason `InvalidConfiguration`. It
+keeps the policy that it applied before for this check. The preview shows
+the error in a diagnostic of the proposed configuration. Konstapel does not
+truncate a parameter value, and it does not render a part of the
+parameters.
+
+The error gives the policy, the variable `params`, the number of characters
+of the rendered expression and the limit. It does not show a parameter
+value. If you get this error, supply fewer items or shorter strings. Use
+fewer characters that are not printable ASCII.
+
+A successful build examines only the parameter configurations of its test
+fixtures. It does not show that all configurations that the schema accepts
+in the future will render. Konstapel examines the parameters of each
+profile again when it generates the profile, in the preview and in the
+controller.
 
 The rendering errors that follow are examples. Each example shows the error
 first and then the correction.
@@ -2050,10 +2087,11 @@ reserved variable: spec.variables[0] is named "params", which is reserved for pa
 Give the variable a different name, or declare a parameter schema.
 
 ```text
-CEL literal too large: the CEL literal of the parameters is more than 100000 characters, the limit of the pinned Kyverno CEL parser for one expression; supply smaller parameters
+policy "require-labels": CEL expression too large: the rendered expression of the spec.variables entry "params" has 185356 characters, more than the limit of 100000 characters of the Kyverno CEL parser; Konstapel does not truncate parameters: supply smaller parameters
 ```
 
-Supply fewer items or shorter strings.
+Supply fewer items or shorter strings. The example error is for the
+example above.
 
 ### Limits
 
@@ -2069,7 +2107,7 @@ Supply fewer items or shorter strings.
 | Pattern | 512 bytes and 1024 compiled RE2 instructions |
 | JSON nesting of a schema document | 32 levels |
 | Problems in one error | 16 |
-| CEL literal of the parameters | 100000 characters |
+| Rendered expression of `params` | 100000 characters (CEL parser of Kyverno) |
 
 A schema can make a limit smaller with `maxItems`, `maxLength`, `minimum` or
 `maximum`. A schema cannot make a limit larger. The 65536-byte limit also

@@ -340,7 +340,7 @@ func TestRenderGenericParametersErrors(t *testing.T) {
 			s := paramsSource(t)
 			s.ParameterSchema = []byte(`{"type":"object","additionalProperties":false,"properties":{"v":{"type":"array","items":{"type":"string"}}}}`)
 			return s
-		}(), "more than 100000 characters", false},
+		}(), "more than the limit of 100000 characters", false},
 		"cluster scope": {good, edited(func(m map[string]any) {
 			m["spec"].(map[string]any)["matchConstraints"] = map[string]any{"resourceRules": []any{map[string]any{"apiGroups": []any{""}, "resources": []any{"namespaces"}}}}
 		}), "only namespaced workload policies", false},
@@ -350,7 +350,7 @@ func TestRenderGenericParametersErrors(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want an error containing %q", err, tc.want)
 			}
-			if !strings.HasPrefix(err.Error(), "policy "+tc.c.Policy+": ") {
+			if !strings.HasPrefix(err.Error(), "policy "+tc.c.Policy+": ") && !strings.HasPrefix(err.Error(), `policy "`+tc.c.Policy+`": `) {
 				t.Errorf("error does not name the policy: %v", err)
 			}
 			if errors.Is(err, parameters.ErrReservedVariable) != tc.reserved {

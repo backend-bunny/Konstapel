@@ -93,7 +93,9 @@ func PolicyHash(policy string) string { return hexSum([]byte(policy))[:40] }
 // contribution with parameters for content without the contract, or with
 // parameters that are not the canonical effective ones, is an error. A
 // source that sets an owned or removed annotation (CheckSourceAnnotations)
-// is an error.
+// is an error. Effective parameters whose rendered expression is longer than
+// Kyverno accepts are a parameters.ExpressionTooLargeError with the policy
+// name, the same error as EffectiveParameters.
 func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error) {
 	if s, err := PolicyScopeOf(src.Manifest, StandardWorkloadScopes); err != nil {
 		return nil, err
@@ -117,6 +119,11 @@ func Render(c Contribution, src PolicySource) (*unstructured.Unstructured, error
 	recordParameters := false
 	if src.ParameterContract != "" {
 		if err := renderGenericParameters(c, src, obj.Object); err != nil {
+			if located := parameters.AtPolicy(err, c.Policy); located != nil {
+				// The same text as the resolver, the profile status and
+				// the authoring tools (EffectiveParameters).
+				return nil, located
+			}
 			return nil, fmt.Errorf("policy %s: %w", c.Policy, err)
 		}
 		recordParameters = len(src.ParameterSchema) > 0
