@@ -282,11 +282,15 @@ func TestNamedBaselineNamespaceProjection(t *testing.T) {
 	custom := fileDigest(files[pathOf(v2Resolved, bundletest.V2Custom)])
 	ccm := fileDigest(files[pathOf(v2Resolved, bundletest.V2CCM)])
 	ccmSource := fileDigest(files["content/oscal/ccm/catalog.json"])
+	staleCustom := "sha256:" + strings.Repeat("d", 64)
 	ctx := namedContext(
 		supportingEntry("doc-own", "bind-a", custom, "lab-1"),
 		supportingEntry("doc-other-baseline", "bind-a", ccm, "ccm-1"),
 		supportingEntry("doc-not-selected", "bind-a", custom, "lab-9"),
 		supportingEntry("doc-other-binding", "bind-b", custom, "lab-2"),
+		// The same baseline name and control ID under the catalog digest of
+		// an earlier revision of the baseline.
+		supportingEntry("doc-stale-catalog", "bind-a", staleCustom, "lab-1"),
 	)
 	in := Input{AsOf: evClosed, Content: c, Selection: named(c, bundletest.V2Custom, bundletest.V2TeamPolicy), Options: opts(t), Supporting: ctx}
 
@@ -298,7 +302,7 @@ func TestNamedBaselineNamespaceProjection(t *testing.T) {
 		got[e.Source] = e.Attribution
 	}
 	if !mapsEqual(got, map[string]string{"doc-own": SupportingAttributed, "doc-other-baseline": SupportingOtherCatalog,
-		"doc-not-selected": SupportingNotInBaseline, "doc-other-binding": SupportingOtherBinding}) {
+		"doc-not-selected": SupportingNotInBaseline, "doc-other-binding": SupportingOtherBinding, "doc-stale-catalog": SupportingOtherCatalog}) {
 		t.Fatalf("platform attributions %v", got)
 	}
 
@@ -318,7 +322,8 @@ func TestNamedBaselineNamespaceProjection(t *testing.T) {
 	}
 	for _, out := range [][]byte{f.JSON, f.Text} {
 		for _, secret := range []string{ccm, strings.TrimPrefix(ccm, "sha256:"), ccmSource, "ccm-1", "lab-9", "bind-b",
-			"doc-other-baseline", "doc-not-selected", "doc-other-binding", "Private title", "Private issuer"} {
+			"doc-other-baseline", "doc-not-selected", "doc-other-binding", "doc-stale-catalog", staleCustom, strings.Repeat("d", 64),
+			"Private title", "Private issuer"} {
 			if bytes.Contains(out, []byte(secret)) {
 				t.Fatalf("the namespace report discloses %q", secret)
 			}
@@ -332,6 +337,13 @@ func TestNamedBaselineNamespaceProjection(t *testing.T) {
 	ur := Build(unknown)
 	if len(ur.SupportingEvidence.Entries) != 0 || !hasCode(ur.Limitations, CodeSupportingWithheld) {
 		t.Fatalf("unresolved namespace entries %+v", ur.SupportingEvidence.Entries)
+	}
+	// Reader compatibility: both renderings read back as v2, as written.
+	for _, r := range []*Report{nr, ur} {
+		if r.SchemaVersion != SchemaVersionV2 {
+			t.Fatalf("schema %s", r.SchemaVersion)
+		}
+		readable(t, r)
 	}
 }
 

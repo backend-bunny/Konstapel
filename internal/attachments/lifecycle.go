@@ -71,6 +71,14 @@ func Observe(a *v1alpha1.EvidenceAttachment, bindingUID string, asOf time.Time) 
 		if i < len(a.Status.Associations) && a.Status.Associations[i].Binding == as.Binding {
 			o.AssociationStatus = a.Status.Associations[i]
 		}
+		// A Valid resolution authorizes the association only together with
+		// the catalog identity it was validated against, which is the one
+		// the association names. Missing or other recorded identity is not
+		// authorization: the association is reported Pending.
+		if s := o.AssociationStatus; s.State == v1alpha1.AssociationValid && s.ObservedCatalogDigest != as.CatalogDigest {
+			o.AssociationStatus = v1alpha1.AttachmentAssociationStatus{Binding: as.Binding, State: v1alpha1.AssociationPending,
+				Reason: v1alpha1.ReasonAssociationPending, Message: "the resolution does not record the catalog identity the association names"}
+		}
 		o.Temporal, _ = Temporal(a.Spec.Validity, asOf)
 		if c := a.Status.Content; c != nil {
 			o.Content, o.ContentReason = c.State, c.Reason

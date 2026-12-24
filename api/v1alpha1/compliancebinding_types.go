@@ -93,9 +93,11 @@ type ResolvedProfile struct {
 	// bundleDigest is the pinned content digest of that profile revision.
 	BundleDigest string `json:"bundleDigest"`
 	// baseline is the named baseline that profile revision selects
-	// (spec.baseline); empty for content without named baselines. Supporting
-	// evidence associations are validated against this baseline's resolved
-	// catalog.
+	// (spec.baseline); empty for content without named baselines. It is
+	// controller-observed state, not configuration. Supporting evidence
+	// associations are validated against this baseline's qualified identity
+	// (bundleDigest, baseline and its resolved catalog digest); a missing or
+	// stale value keeps them Pending.
 	// +optional
 	Baseline string `json:"baseline,omitempty"`
 }

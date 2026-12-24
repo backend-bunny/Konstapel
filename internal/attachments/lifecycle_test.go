@@ -43,14 +43,19 @@ func TestTemporalBoundariesAreExact(t *testing.T) {
 	}
 }
 
+// recordCatalog is the catalog identity record's associations name.
+var recordCatalog = "sha256:" + strings.Repeat("c", 64)
+
 func record(name string, bindings ...string) v1alpha1.EvidenceAttachment {
 	a := v1alpha1.EvidenceAttachment{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID("uid-" + name)}, Spec: v1alpha1.EvidenceAttachmentSpec{
 		Document: v1alpha1.AttachmentDocument{Title: name, MediaType: "application/pdf", Size: 1, SHA256: "sha256:" + strings.Repeat("0", 64)},
 		Validity: validity()}}
 	for _, b := range bindings {
-		as := v1alpha1.AttachmentAssociation{Binding: v1alpha1.ExactBindingReference{Name: "binding-" + b, UID: b}, Controls: []v1alpha1.AttachmentControl{{ID: "pe-3"}}}
+		as := v1alpha1.AttachmentAssociation{Binding: v1alpha1.ExactBindingReference{Name: "binding-" + b, UID: b}, CatalogDigest: recordCatalog,
+			Controls: []v1alpha1.AttachmentControl{{ID: "pe-3"}}}
 		a.Spec.Associations = append(a.Spec.Associations, as)
-		a.Status.Associations = append(a.Status.Associations, v1alpha1.AttachmentAssociationStatus{Binding: as.Binding, State: v1alpha1.AssociationValid, Reason: v1alpha1.ReasonAssociationsValid})
+		a.Status.Associations = append(a.Status.Associations, v1alpha1.AttachmentAssociationStatus{Binding: as.Binding, State: v1alpha1.AssociationValid,
+			Reason: v1alpha1.ReasonAssociationsValid, ObservedCatalogDigest: recordCatalog})
 	}
 	committed := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	a.Status.Storage = &v1alpha1.AttachmentStorage{Commitment: &v1alpha1.AttachmentCommitment{CommittedAt: metav1.NewTime(committed),
@@ -101,6 +106,41 @@ func TestWithdrawnRecordsNeverEnterNewCoverage(t *testing.T) {
 // A late upload (or a re-upload of the same document) never renews its
 // declared validity, and the source is never Available after its expiry
 // even before the controller notices.
+// Missing or stale association status never authorizes an association: a
+// Valid resolution counts only with the catalog identity the association
+// names. Pending and Mismatched resolutions are reported as recorded.
+func TestValidResolutionNeedsItsCatalogIdentity(t *testing.T) {
+	asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	cases := map[string]struct {
+		mutate func(a *v1alpha1.EvidenceAttachment)
+		want   v1alpha1.AssociationState
+	}{
+		"recorded identity": {func(*v1alpha1.EvidenceAttachment) {}, v1alpha1.AssociationValid},
+		"no status":         {func(a *v1alpha1.EvidenceAttachment) { a.Status.Associations = nil }, v1alpha1.AssociationPending},
+		"no catalog identity": {func(a *v1alpha1.EvidenceAttachment) { a.Status.Associations[0].ObservedCatalogDigest = "" },
+			v1alpha1.AssociationPending},
+		"another catalog identity": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Status.Associations[0].ObservedCatalogDigest = "sha256:" + strings.Repeat("d", 64)
+		}, v1alpha1.AssociationPending},
+		"another binding's status": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Status.Associations[0].Binding.UID = "b9"
+		}, v1alpha1.AssociationPending},
+		"mismatched": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Status.Associations[0].State, a.Status.Associations[0].ObservedCatalogDigest = v1alpha1.AssociationMismatched, ""
+		}, v1alpha1.AssociationMismatched},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			a := record("dc", "b1")
+			tc.mutate(&a)
+			got := ForBinding([]v1alpha1.EvidenceAttachment{a}, "b1", asOf)
+			if len(got) != 1 || got[0].AssociationStatus.State != tc.want || got[0].AssociationStatus.Binding != a.Spec.Associations[0].Binding {
+				t.Fatalf("%+v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestUploadTimeNeverRenewsValidity(t *testing.T) {
 	old := record("old", "b1")
 	old.Spec.Validity = v1alpha1.AttachmentValidity{ValidFrom: metav1.NewTime(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)),

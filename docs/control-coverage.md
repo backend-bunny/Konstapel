@@ -909,8 +909,9 @@ digest of the baseline catalog. Every control is selected. Every statement
 belongs to its control. 
 
 Otherwise it is `otherBinding`, `unresolved`,
-`otherCatalog` or `notInBaseline`, with a `SupportingNotAttributed` notice, and
-no row references it. Coverage never attributes the same identifier in another
+`otherCatalog` or `notInBaseline`, and no row references it. A platform report
+shows the entry with a `SupportingNotAttributed` notice. A namespace report
+does not show it. Coverage never attributes the same identifier in another
 catalog.
 
 Each control row that an attributed entry names references that entry. A
@@ -926,6 +927,20 @@ It sets `access` to `restricted`, and it drops entries for other bindings. A
 team sees that platform material exists for a control, with its validity,
 availability and opaque identity. The team sees no title, issuer, scope
 description, digest, copy or link.
+
+A namespace report shows only the entries that are `attributed`. This rule
+applies to report v1 and to report v2. Another entry can show the catalog
+identity and the controls of a selection that the namespace does not assess.
+Coverage uses the identity that the report has: the binding UID, the catalog
+digest, the selected controls and their statements. When coverage cannot find
+the scope of an entry, the namespace report does not show the entry.
+
+One `SupportingWithheld` notice tells that the platform report lists the
+entries that the namespace report does not show. The notice does not identify
+a document, a catalog, a control or a statement. A controller before 0.7.0
+shows these entries in a namespace report v1, with a `SupportingNotAttributed`
+notice. Konstapel does not change reports or signed packages that it wrote
+before. The readers accept both forms.
 
 ### Example: a physical-security control
 
@@ -1127,7 +1142,8 @@ attributed to the baseline. Other entries of the binding can show the catalog
 identity and the controls of a selection that the namespace does not assess.
 The namespace report therefore does not show them. A `SupportingWithheld`
 notice tells that the platform report lists them. When the inventory is
-unresolved, the namespace report shows no entry.
+unresolved, the namespace report shows no entry. The same rule applies to a
+namespace report v1 (see [Supporting evidence](#supporting-evidence)).
 
 ## Framework neutrality
 

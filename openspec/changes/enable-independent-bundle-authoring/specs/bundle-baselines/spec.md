@@ -65,6 +65,18 @@ Collection, OSCAL export, coverage, attachment association, current-status appli
 - **WHEN** a supporting document or observation names an ID under a different catalog digest
 - **THEN** it is not attributed to the selected baseline merely because the ID text matches
 
+#### Scenario: Binding switches its baseline
+
+- **WHEN** a binding's profile reference, profile content or selected baseline changes, including a same-name baseline whose resolved catalog digest changes
+- **THEN** supporting-evidence associations stay Pending until the binding's controller-observed status records the new resolution, then become Valid or Mismatched against the resolved baseline's qualified identity including its catalog digest
+- **AND** a missing or stale binding status never authorizes an association
+
+#### Scenario: Namespace view withholds out-of-scope supporting entries
+
+- **WHEN** a newly generated v1 or v2 namespace report has supporting entries that are not attributed to its baseline or whose scope cannot be established
+- **THEN** it omits those entries and emits a generic SupportingWithheld notice without withheld catalog identifiers or control IDs
+- **AND** existing signed packages and historical reports are not rewritten and remain readable
+
 ### Requirement: Versioned breaking transition
 
 Changed bundle and evidence shapes SHALL use explicit new versions with clear unsupported-version errors. For the owner-approved 0.7.0 transition, readers and writers MAY ship together. Old bundles SHALL not be silently reinterpreted as new-format bundles, and released bytes SHALL not be rewritten. The release SHALL document required profile migration and older-reader/rollback limitations.
