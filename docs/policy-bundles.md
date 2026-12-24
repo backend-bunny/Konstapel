@@ -681,7 +681,9 @@ platform.
 The native smoke check tests the native archives on these four platforms.
 It does not test the Nix package. The project tests the Nix package only on
 x86_64 Linux. The flake declares macOS outputs, but no CI job builds or tests
-them. Thus the Nix package on macOS is not verified. The `nix/oscal-cli`
+them. Thus the Nix package on macOS is not verified.
+
+The `nix/oscal-cli`
 flake has no x86_64-darwin output. On macOS, install the native archive and
 the external tools manually.
 
