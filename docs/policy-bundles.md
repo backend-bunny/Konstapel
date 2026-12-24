@@ -678,6 +678,13 @@ Nix package. Each of them installs the `konstapel` program. Refer to
 are Linux and macOS, each on amd64 and arm64. Windows is not a supported
 platform.
 
+The native smoke check tests the native archives on these four platforms.
+It does not test the Nix package. The project tests the Nix package only on
+x86_64 Linux. The flake declares macOS outputs, but no CI job builds or tests
+them. Thus the Nix package on macOS is not verified. The `nix/oscal-cli`
+flake has no x86_64-darwin output. On macOS, install the native archive and
+the external tools manually.
+
 The authoring workflow also needs these external tools. Install them
 yourself. Konstapel does not download them, and the runtime image does not
 contain them.
