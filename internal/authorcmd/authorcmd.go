@@ -87,7 +87,9 @@ the new bytes. The report shows the old and the new SHA-256 of each change.
 Examine the changes, then commit bundle.lock and oscal/imports/ together.
 
 The command sends no credentials. It supports only public https sources.
-A source that needs authorization fails.
+A source that needs authorization fails, and the command refuses a URL with
+user information. To use a document from an authenticated source, download
+it with your own tools, put it in oscal/ and import it with a relative path.
 
 On an error before the writes, the command writes nothing.
 
@@ -96,6 +98,16 @@ Exit status:
   1  invalid flags, or the lock was not updated
 
 Flags:
+`
+
+// localImportAdvice is the route for a document from an authenticated
+// source: the author downloads it and imports the local file.
+const localImportAdvice = `To use a document from an authenticated source:
+  1. Download the document with your own tools.
+  2. Put the file in the oscal/ directory of the project, not in oscal/imports/.
+  3. Import the file with a relative path, for example "href": "catalog.json".
+Its relative imports must also be local files or public https URLs.
+The build records the SHA-256 of the local file, as of each imported document.
 `
 
 // lockTransport carries the downloads of "bundle lock". Nil is the
@@ -274,18 +286,22 @@ func lockCmd(ctx context.Context, env usercmd.Env, args []string) int {
 		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\nThe lock was not updated.\n", err)
 		return 1
 	}
-	// No credentials: the owner has not decided where the command gets
-	// them. Fetcher sends a credential only when Credentials names one.
+	// No credentials (owner decision 2026-12-24 for 0.7.0): the command sets
+	// no Fetcher.Credentials and reads no credential from the environment,
+	// a netrc file, a Docker configuration, BUNDLE_REGISTRY_* or a helper.
+	// An authenticated source uses the local-import route
+	// (localImportAdvice).
 	rep, err := importlock.Update(ctx, dir, profiles, importlock.Options{
 		Refresh: *refresh,
 		Fetcher: &importlock.Fetcher{Transport: lockTransport},
 	})
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\n", err)
-		if errors.Is(err, importlock.ErrAccessDenied) {
-			fmt.Fprint(env.Stderr, "The source refused the download. Private import sources are not supported yet: "+
-				"the command sends no credentials. Import the document from a public https URL, "+
-				"or copy it into oscal/ and import it with a relative path.\n")
+		switch {
+		case errors.Is(err, importlock.ErrURLCredential):
+			fmt.Fprint(env.Stderr, "An import URL contains user information. The command refuses credentials in URLs.\n"+localImportAdvice)
+		case errors.Is(err, importlock.ErrAccessDenied):
+			fmt.Fprint(env.Stderr, "The source refused the download. The command sends no credentials and does not support authenticated sources.\n"+localImportAdvice)
 		}
 		if rep.Written {
 			fmt.Fprint(env.Stderr, "bundle.lock was written, but an unused copy was not removed. Run the command again.\n")

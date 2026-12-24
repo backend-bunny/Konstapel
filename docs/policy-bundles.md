@@ -2352,8 +2352,9 @@ content (task 7.1) and XML or YAML documents.
 > and the offline closure load in `internal/bundle/importlock` (task 1.4 of
 > `enable-independent-bundle-authoring`). The standalone `konstapel` program
 > runs the lock operation with the command `konstapel bundle lock` and its
-> `--refresh` option. Planned: credentials for private import sources. No
-> release contains the lock operation.
+> `--refresh` option. The command uses no credentials (refer to
+> [Imports from an authenticated source](#imports-from-an-authenticated-source)).
+> No release contains the lock operation.
 
 An OSCAL profile can import a catalog or a profile from an https URL. A
 build does not download such an import. You lock the import first. The lock
@@ -2394,9 +2395,38 @@ The message then shows `bundle.lock was not changed.`.
 
 The command sends no credentials. It supports only public https sources.
 If a server refuses a download with HTTP 401 or 403, the command stops. The
-message shows that private import sources are not supported yet. To use
-such a document, copy it into `oscal/` and import it with a relative path.
-Make sure that its license permits the copy.
+command also stops if an import URL contains user information. The message
+then gives the procedure for a local import (refer to
+[Imports from an authenticated source](#imports-from-an-authenticated-source)).
+
+### Imports from an authenticated source
+
+The command `konstapel bundle lock` uses no credentials. It does not read
+credentials from the environment, a `.netrc` file, the Docker configuration
+or a credential helper. It does not use `BUNDLE_REGISTRY_USERNAME` and
+`BUNDLE_REGISTRY_PASSWORD`. It refuses a URL with user information, for
+example `https://user:password@host/catalog.json`.
+
+To use a document from a source that needs authorization, do these steps:
+
+1. Download the document with your own tools and your own credentials.
+2. Make sure that the license of the document permits the copy.
+3. Put the file in `oscal/`. Do not put it in `oscal/imports/`.
+4. In the profile, import the file with a relative path, for example
+   `"href": "catalogs/catalog.json"`.
+5. Make sure that each import of the file is a local file or a public https
+   URL.
+6. Run `konstapel bundle lock`. The command locks the public https imports.
+7. Commit the file with the project.
+
+A relative import of a local file goes to a local file. It does not cause a
+download. The build records the SHA-256 of each document of the profile
+closure in the resolution record. This includes the local file and each
+locked copy. Konstapel does not download the local file again. To update
+it, download the new version, examine the changes and commit the file.
+
+Konstapel 0.7.0 does not download from an authenticated source. Such
+downloads are a possible future enhancement.
 
 ### Lock file and local copies
 
@@ -2547,8 +2577,13 @@ you configure a credential for that origin. A redirect back to the first
 origin also gets no credential.
 
 Do not put a credential in a URL. The lock file and the documents record
-the URLs. Konstapel refuses a URL with user information. A credential does
-not occur in an error message or in the lock file.
+the URLs. Konstapel refuses a URL with user information before a request to
+that URL. This applies to an import, to an import of a downloaded document
+and to a redirect target.
+
+A credential does not occur in an error message or in the lock file. An
+error message shows only the scheme, the host and the path of a URL. It
+does not show user information, a query or a fragment.
 
 Konstapel does not use cookies. It uses the system TLS roots and the proxy
 settings of the environment. It refuses a transport without TLS certificate
@@ -2607,6 +2642,11 @@ They do not use the internet. The tests check these items:
   two origins, a credential in an error and the lock file.
 - The strict reader of the lock file.
 - HTTP 401 and 403 responses. The error identifies a refused download.
+- User information in an import, in an import of a downloaded document and
+  in a redirect target. Konstapel sends no request to such a URL, and the
+  error does not show the user information, the query or the fragment.
+- A local profile with a relative local import and a public https import.
+  The closure records the SHA-256 of each document.
 
 The tests in `internal/authorcmd` run `konstapel bundle lock` with a local
 https test server. They check these items:
@@ -2615,10 +2655,15 @@ https test server. They check these items:
 - The lock of a new import, a second run without a download, an upstream
   change without `--refresh` and the change with `--refresh`. Also a run in
   the current directory.
-- HTTP 401 and 403 responses: the message about private import sources,
-  and no change of the project. An HTTP 404 response does not show this
-  message. A refresh that fails keeps the lock and the copies.
-- The command sends no `Authorization` value.
+- HTTP 401 and 403 responses: the procedure for a local import, and no
+  change of the project. An HTTP 404 response does not show this procedure.
+  A refresh that fails keeps the lock and the copies.
+- A URL with user information: the procedure for a local import, no
+  request and no secret part of the URL in the message.
+- The command sends no `Authorization` value. This is also true when
+  registry credentials, a `.netrc` file and a Docker configuration for the
+  source host are present. It is also true after an HTTP 401 response with
+  a challenge.
 
 The tests of the kubectl plugin and of the runtime image make sure that
 they do not have the `bundle lock` command or `internal/bundle/importlock`.
@@ -2626,9 +2671,8 @@ they do not have the `bundle lock` command or `internal/bundle/importlock`.
 A test locks the NIST SP 800-53 Moderate profile from a test server with the
 layout of `usnistgov/oscal-content`. It resolves the locked closure two
 times with the pinned resolver after the server stops. The two catalogs are
-the same. Not verified: real internet servers, proxies, HTTP
-authentication schemes other than an `Authorization` value, and
-credentials in the command.
+the same. Not verified: real internet servers, proxies, and HTTP
+authentication schemes other than an `Authorization` value.
 
 ## Named baselines
 
