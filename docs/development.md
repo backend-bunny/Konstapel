@@ -387,7 +387,9 @@ To install the tools as the [bundle authoring documentation](policy-bundles.md#n
 
 To check the authoring commands of another installed prefix, run `scripts/native-smoke.sh authoring PREFIX`. The prefix must contain `bin/konstapel` and `bin/kubectl-konstapel`. The `nix` workflow uses this mode on the Nix package with the tools of the Devbox environment. Thus it also tests the authoring workflow with OpenJDK 21 of the `nix/oscal-cli` flake.
 
-The `native-smoke` workflow runs the check on four runners. One Linux job builds the archives and the package with the pinned tools, and it uploads them as one workflow artifact. Each target job downloads the artifact, checks that the runner has the platform of the target, and runs `scripts/native-smoke.sh check`. Before the check, the job installs Eclipse Temurin 25 with `actions/setup-java` and the authoring tools with `scripts/native-smoke.sh tools`. The check then runs the authoring workflow. Only these setup steps download files.
+The `native-smoke` workflow runs the check on four runners. One Linux job builds the archives and the package with the pinned tools, and it uploads them as one workflow artifact. Each target job downloads the artifact, checks that the runner has the platform of the target, and runs `scripts/native-smoke.sh check`. Before the check, the job installs Azul Zulu 25 with `actions/setup-java` and the authoring tools with `scripts/native-smoke.sh tools`. The check then runs the authoring workflow. Only these setup steps download files.
+
+The native smoke check used Eclipse Temurin 25 until 2026-12-24. On that date, the Adoptium API (`api.adoptium.net`) returned HTTP 403, and `actions/setup-java` could not install Temurin. Thus the check uses Azul Zulu 25 temporarily. The Java major version and the OSCAL CLI version do not change. [Issue #804](https://github.com/backend-bunny/Konstapel/issues/804) records the decision to keep or revert the change.
 
 | Target | Runner label | Coverage |
 | --- | --- | --- |

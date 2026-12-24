@@ -94,9 +94,12 @@ jobs:
       # 5.4), installed as docs/policy-bundles.md describes: a Java runtime
       # for the OSCAL CLI, and the pinned Kyverno CLI and OSCAL CLI archives,
       # each checked against its SHA-256. Only this step downloads.
+      # Temporary (issue #804): api.adoptium.net returned HTTP 403 on
+      # 2026-12-24, so setup-java could not install Temurin. Zulu 25 keeps
+      # the Java major unchanged until the owner decides to retain or revert.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '25'
       - name: Install the authoring tools
         run: scripts/native-smoke.sh tools "$RUNNER_TEMP/tools"

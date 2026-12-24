@@ -695,7 +695,7 @@ contain them.
 | --- | --- | --- | --- |
 | Kyverno CLI (`kyverno`) | 1.19.2, exactly | `bundle test` | [Test toolchain](#test-toolchain) |
 | OSCAL CLI (`oscal-cli`) | 3.2.0, exactly | `bundle validate`, `bundle build` | [Install the resolver](#install-the-resolver) |
-| Java runtime | Tested with Eclipse Temurin 25 and OpenJDK 21 | `oscal-cli` | Your operating system, a Java distribution or Nix |
+| Java runtime | Tested with Azul Zulu 25 and OpenJDK 21. Tested with Eclipse Temurin 25 before 2026-12-24 | `oscal-cli` | Your operating system, a Java distribution or Nix |
 | Git | Your version | `bundle build` | Your operating system |
 
 Download the tools in a setup step. After this step, the workflow from
@@ -2211,7 +2211,7 @@ in the verified bundle.
 | OSCAL CLI (`oscal-cli`) | 3.2.0, exactly | Maven Central `dev.metaschema.oscal:oscal-cli-enhanced:3.2.0`, file `oscal-cli-enhanced-3.2.0-oscal-cli.zip` |
 | Archive SHA-256 | `e001b353ee245da6f4ff0ad930c4dfaa88083c63243ca004bd5f5bcef44e8ec8` | |
 | liboscal-java | 7.2.0, in the archive | |
-| Java runtime | Tested with Eclipse Temurin 25 (native smoke check) and OpenJDK 21.0.13 headless (Nix package) | Your operating system, a Java distribution or Nix |
+| Java runtime | Tested with Azul Zulu 25 (native smoke check) and OpenJDK 21.0.13 headless (Nix package). The native smoke check used Eclipse Temurin 25 before 2026-12-24 | Your operating system, a Java distribution or Nix |
 
 The README of the OSCAL CLI archive states that the tool needs Java 11 or
 newer. Konstapel did not test Java 11. Thus Konstapel does not state a minimum
@@ -2248,7 +2248,7 @@ pins the archive by its hash and adds the Java runtime. Refer to
 
 In an independent repository, install the resolver manually:
 
-1. Install a Java runtime. Konstapel tests Eclipse Temurin 25 and OpenJDK 21.
+1. Install a Java runtime. Konstapel tests Azul Zulu 25 and OpenJDK 21. It tested Eclipse Temurin 25 before 2026-12-24.
 2. Download the archive and check its SHA-256:
 
    ```sh
