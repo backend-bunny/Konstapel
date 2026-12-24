@@ -188,11 +188,32 @@ func TestEvictionByBytes(t *testing.T) {
 		t.Fatalf("%d entries, b cached %v; want only b within 8 bytes", c.Len(), c.Contains(c.KeyOf(b)))
 	}
 	large := []byte("larger than 8")
-	if _, err := c.Verify(large, sum(large), v.verify); err != nil {
-		t.Fatal(err)
+	for i := 0; i < 2; i++ {
+		runs := v.runs.Load()
+		if _, err := c.Verify(large, sum(large), v.verify); err != nil {
+			t.Fatal(err)
+		}
+		if v.runs.Load() != runs+1 {
+			t.Fatal("a result larger than the byte limit was not verified on every lookup")
+		}
 	}
 	if c.Contains(c.KeyOf(large)) || !c.Contains(c.KeyOf(b)) {
 		t.Fatal("a result larger than the byte limit was stored, or it evicted others")
+	}
+	// Bypassing the cache never bypasses verification: oversized bytes that
+	// fail the verifier, or that do not match the expected digest, are refused.
+	badLarge := []byte("bad and larger than 8")
+	if _, err := c.Verify(badLarge, sum(badLarge), v.verify); err == nil {
+		t.Fatal("oversized bytes that fail verification were accepted")
+	}
+	if _, err := c.Verify(large, sum(badLarge), v.verify); err == nil {
+		t.Fatal("oversized bytes with another digest were accepted")
+	}
+	c.mu.Lock()
+	n, used := c.lru.Len(), c.bytes
+	c.mu.Unlock()
+	if n != 1 || used > 8 {
+		t.Fatalf("after oversized lookups: %d entries, %d bytes; want 1 entry within 8 bytes", n, used)
 	}
 }
 

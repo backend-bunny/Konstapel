@@ -3139,6 +3139,14 @@ or the file inventory. The verifier keeps no failure. The record checks, the
 mappings, the bundle trust, the signatures, the baseline selection and the
 authorization do not use the kept results.
 
+Each cache keeps a maximum of 64 results and a maximum of 128 MiB of catalog
+bytes. The 128 MiB limit applies to the bytes of the documents. It does not
+limit the memory of the process. The parsed objects and the verifications
+that run at the same time use more memory. The cache does not keep a document
+that is larger than 128 MiB, but the verifier verifies that document each
+time. When the cache is full, it removes the least recently used results
+until it is in the two limits.
+
 Each ComplianceProfile must name one of these baselines in
 `spec.baseline`. These conditions give `InvalidConfiguration`:
 
