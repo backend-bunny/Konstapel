@@ -78,7 +78,7 @@ type Resolver struct {
 var ErrToolchain = errors.New("OSCAL profile resolver toolchain")
 
 func installHint() string {
-	return fmt.Sprintf("install exactly %s %s (Maven Central %s) with a Java runtime (tested: OpenJDK 21); see %s. Konstapel does not download it",
+	return fmt.Sprintf("install exactly %s %s (Maven Central %s) with a Java runtime (tested: Eclipse Temurin 25 and OpenJDK 21); see %s. Konstapel does not download it",
 		ToolName, SupportedVersion, Distribution, DocsReference)
 }
 
