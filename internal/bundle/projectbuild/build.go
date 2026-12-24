@@ -9,7 +9,9 @@
 // derives a format v2 descriptor and packs it with the archive and layout
 // code of the official bundles (bundle.BuildDescriptor, bundle.WriteLayout).
 // It reads no file of the Konstapel source tree, uses no cluster and no
-// network, and does not push or sign.
+// network, and does not push or sign. Next to the layout it writes the
+// unsigned provenance predicate of the build (Provenance, ProvenanceFile),
+// which the publisher attests for the pushed digest with Cosign.
 package projectbuild
 
 import (
@@ -29,7 +31,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/baseline"
-	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
+	"github.com/backend-bunny/Konstapel/internal/bundle/buildrecord"
 	"github.com/backend-bunny/Konstapel/internal/bundle/fixtures"
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve"
 )
@@ -49,15 +51,30 @@ const (
 // NOTICE and licenses/ keep their own payload locations. The build writes
 // the other files below content/.
 const (
-	ContentDir = baselinecheck.ClosureRoot
+	ContentDir = buildrecord.ContentDir
 	// RecordPath is the build record (role provenance).
-	RecordPath = "content/build.json"
+	RecordPath = buildrecord.RecordPath
 	// ResultPath is the fixture result (role test).
-	ResultPath = "content/test-result.json"
+	ResultPath = buildrecord.ResultPath
 	// ChecksumsPath is the sha256sum list of every other content/ file
 	// (role checksums).
 	ChecksumsPath = "content/SHA256SUMS"
 )
+
+// The build record of a built bundle (bundle.BuildFormatV1, the file
+// content/build.json with the role provenance). Package buildrecord
+// defines it, because the runtime verifier of a project build reads it.
+type (
+	Record       = buildrecord.Record
+	RecordSource = buildrecord.RecordSource
+	RecordTools  = buildrecord.RecordTools
+)
+
+// MaxRecordBytes bounds a build record.
+const MaxRecordBytes = buildrecord.MaxRecordBytes
+
+// ParseRecord strictly decodes a build record (buildrecord.ParseRecord).
+func ParseRecord(raw []byte) (*Record, error) { return buildrecord.ParseRecord(raw) }
 
 // CatalogPath is the archive path of the resolved catalog of a baseline
 // (role resolved-catalog). It is directly below content/, so that its
@@ -107,6 +124,11 @@ func Build(ctx context.Context, o Options) (*Built, error) {
 	g, src, err := openSource(ctx, o.Dir)
 	if err != nil {
 		return nil, err
+	}
+	// The provenance names the repository path of bundle.yaml in a URI
+	// fragment without escapes (buildrecord.PortablePath).
+	if src.Path != "." && !buildrecord.PortablePath(src.Path) {
+		return nil, fmt.Errorf("the project path %q must use only letters, digits, '.', '_', '-' and '/', because the provenance of the bundle names it", src.Path)
 	}
 	// The fixture result is the one file that a build reads from the work
 	// tree. Its content binds it to the committed inputs (CheckResult).
@@ -340,9 +362,11 @@ func hexSum(b []byte) string {
 }
 
 // Write writes the built bundle as an OCI image layout into the new
-// directory out, which must not exist, and verifies it there (Verify). It
-// writes the layout into a temporary directory next to out and renames
-// it, so out exists only with a verified layout.
+// directory out, which must not exist, and verifies it there (Verify).
+// Then it writes the provenance predicate of the verified payload
+// (Provenance) into the same directory as ProvenanceFile. It writes into a
+// temporary directory next to out and renames it, so out exists only with
+// a verified layout and its predicate. It signs nothing.
 func Write(out string, b *Built) (*Verified, error) {
 	if _, err := os.Lstat(out); err == nil {
 		return nil, fmt.Errorf("%s exists; a build writes only a new directory", out)
@@ -366,6 +390,16 @@ func Write(out string, b *Built) (*Verified, error) {
 	if v.ManifestDigest != b.Archive.ManifestDigest {
 		return nil, fmt.Errorf("written layout has the manifest %s, not %s", v.ManifestDigest, b.Archive.ManifestDigest)
 	}
+	// The provenance predicate of the verified payload, next to the
+	// layout files. It is not signed.
+	pred, err := Provenance(v.Descriptor, v.Payload)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(layout, ProvenanceFile), pred, 0o644); err != nil {
+		return nil, err
+	}
+	v.Provenance = pred
 	if _, err := os.Lstat(out); err == nil {
 		return nil, fmt.Errorf("%s exists; a build writes only a new directory", out)
 	}
@@ -383,6 +417,11 @@ type Verified struct {
 	// Archive holds the exact manifest and layer bytes that were verified.
 	// A push sends these bytes unchanged.
 	Archive *bundle.Archive
+	// Payload holds the verified payload files of Archive.
+	Payload fs.FS
+	// Provenance is the predicate that Write put into the layout directory
+	// (ProvenanceFile). Verify does not read that file and leaves it nil.
+	Provenance []byte
 }
 
 // Verify checks a built layout without the resolver, Kyverno, Git or the
@@ -398,152 +437,22 @@ func Verify(dir string) (*Verified, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Verified{Descriptor: a.Descriptor, ManifestDigest: a.ManifestDigest, Record: rec, Archive: a}, nil
+	return &Verified{Descriptor: a.Descriptor, ManifestDigest: a.ManifestDigest, Record: rec, Archive: a, Payload: payload}, nil
 }
 
-// checkPayload checks the joins in a verified format v2 payload: the
-// build record names the descriptor's bundle and source; the fixture
-// result passed for this bundle, its Kyverno CLI is the recorded one, and
-// its inputs are exactly the files below content/policies/,
-// content/schemas/ and content/tests/ plus bundle.yaml with the recorded
-// digest; each policy is in the result; and each baseline's resolution
-// record agrees with its resolved catalog, its source documents and the
-// recorded resolver, and its mappings are valid against it.
+// checkPayload checks the joins in a verified format v2 payload
+// (buildrecord.Check: the build record, the fixture result and the
+// baselines' resolution records against the descriptor and the payload)
+// and then the content with the runtime content validation
+// (bundle.ValidateContent with the baseline verifier of package
+// baselinecheck): the policy checks of format v2 and, without the
+// resolver, each record against its resolved catalog and sources, and the
+// mappings. A built bundle is thus accepted by the reader that the
+// controller uses.
 func checkPayload(d *bundle.Descriptor, payload fs.FS) (*Record, error) {
-	if d.Format != bundle.FormatV2 {
-		return nil, fmt.Errorf("descriptor format %s: a project build writes %s", d.Format, bundle.FormatV2)
-	}
-	roles := map[string]string{}
-	for _, f := range d.Files {
-		roles[f.Path] = f.Role
-	}
-	read := func(p, role string) ([]byte, error) {
-		if roles[p] != role {
-			return nil, fmt.Errorf("%s is not in the inventory with the role %s", p, role)
-		}
-		return fs.ReadFile(payload, p)
-	}
-	raw, err := read(RecordPath, bundle.RoleProvenance)
+	rec, _, err := buildrecord.Check(d, payload)
 	if err != nil {
 		return nil, err
-	}
-	rec, err := ParseRecord(raw)
-	if err != nil {
-		return nil, err
-	}
-	if rec.Bundle.Name != d.Name || rec.Bundle.Version != d.Version || rec.Source.Repository != d.Source.Repository || rec.Source.Revision != d.Source.Revision {
-		return nil, fmt.Errorf("the build record is for %s %s from %s at %s, the descriptor for %s %s from %s at %s",
-			rec.Bundle.Name, rec.Bundle.Version, rec.Source.Repository, rec.Source.Revision, d.Name, d.Version, d.Source.Repository, d.Source.Revision)
-	}
-
-	raw, err = read(ResultPath, bundle.RoleTest)
-	if err != nil {
-		return nil, err
-	}
-	result, err := fixtures.ParseResult(raw)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ResultPath, err)
-	}
-	var errs []error
-	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
-	if !result.Passed {
-		fail("%s: %w", ResultPath, fixtures.ErrFailedResult)
-	}
-	if result.Bundle.Name != d.Name || result.Bundle.Version != d.Version {
-		fail("%s is for %s %s, not %s %s", ResultPath, result.Bundle.Name, result.Bundle.Version, d.Name, d.Version)
-	}
-	if result.Kyverno != rec.Tools.Kyverno {
-		fail("%s is from Kyverno CLI %s, the build record names %s", ResultPath, result.Kyverno, rec.Tools.Kyverno)
-	}
-	if result.ParameterContract != bundle.ParameterContractV1 {
-		fail("%s: parameter contract %s", ResultPath, result.ParameterContract)
-	}
-	inputs := map[string]bool{}
-	for _, in := range result.Inputs {
-		if in.Path == bundle.ProjectFile {
-			if in.SHA256 != rec.Source.Definition {
-				fail("%s: %s has the SHA-256 %s, the build record %s", ResultPath, bundle.ProjectFile, in.SHA256, rec.Source.Definition)
-			}
-			continue
-		}
-		inputs[ContentDir+in.Path] = true
-		data, err := fs.ReadFile(payload, ContentDir+in.Path)
-		if err != nil {
-			fail("%s: input %s is not in the bundle", ResultPath, in.Path)
-			continue
-		}
-		if hexSum(data) != in.SHA256 {
-			fail("%s: input %s has other bytes in the bundle", ResultPath, in.Path)
-		}
-	}
-	for _, f := range d.Files {
-		for _, dir := range []string{"policies/", "schemas/", fixtures.TestsDir + "/"} {
-			if strings.HasPrefix(f.Path, ContentDir+dir) && !inputs[f.Path] {
-				fail("%s is not an input of %s", f.Path, ResultPath)
-			}
-		}
-	}
-	tested := map[string]fixtures.PolicyResult{}
-	for _, pr := range result.Policies {
-		tested[pr.Name] = pr
-	}
-	checks := map[string]string{}
-	for _, p := range d.Policies {
-		pr, ok := tested[p.Name]
-		if !ok {
-			fail("policy %s is not in %s", p.Name, ResultPath)
-			continue
-		}
-		for _, c := range p.Checks {
-			checks[c.RuleID] = c.CheckID
-			if pr.RuleID != c.RuleID || pr.CheckID != c.CheckID {
-				fail("policy %s: %s tests the check %s/%s, the descriptor names %s/%s", p.Name, ResultPath, pr.RuleID, pr.CheckID, c.RuleID, c.CheckID)
-			}
-		}
-	}
-	if len(tested) != len(d.Policies) {
-		fail("%s tests %d policies, the descriptor names %d", ResultPath, len(tested), len(d.Policies))
-	}
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
-	}
-
-	// Baselines: each record names the build's resolver, and its sources
-	// have the inventory role of their model. Then the runtime content
-	// validation (bundle.ValidateContent with the baseline verifier of
-	// package baselinecheck): the policy checks of format v2 and, without
-	// the resolver, each record against its resolved catalog and sources,
-	// and the mappings. A built bundle is thus accepted by the reader that
-	// the controller uses.
-	for _, b := range d.Baselines {
-		raw, err := read(b.Resolution, bundle.RoleResolution)
-		if err != nil {
-			return nil, err
-		}
-		r, err := baselinecheck.ParseRecord(raw)
-		if err != nil {
-			return nil, fmt.Errorf("baseline %s: %w", b.Name, err)
-		}
-		if r.Resolver != rec.Tools.Resolver {
-			return nil, fmt.Errorf("baseline %s: resolver %v, the build record names %v", b.Name, r.Resolver, rec.Tools.Resolver)
-		}
-		if _, err := read(b.Catalog, bundle.RoleResolvedCatalog); err != nil {
-			return nil, err
-		}
-		for _, s := range r.Sources {
-			want := bundle.RoleCatalog
-			if s.Model == "profile" {
-				want = bundle.RoleProfile
-			}
-			if roles[ContentDir+s.Path] != want {
-				return nil, fmt.Errorf("baseline %s: source %s is not in the inventory with the role %s", b.Name, s.Path, want)
-			}
-		}
-		for _, m := range b.Mappings {
-			if roles[m] != bundle.RoleComponentDefinition {
-				return nil, fmt.Errorf("baseline %s: mapping %s is not in the inventory with the role %s", b.Name, m, bundle.RoleComponentDefinition)
-			}
-		}
 	}
 	if err := bundle.ValidateContent(d, payload); err != nil {
 		return nil, fmt.Errorf("content validation: %w", err)

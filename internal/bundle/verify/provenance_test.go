@@ -201,7 +201,7 @@ func TestGitHubWorkflowProvenanceIsNotTheBundleContract(t *testing.T) {
 	proofs, err := v.VerifyProofs(ctx, src, &registry.Result{Digest: realSubject, Proofs: []registry.Proof{sig, prov}})
 	wantErr(t, err)
 	d := loadProv(t).desc
-	_, err = CheckProvenance(src, d, realSubject, proofs)
+	_, err = CheckProvenance(src, d, nil, realSubject, proofs)
 	wantErr(t, err, ErrProvenanceContract)
 	if !strings.Contains(err.Error(), "https://actions.github.io/buildtypes/workflow/v1") {
 		t.Fatalf("error does not name the foreign build type: %v", err)
@@ -249,7 +249,7 @@ func TestCheckProvenanceRefusesMixedResults(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := CheckProvenance(f.orgSource(), f.desc, tc.pinned, tc.proofs)
+			_, err := CheckProvenance(f.orgSource(), f.desc, nil, tc.pinned, tc.proofs)
 			wantErr(t, err, tc.want...)
 		})
 	}
@@ -500,7 +500,7 @@ func TestProvenanceContract(t *testing.T) {
 				wantErr(t, err, tc.want)
 				return
 			}
-			_, err = CheckProvenance(rule, f.desc, f.subject, proofs)
+			_, err = CheckProvenance(rule, f.desc, nil, f.subject, proofs)
 			if tc.want == nil {
 				wantErr(t, err)
 			} else {
@@ -524,7 +524,7 @@ func TestProvenanceContract(t *testing.T) {
 			prov := rawProof(registry.ProofProvenance, keyBundle(t, priv, provenanceStatement(t, f.subject, c.pred), ""))
 			proofs, err := newVerifier(t, r, nil).VerifyProofs(ctx, c.rule, &registry.Result{Digest: f.subject, Proofs: []registry.Proof{sig, prov}})
 			if err == nil {
-				_, err = CheckProvenance(c.rule, f.desc, f.subject, proofs)
+				_, err = CheckProvenance(c.rule, f.desc, nil, f.subject, proofs)
 			}
 			if err == nil || !strings.Contains(err.Error(), c.msg) {
 				t.Fatalf("got %v, want %q", err, c.msg)
@@ -547,17 +547,17 @@ func TestProvenanceContract(t *testing.T) {
 		wantErr(t, err)
 		d := *f.desc
 		d.Source.Repository = "https://github.com/example-fork/Konstapel"
-		_, err = CheckProvenance(src, &d, f.subject, proofs)
+		_, err = CheckProvenance(src, &d, nil, f.subject, proofs)
 		wantErr(t, err, ErrProvenanceSource)
 		d = *f.desc
 		d.Source.Revision = f.builderRevision
-		_, err = CheckProvenance(src, &d, f.subject, proofs)
+		_, err = CheckProvenance(src, &d, nil, f.subject, proofs)
 		wantErr(t, err, ErrProvenanceSource)
 		d = *f.desc
 		d.Version = "0.1.1"
-		_, err = CheckProvenance(src, &d, f.subject, proofs)
+		_, err = CheckProvenance(src, &d, nil, f.subject, proofs)
 		wantErr(t, err, ErrProvenanceRelease)
-		_, err = CheckProvenance(src, nil, f.subject, proofs)
+		_, err = CheckProvenance(src, nil, nil, f.subject, proofs)
 		wantErr(t, err, ErrProvenanceContract)
 	})
 }

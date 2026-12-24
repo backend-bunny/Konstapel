@@ -288,12 +288,13 @@ These are the limits of a rollback:
 ## Walkthrough: a bundle in your own repository
 
 > **Status.** Partial. Konstapel implements the `bundle` commands. No release
-> contains them. On 2026-12-22, the project did steps 1 to 9 with the
-> installed programs in a new repository outside the Konstapel source.
+> contains them. On 2026-12-24, the project did steps 1 to 8 with the
+> installed programs in a new repository outside the Konstapel source. It
+> also did the push, the signature and the attestation of step 9.
 
-> A cluster cannot yet accept a pushed format v2 bundle (refer to
-> [Provenance of a format v2 bundle](#provenance-of-a-format-v2-bundle)).
-> Thus step 10 is not complete.
+> The acceptance test `TestLiveBundlesExternalProject` does steps 2 to 10
+> with Cosign 3.1.6 and a controller in the test process. The project did
+> not do step 10 with an installed controller.
 
 This walkthrough makes a bundle with one check in a new Git repository. It
 uses only the installed `konstapel` program and the external tools. You do
@@ -430,8 +431,12 @@ konstapel bundle build --out /tmp/acme-labels-0.1.0-check acme-labels
 
 The two commands must show the same `Manifest digest:`. The second build
 shows that the commit gives the same bytes again. Record the digest. Then
-remove `/tmp/acme-labels-0.1.0-check`. The build does not push or sign the
-bundle.
+remove `/tmp/acme-labels-0.1.0-check`.
+
+The build does not push or sign the bundle. It writes the provenance
+predicate `/tmp/acme-labels-0.1.0/provenance.json` of the build. The
+predicate is not signed (refer to
+[Provenance of a format v2 bundle](#provenance-of-a-format-v2-bundle)).
 
 ### Step 8: generate a profile proposal
 
@@ -455,7 +460,7 @@ the effective values. Thus it also holds the default `allowedValues: []`.
 The command does not apply the proposal (refer to
 [Generate a profile](#generate-a-profile)).
 
-### Step 9: push and sign the bundle
+### Step 9: push, sign and attest the bundle
 
 1. Put the push credential in the environment, and push the layout:
 
@@ -487,10 +492,18 @@ The command does not apply the proposal (refer to
    jq -e --arg digest "${ref#*@}" 'type == "array" and any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1" and .critical.image."docker-manifest-digest" == $digest)' signature.json > /dev/null
    ```
 
+6. Attest the provenance predicate of step 7 for the same digest:
+
+   ```sh
+   cosign attest --key cosign.key --tlog-upload=false --use-signing-config=false \
+     --type slsaprovenance1 --predicate /tmp/acme-labels-0.1.0/provenance.json "$ref"
+   ```
+
 `cosign login` writes the credential into the Docker configuration file of
 your user. Cosign 3.1.6 shows a deprecation warning for the two flags of
-`cosign sign`. The signature is a Sigstore bundle v0.3 referrer of the
-digest. `cosign verify` and `jq` examine the signature and its digest. This is
+`cosign sign` and `cosign attest`. The signature and the attestation are
+Sigstore bundle v0.3 referrers of the digest. The cluster requires the two
+proofs from the same key. `cosign verify` and `jq` examine the signature and its digest. This is
 only a local check. The verifier of the cluster does not use it (refer to [Signature verification](#signature-verification)).
 
 For a registry with a private CA, set `SSL_CERT_DIR` to a directory that
@@ -499,23 +512,55 @@ is also possible (refer to [Sign a pushed bundle](#sign-a-pushed-bundle)).
 
 ### Step 10: trust the bundle in a cluster
 
-> **Not complete.** A cluster cannot yet accept a bundle from
-> `konstapel bundle build`. The verifier requires a provenance attestation
-> for each publisher. No command writes this attestation for a format v2
-> bundle, and the project did not define its material. The owner of the
-> project must decide this provenance. Until then, the profile of step 8
-> does not resolve in a cluster.
+A platform administrator configures the cluster. The cluster must run a
+Konstapel release that reads format v2 bundles. Do these steps:
 
-A platform administrator configures the cluster. These are the steps that
-Konstapel implements:
+1. Calculate the fingerprint of your public key:
 
-1. Configure the source of the bundle (refer to
-   [Trust a pushed bundle in a cluster](#trust-a-pushed-bundle-in-a-cluster)
-   and [Private registry setup](#private-registry-setup)). Use a read-only
-   pull credential. Name your public key and its fingerprint in `publisher`.
-2. Examine the proposal of step 8. Then apply it (refer to
+   ```sh
+   sed '/-----/d' cosign.pub | base64 -d | sha256sum
+   ```
+
+2. Store the public key and a read-only pull credential in the namespace of
+   the controller (refer to
+   [Private registry setup](#private-registry-setup)). Do not use the push
+   credential.
+3. Configure the source of the bundle (refer to
+   [Trust a pushed bundle in a cluster](#trust-a-pushed-bundle-in-a-cluster)).
+   The source of this walkthrough is:
+
+   ```yaml
+   version: 1
+   sources:
+     - name: acme-labels
+       repository: registry.example.org/acme/labels
+       credentialSecret:
+         name: acme-registry
+       publisher:
+         type: public-key
+         publicKey:
+           kind: Secret
+           name: acme-bundle-signing-key
+           key: cosign.pub
+         keyFingerprint: sha256:<fingerprint>
+         provenance:
+           sourceRepository: https://git.example.com/acme/policies
+           builder: https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle
+   ```
+
+4. Examine the proposal of step 8. Then apply it, and make sure that the
+   profile reports `Resolved=True` (refer to
    [Apply a reviewed profile](#apply-a-reviewed-profile)).
-3. Write a ComplianceBinding with the mode and the namespaces.
+5. Write a ComplianceBinding with the mode and the namespaces, and apply it.
+6. Make sure that the binding reports `Resolved=True` and
+   `EngineReady=True`.
+
+`builder` is the builder ID that `konstapel bundle build` writes. Your key
+gives the trust, not the builder ID. The cluster refuses the bundle when the
+signature or the attestation is not from your key. It also refuses the
+bundle when the attestation names another digest, another source or another
+`bundle.yaml`. Then the profile reports `ContentUnavailable`, and the
+binding gets no policy.
 
 ### Change a bundle later
 
@@ -542,11 +587,11 @@ deployment. Also export the source configuration before the upgrade:
 kubectl -n konstapel-system get configmap <sources-configmap> -o yaml > sources-backup.yaml
 ```
 
-Use the vendored content with the baseline `nist-800-53-rev5-moderate` for
-now. A cluster cannot yet accept your own format v2 bundle (step 10). When
-the cluster can accept your bundle, do step 10. Then create a new profile and
-a new binding beside the old ones. Remove the old binding and the old profile
-after the new binding reports `Resolved=True` and `EngineReady=True`.
+Use the vendored content with the baseline `nist-800-53-rev5-moderate`
+until your own format v2 bundle is ready. When your bundle is ready, do
+step 10. Then create a new profile and a new binding beside the old ones.
+Remove the old binding and the old profile after the new binding reports
+`Resolved=True` and `EngineReady=True`.
 
 Do not export a Secret into a file in a repository. A rollback to a
 release before 0.7.0 has limits (refer to
@@ -634,6 +679,8 @@ separately. Konstapel then examines the result. These rules apply:
 
 - Sign the digest, not the tag. Use your own key or identity. Do not use
   the identity of the official release workflow.
+- Attest the `provenance.json` of the build for the same digest, with the
+  same key or identity. Do not write or edit the predicate yourself.
 - Give the cluster a read-only pull credential. Keep the push credential
   out of the cluster.
 - Include the license and the notices of each imported document (refer to
@@ -1157,11 +1204,15 @@ The release acceptance of a bundle examines these items in a cluster.
 > **Status.** Partial. Task 5.2 of `enable-independent-bundle-authoring`
 > adds `konstapel bundle build` to the standalone `konstapel` program.
 > Task 5.3 adds the push of a built bundle (see
-> [Push a bundle](#push-a-bundle)). No release contains these commands.
+> [Push a bundle](#push-a-bundle)). Task 5.5 adds the provenance predicate
+> of a build. No release contains these commands.
 
 `konstapel bundle build` makes the distributable bundle of a project. The
 result is a format v2 bundle in an OCI image layout. The command uses no
-cluster and no network. It does not push or sign the bundle.
+cluster and no network. It does not push, sign or attest the bundle. It
+writes the unsigned provenance predicate `provenance.json` of the build
+next to the layout (refer to
+[Provenance of a format v2 bundle](#provenance-of-a-format-v2-bundle)).
 
 Do these steps:
 
@@ -1175,9 +1226,10 @@ Do these steps:
 
 Without a project directory, the command uses the current directory. The
 output directory must not exist. The command writes the layout into a
-temporary directory and verifies it. Then it moves the layout to the output
-directory. Thus the output directory exists only with a verified layout.
-The command shows the manifest digest.
+temporary directory and verifies it. Then it writes the provenance
+predicate and moves the directory to the output directory. Thus the output
+directory exists only with a verified layout and its predicate. The command
+shows the manifest digest and the path of the predicate.
 
 | Exit status | Meaning |
 | --- | --- |
@@ -1247,6 +1299,7 @@ The output directory is an OCI image layout:
   oci-layout
   index.json        one manifest with the artifact type application/vnd.konstapel.policy.bundle.v2+json
   blobs/sha256/     the manifest, the empty config and the layer
+  provenance.json   the unsigned provenance predicate (not a blob, not pushed)
 ```
 
 The manifest has the shape of [OCI layout](#oci-layout). Its artifact type
@@ -1400,6 +1453,11 @@ Git, the pinned resolver and the Kyverno CLI. They check these items:
 - The strict reader of the build record.
 - The runtime readers accept a built bundle: the layout verification, the
   content validation, the baseline reader and the content cache.
+- The provenance predicate: the documented project form and the same bytes
+  for the same payload. The verifier of the cluster accepts the predicate.
+  Also the refusal of a build record or a fixture result that does not
+  agree with the payload. Also the refusal of a project path with other
+  characters.
 
 The tests of the kubectl plugin and of the runtime image make sure that
 they do not have the `bundle build` command or
@@ -1412,9 +1470,9 @@ verified: a real organization repository and real CCM content (task 7.1).
 
 > **Status.** Partial. Task 5.3 of `enable-independent-bundle-authoring`
 > adds `konstapel bundle push` to the standalone `konstapel` program. No
-> release contains this command. A cluster cannot yet accept a pushed format
-> v2 bundle, because its provenance is not defined (refer to
-> [Provenance of a format v2 bundle](#provenance-of-a-format-v2-bundle)).
+> release contains this command. After the push, sign the digest and attest
+> the provenance of the build (refer to
+> [Sign a pushed bundle](#sign-a-pushed-bundle)).
 
 `konstapel bundle push` sends a built bundle to an OCI registry. It does not
 sign the bundle. It does not configure trust in a cluster. It does not apply
@@ -1524,7 +1582,8 @@ Kubernetes API server.
 ### Sign a pushed bundle
 
 Signing is a separate step. `konstapel bundle push` never signs. Sign the
-reference that the command shows. This reference holds the digest. Never
+reference that the command shows. Then attest the provenance predicate of
+the build for the same reference. This reference holds the digest. Never
 sign the tag. Use the pinned Cosign (refer to
 [The two signing methods](#the-two-signing-methods)):
 
@@ -1532,29 +1591,52 @@ sign the tag. Use the pinned Cosign (refer to
 ref=registry.example.org/acme/labels@sha256:<manifest digest>
 # Public key
 cosign sign --key cosign.key --tlog-upload=false --use-signing-config=false "$ref"
+cosign attest --key cosign.key --tlog-upload=false --use-signing-config=false \
+  --type slsaprovenance1 --predicate /tmp/acme-labels-0.1.0/provenance.json "$ref"
 # Keyless, with your own OIDC identity
 cosign sign --yes "$ref"
+cosign attest --yes --type slsaprovenance1 --predicate /tmp/acme-labels-0.1.0/provenance.json "$ref"
 ```
 
-Cosign stores the signature as a Sigstore bundle v0.3 referrer of the
-digest. The registry must support the OCI referrers API or the referrers
-tag schema (refer to [What the registry must provide](#what-the-registry-must-provide)).
+Cosign stores the signature and the attestation as Sigstore bundle v0.3
+referrers of the digest. The registry must support the OCI referrers API or
+the referrers tag schema (refer to [What the registry must provide](#what-the-registry-must-provide)).
+The cluster requires the two proofs from the same key or the same identity.
 Do not use the identity of the official release workflow or its
 credentials.
 
+Keyless signing in GitHub Actions is not available for a project bundle. A
+rule for the GitHub Actions issuer requires a workflow record in the
+provenance. `konstapel bundle build` does not write this record.
+
 ### Provenance of a format v2 bundle
 
-The verifier in the cluster requires an SLSA provenance attestation for each
-publisher (refer to [Bundle provenance v1](#bundle-provenance-v1)). The
-`bundle-definition` material of this contract names
-`bundles/<name>/definition.json` at the source commit. A format v2 bundle
-has `bundle.yaml` in its project directory. The project did not define the
-provenance material of a format v2 bundle.
+`konstapel bundle build` writes `provenance.json` next to the layout. The
+file is the SLSA provenance predicate of the build in the project form of
+[Bundle provenance v1](#bundle-provenance-v1). The command makes it only
+from the verified payload:
 
-No command writes this predicate. `bundlerelease provenance` accepts only a frozen package of the official
-layout. Therefore a cluster cannot yet accept a bundle from
-`konstapel bundle build`. Do not write a predicate that names a file that
-does not exist.
+- The source repository and the commit come from the descriptor and the
+  build record.
+- The path and the SHA-256 of `bundle.yaml` come from the build record.
+- The test materials are the fixture result and each fixture file that the
+  test run read.
+- The tool materials are the `konstapel` program, the Kyverno CLI and the
+  OSCAL CLI with the versions of the build record.
+- The builder ID is
+  `https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle`.
+
+The command refuses the build when the build record or the fixture result
+does not agree with the payload. For example, it refuses another commit,
+another `bundle.yaml` digest, another test file or a failed result. Then it
+writes no layout. Before it writes the file, the command examines the
+predicate with the verifier of the cluster.
+
+The file is not a blob of the layout. A push does not send it, and it does
+not change the manifest digest. The command does not sign the file. Attest
+it for the pushed digest with `cosign attest` (refer to
+[Sign a pushed bundle](#sign-a-pushed-bundle)). The predicate contains no
+time, host or person. Thus the same payload gives the same file.
 
 ### Trust a pushed bundle in a cluster
 
@@ -1571,10 +1653,18 @@ does not change the cluster. Use the steps of
   issuer and identity.
 - `publisher.provenance.sourceRepository` is `source.repository` of
   `bundle.yaml`.
+- `publisher.provenance.builder` is the builder ID of
+  `konstapel bundle build`:
+  `https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle`.
 
-A profile then pins the manifest digest that the push showed. The
-limitation of the previous section applies. To write the profile, refer to
-[Generate a profile](#generate-a-profile).
+The cluster accepts the bundle only when the signature and the attestation
+name the pinned digest and come from the key or the identity of
+`publisher`. The builder ID does not give trust. The rule of an official
+bundle does not accept a project bundle. A project rule does not accept the
+identity of the official release workflow.
+
+A profile then pins the manifest digest that the push showed. To write the
+profile, refer to [Generate a profile](#generate-a-profile).
 
 ### Verification of the push function
 
@@ -1617,8 +1707,19 @@ over TLS with Basic credentials. They check these items:
 The tests of the kubectl plugin and of the runtime image make sure that
 they do not have the `bundle push` command or `internal/bundle/publish`.
 
-Not verified: a real registry product, a signature of a pushed format v2
-bundle, and the acceptance of this bundle in a cluster (task 7.1).
+`TestExternalProjectProvenance` in `internal/authorcmd` builds a project
+and pushes it to the same registry. Then it adds a signature and an
+attestation of `provenance.json` with a test key, in the layout of Cosign.
+The retrieval and the verifier of the controller accept the bundle. They
+refuse an attestation of another digest, an untrusted key, a changed
+`bundle.yaml` digest and the rule of the official release workflow. The
+test `TestLiveBundlesExternalProject` of the `bundles` acceptance group
+signs and attests with the pinned Cosign CLI. A controller in the test
+process then delivers the bundle (refer to
+[Bundle acceptance](#bundle-acceptance)).
+
+Not verified: a real registry product other than the Distribution registry
+of the acceptance tests, and an installed controller release (task 7.1).
 
 ## Generate a profile
 
@@ -6379,7 +6480,7 @@ retrieved subject. It runs these steps in this order:
    trust snapshot).
 2. The check of the layer against the pinned manifest, and of the payload
    against its own inventory (`ErrContent`).
-3. `CheckProvenance(source, descriptor, pinned, proofs)`.
+3. `CheckProvenance(source, descriptor, payload, pinned, proofs)`.
 
 `Accept` returns the verified claims (`VerifiedProvenance`), a `bundle.Receipt`
 and a `RecheckBundle`. `CheckProvenance` reads only the statement that
@@ -6512,6 +6613,119 @@ recorded. The consumer checks that its URI names the attested repository,
 commit and bundle. The release workflow checks the definition digest against
 the source commit.
 
+### Project form
+
+The contract has two forms: the official form above and the project form.
+The payload selects the form, not the predicate. A project build is a
+payload with the build record `content/build.json` in its inventory with
+the role `provenance` (refer to [Build record](#build-record)). The verifier
+applies the project form to a project build and the official form to each
+other payload. Thus the released attestations of the official bundles
+verify without a change. A release before 0.7.0 refuses a format v2 bundle
+by its artifact type.
+
+`konstapel bundle build` writes the project form (refer to
+[Provenance of a format v2 bundle](#provenance-of-a-format-v2-bundle)).
+Example for the project `acme-labels` of the walkthrough:
+
+```json
+{
+  "buildDefinition": {
+    "buildType": "https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#bundle-provenance-v1",
+    "externalParameters": {
+      "bundle": {
+        "name": "acme-labels",
+        "version": "0.1.0"
+      },
+      "source": {
+        "repository": "https://git.example.com/acme/policies",
+        "commit": "<40-hex commit>"
+      },
+      "definition": {
+        "format": "konstapel.policy.bundle.project/v1",
+        "path": "acme-labels/bundle.yaml"
+      }
+    },
+    "internalParameters": {
+      "builder": {
+        "revision": "0.7.0"
+      }
+    },
+    "resolvedDependencies": [
+      {
+        "name": "source",
+        "uri": "git+https://git.example.com/acme/policies",
+        "digest": {
+          "gitCommit": "<40-hex commit>"
+        }
+      },
+      {
+        "name": "bundle-definition",
+        "uri": "git+https://git.example.com/acme/policies@<40-hex commit>#acme-labels/bundle.yaml",
+        "digest": {
+          "sha256": "<source.definition of the build record>"
+        }
+      },
+      {
+        "name": "bundle-content",
+        "uri": "bundle-content:acme-labels@0.1.0",
+        "digest": {
+          "sha256": "<content digest>"
+        }
+      },
+      {
+        "name": "test",
+        "uri": "bundle-file:content/test-result.json",
+        "digest": {
+          "sha256": "<sha256 of the file>"
+        }
+      },
+      {
+        "name": "test",
+        "uri": "bundle-file:content/tests/require-labels/fail.yaml",
+        "digest": {
+          "sha256": "<sha256 of the file>"
+        }
+      },
+      {
+        "name": "tool",
+        "uri": "pkg:generic/konstapel@0.7.0"
+      },
+      {
+        "name": "tool",
+        "uri": "pkg:github/kyverno/kyverno@1.19.2"
+      },
+      {
+        "name": "tool",
+        "uri": "pkg:generic/oscal-cli@3.2.0?library=7.2.0"
+      }
+    ]
+  },
+  "runDetails": {
+    "builder": {
+      "id": "https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle"
+    }
+  }
+}
+```
+
+The example shows one fixture file. A real predicate lists each fixture
+file that the test run read. The project form has these rules in addition
+to the rules of the official form:
+
+| Field | Rule of the project form |
+| --- | --- |
+| `externalParameters.definition` | Required, with exactly `format` and `path`. `format` is `konstapel.policy.bundle.project/v1`. The verifier refuses another format by its name. An official payload refuses this field. |
+| `externalParameters.definition.path` | The path of `bundle.yaml` in the source repository: `<source.path>/bundle.yaml` of the build record, or `bundle.yaml` for a project at the top. A clean relative path of letters, digits, `.`, `_`, `-` and `/`. No `..`, no `.` element and no absolute path. |
+| `resolvedDependencies` `bundle-definition` | `git+<repository>@<commit>#<definition path>`. The digest is `source.definition` of the build record. |
+| `resolvedDependencies` `test` | Exactly the fixture result `content/test-result.json` and each file below `content/tests/` that the fixture result names as an input, with the SHA-256 of the payload file. |
+| `resolvedDependencies` `tool` | Exactly `pkg:generic/konstapel@<tools.konstapel>`, `pkg:github/kyverno/kyverno@<tools.kyverno>` and `pkg:generic/<resolver name>@<resolver version>?library=<resolver library>` of the build record, without a digest. |
+| `internalParameters` | The builder record. `konstapel bundle build` writes `tools.konstapel` of the build record as `revision`. |
+| `runDetails.builder.id` | Equal to `publisher.provenance.builder` of the rule, as in the official form. `konstapel bundle build` writes `https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle`. |
+
+The builder ID does not give trust. The key or the identity of the rule
+gives the trust.
+
 ### What is checked
 
 These checks are in addition to everything in
@@ -6559,6 +6773,15 @@ These checks are in addition to everything in
   payload. The `bundle-content` URI names this bundle and version. The
   `bundle-definition` URI names this repository, commit and bundle. Every `test`
   material is a payload file with role `test` and the same sha256
+  (`ErrProvenanceMaterial`).
+- **Project materials.** For a project build, the verifier also examines the
+  build record and the fixture result against the payload. A build does the
+  same examination (refer to
+  [Verification of a built layout](#verification-of-a-built-layout)). The
+  definition path and digest, the `test` materials and the `tool` materials
+  must be exactly those of the project form. Thus the verifier refuses a
+  test or a tool that did not run and a failed fixture result. It also
+  refuses a `bundle.yaml` digest, path or commit of another build
   (`ErrProvenanceMaterial`).
 
 The result, `VerifiedProvenance`, carries these items:
@@ -8915,6 +9138,15 @@ The command does these steps in order:
 2. It runs these tests sequentially:
    - `TestLiveBundlesOfficial`, `TestLiveBundlesOrganization` and
      `TestLiveBundlesHardening` (`internal/controller/bundles_live_test.go`).
+   - The external project `TestLiveBundlesExternalProject`
+     (`internal/controller/bundles_external_live_test.go`). The test builds
+     the example project of `konstapel bundle init` outside the checkout
+     with the authoring commands. It pushes the layout with the push
+     function of `konstapel bundle push`. The pinned Cosign CLI signs the
+     digest and attests `provenance.json` with throwaway keys. The rule
+     names the key of the author, the project repository and the builder ID
+     of `konstapel bundle build`. The controller runs at
+     the minimum release of the project, `0.7.0`.
    - The hardening migration `TestLiveBundlesHardeningMigration`
      (`internal/controller/bundles_migration_live_test.go`).
    - The split outcome matrix `TestLiveBundlesHardeningSplitMatrix`
@@ -8969,6 +9201,7 @@ first. It fails, and never skips, when the registry cannot be reached.
 | Trust revocation and recovery | The key Secret and rule move to another key, then back | `ContentUnavailable (Untrusted)`, applied policies stay (stale) and keep enforcing, a new binding gets nothing; restoring trust recovers all of them with the same policies |
 | Linux hardening bundle, below its minimum | The released `konstapel-linux-hardening` 0.1.0 definition (`bundles/konstapel-linux-hardening/released/0.1.0.json`) built from the checkout at `HEAD`, signed and attested with a per-run in-memory test key (`bundletest.Signer`; no key file) and pushed to a disposable TLS + htpasswd registry; a public-key rule with a provenance rule; the controller version set to `0.1.0`; a profile of all five policies pinned by digest and a `Deny` binding | The verified content is `ContentUnavailable (Incompatible)` with "requires Konstapel 0.2.0 or later"; nothing is delivered and privileged and root Pods are admitted |
 | Linux hardening bundle, at its minimum | The controller restarts with an empty cache at the declared minimum of the bundle (`0.2.0`). The same `Deny` binding and an `Audit` binding | The content verifies and is compatible. It is format v1 content without named baselines, so the profile and both bindings report `InvalidConfiguration` with "declares no named baselines". Nothing is delivered, and a root Pod is admitted under `Deny`. `TestLiveBundlesHardeningSplitMatrix` (0.2.0) and `TestLiveHardeningAdmission` (vendored content) cover the delivered hardening checks |
+| External project | The project bundle in three repositories of a disposable TLS + htpasswd registry. Another key signs and attests the first copy. The key of the author signs the second copy and attests a changed `bundle.yaml` digest. The key of the author signs and attests the third copy. Each copy has a `Deny` binding | The first two are `ContentUnavailable` (`Untrusted`, and "provenance materials contradict the bundle payload"), deliver nothing and admit a Pod without the label. The third resolves: the binding is `EngineReady=True` with the `Deny` policy of the bundle, which denies a Pod without the `team` label and admits a Pod with it |
 | Cleanup | Every test removes its bindings, profiles, namespaces, sources objects and registry container, then asserts that each is gone and no managed policy of its bindings remains; after the cluster is deleted the task asserts that no cluster and no container labelled for it remain | The group leaves nothing behind on success or failure (a leftover fails the run) |
 
 These hand-broken checks ran locally against a disposable cluster. They are not

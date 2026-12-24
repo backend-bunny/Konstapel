@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve"
@@ -35,8 +36,15 @@ The command also refuses the build when:
   - the installed OSCAL resolver (oscal-cli ` + oscalresolve.SupportedVersion + `) cannot resolve
     the profile of a baseline offline, or a mapping is not valid
 
-The same commit, test result and tools give the same bytes and the same
-manifest digest.
+The command also writes provenance.json into DIR, next to the layout
+files: the unsigned SLSA provenance predicate of the build. It names the
+source repository and commit, the path and digest of bundle.yaml, the
+content, the fixture files that the tests read and the tools of the
+build. A push does not send it. After the push, attest it for the pushed
+digest with "cosign attest --type slsaprovenance1".
+
+The same commit, test result and tools give the same bytes, the same
+manifest digest and the same provenance.json.
 
 Exit status:
   0  the bundle was built and verified
@@ -99,6 +107,7 @@ func buildCmd(ctx context.Context, env usercmd.Env, args []string) int {
 	fmt.Fprintf(env.Stdout, "  %d files, %d policies\n", len(d.Files), len(d.Policies))
 	fmt.Fprintf(env.Stdout, "OCI image layout: %s\n", *out)
 	fmt.Fprintf(env.Stdout, "Manifest digest: %s\n", v.ManifestDigest)
-	fmt.Fprint(env.Stdout, "The bundle is not pushed and not signed.\n")
+	fmt.Fprintf(env.Stdout, "Provenance predicate: %s\n", filepath.Join(*out, projectbuild.ProvenanceFile))
+	fmt.Fprint(env.Stdout, "The bundle is not pushed and not signed. The provenance is not attested.\n")
 	return 0
 }

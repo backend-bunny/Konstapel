@@ -131,10 +131,14 @@ class WorkloadBundleAcceptanceTests(unittest.TestCase):
     for every change that is not prose-only. The group budget keeps room for
     them: the group took about 15 minutes of its 30 on 2026-12-19. The
     Kyverno resourceFilters case (default ReplicaSet admission and the
-    optional values example, restored afterwards) adds a few minutes."""
+    optional values example, restored afterwards) adds a few minutes. The
+    acceptance step took about 21 minutes on 2026-12-23, and the external
+    project case (enable-independent-bundle-authoring 5.5) adds a build and
+    Cosign proofs, so the budget is 40 minutes."""
 
     REQUIRED = (
         "TestLiveBundlesHardening",
+        "TestLiveBundlesExternalProject",
         "TestLiveBundlesHardeningMigration",
         "TestLiveBundlesHardeningSplitMatrix",
         "TestLiveBundlesHostIsolationMatrix",
@@ -150,7 +154,7 @@ class WorkloadBundleAcceptanceTests(unittest.TestCase):
             with self.subTest(test=test):
                 self.assertIn(test, acceptance.GROUPS["bundles"]["goTests"])
         self.assertFalse(acceptance.GROUPS["bundles"]["release"])
-        self.assertGreaterEqual(acceptance.GROUPS["bundles"]["timeoutMinutes"], 30)
+        self.assertGreaterEqual(acceptance.GROUPS["bundles"]["timeoutMinutes"], 40)
 
     def test_the_resource_filter_case_applies_the_documented_example(self):
         """The optional Kyverno values example is the file the live test
@@ -163,6 +167,19 @@ class WorkloadBundleAcceptanceTests(unittest.TestCase):
         example = (HERE.parents[1] / "docs/examples/kyverno/replicaset-admission-values.yaml").read_text()
         settings = [line for line in example.splitlines() if line.strip() and not line.lstrip().startswith("#")]
         self.assertEqual(settings, ["config:", "  resourceFiltersExclude:", "    - '[ReplicaSet,*,*]'"])
+
+    def test_the_external_project_uses_cosign_and_the_author_rule(self):
+        """enable-independent-bundle-authoring 5.5: the external project is
+        built with the authoring commands, pushed without a signature,
+        signed and attested by the pinned Cosign CLI with a throwaway key,
+        and verified under the author's rule with the builder ID of the
+        build command, not the official release workflow identity."""
+        text = (HERE.parents[1] / "internal/controller/bundles_external_live_test.go").read_text()
+        for name in ('authorcmd.Bundle(', 'run("build", "--out"', "publish.Push(", '"generate-key-pair"', "c.signer.Attest(",
+                     "projectbuild.ProvenanceFile", "Builder: projectbuild.ProvenanceBuilder", '"(Untrusted)"',
+                     '"provenance materials contradict the bundle payload"', 'l.waitReady("ep-deny", 1)'):
+            self.assertIn(name, text)
+        self.assertNotIn("bundle-release.yml", text)
 
     def test_the_mixed_bindings_bind_all_three_bundles_together(self):
         text = (HERE.parents[1] / "internal/controller/bundles_mixed_live_test.go").read_text()

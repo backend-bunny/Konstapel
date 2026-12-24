@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
@@ -78,11 +79,11 @@ func (v *Verifier) Accept(ctx context.Context, src bundle.BundleSource, res *reg
 	if err != nil {
 		return nil, err
 	}
-	d, err := subjectContent(res.Digest, res.Manifest, res.Layer)
+	d, payload, err := subjectContent(res.Digest, res.Manifest, res.Layer)
 	if err != nil {
 		return nil, err
 	}
-	vp, err := CheckProvenance(src, d, res.Digest, proofs)
+	vp, err := CheckProvenance(src, d, payload, res.Digest, proofs)
 	if err != nil {
 		return nil, err
 	}
@@ -104,26 +105,26 @@ func (v *Verifier) Accept(ctx context.Context, src bundle.BundleSource, res *reg
 }
 
 // subjectContent binds the layer to the pinned manifest and returns the
-// descriptor of a payload that matches its own inventory.
-func subjectContent(digest string, manifest, layer []byte) (*bundle.Descriptor, error) {
+// descriptor and the files of a payload that matches its own inventory.
+func subjectContent(digest string, manifest, layer []byte) (*bundle.Descriptor, fs.FS, error) {
 	if sha256Digest(manifest) != digest {
-		return nil, fail(ErrContent, "manifest bytes do not hash to the pinned %s", digest)
+		return nil, nil, fail(ErrContent, "manifest bytes do not hash to the pinned %s", digest)
 	}
 	layerDigest, size, err := bundle.ValidateManifest(manifest)
 	if err != nil {
-		return nil, fail(ErrContent, "manifest: %v", err)
+		return nil, nil, fail(ErrContent, "manifest: %v", err)
 	}
 	if int64(len(layer)) != size || sha256Digest(layer) != layerDigest {
-		return nil, fail(ErrContent, "layer is not the %s the manifest names", layerDigest)
+		return nil, nil, fail(ErrContent, "layer is not the %s the manifest names", layerDigest)
 	}
 	d, payload, err := bundle.Unpack(layer)
 	if err != nil {
-		return nil, fail(ErrContent, "%v", err)
+		return nil, nil, fail(ErrContent, "%v", err)
 	}
 	if err := d.VerifyPayload(payload); err != nil {
-		return nil, fail(ErrContent, "%v", err)
+		return nil, nil, fail(ErrContent, "%v", err)
 	}
-	return d, nil
+	return d, payload, nil
 }
 
 func retain(res *registry.Result, vp *VerifiedProof) (RetainedProof, error) {
