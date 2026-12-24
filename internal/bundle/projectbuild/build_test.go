@@ -922,3 +922,97 @@ func TestRuntimeAcceptsBuiltBundle(t *testing.T) {
 		t.Fatalf("the content cache refused the built bundle: %v", err)
 	}
 }
+
+// TestBuildRecordsLocalClosure: local imports need no lock entry. The
+// resolution record holds the SHA-256 and size of every local document of
+// the transitive import closure, also a document that another local
+// document imports. The digest is over the bytes that the build includes,
+// which are the committed bytes that resolution read. A local document
+// that no profile imports is not a source. An intentional change of a
+// local document builds: it gives a new record and a new bundle identity,
+// and the build does not compare it with an earlier build.
+func TestBuildRecordsLocalClosure(t *testing.T) {
+	repo, project := newRepo(t)
+	profile := filepath.Join(project, "oscal", "profile.json")
+	raw, err := os.ReadFile(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := strings.Replace(string(raw), `"href": "catalog.json"`, `"href": "../catalog.json"`, 1)
+	base = strings.Replace(base, `"title": "acme baseline custom"`, `"title": "acme base profile"`, 1)
+	base = strings.Replace(base, uuidOf(t, raw), "5f0d6b8e-3c1a-4c55-9a3e-0a1b2c3d4e10", 1)
+	write(t, filepath.Join(project, "oscal", "profiles", "base.json"), base)
+	write(t, profile, strings.Replace(string(raw), `"href": "catalog.json"`, `"href": "profiles/base.json"`, 1))
+	write(t, filepath.Join(project, "oscal", "unused.json"), `{"catalog":{"uuid":"x"}}`)
+	commitAll(t, repo, "nested local profile")
+
+	recordOf := func(b *Built) (*baselinecheck.Record, map[string][]byte) {
+		t.Helper()
+		_, files, err := bundle.UnpackFormat(b.Archive.Layer, bundle.FormatV2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload := map[string][]byte{}
+		for p, f := range files {
+			payload[p] = f.Data
+		}
+		r, err := baselinecheck.ParseRecord(payload[ResolutionPath("custom")])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, payload
+	}
+	first := mustBuild(t, project)
+	r, payload := recordOf(first)
+	var paths []string
+	for _, s := range r.Sources {
+		paths = append(paths, s.Path)
+		committed, err := os.ReadFile(filepath.Join(project, filepath.FromSlash(s.Path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		included, ok := payload[ContentDir+s.Path]
+		if !ok {
+			t.Errorf("%s is not in the bundle", s.Path)
+			continue
+		}
+		if s.URL != "" || s.SHA256 != sum(committed) || s.SHA256 != sum(included) || s.Size != int64(len(included)) {
+			t.Errorf("source %+v: committed %s, included %s (%d bytes)", s, sum(committed), sum(included), len(included))
+		}
+	}
+	if !slices.Equal(paths, []string{"oscal/catalog.json", "oscal/profile.json", "oscal/profiles/base.json"}) {
+		t.Fatalf("record sources %q", paths)
+	}
+	if _, err := os.Stat(filepath.Join(project, "bundle.lock")); !os.IsNotExist(err) {
+		t.Fatalf("a project with only local imports has a lock file: %v", err)
+	}
+
+	// An intentional change of the nested local document.
+	write(t, filepath.Join(project, "oscal", "profiles", "base.json"), strings.Replace(base, `"acme base profile"`, `"acme base profile, revision 2"`, 1))
+	commitAll(t, repo, "change the nested local profile")
+	second := mustBuild(t, project)
+	r2, payload2 := recordOf(second)
+	for i, s := range r2.Sources {
+		changed := s.Path == "oscal/profiles/base.json"
+		if (s.SHA256 != r.Sources[i].SHA256) != changed || s.SHA256 != sum(payload2[ContentDir+s.Path]) {
+			t.Errorf("after the change: source %+v, before %+v", s, r.Sources[i])
+		}
+	}
+	if second.Archive.ManifestDigest == first.Archive.ManifestDigest {
+		t.Error("a changed local document kept the bundle identity")
+	}
+}
+
+// uuidOf returns the profile uuid of a scaffolded profile.
+func uuidOf(t *testing.T, raw []byte) string {
+	t.Helper()
+	var doc struct {
+		Profile struct {
+			UUID string `json:"uuid"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc.Profile.UUID
+}

@@ -2361,7 +2361,7 @@ content (task 7.1) and XML or YAML documents.
 > and the offline closure load in `internal/bundle/importlock` (task 1.4 of
 > `enable-independent-bundle-authoring`). The standalone `konstapel` program
 > runs the lock operation with the command `konstapel bundle lock` and its
-> `--refresh` option. The command uses no credentials (refer to
+> `--refresh` option. The command uses no source credentials (refer to
 > [Imports from an authenticated source](#imports-from-an-authenticated-source)).
 > No release contains the lock operation.
 
@@ -2402,21 +2402,27 @@ lock file.
 If the lock operation fails before the writes, the command writes no file.
 The message then shows `bundle.lock was not changed.`.
 
-The command sends no credentials. It supports only public https sources.
-If a server refuses a download with HTTP 401 or 403, the command stops. The
-command also stops if an import URL contains user information. The message
-then gives the procedure for a local import (refer to
+The command sends no credentials to a source. It supports only public https
+sources. If a server refuses a download with HTTP 401 or 403, the command
+stops. The command also stops if an import URL contains user information or
+a query. The message then gives the procedure for a local import (refer to
 [Imports from an authenticated source](#imports-from-an-authenticated-source)).
+The command can use a proxy (refer to [Proxy settings](#proxy-settings)).
 
 ### Imports from an authenticated source
 
-The command `konstapel bundle lock` uses no credentials. It does not read
-credentials from the environment, a `.netrc` file, the Docker configuration
-or a credential helper. It does not use `BUNDLE_REGISTRY_USERNAME` and
+The command `konstapel bundle lock` uses no credentials for the
+authentication at a source. It does not read source credentials from the
+environment, a `.netrc` file, the Docker configuration or a credential
+helper. It does not use `BUNDLE_REGISTRY_USERNAME` and
 `BUNDLE_REGISTRY_PASSWORD`. It refuses a URL with user information, for
-example `https://user:password@host/catalog.json`.
+example `https://user:password@host/catalog.json`. It also refuses a URL
+with a query, for example `https://host/catalog.json?token=value` (refer to
+[Download limits](#download-limits)). A proxy credential is a different
+item (refer to [Proxy settings](#proxy-settings)).
 
-To use a document from a source that needs authorization, do these steps:
+To use a document from a source that needs authorization, or from a URL
+with a query, do these steps:
 
 1. Download the document with your own tools and your own credentials.
 2. Make sure that the license of the document permits the copy.
@@ -2436,6 +2442,47 @@ it, download the new version, examine the changes and commit the file.
 
 Konstapel 0.7.0 does not download from an authenticated source. Such
 downloads are a possible future enhancement.
+
+### Proxy settings
+
+The credential rule of the lock command applies to the authentication at a
+source. The command uses the standard proxy settings of the environment. A
+proxy can require authentication.
+
+The command reads these environment variables for the proxy:
+
+| Variable | Use |
+| --- | --- |
+| `HTTPS_PROXY`, `https_proxy` | The proxy URL for https requests. If the two variables have a value, `HTTPS_PROXY` has priority. |
+| `NO_PROXY`, `no_proxy` | The hosts and domains that the command connects to without the proxy. If the two variables have a value, `NO_PROXY` has priority. |
+
+The command downloads only https URLs. Thus `HTTP_PROXY` and `http_proxy`
+have no effect on the downloads. The command does not read `ALL_PROXY`. A
+connection to `localhost` or to a loopback address does not use the proxy.
+The command reads the variables one time in each run.
+
+The proxy URL can use the scheme `http`, `https`, `socks5` or `socks5h`. A
+value without a scheme uses `http`. If the value does not parse, the
+command ignores it. The command then connects to the source without the
+proxy.
+
+The proxy URL can contain a user and a password, for example
+`http://user:password@proxy.example.com:3128`. Konstapel sends them only to
+the proxy:
+
+- For an `http` or `https` proxy, Konstapel sends them in the
+  `Proxy-Authorization` header of the `CONNECT` request.
+- For a SOCKS5 proxy, Konstapel sends them in the SOCKS5 authentication.
+
+The requests to the source do not contain the proxy credential. The lock
+file, the copies, the resolution record of the build and the messages of
+the command do not contain it.
+
+The proxy does not change the rules for import URLs and redirects. The
+command refuses a URL with user information or a query also when it uses a
+proxy. The proxy variables are not the only environment settings that the
+command uses. For example, on Linux, `SSL_CERT_FILE` and `SSL_CERT_DIR`
+change the trusted root certificates.
 
 ### Lock file and local copies
 
@@ -2484,6 +2531,50 @@ Without the local copies, a build in a clean checkout fails.
 
 A project without remote imports needs no lock file. The lock operation
 then does not write one.
+
+### Lock file and resolution record
+
+The lock file and the resolution record of a build have different
+functions:
+
+- `bundle.lock` pins the downloaded imports. It records the URL and the
+  SHA-256 of each copy in `oscal/imports/`. A local import does not need an
+  entry in `bundle.lock`.
+- The resolution record binds the local inputs to the built bundle. It
+  records the path, the size and the SHA-256 of each document of the import
+  closure. This includes each local file, and also a local file that
+  another local file imports.
+
+The SHA-256 in the resolution record is for the bytes that the resolution
+reads. The build includes the same bytes in the bundle.
+
+You can change a local file. The build does not refuse a local file
+because it is different from an earlier build. A changed local file gives
+a different resolution record and a different bundle digest. Thus a change
+of a local file needs new evidence. Run `konstapel bundle validate` and
+`konstapel bundle test` again before you build the bundle.
+
+### Review of existing lock files
+
+The lock operation of an earlier development build of Konstapel did not
+refuse a URL with a query. Thus an existing lock file can contain such a
+URL. Konstapel now refuses this lock file. The lock operation, the
+validation and the build stop. The message does not show the query.
+
+Examine each `bundle.lock` and the profiles of your projects. For each URL
+with a query, do these steps:
+
+1. Change the import in the profile. Use a public https URL without a
+   query, or use a local import.
+2. Remove the entry from `bundle.lock`.
+3. Remove the copy of the entry from `oscal/imports/`.
+4. Run `konstapel bundle lock`.
+5. Commit the changes.
+
+If a URL contained a credential, revoke or rotate the credential at its
+source. It is not sufficient to remove the credential from the current
+files. The history of the repository and other copies of the files keep the
+credential.
 
 ### Lock and refresh
 
@@ -2541,13 +2632,24 @@ The lock operation downloads only these documents:
 
 - The URL must use https. Konstapel does not lock `http`, `file` or other
   references, or an absolute path.
-- The URL must not contain user information or a fragment. It has a maximum
-  length of 2048 bytes.
+- The URL must not contain user information, a query or a fragment. It has
+  a maximum length of 2048 bytes.
 - A back-matter import uses its `rlinks` in their order. Konstapel downloads
   only an rlink with a JSON media type. An rlink without a media type must
   not end in `.xml`, `.yaml` or `.yml`. Thus Konstapel does not download the
   XML catalog of the NIST profiles.
 - A document must be an OSCAL JSON profile or catalog.
+
+Konstapel refuses a URL with a query before a request to that URL. This
+also applies to an empty query, for example
+`https://oscal.example.com/catalog.json?`. A query can contain a credential,
+for example the signature of a signed URL. A query can also change the
+document that the server sends. Thus Konstapel does not remove the query.
+
+The rule applies to an import, to an import of a downloaded document and to
+a redirect target. The message does not show the query. It gives the
+procedure for a local import (refer to
+[Imports from an authenticated source](#imports-from-an-authenticated-source)).
 
 The operation has these limits. Each limit stops the operation with an
 error. Konstapel does not truncate a document.
@@ -2567,8 +2669,8 @@ read one byte after the limit. The closure of one profile has a maximum of
 
 ### Redirects and credentials
 
-Konstapel follows only https redirects. A redirect to `http` or to a URL
-with user information stops the operation. Konstapel also follows a
+Konstapel follows only https redirects. A redirect to `http`, to a URL with
+user information or to a URL with a query stops the operation. Konstapel also follows a
 redirect to another origin. The origin is the scheme, the host and the port. The lock records
 the imported URL and the SHA-256 of the bytes, not the redirect target.
 
@@ -2586,17 +2688,17 @@ you configure a credential for that origin. A redirect back to the first
 origin also gets no credential.
 
 Do not put a credential in a URL. The lock file and the documents record
-the URLs. Konstapel refuses a URL with user information before a request to
-that URL. This applies to an import, to an import of a downloaded document
-and to a redirect target.
+the URLs. Konstapel refuses a URL with user information or a query before a
+request to that URL. This applies to an import, to an import of a
+downloaded document and to a redirect target.
 
 A credential does not occur in an error message or in the lock file. An
 error message shows only the scheme, the host and the path of a URL. It
 does not show user information, a query or a fragment.
 
 Konstapel does not use cookies. It uses the system TLS roots and the proxy
-settings of the environment. It refuses a transport without TLS certificate
-checks.
+settings of the environment (refer to [Proxy settings](#proxy-settings)). It
+refuses a transport without TLS certificate checks.
 
 ### Source provenance
 
@@ -2654,6 +2756,17 @@ They do not use the internet. The tests check these items:
 - User information in an import, in an import of a downloaded document and
   in a redirect target. Konstapel sends no request to such a URL, and the
   error does not show the user information, the query or the fragment.
+- A query in an import, in a relative and an absolute import of a
+  downloaded document and in a redirect target. This includes an empty
+  query. Konstapel sends no request to such a URL and writes no file. The
+  error does not show the query. A lock file with a query stops each
+  operation, and the operation does not change a file.
+- A proxy with a user and a password. Only the `CONNECT` request to the
+  proxy contains the proxy credential. The source gets no
+  `Proxy-Authorization` value, and only its own source credential. The
+  lock file, the copies and the errors do not contain the proxy credential.
+  This includes a refused proxy credential, a proxy that is not available
+  and an error of the proxy selection.
 - A local profile with a relative local import and a public https import.
   The closure records the SHA-256 of each document.
 
@@ -2669,6 +2782,16 @@ https test server. They check these items:
   A refresh that fails keeps the lock and the copies.
 - A URL with user information: the procedure for a local import, no
   request and no secret part of the URL in the message.
+- A URL with a query and a lock file with a query. The message gives the
+  procedure for a local import and does not show the query. The command
+  sends no request and does not change the project.
+- A proxy from `HTTPS_PROXY` and from `https_proxy` with a user and a
+  password, in a separate process with the standard transport. The source
+  gets no `Authorization` and no `Proxy-Authorization` value. The command
+  does not use `HTTP_PROXY`. The messages, `bundle.lock`, the copies and the
+  built bundle with its resolution record do not contain the proxy
+  credential. A refused proxy credential and a proxy that is not available
+  also do not show it.
 - The command sends no `Authorization` value. This is also true when
   registry credentials, a `.netrc` file and a Docker configuration for the
   source host are present. It is also true after an HTTP 401 response with

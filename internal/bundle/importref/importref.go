@@ -33,6 +33,16 @@ var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 // operation uses no credentials.
 var ErrURLCredential = errors.New("the URL contains user information: Konstapel refuses credentials in import URLs")
 
+// ErrURLQuery: a URL contains a query, also an empty one ("?" with nothing
+// after it). Konstapel refuses such a URL before any request. A query can
+// contain a credential, for example a signed URL or a token, and the lock
+// file records the URLs. Konstapel does not remove the query, because the
+// query can change the document that the server returns.
+var ErrURLQuery = errors.New("the URL contains a query: Konstapel refuses queries in import URLs and does not remove them")
+
+// HasQuery reports whether u has a query, also an empty one.
+func HasQuery(u *url.URL) bool { return u.RawQuery != "" || u.ForceQuery }
+
 // Redact returns a form of ref that is safe for an error message: the
 // scheme, the host and the path of an absolute reference, or the path of a
 // relative reference. It removes user information, the query and the
@@ -65,10 +75,12 @@ func parseError(err error) error {
 }
 
 // CheckURL accepts an absolute https URL with a host, without user
-// information or a fragment, of at most MaxURLBytes. Credentials never go
-// in a URL: the lock file records the URL. A URL with user information
-// gives an error that wraps ErrURLCredential. An error never repeats the
-// user information, the query or the fragment of ref (see Redact).
+// information, a query or a fragment, of at most MaxURLBytes. Credentials
+// never go in a URL: the lock file records the URL. A URL with user
+// information gives an error that wraps ErrURLCredential. A URL with a
+// query, also an empty one, gives an error that wraps ErrURLQuery. An error
+// never repeats the user information, the query or the fragment of ref
+// (see Redact).
 func CheckURL(ref string) (*url.URL, error) {
 	if len(ref) > MaxURLBytes {
 		return nil, fmt.Errorf("the reference is longer than %d bytes", MaxURLBytes)
@@ -79,6 +91,8 @@ func CheckURL(ref string) (*url.URL, error) {
 		return nil, fmt.Errorf("invalid reference: %v", parseError(err))
 	case u.User != nil:
 		return nil, ErrURLCredential
+	case HasQuery(u):
+		return nil, ErrURLQuery
 	case u.Scheme != "https":
 		return nil, fmt.Errorf("only https imports can be locked, not %q", Redact(ref))
 	case u.Host == "" || u.Hostname() == "":

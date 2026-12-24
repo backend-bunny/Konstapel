@@ -44,3 +44,37 @@ func TestCheckURLHidesSecrets(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckURLRefusesQueries: a query, also an empty one, gives
+// ErrURLQuery. The error does not show the query. Konstapel does not
+// remove the query.
+func TestCheckURLRefusesQueries(t *testing.T) {
+	for _, ref := range []string{
+		"https://example.com/c.json?sig=secret",
+		"https://example.com/c.json?token=secret&x=1",
+		"https://example.com/c.json?",
+		"https://example.com/c.json?secret",
+		"https://example.com/?secret",
+		"https://example.com?secret",
+		"https://example.com/c.json??secret",
+	} {
+		u, err := CheckURL(ref)
+		if !errors.Is(err, ErrURLQuery) || u != nil {
+			t.Errorf("%s: %v, %v is not ErrURLQuery", ref, u, err)
+			continue
+		}
+		if strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: the error shows the query: %v", ref, err)
+		}
+	}
+	// A percent-encoded "?" is a part of the path, not a query.
+	if _, err := CheckURL("https://example.com/c%3Fx.json"); err != nil {
+		t.Errorf("an encoded question mark in the path: %v", err)
+	}
+	for _, ref := range []string{"https://user:secret@example.com/c.json?sig=secret"} {
+		_, err := CheckURL(ref)
+		if err == nil || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: %v", ref, err)
+		}
+	}
+}

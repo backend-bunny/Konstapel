@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,14 +28,14 @@ type remote struct {
 	log      []hit
 }
 
-type hit struct{ path, auth string }
+type hit struct{ path, query, auth, proxyAuth string }
 
 func newRemote(t *testing.T) *remote {
 	t.Helper()
 	r := &remote{docs: map[string]string{}, handlers: map[string]http.HandlerFunc{}}
 	r.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.Lock()
-		r.log = append(r.log, hit{path: req.URL.Path, auth: req.Header.Get("Authorization")})
+		r.log = append(r.log, hit{path: req.URL.Path, query: req.URL.RawQuery, auth: req.Header.Get("Authorization"), proxyAuth: req.Header.Get("Proxy-Authorization")})
 		h, body, ok := r.handlers[req.URL.Path], "", false
 		if h == nil {
 			body, ok = r.docs[req.URL.Path]
@@ -723,6 +724,8 @@ func TestParseLock(t *testing.T) {
 		"escaping path":  {`{"format":"` + bundle.LockFormatV1 + `","imports":[` + entry(u, "../c.json") + `]}`, "must be"},
 		"http":           {`{"format":"` + bundle.LockFormatV1 + `","imports":[` + entry("http://oscal.example/c.json", path) + `]}`, "only https"},
 		"user info":      {`{"format":"` + bundle.LockFormatV1 + `","imports":[` + entry("https://u:p@oscal.example/c.json", path) + `]}`, "user information"},
+		"query":          {`{"format":"` + bundle.LockFormatV1 + `","imports":[` + entry(u+"?v=1", path) + `]}`, "contains a query"},
+		"empty query":    {`{"format":"` + bundle.LockFormatV1 + `","imports":[` + entry(u+"?", path) + `]}`, "contains a query"},
 		"unsorted":       {`{"format":"` + bundle.LockFormatV1 + `","imports":[` + entry(u, path) + `,` + entry(u2, mustLocal(t, u2)) + `]}`, "sorted"},
 		"repeated url":   {`{"format":"` + bundle.LockFormatV1 + `","imports":[` + entry(u, path) + `,` + entry(u, path) + `]}`, "each url once"},
 		"bad digest":     {strings.Replace(good, sum, "ABC", 1), "64 lowercase hex"},
@@ -899,20 +902,164 @@ func TestURLCredentialsRefused(t *testing.T) {
 	}
 }
 
+// noGeneratedFiles fails when a refused lock operation wrote the lock file
+// or a copy, or when a file other than the authored ones shows "secret".
+func noGeneratedFiles(t *testing.T, dir string, authored ...string) {
+	t.Helper()
+	if _, exists, _ := Read(dir); exists {
+		t.Fatalf("wrote %s", File)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "oscal", "imports")); !os.IsNotExist(err) {
+		t.Fatalf("wrote oscal/imports: %v", err)
+	}
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, p)
+		if slices.Contains(authored, filepath.ToSlash(rel)) {
+			return nil
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(raw), "secret") {
+			t.Errorf("%s shows a query: %s", rel, raw)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestURLQueriesRefused: Konstapel refuses a query in an import URL, also
+// an empty query, before any request to that URL: in a direct import, in
+// an import of a remote document (relative or absolute) and in a redirect
+// target (absolute or relative). It does not remove the query and fetch
+// the URL without it. The error wraps ErrURLQuery and ErrInsecure and does
+// not show the query. The operation writes nothing. A lock file with a
+// query, from an earlier build, stops the operations without a request,
+// and the operations do not change it.
+func TestURLQueriesRefused(t *testing.T) {
+	r := newRemote(t)
+	host := r.srv.Listener.Addr().String()
+	r.set("/c.json", catalogJSON("c-1"))
+	r.set("/relative/c.json", catalogJSON("c-2"))
+	r.set("/relative/p.json", profileJSON(importOf("c.json?sig=query-secret"), ""))
+	r.set("/relative-empty/p.json", profileJSON(importOf("../c.json?"), ""))
+	r.set("/root-relative/p.json", profileJSON(importOf("/c.json?token=query-secret"), ""))
+	r.set("/absolute/p.json", profileJSON(importOf("https://"+host+"/c.json?token=query-secret"), ""))
+	r.handle("/redirect.json", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "https://"+host+"/c.json?sig=query-secret", http.StatusFound)
+	})
+	r.handle("/redirect-relative.json", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "/c.json?sig=query-secret", http.StatusMovedPermanently)
+	})
+	r.handle("/redirect-empty.json", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Location", "/c.json?")
+		w.WriteHeader(http.StatusFound)
+	})
+	for _, tc := range []struct{ name, href string }{
+		{"direct", r.url("/c.json?sig=query-secret")},
+		{"direct with a fragment", r.url("/c.json?sig=query-secret#frag-secret")},
+		{"direct empty query", r.url("/c.json?")},
+		{"direct query without a value", r.url("/c.json?query-secret")},
+		{"relative import of a remote document", r.url("/relative/p.json")},
+		{"relative import with an empty query", r.url("/relative-empty/p.json")},
+		{"root-relative import of a remote document", r.url("/root-relative/p.json")},
+		{"absolute import of a remote document", r.url("/absolute/p.json")},
+		{"redirect target", r.url("/redirect.json")},
+		{"relative redirect target", r.url("/redirect-relative.json")},
+		{"redirect target with an empty query", r.url("/redirect-empty.json")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := len(r.hits())
+			dir := project(t, map[string]string{"oscal/p.json": profileJSON(importOf(tc.href), "")})
+			_, err := Update(context.Background(), dir, []string{"oscal/p.json"}, Options{Fetcher: fetcher(r)})
+			if !errors.Is(err, ErrURLQuery) || !errors.Is(err, ErrInsecure) {
+				t.Fatalf("error %v is not ErrURLQuery and ErrInsecure", err)
+			}
+			if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "?") {
+				t.Fatalf("the error shows the query: %v", err)
+			}
+			for _, h := range r.hits()[before:] {
+				if h.query != "" || strings.HasSuffix(h.path, "c.json") || h.auth != "" {
+					t.Fatalf("request %+v to a URL with a query or without its query", h)
+				}
+			}
+			noGeneratedFiles(t, dir, "oscal/p.json")
+		})
+	}
+
+	// A lock file with a query, for example from an earlier build. Read,
+	// Verify and Update refuse it, send no request and change no file.
+	queryURL := r.url("/c.json?token=query-secret")
+	u, err := url.Parse(queryURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyPath := LocalPath(u)
+	body := catalogJSON("c-1")
+	lock := `{"format":"` + bundle.LockFormatV1 + `","imports":[{"url":"` + queryURL + `","path":"` + copyPath +
+		`","model":"catalog","size":` + fmt.Sprint(len(body)) + `,"sha256":"` + digest([]byte(body)) + `"}]}`
+	files := map[string]string{"oscal/p.json": profileJSON(importOf(queryURL), ""), File: lock, copyPath: body}
+	dir := project(t, files)
+	before := len(r.hits())
+	_, _, err = Read(dir)
+	checkQueryErr := func(op string, err error) {
+		t.Helper()
+		if !errors.Is(err, ErrURLQuery) {
+			t.Errorf("%s: %v is not ErrURLQuery", op, err)
+		} else if strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: the error shows the query: %v", op, err)
+		}
+	}
+	checkQueryErr("read", err)
+	_, _, err = Verify(dir, []string{"oscal/p.json"})
+	checkQueryErr("verify", err)
+	for _, refresh := range []bool{false, true} {
+		_, err = Update(context.Background(), dir, []string{"oscal/p.json"}, Options{Fetcher: fetcher(r), Refresh: refresh})
+		checkQueryErr(fmt.Sprintf("update (refresh %t)", refresh), err)
+	}
+	if n := len(r.hits()) - before; n != 0 {
+		t.Errorf("%d requests for a lock with a query", n)
+	}
+	for p, want := range files {
+		if got := readFile(t, dir, p); got != want {
+			t.Errorf("a refused operation changed %s", p)
+		}
+	}
+	// An encoder never writes a query.
+	l := &Lock{Format: bundle.LockFormatV1, Imports: []Import{{URL: queryURL, Path: copyPath, Model: "catalog", Size: int64(len(body)), SHA256: digest([]byte(body))}}}
+	if raw, err := l.Encode(); !errors.Is(err, ErrURLQuery) || raw != nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("encode: %q, %v", raw, err)
+	}
+}
+
 // TestErrorsRedactURLs: an error of a fetch shows the scheme, the host and
-// the path of the URL, not its query or fragment.
+// the path of the URL, not its query or fragment. A URL with a query is
+// refused before a request (TestURLQueriesRefused), so the query part of
+// the check uses refused URLs.
 func TestErrorsRedactURLs(t *testing.T) {
 	r := newRemote(t)
 	r.handle("/denied.json", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
 	r.handle("/loop.json", func(w http.ResponseWriter, req *http.Request) {
-		http.Redirect(w, req, "/loop.json?sig=query-secret", http.StatusFound)
+		http.Redirect(w, req, "/loop.json", http.StatusFound)
 	})
-	for _, tc := range []struct{ path, want string }{
-		{"/denied.json", "HTTP 403"},
-		{"/missing.json", "HTTP 404"},
-		{"/loop.json", "redirects"},
+	r.handle("/query-loop.json", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "/query-loop.json?sig=query-secret", http.StatusFound)
+	})
+	for _, tc := range []struct{ path, query, want string }{
+		{"/denied.json", "", "HTTP 403"},
+		{"/missing.json", "", "HTTP 404"},
+		{"/loop.json", "", "redirects"},
+		{"/query-loop.json", "", "redirects to"},
+		{"/denied.json", "?sig=query-secret", "contains a query"},
+		{"/missing.json", "?sig=query-secret", "contains a query"},
 	} {
-		ref := r.url(tc.path) + "?sig=query-secret"
+		ref := r.url(tc.path) + tc.query
 		_, err := fetcher(r).Fetch(context.Background(), ref)
 		wantErr(t, err, tc.want)
 		wantErr(t, err, r.url(tc.path))

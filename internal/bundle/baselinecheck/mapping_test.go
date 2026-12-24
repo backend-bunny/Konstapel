@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/importref"
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve"
 )
 
@@ -473,6 +475,12 @@ func TestParseRecordRefusals(t *testing.T) {
 		"authored url": {func(m map[string]any) {
 			m["sources"].([]any)[0].(map[string]any)["url"] = "https://oscal.example/catalog-a.json"
 		}, "is an authored document and has no url"},
+		"locked url with a query": {func(m map[string]any) {
+			const ref = "https://oscal.example/catalog-a.json?token=query-secret"
+			u, _ := url.Parse(ref)
+			src := m["sources"].([]any)[0].(map[string]any)
+			src["url"], src["path"] = ref, importref.LocalPath(u)
+		}, "contains a query"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -482,7 +490,7 @@ func TestParseRecordRefusals(t *testing.T) {
 			}
 			c.edit(m)
 			raw, _ := json.Marshal(m)
-			if _, err := ParseRecord(raw); err == nil || !strings.Contains(err.Error(), c.want) {
+			if _, err := ParseRecord(raw); err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "secret") {
 				t.Fatalf("got %v, want %q", err, c.want)
 			}
 		})
