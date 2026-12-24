@@ -938,11 +938,10 @@ func TestBuildRecordsLocalClosure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := strings.Replace(string(raw), `"href": "catalog.json"`, `"href": "../catalog.json"`, 1)
-	base = strings.Replace(base, `"title": "acme baseline custom"`, `"title": "acme base profile"`, 1)
+	base := strings.Replace(string(raw), `"title": "acme baseline custom"`, `"title": "acme base profile"`, 1)
 	base = strings.Replace(base, uuidOf(t, raw), "5f0d6b8e-3c1a-4c55-9a3e-0a1b2c3d4e10", 1)
-	write(t, filepath.Join(project, "oscal", "profiles", "base.json"), base)
-	write(t, profile, strings.Replace(string(raw), `"href": "catalog.json"`, `"href": "profiles/base.json"`, 1))
+	write(t, filepath.Join(project, "oscal", "base.json"), base)
+	write(t, profile, strings.Replace(string(raw), `"href": "catalog.json"`, `"href": "base.json"`, 1))
 	write(t, filepath.Join(project, "oscal", "unused.json"), `{"catalog":{"uuid":"x"}}`)
 	commitAll(t, repo, "nested local profile")
 
@@ -980,7 +979,7 @@ func TestBuildRecordsLocalClosure(t *testing.T) {
 			t.Errorf("source %+v: committed %s, included %s (%d bytes)", s, sum(committed), sum(included), len(included))
 		}
 	}
-	if !slices.Equal(paths, []string{"oscal/catalog.json", "oscal/profile.json", "oscal/profiles/base.json"}) {
+	if !slices.Equal(paths, []string{"oscal/base.json", "oscal/catalog.json", "oscal/profile.json"}) {
 		t.Fatalf("record sources %q", paths)
 	}
 	if _, err := os.Stat(filepath.Join(project, "bundle.lock")); !os.IsNotExist(err) {
@@ -988,12 +987,12 @@ func TestBuildRecordsLocalClosure(t *testing.T) {
 	}
 
 	// An intentional change of the nested local document.
-	write(t, filepath.Join(project, "oscal", "profiles", "base.json"), strings.Replace(base, `"acme base profile"`, `"acme base profile, revision 2"`, 1))
+	write(t, filepath.Join(project, "oscal", "base.json"), strings.Replace(base, `"acme base profile"`, `"acme base profile, revision 2"`, 1))
 	commitAll(t, repo, "change the nested local profile")
 	second := mustBuild(t, project)
 	r2, payload2 := recordOf(second)
 	for i, s := range r2.Sources {
-		changed := s.Path == "oscal/profiles/base.json"
+		changed := s.Path == "oscal/base.json"
 		if (s.SHA256 != r.Sources[i].SHA256) != changed || s.SHA256 != sum(payload2[ContentDir+s.Path]) {
 			t.Errorf("after the change: source %+v, before %+v", s, r.Sources[i])
 		}
