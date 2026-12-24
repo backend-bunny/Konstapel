@@ -109,6 +109,13 @@ The status at `main` `ba24f66`:
   definitions do not change. Nobody released, tagged or signed the
   candidates. Refer to
   [Official definitions in format v2](policy-bundles.md#official-definitions-in-format-v2).
+- The owner decided on 2026-12-24 how to upgrade to 0.7.0 (decisions 11
+  and 12). A run of content without a named baseline ends `Failed` with
+  `UnsupportedContent` before it freezes or publishes anything. A binding of a
+  0.6.0 profile keeps its delivered engine policies, but the controller does
+  not maintain them. Konstapel has no control that pauses scheduled or
+  requested runs. The upgrade does not keep continuous enforcement
+  ([Upgrade procedure for 0.7.0](policy-bundles.md#upgrade-procedure-for-070)).
 - The owner decided on 2026-12-24 to change the output of a new namespace
   coverage report v1. Such a report does not show supporting entries that
   are not attributed to its baseline. One `SupportingWithheld` notice tells

@@ -534,28 +534,19 @@ A version of a bundle is immutable. To change a bundle, do these steps:
 [Profile migration for 0.7.0](#profile-migration-for-070)). The owner
 allows this break because the only deployment is a test deployment.
 Konstapel does not change the resources of the cluster, and it does not
-remove data. Do these steps on the test deployment:
+remove data. Do the steps of
+[Upgrade procedure for 0.7.0](#upgrade-procedure-for-070) on the test
+deployment. Also export the source configuration before the upgrade:
 
-1. Export the configuration before the upgrade:
+```sh
+kubectl -n konstapel-system get configmap <sources-configmap> -o yaml > sources-backup.yaml
+```
 
-   ```sh
-   kubectl get complianceprofiles,compliancebindings -o yaml > backup.yaml
-   kubectl get complianceexceptions -A -o yaml > exceptions-backup.yaml
-   kubectl -n konstapel-system get configmap <sources-configmap> -o yaml > sources-backup.yaml
-   ```
-
-2. Keep the packages in the destination. 0.7.0 reads the packages of
-   earlier releases, and it does not write them again.
-3. Upgrade the CRD release first, then the runtime release (refer to
-   [charts](charts.md)).
-4. Move each profile to content with a named baseline. Use the steps of
-   [Profile migration for 0.7.0](#profile-migration-for-070).
-5. Use the vendored content with the baseline `nist-800-53-rev5-moderate`
-   for now. A cluster cannot yet accept your own format v2 bundle (step 10).
-6. When the cluster can accept your bundle, do step 10. Then create a new
-   profile and a new binding beside the old ones. Remove the old binding
-   and the old profile after the new binding reports `Resolved=True` and
-   `EngineReady=True`.
+Use the vendored content with the baseline `nist-800-53-rev5-moderate` for
+now. A cluster cannot yet accept your own format v2 bundle (step 10). When
+the cluster can accept your bundle, do step 10. Then create a new profile and
+a new binding beside the old ones. Remove the old binding and the old profile
+after the new binding reports `Resolved=True` and `EngineReady=True`.
 
 Do not export a Secret into a file in a repository. A rollback to a
 release before 0.7.0 has limits (refer to
@@ -3151,12 +3142,13 @@ bundle NAME@DIGEST declares no named baselines (bundle format v1), and content w
 
 A profile without `spec.baseline` also gives `InvalidConfiguration`. Such a
 binding applies no new policy. It keeps the engine policies that it applied
-before, and it does not change them.
+before, and it does not change them. The controller does not maintain these
+policies. A run of such a binding ends `UnsupportedContent`
+([Upgrade procedure for 0.7.0](#upgrade-procedure-for-070)).
 
-Before the upgrade, export the profiles and bindings:
-`kubectl get complianceprofiles,compliancebindings -o yaml > backup.yaml`.
-Then install 0.7.0 with its CRDs. The old bindings keep the engine policies
-that they applied. Do these steps for each ComplianceProfile:
+Do the upgrade in the order of
+[Upgrade procedure for 0.7.0](#upgrade-procedure-for-070). Do these steps for
+each ComplianceProfile:
 
 1. Select content that declares named baselines (format v2).
 2. For the vendored content, use the digest
@@ -3213,6 +3205,269 @@ These tests show the baseline selection without a cluster:
   content.
 - `internal/controller/baseline_status_test.go`: the same problems in the
   profile status and the binding status, and no applied policy.
+
+### Upgrade procedure for 0.7.0
+
+> **Status.** Implemented. No release contains this change. The owner
+> decided this procedure on 2026-12-24 (decisions 11 and 12). The owner
+> accepts the interruption for the test deployment in this breaking
+> transition.
+
+The upgrade to 0.7.0 does not keep continuous enforcement. It also stops
+assessments until you migrate each profile. Do the steps in this order.
+
+#### Affected profiles and bindings
+
+A ComplianceProfile of 0.6.0 cannot have `spec.baseline`, and 0.6.0 cannot
+resolve format v2 content. Thus each profile and each binding of 0.6.0 is
+affected. Do not add a baseline to format v1 content before the upgrade.
+0.7.0 refuses that combination.
+
+List the profiles and their pins before the upgrade:
+
+```sh
+kubectl get complianceprofiles -o custom-columns='NAME:.metadata.name,BUNDLE:.spec.bundle.name,DIGEST:.spec.bundle.digest'
+```
+
+List the bindings, their mode and their schedule:
+
+```sh
+kubectl get compliancebindings -o custom-columns='NAME:.metadata.name,PROFILE:.spec.profileRef.name,MODE:.spec.mode,NEXT:.status.assessment.schedule.nextDue,ACTIVE:.status.assessment.schedule.activeRun.name'
+```
+
+List the bindings in Deny mode. They need the most care:
+
+```sh
+kubectl get compliancebindings -o jsonpath='{range .items[?(@.spec.mode=="Deny")]}{.metadata.name}{"\t"}{.spec.profileRef.name}{"\n"}{end}'
+```
+
+List the engine policies of one binding:
+
+```sh
+BINDING_UID=$(kubectl get compliancebinding <binding> -o jsonpath='{.metadata.uid}')
+kubectl get validatingpolicies.policies.kyverno.io \
+  -l "app.kubernetes.io/managed-by=konstapel,compliance.erenius.io/binding-uid=${BINDING_UID}" \
+  -o custom-columns='NAME:.metadata.name,ACTIONS:.spec.validationActions'
+```
+
+#### Step 1: stop new runs and let the runs finish
+
+Konstapel has no control that pauses scheduled runs or requested runs. A
+check for active runs is not sufficient. The scheduler of 0.6.0 starts a new
+scheduled run at each `nextDue`. A namespace team can create an
+AssessmentRequest at each time. Do these steps:
+
+1. Tell the namespace teams to create no AssessmentRequest until step 4.
+2. Do not create a manual AssessmentRun until step 4.
+3. Find the earliest `nextDue` in the binding list. Do the upgrade before
+   that time.
+4. Make sure that no run is active. Each run must show `Completed` or
+   `Failed`:
+
+   ```sh
+   kubectl get assessmentruns -o custom-columns='NAME:.metadata.name,BINDING:.spec.bindingRef.name,PHASE:.status.phase'
+   ```
+
+5. Make sure that no request shows `Pending` or `Running`:
+
+   ```sh
+   kubectl get assessmentrequests -A
+   ```
+
+6. Export the configuration:
+
+   ```sh
+   kubectl get complianceprofiles,compliancebindings -o yaml > backup.yaml
+   kubectl get complianceexceptions -A -o yaml > exceptions-backup.yaml
+   ```
+
+7. Keep the packages in the destination. 0.7.0 reads the packages of
+   earlier releases, and it does not write them again.
+
+#### Step 2: upgrade the charts
+
+Upgrade the CRD release first (refer to [CRD chart](charts.md#crd-chart)).
+Then upgrade the runtime release immediately (refer to
+[Runtime chart](charts.md#runtime-chart)). Between the two upgrades, the
+0.6.0 controller continues to schedule runs.
+
+0.7.0 does these things with the runs and the policies of 0.6.0:
+
+- **A run that 0.6.0 did not finish.** The staging volume of each controller
+  pod is an `emptyDir`. The runtime upgrade replaces the pods. Thus a run in
+  `Collecting` ends `Failed` with `CaptureLost`. A run in `Publishing` either
+  commits the package that 0.6.0 staged in the destination without a change,
+  or ends `CaptureLost`. 0.7.0 does not assess such a run again.
+- **A run of old content.** 0.7.0 ends each run of content that it does not
+  assess with the reason `UnsupportedContent`. Examples are a run that starts
+  after the upgrade on a binding of a 0.6.0 profile, and a run whose staged
+  capture survives the upgrade. The run gets `Failed` and `Published=False`
+  before it freezes or publishes anything. 0.7.0 does not assess the run
+  against the new content or a baseline, and it does not try the run again.
+  A request of such a run gets `Failed` with the same reason.
+- **A binding of a 0.6.0 profile.** The binding reports `Resolved=False`
+  with `InvalidConfiguration` and `EngineReady=False` with `StaleRevision`.
+  The `EngineReady` message names the kept engine policies.
+- **The delivered engine policies.** The policies stay in the cluster
+  without a change. A policy in Deny mode continues to deny admissions. But
+  the controller does not maintain these policies. It does not restore a
+  changed or removed policy. It does not apply a change of the old binding or
+  its profile. The policies stay until you remove the old binding.
+- **The scheduler.** The scheduler continues to start scheduled runs on the
+  old bindings. Each of these runs ends `UnsupportedContent`.
+
+Konstapel does not add a baseline to a profile, and it does not select a
+baseline for a profile. A profile without `spec.baseline` stays invalid.
+
+#### Step 3: migrate each profile
+
+Make a new profile and a new binding beside each old pair. Do not edit the
+old profile or the old binding in place. Use the content of
+[Profile migration for 0.7.0](#profile-migration-for-070).
+
+Each released
+official bundle (`konstapel-privileged-containers` 0.1.0 and
+`konstapel-linux-hardening` 0.1.0) is format v1. No release contains a
+format v2 version of them. Thus move such a profile to the vendored content.
+The vendored content has the same five policies, and its baseline
+`nist-800-53-rev5-moderate` maps each of them.
+
+This example migrates the profile `hardening` and the Deny binding
+`hardening-deny`. Copy `policies`, with their `parameters` and `exceptions`,
+from the old profile. Copy `namespaceSelector`, `mode` and `assessment` from
+the old binding:
+
+```yaml
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceProfile
+metadata:
+  name: hardening-v2
+spec:
+  bundle:
+    name: konstapel-vendored
+    digest: sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245
+  baseline: nist-800-53-rev5-moderate
+  policies:
+    - name: disallow-privileged-containers
+    - name: disallow-privilege-escalation
+    - name: disallow-capabilities-strict
+    - name: require-run-as-nonroot
+    - name: restrict-seccomp-strict
+---
+apiVersion: compliance.erenius.io/v1alpha1
+kind: ComplianceBinding
+metadata:
+  name: hardening-deny-v2
+spec:
+  profileRef:
+    name: hardening-v2
+  namespaceSelector:
+    matchLabels:
+      environment: production
+  mode: Deny
+```
+
+Apply the manifest. Then do these steps for each new binding:
+
+1. Make sure that the binding resolves:
+
+   ```sh
+   kubectl wait compliancebinding/hardening-deny-v2 --for=condition=Resolved --timeout=5m
+   ```
+
+2. Make sure that the engine policies are ready:
+
+   ```sh
+   kubectl wait compliancebinding/hardening-deny-v2 --for=condition=EngineReady --timeout=5m
+   ```
+
+3. List the engine policies of the new binding (refer to
+   [Affected profiles and bindings](#affected-profiles-and-bindings)). Make
+   sure that each policy has the annotation
+   `compliance.erenius.io/baseline: nist-800-53-rev5-moderate`.
+4. Remove the old binding. The garbage collector removes its engine
+   policies, because each policy has the binding as its controller owner.
+5. Remove the old profile.
+
+While both bindings exist, the old and the new policies both apply. The new
+policies have new revisions. Thus earlier exception acceptances do not apply
+to them. In Deny mode, a workload that had an accepted exception can be
+denied. Examine the exceptions before you remove the old binding (refer to
+[Policy exceptions](integration/policy-exceptions.md)).
+
+#### The enforcement gap
+
+The upgrade does not keep continuous enforcement. These conditions can
+cause a gap:
+
+- You remove an old binding before its new binding reports
+  `EngineReady=True`.
+- A kept policy of 0.6.0 changes or disappears after the upgrade. The
+  controller does not restore it.
+- A namespace label changes, or you edit an old binding. The controller
+  does not apply the change to the kept policies.
+- A policy of the old profile has no mapping in the new baseline, and you
+  do not move it to a second profile.
+- You roll back to 0.6.0. Refer to
+  [The 0.7.0 exception and rollback](#the-070-exception-and-rollback).
+
+Make the time between step 2 and step 3 as short as possible.
+
+#### Step 4: resume the assessments
+
+Resume the assessments only after each new binding reports `Resolved=True`
+and `EngineReady=True`. Do these steps:
+
+1. Make sure that no old binding is left. Each binding must show `True` in
+   the columns `RESOLVED` and `ENGINEREADY`:
+
+   ```sh
+   kubectl get compliancebindings
+   ```
+
+2. Make sure that the first scheduled run of each new binding is
+   `Completed`. The scheduler starts this run when you create the binding.
+3. For each run that ended `CaptureLost` or `UnsupportedContent`, start a
+   new assessment of the new binding. An operator creates a manual run:
+
+   ```yaml
+   apiVersion: compliance.erenius.io/v1alpha1
+   kind: AssessmentRun
+   metadata:
+     generateName: hardening-deny-v2-manual-
+   spec:
+     bindingRef: {name: hardening-deny-v2}
+     scope: Binding
+   ```
+
+4. Tell the namespace teams that they can create AssessmentRequests again.
+   Each request must name the new binding in `spec.bindingRef`.
+
+A run that ended `UnsupportedContent` or `CaptureLost` stays `Failed`. 0.7.0
+does not finish it later. The packages of 0.6.0 and of earlier releases stay
+readable and replayable. 0.7.0 does not write them again
+(`TestHistoricalVendoredPackageVerifiesAndReplays`,
+`TestLegacyCapturesReadUnchanged`, `TestEarlierCapturesReevaluationUnavailable`,
+`TestEarlierPackagesReevaluationUnavailable`).
+
+These tests show the behavior of the upgrade without a cluster
+(`internal/controller/upgrade_070_test.go`):
+
+- `TestOldContentRunAfterUpgradeIsUnsupported`: a scheduled run and a
+  requested run of a 0.6.0 profile end `UnsupportedContent`. Nothing is
+  frozen or published, and the run is not tried again.
+- `TestKeptPoliciesWithoutBaselineAreUnsupported`: a run that would assess
+  a kept 0.6.0 policy ends `UnsupportedContent`.
+- `TestStagedOldCaptureSurvivingUpgradeIsUnsupported`: a staged 0.6.0
+  capture that survives the upgrade ends `UnsupportedContent`.
+- `TestUpgradeKeepsDeliveredDenyPoliciesUntilMigration`: the kept Deny
+  policy does not change, the new binding applies its own policies, and the
+  old binding owns the kept policy.
+- `TestLostCaptureIsExplicit` and `TestPublisherRecoveryAndCaptureLost`: a
+  run without its staging ends `CaptureLost`, or commits its staged package.
+
+Not verified: the procedure on a cluster, and a 0.6.0 controller on the
+CRDs of 0.7.0 between the two chart upgrades.
 
 ### Verification of the baseline function
 
