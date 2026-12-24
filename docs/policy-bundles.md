@@ -8034,8 +8034,8 @@ memory. It checks that an acceptance for exactly that name and digest exists
 under the revisions that are current now (nil for the vendored bundle).
 
 The binding reconciler adds `Confirm` to `Delivery.Current`. This is the
-snapshot check that `Delivery.Sync` runs before its first write and again
-before any delete. Therefore a withdrawn acceptance stops the Sync as a stale
+snapshot check that `Delivery.Sync` runs before its first write, before each
+create and again before any delete. Therefore a withdrawn acceptance stops the Sync as a stale
 snapshot.
 
 In this case, nothing new is written and nothing is deleted. Applied policies

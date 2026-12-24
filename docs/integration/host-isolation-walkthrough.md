@@ -499,8 +499,11 @@ host_port_pod | try -n "$TEAM"
 admitted
 ```
 
-To remove the checks fully, remove the binding. The controller then removes
-its engine policies.
+To remove the checks fully, remove the binding. Kubernetes garbage collection
+then removes its engine policies. A policy can exist for some time after the
+deletion. Thus the step waits until no policy of the binding remains. Refer to
+the deletion limit in
+[Ownership, readiness and transitions](targeting-api.md#ownership-readiness-and-transitions).
 
 <!-- host-isolation-walkthrough: remove -->
 ```sh

@@ -114,6 +114,14 @@ The status at `main` `ba24f66`:
   are not attributed to its baseline. One `SupportingWithheld` notice tells
   this. Existing signed packages and historical reports do not change
   ([Supporting evidence](control-coverage.md#supporting-evidence)).
+- The owner decided on 2026-12-24 to accept a limit of binding deletion for
+  0.7.0. A ComplianceBinding has no finalizer. After a deletion, a policy of
+  the binding can exist until Kubernetes garbage collection removes it. 0.7.0
+  does not make sure that enforcement stops immediately, and it does not set
+  a time limit for the garbage collection
+  ([deletion limit](integration/targeting-api.md#ownership-readiness-and-transitions)).
+  #801 adds a check before each policy create. Issue #802 records the
+  coordinated deletion with a finalizer as later work.
 
 ## What changed since 0.5.0
 

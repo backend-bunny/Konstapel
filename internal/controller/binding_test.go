@@ -722,3 +722,135 @@ func TestSuccessorWithUnverifiableContentKeepsPolicies(t *testing.T) {
 		t.Fatalf("successor selected another digest: %+v", got.Status.Profile)
 	}
 }
+
+// raceAfterFirstCheck is the uncached reader of a reconcile whose binding
+// changes immediately after delivery's first snapshot check: the first read
+// of the binding returns what that check sees, then race runs (the deletion
+// and the garbage collector) before delivery reads any engine policy.
+type raceAfterFirstCheck struct {
+	client.Reader
+	race func()
+	done *bool
+}
+
+func (r raceAfterFirstCheck) Get(ctx context.Context, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+	err := r.Reader.Get(ctx, key, o, opts...)
+	if _, ok := o.(*v1alpha1.ComplianceBinding); ok && !*r.done {
+		*r.done = true
+		r.race()
+	}
+	return err
+}
+
+// deliveredAll delivers a ready Audit binding "all" and returns the frozen
+// cache view of its binding and profile that a reconcile in flight holds.
+func deliveredAll(t *testing.T) (*env, client.Client, []string) {
+	t.Helper()
+	e := newEnv(t, nsObj("prod"), profileObj(t, "baseline", pol), bindingObj("all", "baseline", v1alpha1.ModeAudit, nil))
+	e.reconcile("all")
+	e.markAllReady()
+	e.reconcile("all")
+	p := &v1alpha1.ComplianceProfile{}
+	if err := e.c.Get(context.Background(), client.ObjectKey{Name: "baseline"}, p); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(e.binding("all").DeepCopy(), p).Build()
+	var names []string
+	for _, x := range e.policies() {
+		names = append(names, x.GetName())
+	}
+	if len(names) == 0 {
+		t.Fatal("nothing delivered")
+	}
+	return e, snapshot, names
+}
+
+// collect deletes every engine policy, as the garbage collector does for a
+// binding that is deleted (or, in foreground deletion, terminating).
+func (e *env) collect() {
+	e.t.Helper()
+	for _, p := range e.policies() {
+		if err := e.c.Delete(context.Background(), &p); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+// inFlight reconciles "all" from the frozen cache view while race runs
+// after delivery's first snapshot check. The reconcile must resolve again
+// and must not create any engine policy.
+func (e *env) inFlight(snapshot client.Client, race func()) {
+	e.t.Helper()
+	done := false
+	r := &BindingReconciler{Client: staleReads{Client: e.c, snapshot: snapshot}, Reader: raceAfterFirstCheck{Reader: e.c, race: race, done: &done},
+		Content: content, Cluster: "kube-system:test",
+		Engine: func(context.Context) (bool, error) { return true, nil },
+		Ready:  func(*unstructured.Unstructured) bool { return true }}
+	res, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "all"}})
+	if err != nil || res.RequeueAfter == 0 || !done {
+		e.t.Fatalf("in-flight reconcile: %v %+v (raced %v)", err, res, done)
+	}
+	if p := e.policies(); len(p) != 0 {
+		var names []string
+		for _, x := range p {
+			names = append(names, x.GetName()+" (owner "+x.GetLabels()[targeting.LabelBindingUID]+")")
+		}
+		e.t.Fatalf("an in-flight reconcile created policies after the deletion: %v", names)
+	}
+}
+
+// A binding that is terminating (a foreign finalizer holds it; foreground
+// deletion lets the garbage collector remove its policies first) is not
+// current: a reconcile that was in flight when the deletion started does not
+// create its policies again.
+func TestInFlightReconcileDoesNotRecreatePoliciesOfATerminatingBinding(t *testing.T) {
+	e, snapshot, _ := deliveredAll(t)
+	e.inFlight(snapshot, func() {
+		b := e.binding("all")
+		b.Finalizers = append(b.Finalizers, "example.com/foreign")
+		if err := e.c.Update(context.Background(), b); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.c.Delete(context.Background(), b); err != nil {
+			t.Fatal(err)
+		}
+		if e.binding("all").DeletionTimestamp.IsZero() {
+			t.Fatal("binding is not terminating")
+		}
+		e.collect()
+	})
+}
+
+// Engine policies are owned by the binding UID, not its name. A binding
+// deleted and created again with the same name is another binding: a
+// reconcile in flight for the old UID creates nothing, and the new binding
+// gets its own policies that only its UID owns.
+func TestInFlightReconcileDoesNotRecreatePoliciesForARecreatedBinding(t *testing.T) {
+	e, snapshot, old := deliveredAll(t)
+	recreated := bindingObj("all", "baseline", v1alpha1.ModeAudit, nil)
+	recreated.UID = "uid-all-recreated"
+	e.inFlight(snapshot, func() {
+		if err := e.c.Delete(context.Background(), e.binding("all")); err != nil {
+			t.Fatal(err)
+		}
+		e.collect()
+		if err := e.c.Create(context.Background(), recreated.DeepCopy()); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.binding("all").UID; got != recreated.UID {
+			t.Fatalf("recreated binding UID %q", got)
+		}
+	})
+
+	e.reconcile("all")
+	got := e.policies()
+	if len(got) != len(old) {
+		t.Fatalf("recreated binding: %v", got)
+	}
+	for _, p := range got {
+		if slices.Contains(old, p.GetName()) || p.GetLabels()[targeting.LabelBindingUID] != string(recreated.UID) ||
+			!targeting.OwnedBy(&p, recreated.UID) || targeting.OwnedBy(&p, "uid-all") {
+			t.Fatalf("policy %s is not owned by the recreated binding UID only: labels %v owners %v", p.GetName(), p.GetLabels(), p.GetOwnerReferences())
+		}
+	}
+}
