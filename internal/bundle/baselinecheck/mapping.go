@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	oscal "github.com/defenseunicorns/go-oscal/src/types/oscal-1-1-3"
+
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 )
 
@@ -133,8 +135,10 @@ type ruleSet struct {
 
 // definition is a decoded component definition with its rule sets.
 type definition struct {
-	path  string
-	doc   componentDefinition
+	path string
+	doc  componentDefinition
+	// model is the document in the C2P model (DecodeComponentDefinition).
+	model *oscal.ComponentDefinition
 	rules map[string]ruleSet  // Rule_Id -> declaration
 	check map[string][]string // Rule_Id -> Check_Id values of the provider
 }
@@ -174,7 +178,11 @@ type target struct {
 //     one baseline.
 //   - Each component definition passes the C2P check of the export
 //     (assessment.DecodeComponentDefinition): it states OSCAL 1.1.3 and
-//     the C2P model keeps each of its members. The error wraps the
+//     the C2P model keeps each of its members. It conforms to the pinned
+//     OSCAL 1.1.3 schema (assessment.CheckComponentDefinitionSchema). Each
+//     control implementation that applies to a baseline states no
+//     Framework_Short_Name or the baseline name
+//     (assessment.CheckNamedFramework). The error wraps the
 //     *assessment.C2PError with the JSON pointer.
 func ValidateMappings(in MappingInput) (map[string][]Mapping, error) {
 	var errs []error
@@ -267,6 +275,16 @@ func ValidateMappings(in MappingInput) (map[string][]Mapping, error) {
 		}
 		for _, bi := range users[p] {
 			b := in.Baselines[bi]
+			// The export's Framework_Short_Name check for this baseline:
+			// the control implementations that apply to it must state its
+			// name, if they state a framework. A source error has its own
+			// error above.
+			if err := assessment.CheckNamedFramework(d.model, b.Record.Baseline, func(source string) (bool, error) {
+				tg, err := resolveSource(p, source, b.Record)
+				return err == nil && tg.ok, nil
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", p, err))
+			}
 			found := false
 			for _, comp := range d.doc.Components {
 				for _, impl := range comp.Implementations {
@@ -354,19 +372,30 @@ func mappedAnywhere(d *definition, r string) bool {
 // decodeDefinition decodes a component definition and its rule
 // declarations.
 func decodeDefinition(p string, raw []byte, provider string, checks map[string]string) (*definition, error) {
-	model, body, err := oscalModel(raw)
+	kind, body, err := oscalModel(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
-	if model != "component-definition" {
-		return nil, fmt.Errorf("%s: the document is a %s, not a component definition", p, model)
+	if kind != "component-definition" {
+		return nil, fmt.Errorf("%s: the document is a %s, not a component definition", p, kind)
 	}
 	// The export converts the component definitions of a baseline with
-	// C2P. Apply the export's own check here (OSCAL version and a lossless
-	// decode, with the JSON pointer of a refused member), so content that
-	// the export would refuse does not validate. Catalogs and profiles do
-	// not go through C2P and do not get this check.
-	if _, err := assessment.DecodeComponentDefinition(raw); err != nil {
+	// C2P. Apply the export's own checks here, in its order (OSCAL version
+	// and a lossless decode, then the OSCAL 1.1.3 schema, with the JSON
+	// pointer of a refused member), so content that the export would
+	// refuse does not validate. The schema is the pinned copy embedded in
+	// the program: no file and no network. Catalogs and profiles do not go
+	// through C2P and do not get these checks. CheckNamedFramework runs in
+	// ValidateMappings, which knows the baselines.
+	model, err := assessment.DecodeComponentDefinition(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", p, err)
+	}
+	schema, err := assessment.PinnedC2PSchema()
+	if err != nil {
+		return nil, fmt.Errorf("the pinned OSCAL %s schema: %w", assessment.C2POSCALVersion, err)
+	}
+	if err := assessment.CheckComponentDefinitionSchema(raw, schema); err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
 	// Decode the typed view from the already checked body.
@@ -374,7 +403,7 @@ func decodeDefinition(p string, raw []byte, provider string, checks map[string]s
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
-	d := &definition{path: p, rules: map[string]ruleSet{}, check: map[string][]string{}}
+	d := &definition{path: p, model: model, rules: map[string]ruleSet{}, check: map[string][]string{}}
 	if err := json.Unmarshal(enc, &d.doc); err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}

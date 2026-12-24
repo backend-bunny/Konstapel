@@ -142,6 +142,36 @@ func TestValidate(t *testing.T) {
 			t.Errorf("%s: exit %d stderr %q", c.to, code, errOut)
 		}
 	}
+	// The OSCAL 1.1.3 schema (the pinned copy in the program) and the
+	// Framework_Short_Name of the baseline: also checks of the export.
+	for _, c := range []struct {
+		edit func(cd map[string]any)
+		want string
+	}{
+		{func(cd map[string]any) { cd["uuid"] = "not-a-uuid" },
+			`oscal/component-definition.json: the component definition does not conform to the OSCAL 1.1.3 schema at /component-definition/uuid`},
+		{func(cd map[string]any) {
+			comp := cd["components"].([]any)[0].(map[string]any)
+			ci := comp["control-implementations"].([]any)[0].(map[string]any)
+			ci["props"] = []any{map[string]any{"name": "Framework_Short_Name", "value": "other-framework"}}
+		}, `a control implementation of baseline custom states the Framework_Short_Name "other-framework" at /component-definition/components/0/control-implementations/0/props/0/value`},
+	} {
+		var doc map[string]any
+		if err := json.Unmarshal(cdRaw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		c.edit(doc["component-definition"].(map[string]any))
+		edited, err := json.MarshalIndent(doc, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cdPath, edited, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := run("validate"); code != 1 || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "The project is not valid.") {
+			t.Errorf("%s: exit %d stderr %q", c.want, code, errOut)
+		}
+	}
 	if err := os.WriteFile(cdPath, cdRaw, 0o644); err != nil {
 		t.Fatal(err)
 	}

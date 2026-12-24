@@ -702,6 +702,16 @@ func TestBuildGate(t *testing.T) {
 		{"member that the C2P model does not keep", func() {
 			editDefinition(t, project, func(cd map[string]any) { cd["metadata"].(map[string]any)["x-review"] = "kept?" })
 		}, nil, "oscal/component-definition.json: the C2P OSCAL 1.1.3 model does not keep /component-definition/metadata/x-review"},
+		{"component definition that the OSCAL schema refuses", func() {
+			editDefinition(t, project, func(cd map[string]any) { cd["uuid"] = "not-a-uuid" })
+		}, nil, "oscal/component-definition.json: the component definition does not conform to the OSCAL 1.1.3 schema at /component-definition/uuid"},
+		{"Framework_Short_Name of another framework", func() {
+			editDefinition(t, project, func(cd map[string]any) {
+				comp := cd["components"].([]any)[0].(map[string]any)
+				ci := comp["control-implementations"].([]any)[0].(map[string]any)
+				ci["props"] = []any{map[string]any{"name": "Framework_Short_Name", "value": "other-framework"}}
+			})
+		}, nil, `oscal/component-definition.json: a control implementation of baseline custom states the Framework_Short_Name "other-framework" at /component-definition/components/0/control-implementations/0/props/0/value`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := gitIn(t, repo, "rev-parse", "HEAD")
