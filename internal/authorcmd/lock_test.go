@@ -2,11 +2,13 @@ package authorcmd
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -41,6 +43,9 @@ func newSource(t *testing.T) *source {
 		}
 		s.mu.Unlock()
 		switch {
+		case code == http.StatusUnauthorized:
+			w.Header().Set("WWW-Authenticate", `Basic realm="source"`)
+			w.WriteHeader(code)
 		case code != 0:
 			w.WriteHeader(code)
 		case ok:
@@ -239,9 +244,8 @@ func TestLock(t *testing.T) {
 	}
 }
 
-// TestLockPrivateSource: a source that needs authorization fails with a
-// message that private sources are not supported, the command sends no
-// credential and writes nothing. Other HTTP errors do not get the message.
+// TestLockPrivateSource: a source that needs authorization fails with the
+// local-import route, the command sends no credential and writes nothing. Other HTTP errors do not get the message.
 func TestLockPrivateSource(t *testing.T) {
 	s := newSource(t)
 	s.set("/public.json", catalogJSON("ac-1"))
@@ -263,7 +267,7 @@ func TestLockPrivateSource(t *testing.T) {
 		if code != 1 || out != "" || !strings.Contains(errOut, tc.want) || !strings.Contains(errOut, "bundle.lock was not changed.") {
 			t.Errorf("%s: exit %d stdout %q stderr %q", tc.path, code, out, errOut)
 		}
-		if got := strings.Contains(errOut, "Private import sources are not supported yet"); got != tc.private {
+		if got := strings.Contains(errOut, "To use a document from an authenticated source"); got != tc.private {
 			t.Errorf("%s: private source message %t, want %t: %q", tc.path, got, tc.private, errOut)
 		}
 		if !sameFiles(before, snapshot(t, dir)) {
@@ -282,7 +286,7 @@ func TestLockPrivateSource(t *testing.T) {
 	before := snapshot(t, "pub")
 	s.deny("/public.json", http.StatusUnauthorized)
 	code, out, errOut := run("lock", "--refresh", "pub")
-	if code != 1 || out != "" || !strings.Contains(errOut, "Private import sources are not supported yet") {
+	if code != 1 || out != "" || !strings.Contains(errOut, "To use a document from an authenticated source") {
 		t.Errorf("refresh: exit %d stdout %q stderr %q", code, out, errOut)
 	}
 	if after := snapshot(t, "pub"); !sameFiles(before, after) {
@@ -290,5 +294,92 @@ func TestLockPrivateSource(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(filepath.Join("pub", importlock.File)); !bytes.Contains(raw, []byte("/public.json")) {
 		t.Errorf("bundle.lock %s", raw)
+	}
+}
+
+// TestLockRefusesURLCredentials: an import URL with user information fails
+// before a request. The message gives the local-import route and does not
+// show the user information, the query or the fragment.
+func TestLockRefusesURLCredentials(t *testing.T) {
+	s := newSource(t)
+	s.set("/c.json", catalogJSON("ac-1"))
+	host := strings.TrimPrefix(s.srv.URL, "https://")
+	t.Chdir(t.TempDir())
+	for i, href := range []string{
+		"https://user-secret:pass-secret@" + host + "/c.json",
+		"https://token-secret@" + host + "/c.json?sig=query-secret#frag-secret",
+	} {
+		dir := fmt.Sprintf("p%d", i)
+		lockProject(t, dir, href)
+		before := snapshot(t, dir)
+		code, out, errOut := run("lock", dir)
+		if code != 1 || out != "" || !strings.Contains(errOut, "refuses credentials in URLs") ||
+			!strings.Contains(errOut, "To use a document from an authenticated source") ||
+			!strings.Contains(errOut, "Download the document with your own tools") ||
+			!strings.Contains(errOut, "bundle.lock was not changed.") {
+			t.Errorf("%s: exit %d stdout %q stderr %q", dir, code, out, errOut)
+		}
+		if strings.Contains(errOut, "secret") {
+			t.Errorf("%s: the message shows a secret part of the URL: %q", dir, errOut)
+		}
+		if !sameFiles(before, snapshot(t, dir)) {
+			t.Errorf("%s: a failed lock changed the project", dir)
+		}
+	}
+	if hits, auth := s.requests(); len(hits) != 0 || len(auth) != 0 {
+		t.Errorf("requests %q, credentials %d", hits, len(auth))
+	}
+}
+
+// TestLockUsesNoAmbientCredentials: registry credentials, a netrc file and
+// a Docker configuration for the source host are present. The command does
+// not use them: no request carries an Authorization value, also not after
+// HTTP 401 with a challenge. The message of the refusal does not show them.
+func TestLockUsesNoAmbientCredentials(t *testing.T) {
+	s := newSource(t)
+	s.set("/public.json", catalogJSON("ac-1"))
+	s.deny("/private.json", http.StatusUnauthorized)
+	host := strings.TrimPrefix(s.srv.URL, "https://")
+	hostname := strings.Split(host, ":")[0]
+	home := t.TempDir()
+	netrc := "machine " + hostname + " login netrc-user password netrc-secret\ndefault login netrc-user password netrc-secret\n"
+	docker := `{"auths":{"` + host + `":{"auth":"ZG9ja2VyOmRvY2tlci1zZWNyZXQ="},"https://` + host + `":{"auth":"ZG9ja2VyOmRvY2tlci1zZWNyZXQ="}}}`
+	for name, body := range map[string]string{".netrc": netrc, "netrc": netrc, ".docker/config.json": docker} {
+		p := filepath.Join(home, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("NETRC", filepath.Join(home, "netrc"))
+	t.Setenv("DOCKER_CONFIG", filepath.Join(home, ".docker"))
+	t.Setenv("BUNDLE_REGISTRY_USERNAME", "registry-user")
+	t.Setenv("BUNDLE_REGISTRY_PASSWORD", "registry-secret")
+	t.Chdir(t.TempDir())
+
+	lockProject(t, "pub", s.srv.URL+"/public.json")
+	if code, _, errOut := run("lock", "pub"); code != 0 {
+		t.Fatalf("lock: %q", errOut)
+	}
+	lockProject(t, "priv", s.srv.URL+"/private.json")
+	code, _, errOut := run("lock", "priv")
+	if code != 1 || !strings.Contains(errOut, "HTTP 401") || !strings.Contains(errOut, "To use a document from an authenticated source") {
+		t.Errorf("exit %d stderr %q", code, errOut)
+	}
+	if strings.Contains(errOut, "secret") {
+		t.Errorf("the message shows a credential: %q", errOut)
+	}
+	hits, auth := s.requests()
+	if len(auth) != 0 {
+		t.Errorf("the command sent %d Authorization values", len(auth))
+	}
+	if !slices.Equal(hits, []string{"/public.json", "/private.json"}) {
+		t.Errorf("requests %q", hits)
+	}
+	if os.Getenv("BUNDLE_REGISTRY_PASSWORD") != "registry-secret" {
+		t.Error("the command changed the registry credential environment")
 	}
 }

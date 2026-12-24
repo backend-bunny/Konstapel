@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/backend-bunny/Konstapel/internal/bundle/importref"
 )
 
 // Request names a profile inside a local document closure.
@@ -159,14 +161,14 @@ func loadClosure(req Request, fetch Fetch) (*closure, error) {
 	for _, ref := range refs {
 		u, err := url.Parse(ref)
 		if err != nil || u.Scheme == "" {
-			return nil, closureError("link %q is not an absolute reference", ref)
+			return nil, closureError("link %q is not an absolute reference", redact(ref))
 		}
 		c, err := cleanClosurePath(req.Links[ref])
 		if err != nil {
-			return nil, closureError("link %q: local copy %v", ref, err)
+			return nil, closureError("link %q: local copy %v", redact(ref), err)
 		}
 		if prev, dup := sources[c]; dup {
-			return nil, closureError("links %q and %q have the same local copy %s", prev, ref, c)
+			return nil, closureError("links %q and %q have the same local copy %s", redact(prev.String()), redact(ref), c)
 		}
 		links[ref], sources[c] = c, u
 	}
@@ -250,7 +252,7 @@ func (cl *closure) read(p string) (*document, error) {
 		if got := hex.EncodeToString(sum[:]); got != want {
 			src := "its source"
 			if u := cl.sources[p]; u != nil {
-				src = u.String()
+				src = redact(u.String())
 			}
 			return nil, closureError("%s has SHA-256 %s, but the import lock pins %s for %s: restore the locked copy, or refresh the lock explicitly", p, got, want, src)
 		}
@@ -438,7 +440,7 @@ func jsonRlink(ref, mediaType string) bool {
 func (cl *closure) remoteKey(from, ref string) (key string, remote bool, err error) {
 	u, err := url.Parse(ref)
 	if err != nil {
-		return "", false, fmt.Errorf("invalid reference: %v", err)
+		return "", false, fmt.Errorf("invalid reference: %v", parseError(err))
 	}
 	if base, ok := cl.sources[from]; ok {
 		if u.Fragment != "" {
@@ -464,7 +466,7 @@ func (cl *closure) locate(from, ref string) (string, error) {
 	}
 	u, err := url.Parse(ref)
 	if err != nil {
-		return "", fmt.Errorf("invalid reference: %v", err)
+		return "", fmt.Errorf("invalid reference: %v", parseError(err))
 	}
 	if u.Fragment != "" || u.RawQuery != "" {
 		return "", errors.New("a relative import must not have a query or fragment")
@@ -476,12 +478,18 @@ func (cl *closure) locate(from, ref string) (string, error) {
 	return p, cl.exists(p)
 }
 
-// redact hides the password of a reference in an error.
-func redact(ref string) string {
-	if u, err := url.Parse(ref); err == nil && u.User != nil {
-		return u.Redacted()
+// redact gives the form of a reference for an error: without user
+// information, query or fragment (importref.Redact).
+func redact(ref string) string { return importref.Redact(ref) }
+
+// parseError drops the *url.Error wrapper, whose message repeats the
+// reference.
+func parseError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
 	}
-	return ref
+	return err
 }
 
 // link returns the local copy of a remote reference. With a Fetch, a
@@ -489,7 +497,7 @@ func redact(ref string) string {
 func (cl *closure) link(key string) (string, error) {
 	if local, ok := cl.links[key]; ok {
 		if err := cl.exists(local); err != nil {
-			return "", fmt.Errorf("the local copy of %s: %v; restore it, or lock the imports again", key, err)
+			return "", fmt.Errorf("the local copy of %s: %v; restore it, or lock the imports again", redact(key), err)
 		}
 		cl.used[key] = local
 		return local, nil
@@ -503,17 +511,17 @@ func (cl *closure) link(key string) (string, error) {
 	}
 	c, err := cleanClosurePath(local)
 	if err != nil {
-		return "", fetchError{fmt.Errorf("lock %s: local copy %v", key, err)}
+		return "", fetchError{fmt.Errorf("lock %s: local copy %v", redact(key), err)}
 	}
 	if prev, dup := cl.sources[c]; dup {
-		return "", fetchError{fmt.Errorf("lock %s: local copy %s already belongs to %s", key, c, prev)}
+		return "", fetchError{fmt.Errorf("lock %s: local copy %s already belongs to %s", redact(key), c, redact(prev.String()))}
 	}
 	if _, dup := cl.docs[c]; dup {
-		return "", fetchError{fmt.Errorf("lock %s: local copy %s is already a document of the closure", key, c)}
+		return "", fetchError{fmt.Errorf("lock %s: local copy %s is already a document of the closure", redact(key), c)}
 	}
 	u, err := url.Parse(key)
 	if err != nil {
-		return "", fetchError{fmt.Errorf("lock %s: %v", key, err)}
+		return "", fetchError{fmt.Errorf("lock %s: %v", redact(key), parseError(err))}
 	}
 	cl.links[key], cl.sources[c], cl.fetched[c], cl.used[key] = c, u, raw, c
 	return c, nil

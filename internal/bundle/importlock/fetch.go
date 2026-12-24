@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/backend-bunny/Konstapel/internal/bundle/importref"
 	"github.com/backend-bunny/Konstapel/internal/bundle/oscalresolve"
 )
 
@@ -83,6 +84,11 @@ var (
 	// ErrInsecure: a reference or a redirect is not https, or carries
 	// user information.
 	ErrInsecure = errors.New("insecure import reference")
+	// ErrURLCredential: a reference or a redirect target carries user
+	// information ("user@" or "user:password@"). Konstapel refuses it
+	// before a request to that URL. An error that wraps it also wraps
+	// ErrInsecure.
+	ErrURLCredential = importref.ErrURLCredential
 	// ErrLimit: a size, count, redirect or time limit was exceeded.
 	ErrLimit = errors.New("import limit exceeded")
 	// ErrStatus: the server did not return the document.
@@ -153,7 +159,7 @@ func (f *Fetcher) Fetch(ctx context.Context, ref string) ([]byte, error) {
 	limits := f.Limits.withDefaults()
 	u, err := CheckURL(ref)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInsecure, err)
+		return nil, fmt.Errorf("%w: %w", ErrInsecure, err)
 	}
 	client, err := f.client()
 	if err != nil {
@@ -184,9 +190,9 @@ func (f *Fetcher) Fetch(ctx context.Context, ref string) ([]byte, error) {
 		resp, err := client.Do(req)
 		if err != nil {
 			if ctx.Err() == context.DeadlineExceeded {
-				return nil, fmt.Errorf("%w: %s did not finish within %s", ErrLimit, u.Redacted(), limits.RequestTimeout)
+				return nil, fmt.Errorf("%w: %s did not finish within %s", ErrLimit, redact(u), limits.RequestTimeout)
 			}
-			return nil, fmt.Errorf("get %s: %w", u.Redacted(), unwrapURLError(err))
+			return nil, fmt.Errorf("get %s: %w", redact(u), unwrapURLError(err))
 		}
 		switch resp.StatusCode {
 		case http.StatusOK:
@@ -197,48 +203,55 @@ func (f *Fetcher) Fetch(ctx context.Context, ref string) ([]byte, error) {
 			_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
 			resp.Body.Close()
 			if hop >= limits.Redirects {
-				return nil, fmt.Errorf("%w: %s: more than %d redirects", ErrLimit, ref, limits.Redirects)
+				return nil, fmt.Errorf("%w: %s: more than %d redirects", ErrLimit, importref.Redact(ref), limits.Redirects)
 			}
 			if loc == "" {
-				return nil, fmt.Errorf("%w: %s: HTTP %d without a Location", ErrStatus, u.Redacted(), resp.StatusCode)
+				return nil, fmt.Errorf("%w: %s: HTTP %d without a Location", ErrStatus, redact(u), resp.StatusCode)
 			}
 			next, err := u.Parse(loc)
 			if err != nil {
-				return nil, fmt.Errorf("%w: %s: invalid redirect: %v", ErrStatus, u.Redacted(), err)
+				return nil, fmt.Errorf("%w: %s: invalid redirect: %v", ErrStatus, redact(u), err)
 			}
 			next.Fragment, next.RawFragment = "", ""
-			if next.Scheme != "https" || next.User != nil || next.Hostname() == "" {
-				return nil, fmt.Errorf("%w: %s redirects to %s: only https redirects without user information are followed", ErrInsecure, u.Redacted(), next.Redacted())
+			if next.User != nil {
+				return nil, fmt.Errorf("%w: %s redirects to %s: %w", ErrInsecure, redact(u), redact(next), ErrURLCredential)
+			}
+			if next.Scheme != "https" || next.Hostname() == "" {
+				return nil, fmt.Errorf("%w: %s redirects to %s: only https redirects without user information are followed", ErrInsecure, redact(u), redact(next))
 			}
 			u = next
 		case http.StatusUnauthorized, http.StatusForbidden:
 			_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
 			resp.Body.Close()
-			return nil, fmt.Errorf("%w: %w: %s: HTTP %d", ErrStatus, ErrAccessDenied, u.Redacted(), resp.StatusCode)
+			return nil, fmt.Errorf("%w: %w: %s: HTTP %d", ErrStatus, ErrAccessDenied, redact(u), resp.StatusCode)
 		default:
 			_, _ = io.CopyN(io.Discard, resp.Body, 4<<10)
 			resp.Body.Close()
-			return nil, fmt.Errorf("%w: %s: HTTP %d", ErrStatus, u.Redacted(), resp.StatusCode)
+			return nil, fmt.Errorf("%w: %s: HTTP %d", ErrStatus, redact(u), resp.StatusCode)
 		}
 	}
 }
 
 func readBody(ctx context.Context, resp *http.Response, u *url.URL, limits Limits) ([]byte, error) {
 	if resp.ContentLength > limits.DocumentBytes {
-		return nil, fmt.Errorf("%w: %s declares %d bytes, more than %d", ErrLimit, u.Redacted(), resp.ContentLength, limits.DocumentBytes)
+		return nil, fmt.Errorf("%w: %s declares %d bytes, more than %d", ErrLimit, redact(u), resp.ContentLength, limits.DocumentBytes)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, limits.DocumentBytes+1))
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("%w: %s did not finish within %s", ErrLimit, u.Redacted(), limits.RequestTimeout)
+			return nil, fmt.Errorf("%w: %s did not finish within %s", ErrLimit, redact(u), limits.RequestTimeout)
 		}
-		return nil, fmt.Errorf("read %s: %w", u.Redacted(), err)
+		return nil, fmt.Errorf("read %s: %w", redact(u), err)
 	}
 	if int64(len(raw)) > limits.DocumentBytes {
-		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrLimit, u.Redacted(), limits.DocumentBytes)
+		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrLimit, redact(u), limits.DocumentBytes)
 	}
 	return raw, nil
 }
+
+// redact is importref.Redact for a parsed URL: the scheme, the host and
+// the path, without user information, query or fragment.
+func redact(u *url.URL) string { return importref.Redact(u.String()) }
 
 // unwrapURLError drops the *url.Error wrapper, whose message repeats the
 // URL that the caller already names.

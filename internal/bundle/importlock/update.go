@@ -108,16 +108,18 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 
 	cache := map[string]fetched{}
 	var total int64
-	// denied records an ErrAccessDenied fetch: the closure error does not
-	// keep the error chain of the fetch.
-	var denied bool
+	// denied and urlCredential record an ErrAccessDenied or an
+	// ErrURLCredential fetch: the closure error does not keep the error
+	// chain of the fetch.
+	var denied, urlCredential bool
 	fetch := func(ref string) (string, []byte, error) {
 		if f, ok := cache[ref]; ok {
 			return f.local, f.raw, nil
 		}
 		u, err := CheckURL(ref)
 		if err != nil {
-			return "", nil, fmt.Errorf("%w: %v", ErrInsecure, err)
+			urlCredential = urlCredential || errors.Is(err, ErrURLCredential)
+			return "", nil, fmt.Errorf("%w: %w", ErrInsecure, err)
 		}
 		if opts.Fetcher == nil {
 			return "", nil, errors.New("no fetcher: the import is not locked")
@@ -128,6 +130,7 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 		raw, err := opts.Fetcher.Fetch(ctx, ref)
 		if err != nil {
 			denied = denied || errors.Is(err, ErrAccessDenied)
+			urlCredential = urlCredential || errors.Is(err, ErrURLCredential)
 			return "", nil, err
 		}
 		if total += int64(len(raw)); total > limits.TotalBytes {
@@ -153,8 +156,11 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 		cl, err := oscalresolve.CollectClosure(req, fetch)
 		if err != nil {
 			err = fmt.Errorf("profile %s: %w", p, err)
-			if denied {
-				err = accessDeniedError{err}
+			switch {
+			case denied:
+				err = fetchError{err, []error{ErrAccessDenied, ErrStatus}}
+			case urlCredential:
+				err = fetchError{err, []error{ErrURLCredential, ErrInsecure}}
 			}
 			return Report{}, err
 		}
@@ -251,14 +257,23 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 	return report, nil
 }
 
-// accessDeniedError is a closure error after a fetch that the server
-// refused with HTTP 401 or 403. It is ErrAccessDenied and ErrStatus.
-type accessDeniedError struct{ error }
+// fetchError is a closure error after a fetch error that the closure error
+// does not keep: HTTP 401 or 403 (ErrAccessDenied and ErrStatus), or a URL
+// with user information (ErrURLCredential and ErrInsecure).
+type fetchError struct {
+	error
+	is []error
+}
 
-func (e accessDeniedError) Unwrap() error { return e.error }
+func (e fetchError) Unwrap() error { return e.error }
 
-func (accessDeniedError) Is(target error) bool {
-	return target == ErrAccessDenied || target == ErrStatus
+func (e fetchError) Is(target error) bool {
+	for _, t := range e.is {
+		if target == t {
+			return true
+		}
+	}
+	return false
 }
 
 func digest(raw []byte) string {

@@ -27,9 +27,48 @@ const (
 
 var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
+// ErrURLCredential: a URL contains user information, for example
+// "user@" or "user:password@". Konstapel refuses such a URL before any
+// request: the lock file and the documents record the URLs, and the lock
+// operation uses no credentials.
+var ErrURLCredential = errors.New("the URL contains user information: Konstapel refuses credentials in import URLs")
+
+// Redact returns a form of ref that is safe for an error message: the
+// scheme, the host and the path of an absolute reference, or the path of a
+// relative reference. It removes user information, the query and the
+// fragment, which can contain a credential. A fragment-only reference
+// ("#uuid", a back-matter import) stays as it is. A reference that does not
+// parse gives a fixed text.
+func Redact(ref string) string {
+	if strings.HasPrefix(ref, "#") {
+		return ref
+	}
+	u, err := url.Parse(ref)
+	if err != nil {
+		return "[unparsable reference]"
+	}
+	safe := url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}
+	if u.Opaque != "" {
+		// For example "mailto:..." or "https:host": keep only the scheme.
+		safe = url.URL{Scheme: u.Scheme, Opaque: "[redacted]"}
+	}
+	return safe.String()
+}
+
+// parseError drops the *url.Error wrapper, whose message repeats the URL.
+func parseError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
 // CheckURL accepts an absolute https URL with a host, without user
 // information or a fragment, of at most MaxURLBytes. Credentials never go
-// in a URL: the lock file records the URL.
+// in a URL: the lock file records the URL. A URL with user information
+// gives an error that wraps ErrURLCredential. An error never repeats the
+// user information, the query or the fragment of ref (see Redact).
 func CheckURL(ref string) (*url.URL, error) {
 	if len(ref) > MaxURLBytes {
 		return nil, fmt.Errorf("the reference is longer than %d bytes", MaxURLBytes)
@@ -37,13 +76,13 @@ func CheckURL(ref string) (*url.URL, error) {
 	u, err := url.Parse(ref)
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("invalid reference: %v", err)
+		return nil, fmt.Errorf("invalid reference: %v", parseError(err))
+	case u.User != nil:
+		return nil, ErrURLCredential
 	case u.Scheme != "https":
-		return nil, fmt.Errorf("only https imports can be locked, not %q", ref)
+		return nil, fmt.Errorf("only https imports can be locked, not %q", Redact(ref))
 	case u.Host == "" || u.Hostname() == "":
 		return nil, errors.New("the URL has no host")
-	case u.User != nil:
-		return nil, errors.New("the URL contains user information: put no credentials in a reference; configure a credential for the origin")
 	case u.Fragment != "" || strings.HasSuffix(ref, "#"):
 		return nil, errors.New("the URL has a fragment")
 	}

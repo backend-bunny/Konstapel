@@ -636,7 +636,10 @@ func TestRedirectsAndCredentials(t *testing.T) {
 		t.Fatalf("%v is not ErrInsecure", err)
 	}
 	_, err = f.Fetch(context.Background(), a.url("/userinfo.json"))
-	wantErr(t, err, "only https redirects")
+	wantErr(t, err, "user information")
+	if !errors.Is(err, ErrURLCredential) || !errors.Is(err, ErrInsecure) {
+		t.Fatalf("%v is not ErrURLCredential and ErrInsecure", err)
+	}
 	if strings.Contains(err.Error(), "u:p") {
 		t.Fatalf("the error shows user information: %v", err)
 	}
@@ -842,6 +845,123 @@ func TestUpdateAccessDenied(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(dir, "oscal", "imports")); !os.IsNotExist(err) {
 			t.Errorf("%s: wrote oscal/imports: %v", tc.path, err)
+		}
+	}
+}
+
+// TestURLCredentialsRefused: Konstapel refuses user information in an
+// import URL before any request to that URL: in a direct import, in an
+// import of a remote document (relative or absolute) and in a redirect
+// target. The error wraps ErrURLCredential and ErrInsecure and does not
+// show the user information, the query or the fragment. The operation
+// writes nothing.
+func TestURLCredentialsRefused(t *testing.T) {
+	r := newRemote(t)
+	host := r.srv.Listener.Addr().String()
+	r.set("/c.json", catalogJSON("c-1"))
+	// A network-path reference: relative to the scheme of the remote
+	// profile, with user information.
+	r.set("/relative/p.json", profileJSON(importOf("//user-secret:pass-secret@"+host+"/c.json"), ""))
+	r.set("/absolute/p.json", profileJSON(importOf("https://token-secret@"+host+"/c.json"), ""))
+	r.handle("/redirect.json", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "https://user-secret:pass-secret@"+host+"/c.json?sig=query-secret#frag-secret", http.StatusFound)
+	})
+	for _, tc := range []struct{ name, href string }{
+		{"direct user and password", "https://user-secret:pass-secret@" + host + "/c.json"},
+		{"direct user only", "https://token-secret@" + host + "/c.json?sig=query-secret"},
+		{"direct http with user information", "http://user-secret:pass-secret@" + host + "/c.json"},
+		{"relative import of a remote document", r.url("/relative/p.json")},
+		{"absolute import of a remote document", r.url("/absolute/p.json")},
+		{"redirect target", r.url("/redirect.json")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := len(r.hits())
+			dir := project(t, map[string]string{"oscal/p.json": profileJSON(importOf(tc.href), "")})
+			_, err := Update(context.Background(), dir, []string{"oscal/p.json"}, Options{Fetcher: fetcher(r)})
+			if !errors.Is(err, ErrURLCredential) || !errors.Is(err, ErrInsecure) {
+				t.Fatalf("error %v is not ErrURLCredential and ErrInsecure", err)
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatalf("the error shows a part of the URL that can be secret: %v", err)
+			}
+			for _, h := range r.hits()[before:] {
+				if h.path == "/c.json" || h.auth != "" {
+					t.Fatalf("request %+v to a URL with user information, or with a credential", h)
+				}
+			}
+			if _, exists, _ := Read(dir); exists {
+				t.Fatalf("wrote %s", File)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "oscal", "imports")); !os.IsNotExist(err) {
+				t.Fatalf("wrote oscal/imports: %v", err)
+			}
+		})
+	}
+}
+
+// TestErrorsRedactURLs: an error of a fetch shows the scheme, the host and
+// the path of the URL, not its query or fragment.
+func TestErrorsRedactURLs(t *testing.T) {
+	r := newRemote(t)
+	r.handle("/denied.json", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	r.handle("/loop.json", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "/loop.json?sig=query-secret", http.StatusFound)
+	})
+	for _, tc := range []struct{ path, want string }{
+		{"/denied.json", "HTTP 403"},
+		{"/missing.json", "HTTP 404"},
+		{"/loop.json", "redirects"},
+	} {
+		ref := r.url(tc.path) + "?sig=query-secret"
+		_, err := fetcher(r).Fetch(context.Background(), ref)
+		wantErr(t, err, tc.want)
+		wantErr(t, err, r.url(tc.path))
+		if strings.Contains(err.Error(), "secret") {
+			t.Fatalf("fetch: the error shows the query: %v", err)
+		}
+		dir := project(t, map[string]string{"oscal/p.json": profileJSON(importOf(ref), "")})
+		_, err = Update(context.Background(), dir, []string{"oscal/p.json"}, Options{Fetcher: fetcher(r)})
+		wantErr(t, err, tc.want)
+		if strings.Contains(err.Error(), "secret") {
+			t.Fatalf("update: the error shows the query: %v", err)
+		}
+	}
+}
+
+// TestLocalImportRoute: the route for a document from an authenticated
+// source. The author puts the downloaded file in oscal/ and imports it
+// with a relative path. Its relative imports resolve locally, its https
+// imports are locked, and the closure records the SHA-256 of each
+// document. The operation sends no request for the local files.
+func TestLocalImportRoute(t *testing.T) {
+	r := newRemote(t)
+	r.set("/public.json", catalogJSON("pub-1"))
+	dir := project(t, map[string]string{
+		"oscal/p.json":                  profileJSON(importOf("downloaded/profile.json"), ""),
+		"oscal/downloaded/profile.json": profileJSON(`[{"href":"catalog.json","include-all":{}},{"href":"`+r.url("/public.json")+`","include-all":{}}]`, ""),
+		"oscal/downloaded/catalog.json": catalogJSON("priv-1"),
+	})
+	rep, err := Update(context.Background(), dir, []string{"oscal/p.json"}, Options{Fetcher: fetcher(r)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := actions(rep); len(got) != 1 || got[r.url("/public.json")] != Added {
+		t.Fatalf("report %+v", rep)
+	}
+	if got := r.paths(); !slices.Equal(got, []string{"/public.json"}) {
+		t.Fatalf("requests %q", got)
+	}
+	_, closures, err := Verify(dir, []string{"oscal/p.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digests := map[string]string{}
+	for _, d := range closures[0].Documents {
+		digests[d.Path] = d.SHA256
+	}
+	for _, p := range []string{"oscal/downloaded/profile.json", "oscal/downloaded/catalog.json", mustLocal(t, r.url("/public.json"))} {
+		if len(digests[p]) != 64 {
+			t.Errorf("the closure has no SHA-256 for %s: %v", p, digests)
 		}
 	}
 }
