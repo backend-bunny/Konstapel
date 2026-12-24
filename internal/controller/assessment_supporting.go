@@ -12,7 +12,18 @@ package controller
 //     identity, immutable registration and its digest, the association,
 //     its last resolution, the content state and the recorded commitment
 //     (supporting-start.json). Integration problems are recorded as an
-//     unavailable context, never as an empty list.
+//     unavailable context, never as an empty list. A Valid resolution is
+//     frozen Valid only when two separate checks pass (owner decision
+//     2026-12-24). The first is a consistency check of the status
+//     (attachments.Observe): the Valid status must record the catalog
+//     digest the association names. It guards against incomplete or stale
+//     status, not against tampering: a writer of status could set both
+//     fields, so it is necessary but not sufficient. The second
+//     checks the association against the baseline the run froze
+//     (attachments.Observation.ForRun, runBaseline): its catalog digest,
+//     controls and statements. Otherwise the association is frozen
+//     Pending and its document is never copied. Coverage attribution
+//     checks the catalog identity again when the report is built.
 //   - While collecting, a platform (Binding-scope) run copies each frozen
 //     document whose association is Valid and whose content is Available
 //     from its own pinned destination, verified against the registered size
@@ -54,6 +65,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/assessment"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
+	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 )
@@ -106,6 +118,11 @@ type frozenAttachment struct {
 	Reason      string                               `json:"contentReason,omitempty"`
 	Destination *v1alpha1.DestinationReference       `json:"destination,omitempty"`
 	Commitment  *v1alpha1.AttachmentCommitment       `json:"commitment,omitempty"`
+	// NotRunBaseline: the record's Valid resolution did not apply to the
+	// baseline the run froze, so it was frozen Pending. The association is
+	// immutable and the run's baseline fixed, so at closure a Valid
+	// resolution of the record is still not one the run applies.
+	NotRunBaseline bool `json:"notRunBaseline,omitempty"`
 }
 
 // includable reports whether a frozen document is to be copied into a
@@ -134,10 +151,24 @@ func (r *AssessmentRunReconciler) freezeSupporting(ctx context.Context, run *v1a
 		for i := range list.Items {
 			byUID[string(list.Items[i].UID)] = &list.Items[i]
 		}
+		var base *attachments.Baseline
+		read := false
 		for _, o := range attachments.ForBinding(list.Items, string(b.UID), now) {
 			a := byUID[o.UID]
+			valid := o.AssociationStatus.State == v1alpha1.AssociationValid
+			if valid && !read {
+				// Read once, and only when a resolution is to be applied.
+				read = true
+				var err error
+				if base, err = r.runBaseline(run); err != nil {
+					log.FromContext(ctx).Info("the baseline the run assesses cannot be read; no supporting association is applied to it", "run", run.Name, "error", truncateMsg(err.Error()))
+				}
+			}
+			applied := o.ForRun(base)
+			applied.AssociationStatus.Message = truncateMsg(applied.AssociationStatus.Message)
 			f := frozenAttachment{Name: o.Name, UID: o.UID, SpecDigest: o.SpecDigest, Spec: *a.Spec.DeepCopy(), Association: o.Association,
-				Resolution: o.AssociationStatus, Content: o.Content, Reason: o.ContentReason}
+				Resolution: applied.AssociationStatus, Content: o.Content, Reason: o.ContentReason,
+				NotRunBaseline: valid && applied.AssociationStatus.State != v1alpha1.AssociationValid}
 			if st := a.Status.Storage; st != nil {
 				f.Destination, f.Commitment = st.Destination.DeepCopy(), st.Commitment.DeepCopy()
 			}
@@ -146,6 +177,39 @@ func (r *AssessmentRunReconciler) freezeSupporting(ctx context.Context, run *v1a
 		slices.SortFunc(rec.Entries, func(x, y frozenAttachment) int { return strings.Compare(x.UID, y.UID) })
 	}
 	return assessment.Write(filepath.Join(r.staging(run), runSupportingFile), rec)
+}
+
+// runBaseline reads the baseline the run assesses, as coverage reads it
+// from the run's package: the selected baseline of the bundle in the
+// profile selection frozen at start (coverage-selection.json), from the
+// run's own frozen copy, or for the image's vendored bundle from its
+// vendored tree of the same digest, with the coverage owner's reader. A run
+// without a frozen selection, or whose selected content it did not freeze,
+// has no baseline to apply an association to.
+func (r *AssessmentRunReconciler) runBaseline(run *v1alpha1.AssessmentRun) (*attachments.Baseline, error) {
+	sel, err := r.readSelection(run)
+	if err != nil {
+		return nil, err
+	}
+	if sel.Selection == nil {
+		return nil, errors.New("the binding selected no ComplianceProfile when the run started")
+	}
+	ref, name := sel.Selection.Bundle, sel.Selection.Baseline
+	if local := vendoredName(r.Assess.Content); local != "" && ref.Name == local {
+		return readVendoredContentBaseline(r.Runtime.ContentRoot, ref, name)
+	}
+	f, err := bundle.ReadFrozen(r.frozenDir(run, ref.Digest))
+	if err != nil {
+		return nil, fmt.Errorf("the run has no verified frozen copy of %s@%s: %w", ref.Name, ref.Digest, err)
+	}
+	if f.Identity.Name != ref.Name || f.Identity.Digests.OCI != ref.Digest {
+		return nil, fmt.Errorf("the frozen copy is %s@%s, not the run's %s@%s", f.Identity.Name, f.Identity.Digests.OCI, ref.Name, ref.Digest)
+	}
+	schemas, err := trustedOSCALSchemas(r.Runtime.ContentRoot)
+	if err != nil {
+		return nil, fmt.Errorf("the controller's OSCAL schemas: %w", err)
+	}
+	return readFrozenContentBaseline(schemas, f, name)
 }
 
 func (r *AssessmentRunReconciler) readSupporting(run *v1alpha1.AssessmentRun) (*supportingStart, error) {
@@ -335,7 +399,7 @@ func (r *AssessmentRunReconciler) closeSupporting(ctx context.Context, run *v1al
 		cur := now[f.UID]
 		if cur == nil || attachments.Withdrawn(cur) {
 			e.Withdrawn = true
-		} else if o, ok := attachments.Observe(cur, string(b.UID), closed); !ok || o.AssociationStatus.State != f.Resolution.State || o.Content != f.Content {
+		} else if o, ok := attachments.Observe(cur, string(b.UID), closed); !ok || closureState(o, f) != f.Resolution.State || o.Content != f.Content {
 			e.Changed = true
 		}
 		if !platform {
@@ -363,6 +427,16 @@ func (r *AssessmentRunReconciler) closeSupporting(ctx context.Context, run *v1al
 		out.Entries = append(out.Entries, e)
 	}
 	return out
+}
+
+// closureState is the association state of a record at closure, as the
+// run applies it: a Valid resolution that did not apply to the run's
+// baseline at start still does not.
+func closureState(o attachments.Observation, f frozenAttachment) v1alpha1.AssociationState {
+	if f.NotRunBaseline && o.AssociationStatus.State == v1alpha1.AssociationValid {
+		return v1alpha1.AssociationPending
+	}
+	return o.AssociationStatus.State
 }
 
 // supportingFiles are the protected files of a platform package for the

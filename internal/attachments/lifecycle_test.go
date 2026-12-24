@@ -103,12 +103,12 @@ func TestWithdrawnRecordsNeverEnterNewCoverage(t *testing.T) {
 	}
 }
 
-// A late upload (or a re-upload of the same document) never renews its
-// declared validity, and the source is never Available after its expiry
-// even before the controller notices.
-// Missing or stale association status never authorizes an association: a
-// Valid resolution counts only with the catalog identity the association
-// names. Pending and Mismatched resolutions are reported as recorded.
+// Consistency check of a Valid resolution (owner decision 2026-12-24): it
+// counts only with the catalog digest the association names. Missing or
+// mismatched observedCatalogDigest is reported Pending. This guards
+// against incomplete or stale status, not against tampering: a writer of
+// status could set both fields. Pending and Mismatched resolutions are
+// reported as recorded.
 func TestValidResolutionNeedsItsCatalogIdentity(t *testing.T) {
 	asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	cases := map[string]struct {
@@ -141,6 +141,73 @@ func TestValidResolutionNeedsItsCatalogIdentity(t *testing.T) {
 	}
 }
 
+// A consistent Valid resolution (it records the catalog digest the
+// association names) is necessary but not sufficient for a run: the
+// association must also apply to the baseline the run froze, by catalog
+// identity, controls and statements. A run whose baseline is unknown
+// applies none. Pending and Mismatched resolutions are reported as recorded.
+func TestValidResolutionAppliesOnlyToTheRunBaseline(t *testing.T) {
+	asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	runBaseline := func() *Baseline {
+		return &Baseline{CatalogDigest: recordCatalog, Controls: map[string]map[string]bool{"pe-3": {"pe-3_smt.a": true}, "pe-6": {}}}
+	}
+	otherCatalog := "sha256:" + strings.Repeat("e", 64)
+	cases := map[string]struct {
+		mutate func(a *v1alpha1.EvidenceAttachment)
+		run    func() *Baseline
+		want   v1alpha1.AssociationState
+	}{
+		"applies to the run baseline": {func(*v1alpha1.EvidenceAttachment) {}, runBaseline, v1alpha1.AssociationValid},
+		"statement of the run baseline": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Spec.Associations[0].Controls[0].Statements = []string{"pe-3_smt.a"}
+		}, runBaseline, v1alpha1.AssociationValid},
+		// Self-consistent: the association and its resolution both name
+		// another catalog than the run froze.
+		"another catalog than the run": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Spec.Associations[0].CatalogDigest, a.Status.Associations[0].ObservedCatalogDigest = otherCatalog, otherCatalog
+		}, runBaseline, v1alpha1.AssociationPending},
+		"a control the run baseline does not select": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Spec.Associations[0].Controls = []v1alpha1.AttachmentControl{{ID: "pe-2"}}
+		}, runBaseline, v1alpha1.AssociationPending},
+		"a statement outside its control": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Spec.Associations[0].Controls[0].Statements = []string{"pe-2_smt.a"}
+		}, runBaseline, v1alpha1.AssociationPending},
+		"run baseline unknown": {func(*v1alpha1.EvidenceAttachment) {}, func() *Baseline { return nil }, v1alpha1.AssociationPending},
+		"inconsistent resolution": {func(a *v1alpha1.EvidenceAttachment) { a.Status.Associations[0].ObservedCatalogDigest = "" },
+			runBaseline, v1alpha1.AssociationPending},
+		"mismatched": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Status.Associations[0].State = v1alpha1.AssociationMismatched
+		}, runBaseline, v1alpha1.AssociationMismatched},
+		"mismatched, run baseline unknown": {func(a *v1alpha1.EvidenceAttachment) {
+			a.Status.Associations[0].State = v1alpha1.AssociationMismatched
+		}, func() *Baseline { return nil }, v1alpha1.AssociationMismatched},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			a := record("dc", "b1")
+			tc.mutate(&a)
+			o, ok := Observe(&a, "b1", asOf)
+			if !ok {
+				t.Fatal("not observed")
+			}
+			got := o.ForRun(tc.run())
+			if got.AssociationStatus.State != tc.want || got.AssociationStatus.Binding != a.Spec.Associations[0].Binding {
+				t.Fatalf("%+v, want %s", got.AssociationStatus, tc.want)
+			}
+			if tc.want == v1alpha1.AssociationPending && got.AssociationStatus.Message == "" {
+				t.Fatal("a withheld resolution does not say why")
+			}
+			// Every other axis is unchanged.
+			if got.Temporal != o.Temporal || got.Content != o.Content || got.ContentReason != o.ContentReason || got.SpecDigest != o.SpecDigest {
+				t.Fatalf("other axes changed: %+v vs %+v", got, o)
+			}
+		})
+	}
+}
+
+// A late upload (or a re-upload of the same document) never renews its
+// declared validity, and the source is never Available after its expiry
+// even before the controller notices.
 func TestUploadTimeNeverRenewsValidity(t *testing.T) {
 	old := record("old", "b1")
 	old.Spec.Validity = v1alpha1.AttachmentValidity{ValidFrom: metav1.NewTime(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)),

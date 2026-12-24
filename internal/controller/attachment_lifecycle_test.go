@@ -311,6 +311,82 @@ func TestAttachmentAssociationsAcrossBindingAndProfileEdits(t *testing.T) {
 	}
 }
 
+// Owner decision 2026-12-24: association applicability is identity-based.
+// The namespace selector and mode of the binding are not part of that
+// identity: the namespaces an association reports into are the binding's
+// current scope, which each run checks against the current configuration
+// (TestSupportingEvidenceFollowsTheCurrentNamespaceScope). A binding whose
+// scope does not resolve has no current resolution, so its matching
+// baseline identity authorizes nothing until it resolves again.
+func TestAttachmentScopeIsCheckedApartFromItsIdentity(t *testing.T) {
+	digest := vendoredDigest(t)
+	f := newAttachmentFixture(t, resolvedBinding("a", "uid-a", 1, digest))
+	f.create("dc", f.association("a", "uid-a"))
+	ctx := context.Background()
+	binding := func() *v1alpha1.ComplianceBinding {
+		t.Helper()
+		b := &v1alpha1.ComplianceBinding{}
+		if err := f.c.Get(ctx, client.ObjectKey{Name: "a"}, b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	want := func(step string, cond metav1.ConditionStatus, state, reason string) {
+		t.Helper()
+		_, a := f.reconcile("dc")
+		t.Run(step, func(t *testing.T) {
+			wantAssociations(t, a, cond, state, reason)
+			if s := a.Status.Associations[0]; s.State == v1alpha1.AssociationValid && s.ObservedCatalogDigest != f.catalog {
+				t.Fatalf("a Valid resolution without its catalog identity: %+v", s)
+			}
+		})
+	}
+	resolution := func(status metav1.ConditionStatus, reason string) {
+		t.Helper()
+		b := binding()
+		b.Status.ObservedGeneration = b.Generation
+		meta.SetStatusCondition(&b.Status.Conditions, metav1.Condition{Type: v1alpha1.ConditionResolved, Status: status, Reason: reason, ObservedGeneration: b.Generation})
+		if err := f.c.Status().Update(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(mutate func(*v1alpha1.ComplianceBinding)) {
+		t.Helper()
+		b := binding()
+		mutate(b)
+		b.Generation++
+		if err := f.c.Update(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want("resolved", metav1.ConditionTrue, "Valid", "Valid")
+
+	// Control: a reporting-only edit.
+	edit(func(b *v1alpha1.ComplianceBinding) {
+		b.Spec.Assessment = &v1alpha1.BindingAssessment{CollectionTimeout: "6m"}
+	})
+	want("reporting-only edit", metav1.ConditionTrue, "Valid", "Valid")
+
+	// A namespace selector or mode edit changes the binding's scope and
+	// enforcement, not the content it resolves.
+	edit(func(b *v1alpha1.ComplianceBinding) {
+		b.Spec.NamespaceSelector = &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "other"}}
+		b.Spec.Mode = v1alpha1.ModeDeny
+		b.Spec.EnforcementEpoch++
+	})
+	resolution(metav1.ConditionTrue, v1alpha1.ReasonResolutionSucceeded)
+	want("scope and mode edit, resolved", metav1.ConditionTrue, "Valid", "Valid")
+
+	// Scope that no longer resolves: the status profile still has the
+	// matching identity, but the binding has no current resolution.
+	for _, reason := range []string{v1alpha1.ReasonInvalidSelector, v1alpha1.ReasonUnsupportedScope} {
+		resolution(metav1.ConditionFalse, reason)
+		want("scope unresolved ("+reason+")", metav1.ConditionUnknown, "Pending", v1alpha1.ReasonBindingUnresolved)
+	}
+	resolution(metav1.ConditionTrue, v1alpha1.ReasonResolutionSucceeded)
+	want("scope resolved again", metav1.ConditionTrue, "Valid", "Valid")
+}
+
 // Deleting a record withdraws it from new coverage at once and for good,
 // keeps its associations as last resolved, and retains the committed source
 // until its fixed expiry: across idle passes (which write nothing), a

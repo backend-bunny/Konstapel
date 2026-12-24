@@ -289,6 +289,14 @@ Associating a document with a binding covers that binding's namespace scope
 for reporting. It gives the binding's teams no access to the document or its
 metadata.
 
+The namespace scope is not a part of the identity of an association. A change
+to the namespace selector or to the mode of the binding does not change the
+state of an association. Each run uses the current namespace selector of the
+binding and the current labels of the namespaces. Konstapel rejects a request
+for a namespace that the binding does not select (`NamespaceNotInScope`). If
+the binding does not select the namespace when the run starts, the run fails
+with the same reason, and it freezes no record.
+
 ## Storage and the commit boundary
 
 Document bytes live in S3, at an `EvidenceDestination` the controller pins
@@ -875,6 +883,23 @@ of each record:
 A record that is withdrawn before the run starts never enters the run. A
 record registered later does not enter the run either.
 
+The run freezes a `Valid` association as `Valid` only when two separate
+checks pass:
+
+- The status records the catalog digest of the association in
+  `observedCatalogDigest`. This is a consistency check. It finds a status that
+  is not complete or that is old. It does not protect against a person who can
+  change the status, because that person can change the two fields.
+- The association applies to the baseline that the run freezes. This is the
+  baseline that the profile of the binding selects when the run starts. The
+  run reads it from its frozen copy of the content. The catalog digest, the
+  controls and the statements of the association must be in this baseline.
+
+If one check fails, the run freezes the association as `Pending` and copies
+no document. The first check alone does not make the association `Valid` for
+the run. Coverage attribution examines the catalog identity again when it
+makes the report.
+
 While the run collects, a platform run (scope `Binding`) copies each frozen
 document whose association is `Valid` and whose content is `Available`. It
 reads the document from the record's own pinned destination and checks the
@@ -1018,9 +1043,12 @@ Read them as follows:
 - `content: available` with `access: included` means the package holds
   verified bytes. It says nothing about the truth of the document's claims.
 - `association: valid` means the controller resolved the association
-  against the binding's baseline when the run started. A `Valid` status that
-  does not record the catalog digest of the association is shown as
-  `pending`.
+  against the binding's baseline when the run started. The association also
+  applies to the baseline of the run. The report shows a `Valid` status that
+  does not record the catalog digest of the association as `pending`. This is
+  a consistency check, not a protection against changes to the status. The
+  report also shows an association that does not apply to the baseline of
+  the run as `pending`.
 - `withdrawn: true` means the record was withdrawn during the capture.
   `changed: true` means its association or content state changed during
   the capture. Neither is current, unconditional evidence.
