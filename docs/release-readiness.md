@@ -66,6 +66,12 @@ acceptance gates (tasks 7.1 and 7.2). This page must then record the tested
 commit and the evidence. The owner made this decision on 2026-12-20. This
 blocker does not authorize publication, production signing or tags.
 
+Owner decision 2026-12-25: task 7.1 uses a real redistributable catalog and a
+different custom catalog, not real CCM content. The license of the CCM does
+not clearly allow a changed copy or its distribution. 0.7.0 does not claim
+verified CCM v4.1 support. A test with real CCM content is a follow-up
+(issue #818) that needs permission. It does not block 0.7.0.
+
 The status at `main` `ba24f66`:
 
 - Task 1.1 allocates the new bundle, authoring and evidence format versions

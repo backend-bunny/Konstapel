@@ -1549,7 +1549,9 @@ they do not have the `bundle build` command or
 `internal/bundle/projectbuild`.
 
 [Push a bundle](#push-a-bundle) describes the push of the layout. Not
-verified: a real organization repository and real CCM content (task 7.1).
+verified: a real organization repository and real CCM content. Task 7.1 used
+an independent test repository, a NIST catalog and a custom catalog. A test
+with real CCM content needs a license that allows it (issue #818).
 
 ## Push a bundle
 
@@ -2565,7 +2567,10 @@ import and checks that the sentinel stops it.
 
 The resolver tests also passed in a separate network namespace without
 network access. Not verified: other Java runtimes, macOS, real CCM v4
-content (task 7.1) and XML or YAML documents.
+content and XML or YAML documents. Task 7.1 resolved a real NIST catalog and
+a custom catalog. The license of the CCM does not clearly allow a changed
+copy or its distribution, so Konstapel did not test real CCM content
+(issue #818).
 
 ### Update the pin
 
@@ -3955,8 +3960,9 @@ use the pinned resolver and the reference documents of the resolver adapter. The
   changed source and a missing baseline.
 - The strict reader of the record and each mapping error above.
 
-Not verified: real CCM v4 content (task 7.1), the commands, and the runtime
-use of a baseline.
+Not verified: real CCM v4 content (issue #818). Task 7.1 verified the
+commands and the runtime use of a baseline with a NIST baseline and a custom
+baseline.
 
 ## Bundle definitions
 
