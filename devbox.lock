@@ -1435,41 +1435,41 @@
         }
       }
     },
-    "renovate@44.262.1": {
-      "last_modified": "2026-12-17T07:46:21Z",
-      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#renovate",
+    "renovate@45.39.3": {
+      "last_modified": "2026-12-24T13:03:40Z",
+      "resolved": "github:NixOS/nixpkgs/c6886d43ba48ee635b6fdd0959ce725b4d72efd2#renovate",
       "source": "devbox-search",
-      "version": "44.262.1",
+      "version": "45.39.3",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/5i773lh33kz4817lshda2a4f08sphrz1-renovate-44.262.1",
+              "path": "/nix/store/vlfc823ziq4sf5hw0bc7xpsf3w0pv4pr-renovate-45.39.3",
               "default": true
             }
           ],
-          "store_path": "/nix/store/5i773lh33kz4817lshda2a4f08sphrz1-renovate-44.262.1"
+          "store_path": "/nix/store/vlfc823ziq4sf5hw0bc7xpsf3w0pv4pr-renovate-45.39.3"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/xsvcill9ajf1qkcqypb3b24ah8q78x0p-renovate-44.262.1",
+              "path": "/nix/store/br9d7clmgybpymw83nir4k6fjy6zzysp-renovate-45.39.3",
               "default": true
             }
           ],
-          "store_path": "/nix/store/xsvcill9ajf1qkcqypb3b24ah8q78x0p-renovate-44.262.1"
+          "store_path": "/nix/store/br9d7clmgybpymw83nir4k6fjy6zzysp-renovate-45.39.3"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/i1w208wngf1c4m1qcflxmc0rjjidvy11-renovate-44.262.1",
+              "path": "/nix/store/z12027ljqjxw9zcmppl327bmyq2hjd61-renovate-45.39.3",
               "default": true
             }
           ],
-          "store_path": "/nix/store/i1w208wngf1c4m1qcflxmc0rjjidvy11-renovate-44.262.1"
+          "store_path": "/nix/store/z12027ljqjxw9zcmppl327bmyq2hjd61-renovate-45.39.3"
         }
       }
     },
