@@ -288,13 +288,17 @@ These are the limits of a rollback:
 ## Walkthrough: a bundle in your own repository
 
 > **Status.** Partial. Konstapel implements the `bundle` commands. No release
-> contains them. On 2026-12-24, the project did steps 1 to 8 with the
-> installed programs in a new repository outside the Konstapel source. It
-> also did the push, the signature and the attestation of step 9.
+> contains them. On 2026-12-25, the project did steps 1 to 10 with the
+> installed programs in a new repository outside the Konstapel source.
+
+> For step 10, the project installed the charts and a local controller image in a
+> disposable kind cluster. The image came from the source with the version
+> 0.7.0, because no 0.7.0 release exists. A controller with the version
+> 0.6.0 refused the bundle as `Incompatible`.
 
 > The acceptance test `TestLiveBundlesExternalProject` does steps 2 to 10
 > with Cosign 3.1.6 and a controller in the test process. The project did
-> not do step 10 with an installed controller.
+> not do keyless signing in this walkthrough.
 
 This walkthrough makes a bundle with one check in a new Git repository. It
 uses only the installed `konstapel` program and the external tools. You do
@@ -402,7 +406,10 @@ The example profile imports only a local catalog. Thus `bundle lock` shows
 remote import needs `bundle.lock` (refer to
 [OSCAL import lock](#oscal-import-lock)). `bundle validate` resolves the
 baseline with the OSCAL CLI and examines the mappings. `bundle test` runs
-the fixtures with the Kyverno CLI and writes `test-result.json`.
+the fixtures with the Kyverno CLI and writes `test-result.json`. A local
+test does not show the result of Kyverno in a cluster (refer to
+[Local tests and the live engine](#local-tests-and-the-live-engine)).
+Step 10 examines the admission result in a cluster.
 
 ### Step 6: commit the project
 
@@ -512,8 +519,11 @@ is also possible (refer to [Sign a pushed bundle](#sign-a-pushed-bundle)).
 
 ### Step 10: trust the bundle in a cluster
 
-A platform administrator configures the cluster. The cluster must run a
-Konstapel release that reads format v2 bundles. Do these steps:
+A platform administrator configures the cluster. The cluster must run
+Konstapel 0.7.0 or a later release. The generated `bundle.yaml` sets
+`compatibility.konstapel: 0.7.0`. An earlier controller refuses the bundle,
+and the profile reports `ContentUnavailable` with the class `Incompatible`.
+The controller is in the namespace `konstapel-system`. Do these steps:
 
 1. Calculate the fingerprint of your public key:
 
@@ -524,8 +534,15 @@ Konstapel release that reads format v2 bundles. Do these steps:
 2. Store the public key and a read-only pull credential in the namespace of
    the controller (refer to
    [Private registry setup](#private-registry-setup)). Do not use the push
-   credential.
-3. Configure the source of the bundle (refer to
+   credential:
+
+   ```sh
+   kubectl -n konstapel-system create secret generic acme-bundle-signing-key --from-file=cosign.pub
+   kubectl -n konstapel-system create secret docker-registry acme-registry \
+     --docker-server=registry.example.org --docker-username=<reader> --docker-password=<password>
+   ```
+
+3. Write the source of the bundle into `sources.yaml` (refer to
    [Trust a pushed bundle in a cluster](#trust-a-pushed-bundle-in-a-cluster)).
    The source of this walkthrough is:
 
@@ -548,12 +565,71 @@ Konstapel release that reads format v2 bundles. Do these steps:
            builder: https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle
    ```
 
-4. Examine the proposal of step 8. Then apply it, and make sure that the
+4. Store the source configuration. Then give its name and its references to
+   the runtime chart:
+
+   ```sh
+   kubectl -n konstapel-system create configmap konstapel-bundle-sources --from-file=sources.yaml
+   helm upgrade konstapel oci://ghcr.io/backend-bunny/charts/konstapel --version <version> \
+     --namespace konstapel-system --reset-then-reuse-values \
+     --set bundles.sourcesConfigMap=konstapel-bundle-sources \
+     --set 'bundles.referencedSecrets={acme-registry,acme-bundle-signing-key}'
+   ```
+
+5. Examine the proposal of step 8. Then apply it, and make sure that the
    profile reports `Resolved=True` (refer to
-   [Apply a reviewed profile](#apply-a-reviewed-profile)).
-5. Write a ComplianceBinding with the mode and the namespaces, and apply it.
-6. Make sure that the binding reports `Resolved=True` and
-   `EngineReady=True`.
+   [Apply a reviewed profile](#apply-a-reviewed-profile)):
+
+   ```sh
+   kubectl apply -f acme-labels-custom.yaml
+   kubectl wait complianceprofile/acme-labels-custom --for=condition=Resolved --timeout=5m
+   ```
+
+6. Write a ComplianceBinding with the mode and the namespaces, and apply it.
+   This binding denies a workload without the label `team` in the namespace
+   `acme-test`:
+
+   ```sh
+   kubectl create namespace acme-test
+   kubectl label namespace acme-test acme.example.com/labels=true
+   kubectl apply -f - <<EOF
+   apiVersion: compliance.erenius.io/v1alpha1
+   kind: ComplianceBinding
+   metadata:
+     name: acme-labels-deny
+   spec:
+     profileRef:
+       name: acme-labels-custom
+     namespaceSelector:
+       matchLabels:
+         acme.example.com/labels: "true"
+     mode: Deny
+   EOF
+   ```
+
+7. Make sure that the binding reports `Resolved=True` and
+   `EngineReady=True`:
+
+   ```sh
+   kubectl wait compliancebinding/acme-labels-deny --for=condition=Resolved --timeout=5m
+   kubectl wait compliancebinding/acme-labels-deny --for=condition=EngineReady --timeout=5m
+   ```
+
+8. Examine the admission result with two server-side dry runs:
+
+   ```sh
+   kubectl -n acme-test run probe --image=registry.k8s.io/pause:3.10 --dry-run=server
+   kubectl -n acme-test run probe --image=registry.k8s.io/pause:3.10 --labels=team=platform --dry-run=server
+   ```
+
+The first dry run must fail with the message of the check. The second dry
+run must show `pod/probe created (server dry run)`. To see the results
+before you deny workloads, set `mode: Audit`. Then Kyverno admits the
+workload and reports the result.
+
+For a registry with a private CA, add `ca` to the source. Also add the
+ConfigMap of the CA to `bundles.referencedConfigMaps` (refer to
+[Private registry setup](#private-registry-setup)).
 
 `builder` is the builder ID that `konstapel bundle build` writes. Your key
 gives the trust, not the builder ID. The cluster refuses the bundle when the
