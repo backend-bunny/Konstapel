@@ -129,6 +129,13 @@ The status at `main` `ba24f66`:
   ([deletion limit](integration/targeting-api.md#ownership-readiness-and-transitions)).
   #801 adds a check before each policy create. Issue #802 records the
   coordinated deletion with a finalizer as later work.
+- A run applies a `Valid` supporting association only when the association
+  applies to the baseline that the run freezes (owner decision of
+  2026-12-24). Otherwise the report shows the association as `pending`, and
+  the package includes no copy of the document. Before this change, the
+  package included a copy, and the coverage attribution was `otherCatalog`
+  or `notInBaseline`. Existing signed packages and historical reports do not
+  change ([What a run freezes](supporting-evidence.md#what-a-run-freezes)).
 
 ## What changed since 0.5.0
 

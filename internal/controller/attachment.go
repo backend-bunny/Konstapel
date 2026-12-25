@@ -18,7 +18,15 @@ package controller
 //     profile content (reporting-only, policy-parameter or exception-setting
 //     edits) leaves the association as it was; a revision with other content
 //     is validated once the binding resolves it. Associations never change a
-//     binding, its enforcement, or its assessments.
+//     binding, its enforcement, or its assessments. Applicability is
+//     identity-based (owner decision 2026-12-24): the binding's namespace
+//     selector and mode are not inputs, because an association covers the
+//     binding's current scope. Each run checks that scope against the
+//     binding's current configuration (a namespace the binding no longer
+//     selects is refused before anything is frozen), and each run checks
+//     a Valid association against its own frozen baseline
+//     (assessment_supporting.go). A binding whose resolution fails, for
+//     example on its selector, has no current resolution: Pending.
 //   - Validity. validFrom <= now < validUntil, from the immutable spec and
 //     the controller clock only; the reconciler requeues at the next
 //     declared boundary, so expiry needs no other event.
@@ -55,6 +63,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
+	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -422,15 +431,7 @@ func (c *ContentBaselines) read(ctx context.Context, ref v1alpha1.BundleReferenc
 		return nil, fmt.Errorf("%w: no content root holds the controller's trusted OSCAL schemas", targeting.ErrContentUnavailable)
 	}
 	if c.VendoredName != "" && ref.Name == c.VendoredName {
-		content, opts, err := attachments.VendoredContent(os.DirFS(c.ContentRoot), ref.Name)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", targeting.ErrContentUnavailable, err)
-		}
-		if content.Bundle.Digest != ref.Digest {
-			return nil, fmt.Errorf("%w: vendored content is %s, not %s; other content is never substituted", targeting.ErrContentUnavailable, content.Bundle.Digest, ref.Digest)
-		}
-		opts.Baseline = name
-		return attachments.ReadBaseline(content, opts)
+		return readVendoredContentBaseline(c.ContentRoot, ref, name)
 	}
 	if c.Freezer == nil || c.Scratch == "" {
 		return nil, fmt.Errorf("%w: %s@%s cannot be read for attachment validation", targeting.ErrContentUnavailable, ref.Name, ref.Digest)
@@ -454,12 +455,34 @@ func (c *ContentBaselines) read(ctx context.Context, ref v1alpha1.BundleReferenc
 	case vendored || frozen == nil:
 		return nil, fmt.Errorf("%w: %s@%s is not frozen OCI content", targeting.ErrContentUnavailable, ref.Name, ref.Digest)
 	}
+	return readFrozenContentBaseline(schemas, frozen, name)
+}
+
+// readVendoredContentBaseline reads the selected baseline of the image's
+// vendored content tree under root (the parent of content/), served as
+// ref.Name, only when the tree is ref's digest: other content is never
+// substituted.
+func readVendoredContentBaseline(root string, ref v1alpha1.BundleReference, name string) (*attachments.Baseline, error) {
+	content, opts, err := attachments.VendoredContent(os.DirFS(root), ref.Name)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", targeting.ErrContentUnavailable, err)
+	}
+	if content.Bundle.Digest != ref.Digest {
+		return nil, fmt.Errorf("%w: vendored content is %s, not %s; other content is never substituted", targeting.ErrContentUnavailable, content.Bundle.Digest, ref.Digest)
+	}
+	opts.Baseline = name
+	return attachments.ReadBaseline(content, opts)
+}
+
+// readFrozenContentBaseline reads the selected baseline of frozen OCI
+// content, checked against the controller's OSCAL schemas: the bundle's
+// single declared baseline profile entry point, or the selected named
+// baseline of format v2 content.
+func readFrozenContentBaseline(schemas map[string][]byte, frozen *bundle.Frozen, name string) (*attachments.Baseline, error) {
 	content, err := coverage.FromFrozen(frozen)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", targeting.ErrContentUnavailable, err)
 	}
-	// The bundle's single declared baseline profile entry point, or the
-	// selected named baseline of format v2 content.
 	return attachments.ReadBaseline(content, coverage.Options{Schemas: schemas, Baseline: name})
 }
 

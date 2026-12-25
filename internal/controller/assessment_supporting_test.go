@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -453,6 +455,169 @@ func TestLostSupportingCopyIsCaptureLoss(t *testing.T) {
 	}
 	if len(e.store.Calls()) != opens {
 		t.Fatal("the document was read again after closure")
+	}
+}
+
+// Owner decision 2026-12-24 (freeze): a run counts a frozen association as
+// valid, and copies its document, only when two separate checks pass. The
+// Valid resolution must record the catalog digest the association names
+// (observedCatalogDigest). This is a consistency check against incomplete
+// or stale status, not tamper protection. The association must also apply
+// to the baseline the run froze: a self-consistent resolution of another
+// catalog, or with a control or statement outside the run's baseline, is
+// frozen Pending. Coverage attribution stays a further check of the same
+// identity.
+func TestFrozenAssociationNeedsItsIdentityAndTheRunBaseline(t *testing.T) {
+	e := newSupportEnv(t, newRunEnv(t, shortTimeout(epochBinding("audit-prod", map[string]v1alpha1.LabelValue{"environment": "production"}))))
+	e.deliver("audit-prod")
+	e.assess("audit-prod")
+	otherCatalog := "sha256:" + strings.Repeat("e", 64)
+	valid := func(observed string) attOpt {
+		return func(a *v1alpha1.EvidenceAttachment) {
+			a.Status.Associations = []v1alpha1.AttachmentAssociationStatus{{Binding: a.Spec.Associations[0].Binding, State: v1alpha1.AssociationValid,
+				Reason: v1alpha1.ReasonAssociationsValid, ObservedCatalogDigest: observed}}
+		}
+	}
+	consistent := e.attach("consistent", "audit-prod", []byte("%PDF consistent"))
+	noDigest := e.attach("no-digest", "audit-prod", []byte("%PDF no digest"), valid(""))
+	otherDigest := e.attach("other-digest", "audit-prod", []byte("%PDF other digest"), valid(otherCatalog))
+	// Self-consistent, but for another catalog than the run's baseline:
+	// the association's own digest matches, the run's does not.
+	otherBaseline := e.attach("other-baseline", "audit-prod", []byte("%PDF other baseline"), func(a *v1alpha1.EvidenceAttachment) {
+		a.Spec.Associations[0].CatalogDigest = otherCatalog
+	}, valid(otherCatalog))
+	// The run's catalog, with a statement that is not part of its control.
+	outside := e.attach("outside-baseline", "audit-prod", []byte("%PDF outside baseline"), func(a *v1alpha1.EvidenceAttachment) {
+		a.Spec.Associations[0].Controls = []v1alpha1.AttachmentControl{{ID: "pe-3", Statements: []string{"pe-6_smt.a"}}}
+	}, valid(e.catalog))
+
+	_, dir, archive := e.publish("audit-prod", nil)
+	r, _ := packagedCoverage(t, dir)
+	want := map[types.UID]struct{ association, access, attribution string }{
+		consistent.UID:    {"valid", coverage.AccessIncluded, coverage.SupportingAttributed},
+		noDigest.UID:      {"pending", coverage.AccessNotIncluded, coverage.SupportingAttributed},
+		otherDigest.UID:   {"pending", coverage.AccessNotIncluded, coverage.SupportingAttributed},
+		otherBaseline.UID: {"pending", coverage.AccessNotIncluded, coverage.SupportingOtherCatalog},
+		outside.UID:       {"pending", coverage.AccessNotIncluded, coverage.SupportingNotInBaseline},
+	}
+	if len(r.SupportingEvidence.Entries) != len(want) {
+		t.Fatalf("entries %+v", r.SupportingEvidence.Entries)
+	}
+	for uid, w := range want {
+		en := entryBySource(t, r, uid)
+		// The records did not change during the capture: a resolution
+		// withheld at start is not reported as a change at closure.
+		if en == nil || en.Association != w.association || en.Access != w.access || en.Attribution != w.attribution || en.Changed || en.Withdrawn {
+			t.Errorf("%s: %+v, want %+v", uid, en, w)
+			continue
+		}
+		if w.access == coverage.AccessNotIncluded && (en.Document == nil || en.Document.Copy != "" ||
+			strings.Contains(string(archive), coverage.SupportingCopyPath(string(uid)))) {
+			t.Errorf("%s: a copy is packaged: %+v", uid, en.Document)
+		}
+	}
+	// Only the consistent, applicable document is read from storage.
+	for _, c := range e.store.Calls() {
+		if strings.HasPrefix(c, "Open ") && c != "Open "+string(consistent.UID) {
+			t.Errorf("a withheld document was read: %s", c)
+		}
+	}
+	if !slices.Contains(e.store.Calls(), "Open "+string(consistent.UID)) {
+		t.Errorf("the valid document was not read: %v", e.store.Calls())
+	}
+}
+
+// Owner decision 2026-12-24 (applicability): association applicability is
+// identity-based, and the namespace scope it reports into is checked
+// separately against the binding's current configuration. The association
+// below keeps its Valid resolution with the matching catalog identity
+// throughout. A reporting-only binding edit changes nothing, but a namespace
+// that the binding no longer selects never gets the entry: the request is
+// refused, and a run admitted before the change fails at execution before
+// anything is frozen or read.
+func TestSupportingEvidenceFollowsTheCurrentNamespaceScope(t *testing.T) {
+	e := newSupportEnv(t, newTeamEnv(t))
+	a := e.attach("dc-audit", "audit-all", []byte("%PDF scoped audit"))
+	ctx := context.Background()
+	// A reporting-only binding edit (control).
+	b := &v1alpha1.ComplianceBinding{}
+	if err := e.c.Get(ctx, client.ObjectKey{Name: "audit-all"}, b); err != nil {
+		t.Fatal(err)
+	}
+	b.Spec.Assessment.CollectionTimeout = "6m"
+	if err := e.c.Update(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	namespaceRun := func(name string) *v1alpha1.AssessmentRun {
+		t.Helper()
+		e.request("dev", name)
+		e.assess("audit-all")
+		st := e.requestStatus("dev", name)
+		if st.Run == nil {
+			t.Fatalf("request %s not admitted: %+v", name, st)
+		}
+		return e.run(st.Run.Name)
+	}
+	run := namespaceRun("in-scope")
+	e.step(run.Name)
+	e.report("dev", "pod-dev", e.enginePolicy(), "fail", e.now.Add(time.Minute))
+	e.now = e.now.Add(2 * time.Minute)
+	e.step(run.Name)
+	run = e.run(run.Name)
+	if run.Status.Phase != v1alpha1.RunCompleted {
+		t.Fatalf("in scope: phase %s %+v", run.Status.Phase, run.Status.Conditions)
+	}
+	rc, _, err := e.pub.Open(ctx, e.ref(run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(rc)
+	rc.Close()
+	rep, _ := packagedCoverage(t, unpackFake(t, raw))
+	if en := entryBySource(t, rep, a.UID); en == nil || en.Association != "valid" || en.Access != coverage.AccessRestricted || en.Attribution != coverage.SupportingAttributed {
+		t.Fatalf("in scope after a reporting-only edit: %+v", en)
+	}
+
+	// A request admitted while dev is selected; dev leaves the binding's
+	// scope before its run starts.
+	raced := namespaceRun("raced")
+	dev := &corev1.Namespace{}
+	if err := e.c.Get(ctx, client.ObjectKey{Name: "dev"}, dev); err != nil {
+		t.Fatal(err)
+	}
+	delete(dev.Labels, "assessed")
+	if err := e.c.Update(ctx, dev); err != nil {
+		t.Fatal(err)
+	}
+	opens := len(slices.DeleteFunc(e.store.Calls(), func(c string) bool { return !strings.HasPrefix(c, "Open ") }))
+	e.step(raced.Name)
+	raced = e.run(raced.Name)
+	if c := meta.FindStatusCondition(raced.Status.Conditions, v1alpha1.ConditionScoped); raced.Status.Phase != v1alpha1.RunFailed || c == nil ||
+		c.Reason != v1alpha1.ReasonNamespaceNotInScope {
+		t.Fatalf("out of scope at execution: phase %s %+v", raced.Status.Phase, raced.Status.Conditions)
+	}
+	if _, err := os.Stat(filepath.Join(e.rr.staging(raced), runSupportingFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an out-of-scope run froze supporting evidence: %v", err)
+	}
+	if n := len(slices.DeleteFunc(e.store.Calls(), func(c string) bool { return !strings.HasPrefix(c, "Open ") })); n != opens || raced.Status.Publication != nil {
+		t.Fatalf("an out-of-scope run read %d documents or published %+v", n-opens, raced.Status.Publication)
+	}
+
+	// A new request for dev is refused.
+	e.request("dev", "out-of-scope")
+	e.assess("audit-all")
+	st := e.requestStatus("dev", "out-of-scope")
+	if c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionScoped); st.Phase != v1alpha1.RequestRejected || c == nil ||
+		c.Reason != v1alpha1.ReasonNamespaceNotInScope || st.Run != nil {
+		t.Fatalf("out of scope at request: %+v", st)
+	}
+	// The association itself is unchanged: its scope is the binding's.
+	got := &v1alpha1.EvidenceAttachment{}
+	if err := e.c.Get(ctx, client.ObjectKeyFromObject(a), got); err != nil {
+		t.Fatal(err)
+	}
+	if s := got.Status.Associations[0]; s.State != v1alpha1.AssociationValid || s.ObservedCatalogDigest != a.Spec.Associations[0].CatalogDigest {
+		t.Fatalf("association %+v", s)
 	}
 }
 

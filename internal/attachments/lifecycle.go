@@ -71,10 +71,15 @@ func Observe(a *v1alpha1.EvidenceAttachment, bindingUID string, asOf time.Time) 
 		if i < len(a.Status.Associations) && a.Status.Associations[i].Binding == as.Binding {
 			o.AssociationStatus = a.Status.Associations[i]
 		}
-		// A Valid resolution authorizes the association only together with
-		// the catalog identity it was validated against, which is the one
-		// the association names. Missing or other recorded identity is not
-		// authorization: the association is reported Pending.
+		// Consistency check: the controller writes Valid only together with
+		// the catalog digest it validated against, which is the one the
+		// association names. A Valid resolution without that digest, or with
+		// another one, is incomplete or stale status and is reported
+		// Pending (owner decision 2026-12-24). This is not protection
+		// against status tampering: whoever can write status can change
+		// both fields. It is necessary but not sufficient for a run, which
+		// also checks the association against its own frozen baseline
+		// (ForRun).
 		if s := o.AssociationStatus; s.State == v1alpha1.AssociationValid && s.ObservedCatalogDigest != as.CatalogDigest {
 			o.AssociationStatus = v1alpha1.AttachmentAssociationStatus{Binding: as.Binding, State: v1alpha1.AssociationPending,
 				Reason: v1alpha1.ReasonAssociationPending, Message: "the resolution does not record the catalog identity the association names"}
@@ -89,6 +94,34 @@ func Observe(a *v1alpha1.EvidenceAttachment, bindingUID string, asOf time.Time) 
 		return o, true
 	}
 	return Observation{}, false
+}
+
+// ForRun returns the observation as a run assesses it against the baseline
+// it froze: the catalog identity, controls and statements of the content
+// its profile selected at start (nil when the run could not read it). A
+// Valid resolution was made against the binding's resolution when the
+// controller last reconciled, which can be other content than the run
+// froze, for example while the binding re-resolves a profile edit. It
+// applies to the run only when the association also applies to the run's
+// baseline (Baseline.Check); otherwise it is reported Pending, so the run
+// counts it as no valid association and copies no document. Pending and
+// Mismatched resolutions are reported as recorded. Only the association
+// axis changes.
+func (o Observation) ForRun(run *Baseline) Observation {
+	if o.AssociationStatus.State != v1alpha1.AssociationValid {
+		return o
+	}
+	msg := "the baseline the run assesses could not be read, so the association cannot be applied to it"
+	if run != nil {
+		m := run.Check(o.Association)
+		if m == nil {
+			return o
+		}
+		msg = "the association does not apply to the baseline the run assesses: " + m.Message
+	}
+	o.AssociationStatus = v1alpha1.AttachmentAssociationStatus{Binding: o.Association.Binding, State: v1alpha1.AssociationPending,
+		Reason: v1alpha1.ReasonAssociationPending, Message: msg}
+	return o
 }
 
 // ForBinding selects the records for new coverage of the binding with this
