@@ -3,6 +3,7 @@ package imagesources
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,13 +24,12 @@ import (
 // parameter schema accepts or refuses each entry, and the policy's own CEL
 // compares the alias docker.io with the registry index.docker.io that the
 // image reference parser reports. These tables keep the alias, case and port
-// behavior of the removed canonicalization. Owner decision 9 (2026-12-24):
-// the schema also refuses exact duplicates (uniqueItems) and invalid DNS
-// lengths. The pattern bounds each label at 63 characters; maxLength bounds
-// an entry at 253 characters. Contract v1 has one maxLength and one RE2
-// pattern per string and no anyOf, and a pattern that also counts the host
-// name apart from a port exceeds the RE2 instruction limit, so a port counts
-// toward the 253 characters (TestEntryLengthBoundsTheHostName).
+// behavior of the removed canonicalization. Owner decision 9 (2026-12-24,
+// revised 2026-12-25): the schema also refuses exact duplicates
+// (uniqueItems), the pattern bounds each label at 63 characters, and
+// maxLength bounds the whole registry authority, its port included, at 253
+// characters. That bound is a Konstapel image-sources limitation, not the
+// DNS limit of a host name (TestEntryLengthIncludesThePort).
 
 // acceptedAuthorities are entries the schema accepts, with the registry
 // that the allowlist variable compares them as.
@@ -55,8 +55,8 @@ var acceptedAuthorities = map[string]string{
 	"10.0.0.1:65535":                     "10.0.0.1:65535",
 }
 
-// host253 is a DNS host name of exactly 253 characters, the DNS limit, with
-// labels of 63 characters; host254 has one character more.
+// host253 is a host name of exactly 253 characters with labels of 63
+// characters; host254 has one character more.
 var (
 	host253 = strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
 	host254 = host253 + "d"
@@ -108,8 +108,9 @@ var rejectedAuthorities = []string{
 	strings.Repeat("a", 64) + ".example",  // label longer than 63
 	"example." + strings.Repeat("a", 64),  // last label longer than 63
 	strings.Repeat("a", 64) + ":5000",     // label longer than 63, with a port
-	host254,                               // host name longer than 253
-	host254 + ":5000",                     // host name longer than 253, with a port
+	host254,                               // entry longer than 253
+	host254 + ":5000",                     // entry longer than 253, with a port
+	host253[:250] + ":5000",               // valid host name, but the entry with its port is longer than 253
 	strings.Repeat("a.", 127) + "example", // longer than the bound
 	strings.Repeat("a", 300),              // longer than the bound
 }
@@ -187,38 +188,62 @@ func TestSchemaRefusesExactDuplicates(t *testing.T) {
 	}
 }
 
-// The DNS limits apply to the host name and its labels. A label has 1 to 63
-// characters, and the schema bounds an entry at 253 characters, the DNS
-// limit of a host name. Contract v1 cannot bound the host name apart from a
-// port (one maxLength, one RE2 pattern of at most 1024 instructions, no
-// anyOf), so a port counts toward the 253 characters: a host name of 253
-// characters is accepted without a port only. This is the documented limit
-// of owner decision 9 (docs/integration/targeting-api.md, "Registry
-// authorities"); a later contract with a separate host bound changes it.
-func TestEntryLengthBoundsTheHostName(t *testing.T) {
+// A label has 1 to 63 characters. The schema bounds the whole registry
+// authority, its port included, at 253 characters (owner decision of
+// 2026-12-25, which revised decision 9). The bound is a Konstapel
+// image-sources limitation, not the DNS limit of a host name: an otherwise
+// valid host name with a port can be rejected.
+func TestEntryLengthIncludesThePort(t *testing.T) {
 	label63 := strings.Repeat("a", 63)
-	for _, in := range []string{label63 + ".example", "example." + label63, label63 + ":5000", host253} {
+	for _, in := range []string{label63 + ".example", "example." + label63, label63 + ":5000"} {
 		if _, err := effectiveAllowlist(t, []string{in}); err != nil {
-			t.Errorf("%d characters: %q refused: %v", len(in), in, err)
+			t.Errorf("%q refused: %v", in, err)
 		}
 	}
-	for _, in := range []string{label63 + "a.example", host254} {
-		if _, err := effectiveAllowlist(t, []string{in}); err == nil {
-			t.Errorf("%d characters: %q accepted", len(in), in)
-		}
+	if _, err := effectiveAllowlist(t, []string{label63 + "a.example"}); err == nil {
+		t.Error("a label of 64 characters accepted")
 	}
-	// With a port, the entry has at most 253 characters.
-	for port, ok := range map[string]bool{":1": false, ":65535": false} {
-		if _, err := effectiveAllowlist(t, []string{host253 + port}); (err == nil) != ok {
-			t.Errorf("%q: %v", host253+port, err)
-		}
+	// The pattern of the schema: it checks the form, not the length.
+	var schema struct {
+		Properties struct {
+			AllowedRegistries struct {
+				Items struct {
+					Pattern string `json:"pattern"`
+				} `json:"items"`
+			} `json:"allowedRegistries"`
+		} `json:"properties"`
 	}
-	for in, ok := range map[string]bool{
-		host253[:248] + ":5000": true, host253[:249] + ":5000": false,
-		host253[:251] + ":1": true, host253[:252] + ":1": false,
+	if err := json.Unmarshal(readFile(t, registrySchema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	form := regexp.MustCompile(schema.Properties.AllowedRegistries.Items.Pattern)
+	for _, c := range []struct {
+		label string
+		in    string
+		n     int
+		ok    bool
+	}{
+		{"253 characters without a port", host253, 253, true},
+		{"254 characters without a port", host254, 254, false},
+		{"253 characters with a port", host253[:248] + ":5000", 253, true},
+		{"254 characters with a port", host253[:249] + ":5000", 254, false},
+		{"253 characters with a one-digit port", host253[:251] + ":1", 253, true},
+		{"254 characters with a one-digit port", host253[:252] + ":1", 254, false},
+		// An otherwise valid host name of 250 characters: the port makes
+		// the entry longer than 253 characters.
+		{"a host name of 250 characters with the port 5000", host253[:250] + ":5000", 255, false},
+		{"a host name of 253 characters with a port", host253 + ":5000", 258, false},
 	} {
-		if _, err := effectiveAllowlist(t, []string{in}); (err == nil) != ok {
-			t.Errorf("%d characters with a port: %q accepted %v, want %v (%v)", len(in), in, err == nil, ok, err)
+		if len(c.in) != c.n {
+			t.Fatalf("%s: the case has %d characters, want %d", c.label, len(c.in), c.n)
+		}
+		// Only the length refuses an entry: its form is valid.
+		if !form.MatchString(c.in) {
+			t.Fatalf("%s: the pattern refuses the form", c.label)
+		}
+		_, err := effectiveAllowlist(t, []string{c.in})
+		if (err == nil) != c.ok {
+			t.Errorf("%s: accepted %v, want %v (%v)", c.label, err == nil, c.ok, err)
 		}
 	}
 }

@@ -428,7 +428,7 @@ release (`go-containerregistry` `pkg/name`).
 | An IPv6 address, such as `[fd00::1]:5000` or `fd00::1` | Rejected. Use a DNS host name of the registry. |
 | A scheme, a path, `*`, user information, a trailing dot or a space | Rejected. |
 | A label of more than 63 characters | Rejected. |
-| An entry of more than 253 characters | Rejected. The limit is the DNS limit for a host name. A port is part of the entry, so the port counts toward the limit. |
+| An entry of more than 253 characters, with the port included | Rejected. This is a limitation of the Konstapel image-sources check on the full registry authority. It is not the DNS limit for a host name. Thus the schema can reject a valid host name with a port, for example a host name of 250 characters with `:5000`. |
 | An entry two times in the array | Rejected (`uniqueItems`). The schema does not remove the duplicate. `docker.io` and `index.docker.io` are different entries. |
 | More than 64 entries | Rejected. |
 
@@ -443,11 +443,11 @@ keeps its limits, but these behaviors are different now:
   name. This occurs also when the check allows the same images. This is
   acceptable for the release `0.7.0`.
 - The schema rejects exact duplicate entries. It does not remove them.
-- The pattern checks the 63-character limit for a label. The schema checks
-  the 253-character limit for a host name on the full entry. The parameter
-  contract has no separate length limit for the host name of an entry with a
-  port. Thus the schema can reject an entry with a port and a valid host name
-  of 248 to 253 characters.
+- The pattern checks the 63-character limit for a label. The schema also
+  limits the full registry authority, with the port included, to 253
+  characters. This is a limitation of the Konstapel image-sources check. It
+  is not the DNS limit for a host name. Thus the schema can reject a valid
+  host name with a port.
 - The errors are the generic messages of the schema validation, for example
   `does not match the pattern`. The three custom messages of the owner
   decision of 2026-12-20 are not available. The three limits of that decision

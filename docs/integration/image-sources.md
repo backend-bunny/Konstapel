@@ -81,6 +81,13 @@ entries. It does not remove them. The entries `docker.io` and
 `index.docker.io` are not duplicates. Refer to
 [Changes from typed parameters](targeting-api.md#changes-from-typed-parameters).
 
+**Length limit.** An entry has at most 253 characters, with the port
+included. Each label of the host name has at most 63 characters. The
+253-character limit is a limitation of the Konstapel image-sources check on
+the full registry authority. It is not the DNS limit for a host name. Thus
+the schema can reject a valid host name with a port. For example, it rejects
+a host name of 250 characters with `:5000`.
+
 A change of the allowlist gives a new configuration digest and a new
 revision of the registry check. The configuration digest of the digest check
 does not change.
@@ -276,7 +283,7 @@ the shared fixture of the host-isolation rehearsal. See
 
 The manifest digest depends on the release commit. Thus the release input
 is the content digest:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:0d6bed73b66eabb1f33a2c5b490724ac3b7b8288873927ee649a333cc25bfc47`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:85793df5ef5b41d8b20f0f2bc0a607fb999e9e0b793b7b7c07015f0476f9fa5d`.
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
 

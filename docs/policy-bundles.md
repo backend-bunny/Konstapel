@@ -4049,9 +4049,10 @@ on the release commit.
 
 **Image-sources allowlist schema (2026-12-24).** An owner decision changed
 the parameter schema of `konstapel-image-sources` `0.1.0`. The schema rejects
-exact duplicate entries and entries of more than 253 characters. This change
+exact duplicate entries and entries of more than 253 characters, with the
+port included. This change
 also changed the content digest to
-`sha256:0d6bed73b66eabb1f33a2c5b490724ac3b7b8288873927ee649a333cc25bfc47`.
+`sha256:85793df5ef5b41d8b20f0f2bc0a607fb999e9e0b793b7b7c07015f0476f9fa5d`.
 Thus the freeze above is not evidence for the current image-sources content.
 Steps 5 to 7 of the
 [release candidate checklist](#image-sources-release-candidate-010) freeze it
@@ -5229,7 +5230,7 @@ partial OSCAL mappings and the parameter use.
 The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:0d6bed73b66eabb1f33a2c5b490724ac3b7b8288873927ee649a333cc25bfc47`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:85793df5ef5b41d8b20f0f2bc0a607fb999e9e0b793b7b7c07015f0476f9fa5d`.
 The superseded content digest of the candidate with the typed parameter is
 `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
 The superseded content digest of the candidate before the allowlist schema
@@ -5328,7 +5329,8 @@ content:
   ([Official definitions in format v2](#official-definitions-in-format-v2)).
   Steps 5 to 7 of the checklist freeze it again on the release commit.
 - On 2026-12-24 the allowlist schema changed. It rejects exact duplicate
-  entries and entries of more than 253 characters. Thus the freeze of
+  entries and entries of more than 253 characters, with the port included.
+  Thus the freeze of
   2026-12-22 is not evidence for the current content. Nobody froze the
   current content.
 
@@ -5456,7 +5458,10 @@ the owner must cover them.
   validate a Windows node at runtime.
 - **Registry entries.** Konstapel does not sort the allowlist. The schema
   rejects exact duplicate entries, a label of more than 63 characters and an
-  entry of more than 253 characters. A port counts toward the 253 characters.
+  entry of more than 253 characters, with the port included. The 253-character
+  limit is a limitation of the Konstapel image-sources check on the full
+  registry authority. It is not the DNS limit for a host name. Thus the
+  schema can reject a valid host name with a port.
   Refer to
   [Changes from typed parameters](integration/targeting-api.md#changes-from-typed-parameters).
 - **Released controllers.** No released controller reads format v2 content or
