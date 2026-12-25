@@ -292,7 +292,8 @@ func TestBundleMapperDoesNotEnqueueUnrelatedBindings(t *testing.T) {
 	ctx := context.Background()
 	for _, o := range []client.Object{
 		&v1alpha1.ComplianceProfile{ObjectMeta: metav1.ObjectMeta{Name: "unrelated", UID: "uid-unrelated", Generation: 1},
-			Spec: v1alpha1.ComplianceProfileSpec{Bundle: e.ar.Content.(*frozenReporting).ref, Baseline: reportingBaseline}},
+			Spec: v1alpha1.ComplianceProfileSpec{Bundle: e.ar.Content.(*frozenReporting).ref, Baseline: reportingBaseline,
+				Policies: []v1alpha1.ProfilePolicy{{Name: "unrelated"}}}},
 		bindingObj("unrelated", "unrelated", v1alpha1.ModeAudit, map[string]v1alpha1.LabelValue{"team": "yes"}),
 	} {
 		if err := e.c.Create(ctx, o); err != nil {

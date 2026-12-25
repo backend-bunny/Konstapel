@@ -31,6 +31,7 @@ type signEnv struct {
 // stops just before collection closes.
 func newSignEnv(t *testing.T, setup func(e *pinEnv)) *signEnv {
 	e := newPinEnv(t)
+	e.uuidRuns = true
 	if setup != nil {
 		setup(e)
 	}

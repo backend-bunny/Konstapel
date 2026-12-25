@@ -90,7 +90,14 @@ func (e *runEnv) presentRecord(name string) *v1alpha1.RunApplicability {
 // its revision, as the probe would.
 func (e *extEnv) setRegistration(mutate func(*v1alpha1.AssessmentProvider)) {
 	e.t.Helper()
-	edit(e.t, e.c, &v1alpha1.AssessmentProvider{ObjectMeta: metav1.ObjectMeta{Name: e.ap.Name}}, func(ap *v1alpha1.AssessmentProvider) {
+	e.setRegistrationThrough(e.c, mutate)
+}
+
+// setRegistrationThrough is setRegistration through c: e.raw writes a
+// registration that the CRD rejects as an edit.
+func (e *extEnv) setRegistrationThrough(c client.Client, mutate func(*v1alpha1.AssessmentProvider)) {
+	e.t.Helper()
+	edit(e.t, c, &v1alpha1.AssessmentProvider{ObjectMeta: metav1.ObjectMeta{Name: e.ap.Name}}, func(ap *v1alpha1.AssessmentProvider) {
 		mutate(ap)
 		ap.Status = external.Status(ap, external.Observation{Generation: ap.Generation, At: providersNow.Add(-time.Minute)}, nil)
 	})
@@ -216,7 +223,11 @@ func TestLastAssessmentRegisteredApplicabilityChanges(t *testing.T) {
 			}
 		}},
 		{name: "release digest", change: func(e *extEnv) {
-			e.setRegistration(func(ap *v1alpha1.AssessmentProvider) {
+			// The CRD makes the release digest immutable, so the API
+			// server refuses this edit. The fixture stores it without
+			// validation to show that the basis follows the digest even
+			// so.
+			e.setRegistrationThrough(e.raw, func(ap *v1alpha1.AssessmentProvider) {
 				ap.Spec.Provider.ReleaseDigest = "sha256:" + strings.Repeat("9", 64)
 				ap.Generation++
 			})
@@ -317,7 +328,7 @@ func TestLastAssessmentNonApplicabilityEditsKeepUsable(t *testing.T) {
 		func(a *v1alpha1.BindingAssessment) { a.CollectionTimeout = "10m" },
 		func(a *v1alpha1.BindingAssessment) { a.Retention = "48h" },
 		func(a *v1alpha1.BindingAssessment) {
-			a.DestinationRef = &v1alpha1.DestinationReference{Name: "elsewhere"}
+			a.DestinationRef = &v1alpha1.DestinationReference{Name: "elsewhere", UID: "uid-elsewhere"}
 		},
 	} {
 		edit(t, e.c, bindingRef("rep"), func(b *v1alpha1.ComplianceBinding) { mutate(b.Spec.Assessment); b.Generation++ })

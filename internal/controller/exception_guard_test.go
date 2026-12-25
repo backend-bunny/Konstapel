@@ -119,8 +119,8 @@ func TestRevocationDisabledSendsNoExceptionWrite(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			log := &writeLog{}
-			c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(ex).WithStatusSubresource(&v1alpha1.ComplianceException{}).
-				WithInterceptorFuncs(log.funcs()).Build()
+			c := interceptor.NewClient(validated(t, fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(ex).
+				WithStatusSubresource(&v1alpha1.ComplianceException{}).Build()), log.funcs())
 			checks := 0
 			r := newExceptionReconciler(c, c, DefaultSnapshotNamespace, RevocationGate{Protected: func(context.Context) error { checks++; return nil }})
 			for range 3 {
@@ -168,8 +168,8 @@ func TestRevocationDisabledSendsNoExceptionWrite(t *testing.T) {
 
 	t.Run("enabled", func(t *testing.T) {
 		log := &writeLog{}
-		c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(revoke(t, acceptedException(t, 1, "alice", revA), "dave", exRevokedAt)).
-			WithStatusSubresource(&v1alpha1.ComplianceException{}).WithInterceptorFuncs(log.funcs()).Build()
+		c := interceptor.NewClient(validated(t, fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(revoke(t, acceptedException(t, 1, "alice", revA), "dave", exRevokedAt)).
+			WithStatusSubresource(&v1alpha1.ComplianceException{}).Build()), log.funcs())
 		r := newExceptionReconciler(c, c, DefaultSnapshotNamespace, revocationOn)
 		if _, err, got := step(t, c, r); err != nil || holds(got) || revocationRecord(t, c, "ex-1", 1) == nil {
 			t.Fatalf("enabled: %v holds %v", err, holds(got))

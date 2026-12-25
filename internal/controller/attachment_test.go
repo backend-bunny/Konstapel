@@ -61,8 +61,11 @@ func nistCatalogDigest(t *testing.T) string {
 }
 
 type attachmentFixture struct {
-	t       *testing.T
-	c       client.Client
+	t *testing.T
+	c client.Client
+	// raw is the same store as c without CRD validation of writes, for
+	// fixtures that seed state the controller never writes.
+	raw     client.Client
 	r       *AttachmentReconciler
 	catalog string
 }
@@ -82,7 +85,8 @@ func baselineProfile(digest string) *v1alpha1.ComplianceProfile {
 func resolvedBinding(name, uid string, profileGen int64, digest string) *v1alpha1.ComplianceBinding {
 	return &v1alpha1.ComplianceBinding{
 		ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID(uid), Generation: 1},
-		Spec:       v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "baseline"}, Mode: v1alpha1.ModeAudit},
+		Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "baseline"}, Mode: v1alpha1.ModeAudit,
+			NamespaceSelector: &v1alpha1.NamespaceSelector{}},
 		Status: v1alpha1.ComplianceBindingStatus{ObservedGeneration: 1,
 			Profile:    &v1alpha1.ResolvedProfile{Name: "baseline", UID: "profile-uid", Generation: profileGen, BundleDigest: digest, Baseline: vendored.BaselineName},
 			Conditions: []metav1.Condition{{Type: v1alpha1.ConditionResolved, Status: metav1.ConditionTrue, Reason: v1alpha1.ReasonResolutionSucceeded, LastTransitionTime: metav1.Now()}}},
@@ -92,11 +96,12 @@ func resolvedBinding(name, uid string, profileGen int64, digest string) *v1alpha
 func newAttachmentFixture(t *testing.T, objs ...client.Object) *attachmentFixture {
 	t.Helper()
 	all := append([]client.Object{baselineProfile(vendoredDigest(t))}, objs...)
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(all...).
+	raw := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(all...).
 		WithStatusSubresource(&v1alpha1.ComplianceBinding{}, &v1alpha1.ComplianceProfile{}, &v1alpha1.EvidenceAttachment{}).
 		WithIndex(&v1alpha1.EvidenceAttachment{}, AttachmentBindingIndex, attachmentBindingNames).
 		Build()
-	return &attachmentFixture{t: t, c: c, catalog: catalogDigest(t),
+	c := validated(t, raw)
+	return &attachmentFixture{t: t, c: c, raw: raw, catalog: catalogDigest(t),
 		r: &AttachmentReconciler{Client: c, Baselines: &ContentBaselines{VendoredName: "linux-workload-hardening", ContentRoot: "../.."},
 			Now: func() time.Time { return attachmentClock }}}
 }

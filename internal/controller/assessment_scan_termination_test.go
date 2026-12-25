@@ -401,9 +401,9 @@ func TestDeletedReservingRunsLeaveTheirTermination(t *testing.T) {
 		b := e.binding("rep")
 		b.Status.Assessment.ScanReservation.Termination = nil
 		b.Status.Assessment.ScanReservation.RunName = ""
-		if err := e.c.Status().Update(context.Background(), b); err != nil {
-			t.Fatal(err)
-		}
+		// The CRD refuses to remove a recorded termination: seed the
+		// older stored state without validation.
+		e.seedStatus(b)
 		r.Finalizers = nil
 		if err := e.c.Update(context.Background(), r); err != nil {
 			t.Fatal(err)
@@ -445,9 +445,9 @@ func TestScanTerminationRecordRaceBetweenReplicas(t *testing.T) {
 	recorded := *e.reservation().Termination
 	b := e.binding("rep")
 	b.Status.Assessment.ScanReservation.Termination = nil
-	if err := e.c.Status().Update(context.Background(), b); err != nil {
-		t.Fatal(err)
-	}
+	// The CRD refuses to remove a recorded termination: seed the state
+	// before either replica recorded it without validation.
+	e.seedStatus(b)
 	e.now = e.now.Add(3 * time.Hour)
 	name := e.manualRun("manual-1")
 	var once sync.Once

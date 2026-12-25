@@ -226,7 +226,9 @@ func realS3Destination(srv *httptest.Server) func(e *pinEnv) {
 		ed.Spec.S3.Endpoint = srv.URL
 		ed.Spec.S3.CATrust = &v1alpha1.CATrust{ControllerNamespaceReference: v1alpha1.ControllerNamespaceReference{Name: ca.Name}}
 		ed.Generation++
-		if err := e.c.Update(ctx, ed); err != nil {
+		// The CRD makes the S3 location immutable: the fixture moves the
+		// destination it created to the test server without validation.
+		if err := e.raw.Update(ctx, ed); err != nil {
 			e.t.Fatal(err)
 		}
 		requiredWithoutKey(recordedSecret)(e)

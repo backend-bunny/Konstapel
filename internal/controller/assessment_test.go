@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -28,12 +30,18 @@ var a0 = time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 type assessEnv struct {
 	t *testing.T
 	c client.Client
-	// raw is the same store as c without CRD validation of status writes.
-	// Only test fixtures use it, through seedStatus.
+	// raw is the same store as c without CRD validation of writes.
+	// Only test fixtures use it (seedStatus and state that the CRD
+	// rejects as a write).
 	raw client.Client
-	tr  *BindingReconciler
-	ar  *AssessmentReconciler
-	now time.Time
+	// uuidRuns gives a run that the environment creates a UUID as its
+	// UID, as the API server does, not "uid-<name>": an
+	// EvidenceSigningRequest names the run's UID in spec.run.uid, which
+	// the CRD checks as a UUID.
+	uuidRuns bool
+	tr       *BindingReconciler
+	ar       *AssessmentReconciler
+	now      time.Time
 }
 
 // newAssessEnv runs the targeting reconciler (to deliver real engine
@@ -61,6 +69,7 @@ func newAssessEnv(t *testing.T, objs ...client.Object) *assessEnv {
 		{Group: "apps", Version: "v1", Kind: "ReplicaSet"}, {Group: "batch", Version: "v1", Kind: "Job"}, {Group: "batch", Version: "v1", Kind: "CronJob"}} {
 		mapper.Add(gvk, meta.RESTScopeNamespace)
 	}
+	e := &assessEnv{t: t, now: a0}
 	raw := fake.NewClientBuilder().WithScheme(Scheme()).WithRESTMapper(mapper).WithObjects(objs...).
 		// The trigger mappers list a profile's bindings through this index.
 		WithIndex(&v1alpha1.ComplianceBinding{}, ProfileRefIndex, func(o client.Object) []string {
@@ -69,21 +78,37 @@ func newAssessEnv(t *testing.T, objs ...client.Object) *assessEnv {
 		WithStatusSubresource(&v1alpha1.ComplianceBinding{}, &v1alpha1.ComplianceProfile{}, &v1alpha1.AssessmentRun{}, &v1alpha1.AssessmentRequest{}, &v1alpha1.EvidenceDestination{}, &v1alpha1.EvidenceSigningRequest{}).
 		// The API server assigns UIDs on create; the fake client does not.
 		WithInterceptorFuncs(interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
-			if obj.GetUID() == "" {
+			switch {
+			case obj.GetUID() != "":
+			case e.uuidRuns && isRun(obj):
+				obj.SetUID(nameUUID(obj.GetName()))
+			default:
 				obj.SetUID(types.UID("uid-" + obj.GetName()))
 			}
 			return c.Create(ctx, obj, opts...)
 		}}).Build()
-	// The API server rejects a status write that does not match the CRD
-	// schema; the fake client alone does not.
-	c := interceptor.NewClient(raw, interceptor.Funcs{SubResourceUpdate: validatedStatusUpdate(t)})
-	e := &assessEnv{t: t, c: c, raw: raw, now: a0}
+	// The API server rejects a write that does not match the CRD schema;
+	// the fake client alone does not.
+	c := validated(t, raw)
+	e.c, e.raw = c, raw
 	e.tr = &BindingReconciler{Client: c, Content: content, Cluster: "kube-system:test",
 		Engine: func(context.Context) (bool, error) { return true, nil },
 		Ready:  func(*unstructured.Unstructured) bool { return true }}
 	e.ar = &AssessmentReconciler{Client: c, Content: content, Cluster: "kube-system:test", Boundaries: NewBoundaryTracker(),
 		Engine: func(context.Context) (bool, error) { return true, nil }, Now: func() time.Time { return e.now }}
 	return e
+}
+
+func isRun(obj client.Object) bool {
+	_, ok := obj.(*v1alpha1.AssessmentRun)
+	return ok
+}
+
+// nameUUID is a UUID-formatted UID derived from name, stable across runs
+// of a test.
+func nameUUID(name string) types.UID {
+	h := sha256.Sum256([]byte(name))
+	return types.UID(fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16]))
 }
 
 func (e *assessEnv) deliver(name string) {

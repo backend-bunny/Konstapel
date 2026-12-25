@@ -54,7 +54,9 @@ func asDeliveredBefore070(t *testing.T, c client.Client, historical bool) {
 	}
 }
 
-// clearBaseline makes the profile a profile written before 0.7.0.
+// clearBaseline makes the profile a profile written before 0.7.0. The CRD
+// now requires spec.baseline, so c is the unvalidated client of the test
+// environment: the stored profile predates the rule.
 func clearBaseline(t *testing.T, c client.Client, name string) {
 	t.Helper()
 	p := &v1alpha1.ComplianceProfile{}
@@ -92,7 +94,7 @@ func TestOldContentRunAfterUpgradeIsUnsupported(t *testing.T) {
 			e := newRunEnv(t, shortTimeout(epochBinding("audit-prod", map[string]v1alpha1.LabelValue{"environment": "production"})))
 			e.deliver("audit-prod")
 			asDeliveredBefore070(t, e.c, tc.historical)
-			clearBaseline(t, e.c, "baseline")
+			clearBaseline(t, e.raw, "baseline")
 			e.deliver("audit-prod")
 			if c := cond(e.binding("audit-prod"), v1alpha1.ConditionResolved); c.Reason != v1alpha1.ReasonInvalidConfiguration {
 				t.Fatalf("Resolved %+v", c)
@@ -252,7 +254,7 @@ func TestUpgradeKeepsDeliveredDenyPoliciesUntilMigration(t *testing.T) {
 		t.Fatalf("applied %d", len(kept))
 	}
 
-	clearBaseline(t, e.c, "baseline")
+	clearBaseline(t, e.raw, "baseline")
 	e.reconcile("deny-prod")
 	b := e.binding("deny-prod")
 	if c := cond(b, v1alpha1.ConditionResolved); c.Status != metav1.ConditionFalse || c.Reason != v1alpha1.ReasonInvalidConfiguration ||

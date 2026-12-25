@@ -37,7 +37,7 @@ func TestRequestedRunEarlyFailuresAreRecorded(t *testing.T) {
 		break_         func(t *testing.T, e *runEnv, req *v1alpha1.AssessmentRequest)
 	}{
 		{name: "old content after the upgrade", condition: v1alpha1.ConditionPublished, reason: ReasonUnsupportedContent, request: v1alpha1.RequestFailed,
-			break_: func(t *testing.T, e *runEnv, _ *v1alpha1.AssessmentRequest) { clearBaseline(t, e.c, "baseline") }},
+			break_: func(t *testing.T, e *runEnv, _ *v1alpha1.AssessmentRequest) { clearBaseline(t, e.raw, "baseline") }},
 		{name: "namespace no longer selected at execution", condition: v1alpha1.ConditionScoped, reason: v1alpha1.ReasonNamespaceNotInScope, request: v1alpha1.RequestRejected,
 			break_: func(t *testing.T, e *runEnv, _ *v1alpha1.AssessmentRequest) {
 				ns := &corev1.Namespace{}
