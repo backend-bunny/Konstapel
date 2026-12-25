@@ -3740,10 +3740,16 @@ kubectl get validatingpolicies.policies.kyverno.io \
 
 #### Step 1: stop new runs and let the runs finish
 
-Konstapel has no control that pauses scheduled runs or requested runs. A
-check for active runs is not sufficient. The scheduler of 0.6.0 starts a new
-scheduled run at each `nextDue`. A namespace team can create an
-AssessmentRequest at each time. Do these steps:
+Konstapel has no control that pauses scheduled runs or requested runs. These
+steps do not give a guaranteed pause. A check for active runs is not
+sufficient. The scheduler of 0.6.0 starts a new scheduled run at each
+`nextDue`. A namespace team can create an AssessmentRequest at each time.
+
+Do not use the removal of RBAC permissions as a pause. It is not a complete
+pause. A user can get a permission from more than one grant. The removal
+also does not stop the scheduler.
+
+Do these steps:
 
 1. Tell the namespace teams to create no AssessmentRequest until step 4.
 2. Do not create a manual AssessmentRun until step 4.
@@ -3771,6 +3777,19 @@ AssessmentRequest at each time. Do these steps:
 
 7. Keep the packages in the destination. 0.7.0 reads the packages of
    earlier releases, and it does not write them again.
+8. Immediately before step 2, do steps 3, 4 and 5 again.
+9. Do not do step 2 if a run is active or if the earliest `nextDue` is too
+   near.
+10. In that case, wait for a different time window. Then do steps 8 and 9
+    again.
+
+A run can start during the transition, also when you do these steps. The
+run then ends `Failed` with `UnsupportedContent`, because its content has
+no named baselines (format v1). The run stops, and 0.7.0 does not try it
+again (refer to [Step 2: upgrade the charts](#step-2-upgrade-the-charts)).
+Issue [#820](https://github.com/backend-bunny/Konstapel/issues/820) records
+a control that suspends scheduled and requested runs as later work. That
+control will let the active runs finish.
 
 #### Step 2: upgrade the charts
 
@@ -3805,10 +3824,27 @@ Then upgrade the runtime release immediately (refer to
   changed or removed policy. It does not apply a change of the old binding or
   its profile. The policies stay until you remove the old binding.
 - **The scheduler.** The scheduler continues to start scheduled runs on the
-  old bindings. Each of these runs ends `UnsupportedContent`.
+  old bindings. It starts one run in each assessment interval of an old
+  binding until you migrate or remove the binding. Each of these runs ends
+  `Failed` with `UnsupportedContent`. This is a new run in each interval. It
+  is not a retry of a failed run. 0.7.0 does not start a failed run again,
+  and it starts no other run before the next `nextDue`.
+- **The status of an old binding.** The binding continues to show the
+  reason of its `Resolved` condition. The reason is `ContentUnavailable` for
+  the vendored content of 0.6.0, and `InvalidConfiguration` for a format v1
+  bundle from a registry. Each failed run shows
+  `UnsupportedContent` in its `Published` condition. A failed run is not
+  fresh or passing evidence. It publishes no package, and it has no
+  summary. It does not replace the coverage report in
+  `status.assessment.current.coverage`, and it does not clear
+  `status.assessment.schedule.outstandingSince`.
 
 Konstapel does not add a baseline to a profile, and it does not select a
 baseline for a profile. A profile without `spec.baseline` stays invalid.
+The migration in step 3 is the remedy. 0.7.0 has no control that stops the
+scheduled runs of an old binding. Issue
+[#821](https://github.com/backend-bunny/Konstapel/issues/821) records this
+control as later work.
 
 #### Step 3: migrate each profile
 
@@ -3959,6 +3995,11 @@ These tests show the behavior of the upgrade without a cluster
   a kept 0.6.0 policy ends `UnsupportedContent`.
 - `TestStagedOldCaptureSurvivingUpgradeIsUnsupported`: a staged 0.6.0
   capture that survives the upgrade ends `UnsupportedContent`.
+- `TestUnmigratedBindingFailsOncePerInterval`: two assessment intervals of
+  an old binding start two scheduled runs. Each run ends
+  `UnsupportedContent` one time, and no run starts between the two
+  `nextDue` times. The binding keeps `InvalidConfiguration`. The failed runs
+  publish nothing, and they do not change the evidence to fresh or passing.
 - `TestUpgradeKeepsDeliveredDenyPoliciesUntilMigration`: the kept Deny
   policy does not change, the new binding applies its own policies, and the
   old binding owns the kept policy.

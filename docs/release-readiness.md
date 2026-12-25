@@ -122,6 +122,22 @@ The status at `main` `ba24f66`:
   not maintain them. Konstapel has no control that pauses scheduled or
   requested runs. The upgrade does not keep continuous enforcement
   ([Upgrade procedure for 0.7.0](policy-bundles.md#upgrade-procedure-for-070)).
+- The owner decided on 2026-12-25 on two limits of the 0.7.0 upgrade. First,
+  step 1 of the upgrade procedure does not give a guaranteed pause. The
+  removal of RBAC permissions is also not a complete pause, and it does not
+  stop the scheduler. A run that starts
+  during the transition ends `UnsupportedContent`, and 0.7.0 does not try it
+  again. Issue [#820](https://github.com/backend-bunny/Konstapel/issues/820)
+  records a suspension control for scheduled and requested runs as later
+  work.
+- Second, an old binding that you do not migrate gets one scheduled run in
+  each assessment interval until you migrate or remove it. Each run ends
+  `UnsupportedContent`. This is repeated scheduling, not a retry of one run.
+  The binding keeps its `Resolved` reason (`ContentUnavailable` or
+  `InvalidConfiguration`), and the failed runs are not fresh or passing
+  evidence. The migration is the remedy. Issue
+  [#821](https://github.com/backend-bunny/Konstapel/issues/821) records the
+  suppression of these scheduled runs as later work.
 - The owner decided on 2026-12-24 to change the output of a new namespace
   coverage report v1. Such a report does not show supporting entries that
   are not attributed to its baseline. One `SupportingWithheld` notice tells
