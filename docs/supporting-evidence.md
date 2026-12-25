@@ -229,7 +229,9 @@ one of them in `spec.baseline`. The binding records the selected baseline in
 
 - The catalog digest of an association is the SHA-256 of the resolved
   catalog of the selected baseline. The bundle build writes this catalog. Use
-  `inventory.catalog.digest` of a coverage report of the baseline.
+  `inventory.catalog.digest` of a coverage report of the baseline. Before a
+  run, use `catalog.sha256` of `content/baseline-<name>.resolution.json` in
+  the bundle, with the prefix `sha256:`.
 - The digest of a source catalog is not the identity of the baseline. An
   association that names a source catalog or the resolved catalog of another
   baseline is `Mismatched` (`CatalogMismatch`), also when the control IDs are
