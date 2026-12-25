@@ -3487,9 +3487,16 @@ for the profile and for each binding. This is the message:
 bundle NAME@DIGEST declares no named baselines (bundle format v1), and content without named baselines no longer resolves; pin bundle content that declares baselines (format v2) and name one of them in spec.baseline
 ```
 
-A profile without `spec.baseline` also gives `InvalidConfiguration`. Such a
-binding applies no new policy. It keeps the engine policies that it applied
-before, and it does not change them. The controller does not maintain these
+A profile without `spec.baseline` also gives `InvalidConfiguration`.
+
+The vendored content of a release before 0.7.0 gives `ContentUnavailable`,
+not `InvalidConfiguration`. 0.7.0 does not serve the vendored digest of an
+earlier release. The profile message is `content unavailable: ... is not
+served here`, and the binding message is `bundle ... is not available`.
+
+In each of these cases, a binding of the profile applies no new policy. It
+keeps the engine policies that it applied before, and it does not change
+them. The controller does not maintain these
 policies. A run of such a binding ends `UnsupportedContent`
 ([Upgrade procedure for 0.7.0](#upgrade-procedure-for-070)).
 
@@ -3653,8 +3660,11 @@ Then upgrade the runtime release immediately (refer to
   against the new content or a baseline, and it does not try the run again.
   A request of such a run gets `Failed` with the same reason.
 - **A binding of a 0.6.0 profile.** The binding reports `Resolved=False`
-  with `InvalidConfiguration` and `EngineReady=False` with `StaleRevision`.
-  The `EngineReady` message names the kept engine policies.
+  and `EngineReady=False` with `StaleRevision`. The `EngineReady` message
+  names the kept engine policies. For the vendored content of 0.6.0, the
+  reason of `Resolved` is `ContentUnavailable`, because 0.7.0 does not serve
+  its digest. For a format v1 bundle from a registry, the reason is
+  `InvalidConfiguration`. The profile reports the same reason.
 - **The delivered engine policies.** The policies stay in the cluster
   without a change. A policy in Deny mode continues to deny admissions. But
   the controller does not maintain these policies. It does not restore a
@@ -3713,6 +3723,12 @@ spec:
       environment: production
   mode: Deny
 ```
+
+The example has no `assessment`, because the example old binding has none.
+If the old binding has `spec.assessment`, copy it to the new binding. A
+binding without `spec.assessment` uses the central default destination. If
+no default destination is configured, the binding has no schedule. The
+scheduler then starts no run, and a manual run stays `Pending`.
 
 Apply the manifest. Then do these steps for each new binding:
 
@@ -3774,6 +3790,8 @@ and `EngineReady=True`. Do these steps:
 
 2. Make sure that the first scheduled run of each new binding is
    `Completed`. The scheduler starts this run when you create the binding.
+   A binding without a schedule gets no run (refer to
+   [Step 3: migrate each profile](#step-3-migrate-each-profile)).
 3. For each run that ended `CaptureLost` or `UnsupportedContent`, start a
    new assessment of the new binding. An operator creates a manual run:
 
@@ -3813,8 +3831,33 @@ These tests show the behavior of the upgrade without a cluster
 - `TestLostCaptureIsExplicit` and `TestPublisherRecoveryAndCaptureLost`: a
   run without its staging ends `CaptureLost`, or commits its staged package.
 
-Not verified: the procedure on a cluster, and a 0.6.0 controller on the
-CRDs of 0.7.0 between the two chart upgrades.
+A test on a disposable kind cluster on 2026-12-25 did this procedure. It
+started with the released 0.6.0 charts. It then used the CRD chart and the
+runtime chart of commit `bfb3ad0a`, with an image from the same commit. The
+test gave these results:
+
+- The 0.6.0 controller continued on the CRDs of 0.7.0. It wrote the status
+  of the profiles and the bindings. Its runs completed and published, and
+  its Deny policies denied admissions.
+- The API server accepted a status write and a label change on a stored
+  profile without `spec.baseline`. It refused a change of the spec of that
+  profile with `spec.baseline: Required value`.
+- A run in `Collecting` at the runtime upgrade ended `CaptureLost`.
+- A scheduled run and a manual run of a 0.6.0 profile ended
+  `UnsupportedContent`. They froze nothing, and the controller did not try
+  them again.
+- The kept Deny policies did not change, and they denied admissions until
+  the removal of the old binding.
+- The new bindings got `Resolved=True` and `EngineReady=True`. Each new
+  policy had the baseline annotation. A new assessment completed and
+  published.
+- `konstapel replay` of 0.7.0 re-evaluated each package of 0.6.0 without a
+  difference.
+
+In the test, the run of an AssessmentRequest of a binding of a 0.6.0
+profile stayed `Pending`, and the request stayed `Running`. The removal of
+the old binding ended both with `BindingNotFound`. Not verified: a format v1
+bundle from a registry.
 
 ### Verification of the baseline function
 
