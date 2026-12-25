@@ -27,7 +27,8 @@ cluster and it does not configure trust.
 Before the push, the command verifies the layout as the build does. The
 command pushes the config and layer blobs and the manifest by digest, and
 then the version tag. Then it reads the bundle back by digest and compares
-the bytes. It shows the manifest digest. Sign this digest, not the tag.
+the bytes. It shows the manifest digest. Sign this digest, not the tag, and
+attest the provenance.json of the build for it.
 
 A version is pushed once:
   - When the tag names the same manifest, the command pushes only the
@@ -133,6 +134,6 @@ func pushCmd(ctx context.Context, env usercmd.Env, args []string) int {
 	fmt.Fprintf(env.Stdout, "Manifest digest: %s\n", res.Digest)
 	fmt.Fprintf(env.Stdout, "Reference: %s\n", ref)
 	fmt.Fprint(env.Stdout, "Read back: the registry returned the same manifest and layer.\n")
-	fmt.Fprint(env.Stdout, "The bundle is not signed. Sign the reference above (the digest, not the tag).\n")
+	fmt.Fprint(env.Stdout, "The bundle is not signed. Sign the reference above (the digest, not the tag) and attest the provenance.json of the build for it.\n")
 	return 0
 }

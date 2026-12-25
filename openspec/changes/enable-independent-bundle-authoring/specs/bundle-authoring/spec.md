@@ -44,12 +44,45 @@ Every check SHALL have at least one expected pass and one expected failure fixtu
 
 ### Requirement: Deterministic build and explicit OCI push
 
-Build SHALL produce a verified self-contained OCI layout with pinned source provenance and deterministic content. Push SHALL verify and upload that layout without rebuilding it, return its immutable manifest digest and reject conflicting version replacement. Push MUST NOT sign implicitly, configure cluster trust or apply a profile. Documented Cosign signing SHALL target the returned digest.
+Build SHALL produce a verified self-contained OCI layout with pinned source provenance, deterministic content and an unsigned provenance predicate next to it. Push SHALL upload that verified layout without rebuilding it, return its immutable manifest digest and reject conflicting version replacement. Build and push MUST NOT sign, attest, configure cluster trust or apply a profile. Documented Cosign signing and attestation SHALL target the returned digest.
 
 #### Scenario: Retry publication
 
 - **WHEN** push is retried for an existing version
 - **THEN** identical content is handled idempotently and different content is rejected without overwriting the existing version
+
+### Requirement: One provenance contract with rules for each format
+
+The bundle provenance contract SHALL stay one verification contract with explicit rules for each bundle format: official bundles keep their released rules and project builds follow the project rules. Project provenance SHALL name the source repository, the exact 40-hex commit, and the project-relative `bundle.yaml` path and digest, without the official repository layout. Build SHALL derive it only from the verified build record and fixture result and record only the tests and tools that ran.
+
+#### Scenario: Build refuses claims that do not match
+
+- **WHEN** the build record or fixture result of a payload names another commit, definition digest or test input than the built one, or a failed result
+- **THEN** build writes no provenance and no layout
+
+#### Scenario: Local imports belong to the source commit
+
+- **WHEN** a document of a baseline's profile closure, such as a local import, differs from the document that the resolution record pins, or a local import has an uncommitted change
+- **THEN** build writes no provenance and the verifier refuses the project provenance
+
+### Requirement: Explicit cluster trust for project provenance
+
+A cluster SHALL accept project provenance only when its subject is the pinned manifest digest, its signer is the key or keyless identity of the central rule, and its source repository, builder, definition digest, tests and tools match the rule and the payload. Project rules MUST NOT inherit the official GitHub release workflow identity.
+
+#### Scenario: Attestation for another digest
+
+- **WHEN** an external author's attestation names another manifest digest than the pinned bundle
+- **THEN** verification fails and nothing is delivered
+
+#### Scenario: Untrusted signer
+
+- **WHEN** the proofs of a project bundle are signed by a key or identity that the rule does not name, including the official release workflow identity
+- **THEN** verification fails and nothing is delivered
+
+#### Scenario: Mismatched definition digest
+
+- **WHEN** a trusted signer attests a `bundle.yaml` digest, path, commit, test or tool that the payload's build record and fixture result do not contain
+- **THEN** verification fails and nothing is delivered
 
 ### Requirement: Generated profiles are explicit proposals
 

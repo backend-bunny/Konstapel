@@ -1,4 +1,18 @@
-package projectbuild
+// Package buildrecord reads the records that a bundle project build
+// ("konstapel bundle build", package projectbuild) puts into the payload of
+// a format v2 bundle: the build record content/build.json
+// (bundle.BuildFormatV1, Record) and the fixture result
+// content/test-result.json (bundle.TestResultFormatV1, Result). Check
+// verifies that both agree with the descriptor and with the other payload
+// files. Materials gives the provenance materials that these records
+// support (docs/policy-bundles.md, "Bundle provenance v1", the project
+// form).
+//
+// The build uses Check before it writes and pushes a layout, and the
+// provenance verifier of the cluster (internal/bundle/verify) uses the same
+// Check for the provenance of a project build. The package links no
+// authoring tool, so the runtime can use it.
+package buildrecord
 
 import (
 	"bytes"
@@ -6,13 +20,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"regexp"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
-	"github.com/backend-bunny/Konstapel/internal/bundle/baseline"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 )
 
 // MaxRecordBytes bounds a build record.
@@ -57,7 +72,7 @@ type RecordTools struct {
 	// bundle.
 	Konstapel string `json:"konstapel"`
 	// Resolver is the OSCAL profile resolver of every baseline.
-	Resolver baseline.Resolver `json:"resolver"`
+	Resolver baselinecheck.Resolver `json:"resolver"`
 	// Kyverno is the Kyverno CLI version of the fixture result.
 	Kyverno string `json:"kyverno"`
 }
@@ -83,7 +98,7 @@ func (r *Record) Validate() error {
 	if !commitPattern.MatchString(r.Source.Revision) {
 		fail("source.revision %q must be a full 40-character commit", r.Source.Revision)
 	}
-	if r.Source.Path != "." && !validRepoPath(r.Source.Path) {
+	if r.Source.Path != "." && !ValidPath(r.Source.Path) {
 		fail("source.path %q must be \".\" or a clean relative path", r.Source.Path)
 	}
 	if t, err := time.Parse(time.RFC3339, r.Source.Time); err != nil || t.UTC().Format(time.RFC3339) != r.Source.Time {
@@ -103,6 +118,22 @@ func (r *Record) Validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+// ValidPath reports whether p is a clean relative slash path inside a
+// repository: not empty, not ".", not absolute, without "." or ".."
+// elements and without repeated or trailing slashes.
+func ValidPath(p string) bool {
+	return p != "" && p != "." && !path.IsAbs(p) && path.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
+}
+
+// portablePath is a slash path of letters, digits, '.', '_' and '-'.
+var portablePath = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+
+// PortablePath reports whether p is a valid path (ValidPath) of portable
+// characters only: letters, digits, '.', '_', '-' and '/'. The provenance of
+// a project build names the repository path of its bundle.yaml in a URI
+// fragment, so the path must not need escapes.
+func PortablePath(p string) bool { return ValidPath(p) && portablePath.MatchString(p) }
 
 func printable(s string) bool {
 	if s == "" || len(s) > 128 {

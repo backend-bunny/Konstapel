@@ -104,7 +104,8 @@ func TestBuild(t *testing.T) {
 		"  baseline custom: content/baseline-custom.catalog.json",
 		"OCI image layout: " + filepath.Join(work, "out"),
 		"Manifest digest: " + v.ManifestDigest,
-		"The bundle is not pushed and not signed.",
+		"Provenance predicate: " + filepath.Join(work, "out", projectbuild.ProvenanceFile) + "\n",
+		"The bundle is not pushed and not signed. The provenance is not attested.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout %q lacks %q", out, want)

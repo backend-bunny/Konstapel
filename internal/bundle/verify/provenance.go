@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/buildrecord"
 	"github.com/backend-bunny/Konstapel/internal/bundle/registry"
 )
 
@@ -20,6 +23,15 @@ import (
 // internalParameters and resolvedDependencies is defined here, because SLSA
 // leaves it to each build type and `cosign attest --type slsaprovenance1`
 // signs whatever predicate the publisher supplies.
+//
+// One contract has one rule set for each source definition format, and the
+// payload selects it (buildrecord.IsProjectBuild): the official layout
+// (bundles/<name>/definition.json in the source repository, built by the
+// bundle release tools) and the project build (a bundle.yaml anywhere in
+// the source repository, built by "konstapel bundle build", whose payload
+// carries the build record content/build.json). Only the provenance of a
+// project build has externalParameters.definition, which names the format
+// and the repository path of its bundle.yaml.
 const (
 	// ProvenanceBuildType is the only accepted buildDefinition.buildType.
 	ProvenanceBuildType = "https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#bundle-provenance-v1"
@@ -85,13 +97,22 @@ type VerifiedProvenance struct {
 	// ContentDigest is the attested canonical inventory digest, equal to the
 	// descriptor's ContentDigest.
 	ContentDigest string
-	// Definition is the recorded bundle definition input (not shipped in the
-	// payload, so recorded rather than checked against it).
+	// Definition is the bundle definition input. The payload does not ship
+	// it. For the official layout its digest is recorded only; for a
+	// project build it equals the digest of bundle.yaml in the build
+	// record and the fixture result.
 	Definition Material
+	// DefinitionFormat and DefinitionPath are externalParameters.definition
+	// of a project build: buildrecord.DefinitionFormat and the repository
+	// path of its bundle.yaml. Both are empty for the official layout.
+	DefinitionFormat string
+	DefinitionPath   string
 	// Tests are the payload test files the release declared it ran; each was
-	// checked against the payload inventory.
+	// checked against the payload inventory. For a project build they are
+	// exactly the fixture result and the fixture files it read.
 	Tests []Material
-	// Tools are the declared build tools, recorded only.
+	// Tools are the declared build tools: recorded only for the official
+	// layout, exactly the tools of the build record for a project build.
 	Tools []Material
 	// Exactly one build record is set. Workflow is the GitHub Actions
 	// workflow revision of a workflow builder, its repository, path and ref
@@ -108,6 +129,8 @@ type predicate struct {
 	buildType                      string
 	bundleName, bundleVersion      string
 	sourceRepository, sourceCommit string
+	definitionFormat, defPath      string
+	hasDefinition                  bool
 	workflow                       Workflow
 	hasWorkflow                    bool
 	builderRevision                string
@@ -130,9 +153,11 @@ type material struct {
 // name exactly the pinned subject, have been signed under the same publisher
 // rule and trust snapshot as the signature, name the rule's builder and source
 // repository, and attest the descriptor's source, release identity and
-// content. It reads only the verified statement; it never parses unverified
+// content (CheckClaims). payload holds the files of the verified payload of
+// d; the rules of a project build read its build record and fixture result
+// there. It reads only the verified statement; it never parses unverified
 // bytes. Every failure is fatal and wraps a typed sentinel.
-func CheckProvenance(src bundle.BundleSource, d *bundle.Descriptor, pinned string, proofs *Proofs) (*VerifiedProvenance, error) {
+func CheckProvenance(src bundle.BundleSource, d *bundle.Descriptor, payload fs.FS, pinned string, proofs *Proofs) (*VerifiedProvenance, error) {
 	if proofs == nil || proofs.Signature == nil || proofs.Provenance == nil {
 		return nil, &registry.MissingProofsError{Digest: pinned, Missing: missingKinds(proofs)}
 	}
@@ -152,12 +177,35 @@ func CheckProvenance(src bundle.BundleSource, d *bundle.Descriptor, pinned strin
 	if prov.Statement.PredicateType != bundle.PredicateSLSAProvenanceV1 {
 		return nil, fail(ErrPredicateType, "provenance predicate type %q", prov.Statement.PredicateType)
 	}
-	p, err := parsePredicate(prov.Statement.Predicate)
+	if d.Name != src.Name {
+		return nil, fail(ErrProvenanceRelease, "the bundle is named %q, the source serves %q", d.Name, src.Name)
+	}
+	vp, err := CheckClaims(src.Publisher.Provenance, d, payload, prov.Statement.Predicate)
+	if err != nil {
+		return nil, err
+	}
+	vp.Subject, vp.StatementDigest = pinned, prov.StatementDigest
+	return vp, nil
+}
+
+// CheckClaims applies the provenance contract and the provenance part of a
+// publisher rule to a predicate about the bundle d with the payload files
+// payload: the parsing rules, the builder and its build record, the source,
+// the release identity, the content digest and the materials of the rule
+// set that the payload selects (the official layout, or a project build
+// with its build record and fixture result). It establishes no trust: it
+// verifies no signature and no subject, which CheckProvenance adds. A
+// writer of provenance uses it to check its own predicate before anything
+// is signed. Every failure wraps a typed sentinel.
+func CheckClaims(rule bundle.ProvenanceRule, d *bundle.Descriptor, payload fs.FS, predicate json.RawMessage) (*VerifiedProvenance, error) {
+	if d == nil {
+		return nil, fail(ErrProvenanceContract, "no bundle descriptor to check provenance against")
+	}
+	p, err := parsePredicate(predicate)
 	if err != nil {
 		return nil, err
 	}
 
-	rule := src.Publisher.Provenance
 	if p.builder != rule.Builder {
 		return nil, fail(ErrProvenanceBuilder, "builder %q is not the configured %q", p.builder, rule.Builder)
 	}
@@ -193,10 +241,8 @@ func CheckProvenance(src bundle.BundleSource, d *bundle.Descriptor, pinned strin
 		return nil, fail(ErrProvenanceSource, "attested source commit %s is not the bundle's source revision %s", p.sourceCommit, d.Source.Revision)
 	}
 
-	// Release identity: attestation, descriptor and requested name.
+	// Release identity: attestation and descriptor.
 	switch {
-	case d.Name != src.Name:
-		return nil, fail(ErrProvenanceRelease, "the bundle is named %q, the source serves %q", d.Name, src.Name)
 	case p.bundleName != d.Name:
 		return nil, fail(ErrProvenanceRelease, "attested bundle %q is not %q", p.bundleName, d.Name)
 	case p.bundleVersion != d.Version:
@@ -211,30 +257,43 @@ func CheckProvenance(src bundle.BundleSource, d *bundle.Descriptor, pinned strin
 	if want := contentURIPrefix + d.Name + "@" + d.Version; p.content.uri != want {
 		return nil, fail(ErrProvenanceMaterial, "content material %q is not %q", p.content.uri, want)
 	}
-	if want := sourceURIPrefix + d.Source.Repository + "@" + d.Source.Revision + "#bundles/" + d.Name + "/definition.json"; p.definition.uri != want {
-		return nil, fail(ErrProvenanceMaterial, "definition material %q is not %q", p.definition.uri, want)
-	}
-	files := map[string]bundle.File{}
-	for _, f := range d.Files {
-		files[f.Path] = f
-	}
 	vp := &VerifiedProvenance{
-		Subject: pinned, StatementDigest: prov.StatementDigest, BuildType: p.buildType, Builder: p.builder,
+		BuildType: p.buildType, Builder: p.builder,
 		SourceRepository: p.sourceRepository, SourceRevision: p.sourceCommit,
 		BundleName: p.bundleName, BundleVersion: p.bundleVersion, ContentDigest: content,
-		Definition: Material{URI: p.definition.uri, Digest: "sha256:" + p.definition.digest["sha256"]},
-		Workflow:   p.workflow, BuilderRevision: p.builderRevision, InvocationID: p.invocationID,
+		Definition:       Material{URI: p.definition.uri, Digest: "sha256:" + p.definition.digest["sha256"]},
+		DefinitionFormat: p.definitionFormat, DefinitionPath: p.defPath,
+		Workflow: p.workflow, BuilderRevision: p.builderRevision, InvocationID: p.invocationID,
 	}
+	project := buildrecord.IsProjectBuild(d)
+	switch {
+	case project && !p.hasDefinition:
+		return nil, fail(ErrProvenanceMaterial, "the bundle is a project build (%s), but the provenance has no externalParameters.definition", buildrecord.RecordPath)
+	case !project && p.hasDefinition:
+		return nil, fail(ErrProvenanceMaterial, "the provenance names the project definition %s, but the bundle has no project build record %s", p.defPath, buildrecord.RecordPath)
+	case project:
+		err = checkProjectMaterials(d, payload, p, vp)
+	default:
+		err = checkOfficialMaterials(d, p, vp)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return vp, nil
+}
+
+// checkOfficialMaterials applies the rules of the official layout: the
+// definition is bundles/<name>/definition.json at the attested commit, its
+// digest is recorded only; every test is a payload test file; the tools are
+// recorded only.
+func checkOfficialMaterials(d *bundle.Descriptor, p *predicate, vp *VerifiedProvenance) error {
+	if want := sourceURIPrefix + d.Source.Repository + "@" + d.Source.Revision + "#bundles/" + d.Name + "/definition.json"; p.definition.uri != want {
+		return fail(ErrProvenanceMaterial, "definition material %q is not %q", p.definition.uri, want)
+	}
+	files := payloadFiles(d)
 	for _, t := range p.tests {
-		path := strings.TrimPrefix(t.uri, testURIPrefix)
-		f, ok := files[path]
-		switch {
-		case !ok:
-			return nil, fail(ErrProvenanceMaterial, "test material %q is not in the payload", path)
-		case f.Role != bundle.RoleTest:
-			return nil, fail(ErrProvenanceMaterial, "test material %q has payload role %q, not %q", path, f.Role, bundle.RoleTest)
-		case f.SHA256 != t.digest["sha256"]:
-			return nil, fail(ErrProvenanceMaterial, "test material %q digest differs from the payload", path)
+		if err := checkTestFile(files, t); err != nil {
+			return err
 		}
 		vp.Tests = append(vp.Tests, Material{URI: t.uri, Digest: "sha256:" + t.digest["sha256"]})
 	}
@@ -245,7 +304,90 @@ func CheckProvenance(src bundle.BundleSource, d *bundle.Descriptor, pinned strin
 		}
 		vp.Tools = append(vp.Tools, m)
 	}
-	return vp, nil
+	return nil
+}
+
+// checkProjectMaterials applies the rules of a project build. The payload's
+// build record and fixture result must agree with the descriptor and the
+// payload (buildrecord.Check). The definition is externalParameters
+// .definition: the project format and the repository path of bundle.yaml in
+// the build record; the bundle-definition material names that path at the
+// attested commit with the bundle.yaml digest of the build record. The
+// tests are exactly the fixture result and the fixture files that it read,
+// and the tools exactly those of the build record, without digests: the
+// provenance records nothing that the build did not run.
+func checkProjectMaterials(d *bundle.Descriptor, payload fs.FS, p *predicate, vp *VerifiedProvenance) error {
+	if payload == nil {
+		return fail(ErrProvenanceMaterial, "the bundle is a project build, but its payload is not available to check the build record")
+	}
+	rec, res, err := buildrecord.Check(d, payload)
+	if err != nil {
+		return fail(ErrProvenanceMaterial, "project build record: %v", err)
+	}
+	if want := rec.DefinitionPath(); p.defPath != want {
+		return fail(ErrProvenanceMaterial, "definition path %q is not the build record's %q", p.defPath, want)
+	}
+	if want := sourceURIPrefix + d.Source.Repository + "@" + d.Source.Revision + "#" + p.defPath; p.definition.uri != want {
+		return fail(ErrProvenanceMaterial, "definition material %q is not %q", p.definition.uri, want)
+	}
+	if got := p.definition.digest["sha256"]; got != rec.Source.Definition {
+		return fail(ErrProvenanceMaterial, "attested %s digest %s is not the build record's %s", bundle.ProjectFile, got, rec.Source.Definition)
+	}
+
+	files := payloadFiles(d)
+	want := res.TestFiles()
+	var got []string
+	for _, t := range p.tests {
+		if err := checkTestFile(files, t); err != nil {
+			return err
+		}
+		got = append(got, strings.TrimPrefix(t.uri, testURIPrefix))
+		vp.Tests = append(vp.Tests, Material{URI: t.uri, Digest: "sha256:" + t.digest["sha256"]})
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		return fail(ErrProvenanceMaterial, "test materials %v are not the fixture result and the fixture files it read %v", got, want)
+	}
+
+	got = nil
+	for _, t := range p.tools {
+		if t.digest != nil {
+			return fail(ErrProvenanceMaterial, "tool material %q has a digest; the build record records none", t.uri)
+		}
+		got = append(got, t.uri)
+		vp.Tools = append(vp.Tools, Material{URI: t.uri})
+	}
+	want = rec.ToolURIs()
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		return fail(ErrProvenanceMaterial, "tool materials %v are not the tools of the build record %v", got, want)
+	}
+	return nil
+}
+
+func payloadFiles(d *bundle.Descriptor) map[string]bundle.File {
+	files := map[string]bundle.File{}
+	for _, f := range d.Files {
+		files[f.Path] = f
+	}
+	return files
+}
+
+// checkTestFile requires a test material to be a payload file with the
+// role test and the same SHA-256.
+func checkTestFile(files map[string]bundle.File, t material) error {
+	path := strings.TrimPrefix(t.uri, testURIPrefix)
+	f, ok := files[path]
+	switch {
+	case !ok:
+		return fail(ErrProvenanceMaterial, "test material %q is not in the payload", path)
+	case f.Role != bundle.RoleTest:
+		return fail(ErrProvenanceMaterial, "test material %q has payload role %q, not %q", path, f.Role, bundle.RoleTest)
+	case f.SHA256 != t.digest["sha256"]:
+		return fail(ErrProvenanceMaterial, "test material %q digest differs from the payload", path)
+	}
+	return nil
 }
 
 func missingKinds(p *Proofs) []registry.ProofKind {
@@ -370,7 +512,7 @@ func parsePredicate(raw json.RawMessage) (*predicate, error) {
 		return nil, contractErr("buildType %q is not the Konstapel bundle build type %q", p.buildType, ProvenanceBuildType)
 	}
 
-	ext, err := bd.obj("externalParameters", "buildDefinition", []string{"bundle", "source"}, nil)
+	ext, err := bd.obj("externalParameters", "buildDefinition", []string{"bundle", "source"}, []string{"definition"})
 	if err != nil {
 		return nil, err
 	}
@@ -399,6 +541,27 @@ func parsePredicate(raw json.RawMessage) (*predicate, error) {
 	}
 	if !commitPattern.MatchString(p.sourceCommit) {
 		return nil, contractErr("externalParameters.source.commit must be a full 40-character lowercase commit")
+	}
+	// The source definition of a project build. The format is checked by
+	// name; the path is a clean relative repository path of bundle.yaml.
+	if _, ok := ext["definition"]; ok {
+		def, err := ext.obj("definition", "externalParameters", []string{"format", "path"}, nil)
+		if err != nil {
+			return nil, err
+		}
+		if p.definitionFormat, err = def.str("format", "externalParameters.definition"); err != nil {
+			return nil, err
+		}
+		if p.definitionFormat != buildrecord.DefinitionFormat {
+			return nil, contractErr("externalParameters.definition.format %q is not supported; this verifier reads %q", p.definitionFormat, buildrecord.DefinitionFormat)
+		}
+		if p.defPath, err = def.str("path", "externalParameters.definition"); err != nil {
+			return nil, err
+		}
+		if !buildrecord.PortablePath(p.defPath) || path.Base(p.defPath) != bundle.ProjectFile {
+			return nil, contractErr("externalParameters.definition.path %q must be a clean relative repository path of %s (letters, digits, '.', '_', '-' and '/'; no '.' or '..' element)", p.defPath, bundle.ProjectFile)
+		}
+		p.hasDefinition = true
 	}
 
 	// internalParameters holds exactly one build record: the GitHub Actions

@@ -36,12 +36,13 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/buildrecord"
 )
 
 // Fixed project paths and limits of the fixture contract.
 const (
 	// TestsDir holds one directory of fixtures for each policy.
-	TestsDir = "tests"
+	TestsDir = buildrecord.TestsDir
 	// ManifestFile is the fixture manifest in tests/<policy>/.
 	ManifestFile = "tests.yaml"
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/buildrecord"
 	"github.com/backend-bunny/Konstapel/internal/bundle/parameters"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -56,10 +57,7 @@ type Plan struct {
 }
 
 // Input is one input file with its SHA-256.
-type Input struct {
-	Path   string `json:"path"`
-	SHA256 string `json:"sha256"`
-}
+type Input = buildrecord.Input
 
 // PolicyPlan is the plan of one policy.
 type PolicyPlan struct {

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/buildrecord"
 	"github.com/backend-bunny/Konstapel/internal/bundle/fixtures"
 	"github.com/backend-bunny/Konstapel/internal/bundle/importlock"
 )
@@ -207,9 +208,7 @@ func openSource(ctx context.Context, dir string) (git, Source, error) {
 }
 
 // validRepoPath reports whether p is a clean relative slash path.
-func validRepoPath(p string) bool {
-	return p != "" && p != "." && !path.IsAbs(p) && path.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../")
-}
+func validRepoPath(p string) bool { return buildrecord.ValidPath(p) }
 
 // buildFile reports whether the project path p is read by a build: the
 // source definition, the import lock, the license files and the files

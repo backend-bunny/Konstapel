@@ -206,11 +206,12 @@
     "core": false,
     "exceptionAdmission": false,
     "release": false,
-    "timeoutMinutes": 30,
+    "timeoutMinutes": 40,
     "goTests": [
       "TestLiveBundlesOfficial",
       "TestLiveBundlesOrganization",
       "TestLiveBundlesHardening",
+      "TestLiveBundlesExternalProject",
       "TestLiveBundlesHardeningMigration",
       "TestLiveBundlesHardeningSplitMatrix",
       "TestLiveBundlesHostIsolationMatrix",

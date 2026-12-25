@@ -193,12 +193,15 @@ authoring() {
   arun git -C acme add -A || fail "git add failed"
   arun git -C acme commit -q -m acme || fail "git commit failed"
   out=$(arun "$k" bundle build --out out1 acme 2>&1) || fail "bundle build: $out"
-  case "$out" in *"The bundle is not pushed and not signed."*) ;; *) fail "bundle build: $out" ;; esac
+  case "$out" in *"The bundle is not pushed and not signed. The provenance is not attested."*) ;; *) fail "bundle build: $out" ;; esac
   d1=$(printf '%s\n' "$out" | sed -n 's/^Manifest digest: //p')
   case "$d1" in sha256:????????????????????????????????????????????????????????????????) ;; *) fail "bundle build prints no digest: $out" ;; esac
   out=$(arun "$k" bundle build --out out2 acme 2>&1) || fail "second bundle build: $out"
   d2=$(printf '%s\n' "$out" | sed -n 's/^Manifest digest: //p')
   [ "$d1" = "$d2" ] || fail "two builds give different digests: $d1 and $d2"
+  p1=$(cat "$work/elsewhere/out1/provenance.json" 2>/dev/null) || fail "bundle build wrote no provenance.json"
+  [ "$p1" = "$(cat "$work/elsewhere/out2/provenance.json")" ] || fail "two builds give different provenance.json"
+  case "$p1" in *'"path": "bundle.yaml"'*'"gitCommit": "'*) ;; *) fail "provenance.json does not name bundle.yaml and the commit: $p1" ;; esac
   printf 'require-labels:\n  labels:\n    - key: team\n' >"$work/elsewhere/values.yaml"
   out=$(arun "$k" bundle profile --digest "$d1" --baseline custom --values values.yaml --out profile.yaml out1 2>&1) || fail "bundle profile: $out"
   grep -q '^kind: ComplianceProfile$' "$work/elsewhere/profile.yaml" || fail "the profile is not a ComplianceProfile"
