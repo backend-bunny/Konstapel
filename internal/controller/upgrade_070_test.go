@@ -309,3 +309,92 @@ func TestUpgradeKeepsDeliveredDenyPoliciesUntilMigration(t *testing.T) {
 		}
 	}
 }
+
+// Owner decision B (2026-12-25): an unmigrated binding keeps its
+// schedule, so each assessment interval creates one scheduled run, and
+// each such run ends UnsupportedContent once. This is repeated scheduling,
+// not a retry: a failed run is never run again, and no run is created
+// between two due times. The binding keeps InvalidConfiguration, and the
+// failed runs never count as fresh or passing evidence: they meet no
+// scheduled obligation, publish nothing, do not replace the newest
+// published coverage report, and the current view stays incomplete. A
+// failed run has no binding, window or summary, which the last-assessment
+// basis of a reporting-only binding reads as Unusable
+// (TestLastAssessmentFollowsTheNewestConcludedRun, case "failed").
+func TestUnmigratedBindingFailsOncePerInterval(t *testing.T) {
+	e := newRunEnv(t, shortTimeout(epochBinding("audit-prod", map[string]v1alpha1.LabelValue{"environment": "production"})))
+	e.deliver("audit-prod")
+	// Before the upgrade: one complete, passing, published assessment.
+	e.assess("audit-prod")
+	first := e.schedule("audit-prod").ActiveRun.Name
+	e.step(first)
+	e.report("prod", "pod-1", e.enginePolicy(), "pass", a0.Add(time.Minute))
+	e.now = a0.Add(90 * time.Second)
+	e.step(first)
+	if r := e.run(first); r.Status.Phase != v1alpha1.RunCompleted || r.Status.Summary.Outcomes.Pass != 1 || e.pub.Commits() != 1 {
+		t.Fatalf("the run before the upgrade: %s", statusJSON(r.Status))
+	}
+	e.assess("audit-prod")
+
+	asDeliveredBefore070(t, e.c, false)
+	clearBaseline(t, e.c, "baseline")
+	e.deliver("audit-prod")
+
+	failed := map[string]bool{}
+	for i := 1; i <= 2; i++ {
+		due := a0.Add(time.Duration(i) * 24 * time.Hour)
+		e.now = due.Add(time.Second)
+		e.assess("audit-prod")
+		s := e.schedule("audit-prod")
+		if s.ActiveRun == nil || failed[s.ActiveRun.Name] || len(e.runs()) != 1+i {
+			t.Fatalf("interval %d: want one new scheduled run, have %d runs, active %+v", i, len(e.runs()), s.ActiveRun)
+		}
+		name := s.ActiveRun.Name
+		failed[name] = true
+		if r := e.run(name); r.Spec.Trigger == nil || r.Spec.Trigger.Type != v1alpha1.TriggerScheduled {
+			t.Fatalf("interval %d: run %+v", i, r.Spec)
+		}
+		e.step(name)
+		r := e.run(name)
+		requireUnsupported(t, r, "selects no baseline")
+		if r.Status.Binding != nil || r.Status.Window != nil || r.Status.Summary != nil || r.Status.Publication != nil {
+			t.Fatalf("interval %d: a failed run recorded evidence: %s", i, statusJSON(r.Status))
+		}
+		// No retry inside the interval: the run stays as it is, and the
+		// scheduler creates no other run before the next due time.
+		before := r.Status.DeepCopy()
+		for _, at := range []time.Duration{time.Hour, 23 * time.Hour} {
+			e.now = due.Add(at)
+			e.step(name)
+			e.assess("audit-prod")
+			if got := e.run(name).Status; !equality.Semantic.DeepEqual(&got, before) {
+				t.Fatalf("interval %d: the failed run changed: %s", i, statusJSON(got))
+			}
+			if n := len(e.runs()); n != 1+i {
+				t.Fatalf("interval %d: %d runs before the next due time", i, n)
+			}
+		}
+
+		b := e.binding("audit-prod")
+		if c := cond(b, v1alpha1.ConditionResolved); c.Status != metav1.ConditionFalse || c.Reason != v1alpha1.ReasonInvalidConfiguration {
+			t.Fatalf("interval %d: Resolved %+v", i, c)
+		}
+		as := b.Status.Assessment
+		if as.Schedule.ActiveRun != nil || as.Schedule.OutstandingSince == nil || !as.Schedule.OutstandingSince.Time.Equal(a0.Add(24*time.Hour)) {
+			t.Fatalf("interval %d: a failed run met a scheduled obligation: %+v", i, as.Schedule)
+		}
+		if as.LatestRun == nil || as.LatestRun.Name != name {
+			t.Fatalf("interval %d: latest run %+v", i, as.LatestRun)
+		}
+		cur := as.Current
+		if cur == nil || cur.Evidence.Completeness == "Complete" || cur.Evidence.Attributable != 0 || cur.Outcomes.Pass != 0 || cur.NextExpiry != nil {
+			t.Fatalf("interval %d: current evidence is fresh or passing: %s", i, statusJSON(cur))
+		}
+		if cur.Coverage == nil || cur.Coverage.Run == nil || cur.Coverage.Run.Name != first || cur.Coverage.State == v1alpha1.CoverageCurrent {
+			t.Fatalf("interval %d: coverage %s", i, statusJSON(cur.Coverage))
+		}
+		if e.pub.Commits() != 1 {
+			t.Fatalf("interval %d: a failed run published", i)
+		}
+	}
+}
