@@ -1233,7 +1233,14 @@ result that is not in this form.
 | `passed` | `true` when each resource has its expected result |
 
 The OSCAL documents, `bundle.lock` and the license files are not inputs.
-They do not change a fixture result. `validate` and the build examine them.
+No OSCAL document changes the selection of the fixtures, the rendered
+policies, the expected results or the results. This applies to the profile,
+each local import, each locked copy and each mapping. Thus a change of an
+OSCAL document does not make the fixture result stale. `bundle test` loads
+the profile and the mappings before it runs the fixtures. A document that
+does not load stops the command. Its content is not part of the result.
+`validate` and the build examine the OSCAL documents (refer to
+[Fixture evidence and build validation](#fixture-evidence-and-build-validation)).
 
 ### Stale and failed results
 
@@ -1261,6 +1268,30 @@ stale fixture result: test-result.json is not for the current project; run konst
 
 A result that records a resource without its expected result is a failed
 result. The build refuses it. A missing result also stops the build.
+
+### Fixture evidence and build validation
+
+The fixture result and the build give different evidence:
+
+- The policy fixture evidence covers the policy behavior. This is the
+  fixture result of `konstapel bundle test`.
+- The fresh build validation covers the OSCAL resolution, the mappings and
+  the compatibility of the export.
+
+Each build resolves the complete import closure again from the commit and
+examines it. It does not use the resolution of an earlier build. The
+resolution record of each baseline gives the size and the SHA-256 of each
+document of the closure. The build record check binds these values to the
+bundle. The provenance names the content digest of the bundle, and this
+digest includes these values.
+
+A build can use a fixture result again after a change of an OSCAL
+document. That fixture result does not test the changed OSCAL content. A
+change of a local OSCAL file needs a fresh validation. The change makes the
+fixture result stale only when it changes an input of the fixtures (refer
+to [Fixture result](#fixture-result)). No OSCAL document is such an input.
+A change of `bundle.yaml`, for example a new `version`, makes the result
+stale.
 
 ### Local tests and the live engine
 
@@ -1520,6 +1551,11 @@ Git, the pinned resolver and the Kyverno CLI. They check these items:
 - The refusal of a directory outside Git and of a repository without a
   commit. Also the refusal of a SHA-256 repository, a commit without the
   project, a committed symbolic link and a missing Git program.
+- A changed profile, a changed locked copy with its lock entry and a
+  changed mapping with the same fixture result. Each build resolves the
+  closure again. It gives the new SHA-256 in the resolution record, a new
+  content digest in the provenance and the same test materials. A locked
+  copy with other bytes than its lock entry stops the build.
 - The refusal of a changed, staged, removed or untracked file. A change
   outside the project directory and an ignored file do not stop the build.
   The build reads the committed bytes when the Git index hides a change.
@@ -1707,7 +1743,10 @@ from the verified payload:
   build record.
 - The path and the SHA-256 of `bundle.yaml` come from the build record.
 - The test materials are the fixture result and each fixture file that the
-  test run read.
+  test run read. They do not state a test of the OSCAL documents.
+- The content material covers each OSCAL document of the bundle and each
+  resolution record. Thus it covers the SHA-256 of each document of the
+  import closure.
 - The tool materials are the `konstapel` program, the Kyverno CLI and the
   OSCAL CLI with the versions of the build record.
 - The builder ID is
@@ -2669,9 +2708,16 @@ it, download the new version, examine the changes and commit the file.
 A change to the local file changes the bundle. Do these steps after the
 change:
 
-1. Run `konstapel bundle validate` and `konstapel bundle test` again.
+1. Run `konstapel bundle validate` again.
 2. Commit the file.
 3. Build, push, sign and attest the bundle again.
+
+The build resolves and examines the closure again. The local file is not
+an input of the fixture result. Thus the change of the file alone does not
+make `test-result.json` stale, and the fixture result does not test the
+changed file. If you also change `bundle.yaml`, for example its `version`,
+run `konstapel bundle test` again (refer to
+[Fixture evidence and build validation](#fixture-evidence-and-build-validation)).
 
 The build refuses a local file with a change that is not committed. The new
 build has a new manifest digest. Its provenance names the new commit. Its
@@ -2787,9 +2833,14 @@ reads. The build includes the same bytes in the bundle.
 
 You can change a local file. The build does not refuse a local file
 because it is different from an earlier build. A changed local file gives
-a different resolution record and a different bundle digest. Thus a change
-of a local file needs new evidence. Run `konstapel bundle validate` and
-`konstapel bundle test` again before you build the bundle.
+a different resolution record and a different bundle digest.
+
+A change of a local file needs a fresh validation. Run
+`konstapel bundle validate` before you build the bundle. The build also
+resolves and examines the closure again. The change makes the fixture
+result stale only when it changes an input of the fixtures. A local OSCAL
+file is not such an input (refer to
+[Fixture evidence and build validation](#fixture-evidence-and-build-validation)).
 
 ### Review of existing lock files
 
@@ -2838,7 +2889,8 @@ To update a locked import, do these steps:
 2. Examine the report and the changes of `bundle.lock` and `oscal/imports/`.
 3. Examine the changes of the upstream documents. Compare the old and the
    new copy.
-4. Run the validation and the tests of the bundle.
+4. Run `konstapel bundle validate`. The fixtures do not use the imports.
+   Thus the fixture result does not test the new copies.
 5. Commit `bundle.lock` and `oscal/imports/` together.
 
 The lock operation does not write anything when it finds an error before
