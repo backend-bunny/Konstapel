@@ -21,6 +21,7 @@ import (
 	bundlecontent "github.com/backend-bunny/Konstapel/internal/bundle/content"
 	"github.com/backend-bunny/Konstapel/internal/bundle/stack"
 	"github.com/backend-bunny/Konstapel/internal/controller"
+	"github.com/backend-bunny/Konstapel/internal/crdtest"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -67,12 +68,15 @@ func newClusterOver(t *testing.T, w *stack.World, router *stack.Router, ref v1al
 		mapper.Add(v1alpha1.GroupVersion.WithKind(k), meta.RESTScopeRoot)
 	}
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"}, meta.RESTScopeRoot)
-	c := fake.NewClientBuilder().WithScheme(controller.Scheme()).WithRESTMapper(mapper).
+	// The API server rejects a write that does not match the CRD schema;
+	// the fake client alone does not.
+	raw := fake.NewClientBuilder().WithScheme(controller.Scheme()).WithRESTMapper(mapper).
 		WithObjects(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "app", UID: "uid-app", Labels: map[string]string{"team": "a"}}}).
 		WithStatusSubresource(&v1alpha1.ComplianceBinding{}, &v1alpha1.ComplianceProfile{}).
 		WithIndex(&v1alpha1.ComplianceBinding{}, controller.ProfileRefIndex, func(o client.Object) []string {
 			return []string{o.(*v1alpha1.ComplianceBinding).Spec.ProfileRef.Name}
 		}).Build()
+	c := crdtest.NewClient(raw, crdtest.LoadShared(t, "../../../config/crd/bases"))
 	cl := &cluster{t: t, w: w, c: c, router: router}
 	reader := interceptor.NewClient(c.(client.WithWatch), interceptor.Funcs{
 		Get: func(ctx context.Context, cw client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
@@ -114,7 +118,11 @@ func newClusterOver(t *testing.T, w *stack.World, router *stack.Router, ref v1al
 			Spec: v1alpha1.ComplianceBindingSpec{ProfileRef: v1alpha1.ProfileReference{Name: "org"}, Mode: v1alpha1.ModeAudit,
 				NamespaceSelector: &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"team": "a"}}}},
 	} {
-		if err := c.Create(context.Background(), o); err != nil {
+		// Fixtures go through the unvalidated client: a crafted profile
+		// can name a policy that the API server rejects (such as
+		// "tests/fixture-pod.yaml"), to show that the controller never
+		// installs it.
+		if err := raw.Create(context.Background(), o); err != nil {
 			t.Fatal(err)
 		}
 	}

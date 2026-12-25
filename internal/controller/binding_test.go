@@ -57,8 +57,11 @@ func digest(t *testing.T) string {
 func sha256Bytes(b []byte) string { return sha256Hex(string(b)) }
 
 type env struct {
-	t      *testing.T
-	c      client.Client
+	t *testing.T
+	c client.Client
+	// raw is the same store as c without CRD validation of writes, for
+	// fixtures that seed state the controller never writes.
+	raw    client.Client
 	ready  map[string]bool
 	engine bool
 	r      *BindingReconciler
@@ -71,13 +74,14 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 		mapper.Add(v1alpha1.GroupVersion.WithKind(k), meta.RESTScopeRoot)
 	}
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"}, meta.RESTScopeRoot)
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithRESTMapper(mapper).
+	raw := fake.NewClientBuilder().WithScheme(Scheme()).WithRESTMapper(mapper).
 		WithObjects(objs...).
 		WithStatusSubresource(&v1alpha1.ComplianceBinding{}, &v1alpha1.ComplianceProfile{}).
 		WithIndex(&v1alpha1.ComplianceBinding{}, ProfileRefIndex, func(o client.Object) []string {
 			return []string{o.(*v1alpha1.ComplianceBinding).Spec.ProfileRef.Name}
 		}).Build()
-	e := &env{t: t, c: c, ready: map[string]bool{}, engine: true}
+	c := validated(t, raw)
+	e := &env{t: t, c: c, raw: raw, ready: map[string]bool{}, engine: true}
 	e.r = &BindingReconciler{Client: c, Content: content, Cluster: "kube-system:test",
 		Engine: func(context.Context) (bool, error) { return e.engine, nil },
 		Ready:  func(o *unstructured.Unstructured) bool { return e.ready[o.GetName()] }}

@@ -35,6 +35,7 @@ import (
 	"github.com/backend-bunny/Konstapel/api/v1alpha1"
 	"github.com/backend-bunny/Konstapel/internal/attachments"
 	attfake "github.com/backend-bunny/Konstapel/internal/attachments/fake"
+	"github.com/backend-bunny/Konstapel/internal/crdtest"
 	"github.com/backend-bunny/Konstapel/internal/download"
 )
 
@@ -85,21 +86,24 @@ func newCLIEnv(t *testing.T) *cliEnv {
 	_ = v1alpha1.AddToScheme(s)
 	var seq atomic.Int32
 	binding := &v1alpha1.ComplianceBinding{ObjectMeta: metav1.ObjectMeta{Name: "baseline-audit", UID: "uid-binding-1"}}
-	e.c = fake.NewClientBuilder().WithScheme(s).WithObjects(binding).WithStatusSubresource(&v1alpha1.EvidenceAttachment{}).
-		WithInterceptorFuncs(interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
-			// The API server assigns UIDs and, through admission, the
-			// registrant.
-			if a, ok := obj.(*v1alpha1.EvidenceAttachment); ok {
-				a.Spec.RegisteredBy = &v1alpha1.Requester{Username: "platform-registrar", UID: "uid-registrar"}
-				for _, o := range opts {
-					if o == client.DryRunAll {
-						return nil
-					}
+	// Admission acts before the API server validates the CRD schema,
+	// which the fake client alone does not do.
+	raw := fake.NewClientBuilder().WithScheme(s).WithObjects(binding).WithStatusSubresource(&v1alpha1.EvidenceAttachment{}).Build()
+	e.c = interceptor.NewClient(crdtest.NewClient(raw, crdtest.LoadShared(t, "../../config/crd/bases")), interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+		// The API server assigns UIDs and, through admission, the
+		// registrant.
+		if a, ok := obj.(*v1alpha1.EvidenceAttachment); ok {
+			a.Spec.RegisteredBy = &v1alpha1.Requester{Username: "platform-registrar", UID: "uid-registrar"}
+			for _, o := range opts {
+				if o == client.DryRunAll {
+					// Validated, not stored.
+					return c.Create(ctx, obj, opts...)
 				}
-				a.SetUID(types.UID("uid-att-" + string(rune('0'+seq.Add(1)))))
 			}
-			return c.Create(ctx, obj, opts...)
-		}}).Build()
+			a.SetUID(types.UID("uid-att-" + string(rune('0'+seq.Add(1)))))
+		}
+		return c.Create(ctx, obj, opts...)
+	}})
 	clock := func() time.Time { return time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC) }
 	e.store = attfake.New(clock)
 	e.store.Dest.ID = "dest-uid"

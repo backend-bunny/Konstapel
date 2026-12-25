@@ -409,7 +409,9 @@ func TestSigningRecoveryAlreadyRecovered(t *testing.T) {
 	}
 	run := e.run_()
 	run.Spec.Scope, run.Spec.Request = v1alpha1.RunScopeNamespace, &v1alpha1.RequestReference{Namespace: "prod", Name: "nightly", UID: string(nsReq.UID)}
-	if err := e.c.Update(ctx, run); err != nil {
+	// A run spec is immutable: the fixture turns the failed run into the
+	// request's run without validation.
+	if err := e.raw.Update(ctx, run); err != nil {
 		t.Fatal(err)
 	}
 	e.recover(e.esr("first"))

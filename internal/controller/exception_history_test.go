@@ -133,8 +133,9 @@ func (f *historyFaults) set(edit func(f *historyFaults)) {
 
 func historyEnv(t *testing.T, f *historyFaults, objs ...client.Object) (client.Client, *ExceptionReconciler) {
 	t.Helper()
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(objs...).WithStatusSubresource(&v1alpha1.ComplianceException{}).
-		WithInterceptorFuncs(f.funcs()).Build()
+	// The faults act on the client side, before the API server validates.
+	c := interceptor.NewClient(validated(t, fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(objs...).
+		WithStatusSubresource(&v1alpha1.ComplianceException{}).Build()), f.funcs())
 	return c, &ExceptionReconciler{Client: c, Reader: c, Namespace: DefaultSnapshotNamespace, Revocation: revocationOn}
 }
 

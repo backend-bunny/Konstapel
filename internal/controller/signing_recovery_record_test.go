@@ -155,7 +155,9 @@ func (e *recoveryEnv) namespaceRun() *v1alpha1.AssessmentRequest {
 	req := e.runEnv.request("prod", "nightly")
 	run := e.run_()
 	run.Spec.Scope, run.Spec.Request = v1alpha1.RunScopeNamespace, &v1alpha1.RequestReference{Namespace: "prod", Name: "nightly", UID: string(req.UID)}
-	if err := e.c.Update(ctx, run); err != nil {
+	// A run spec is immutable: the fixture turns the failed run into the
+	// request's run without validation.
+	if err := e.raw.Update(ctx, run); err != nil {
 		e.t.Fatal(err)
 	}
 	if err := finishRequestStatus(ctx, e.c, e.run_(), v1alpha1.ReasonSigningFailed); err != nil {

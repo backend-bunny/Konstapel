@@ -53,10 +53,10 @@ type providerEnv struct {
 func newProviderEnv(t *testing.T, objs ...client.Object) *providerEnv {
 	ca := externaltest.NewCA(t)
 	trust := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: providerTestNamespace, Name: externaltest.TrustConfig}, Data: map[string]string{"ca.crt": string(ca.PEM)}}
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(append(objs, trust)...).
-		WithStatusSubresource(&v1alpha1.AssessmentProvider{}).Build()
+	c := validated(t, fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(append(objs, trust)...).
+		WithStatusSubresource(&v1alpha1.AssessmentProvider{}).Build())
 	e := &providerEnv{t: t, c: c, ca: ca, client: externaltest.ClientDir(t, ca), addrs: map[string]string{},
-		crd: crdtest.Load(t, "../../config/crd/bases")["AssessmentProvider"]}
+		crd: loadCRDValidators(t)["AssessmentProvider"]}
 	catalog := &ProviderCatalog{Reader: c, BuiltIn: installed.Registry(), External: true, MaxStatusAge: external.DefaultMaxStatusAge}
 	e.r = &AssessmentProviderReconciler{Client: c, Catalog: catalog, Interval: time.Minute, Timeout: 2 * time.Second,
 		Dialer: &external.Dialer{Credentials: external.CredentialsDir(e.client), Trust: trustReader(c, providerTestNamespace), Address: e.address}}

@@ -144,11 +144,12 @@ func defaultAttachmentDestination(name, uid string) *corev1.ConfigMap {
 func newStorageFixture(t *testing.T, objs ...client.Object) *storageFixture {
 	t.Helper()
 	f := newAttachmentFixture(t)
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(objs...).
+	raw := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(objs...).
 		WithStatusSubresource(&v1alpha1.EvidenceAttachment{}, &v1alpha1.EvidenceDestination{}, &v1alpha1.ComplianceBinding{}, &v1alpha1.ComplianceProfile{}).
 		WithIndex(&v1alpha1.EvidenceAttachment{}, AttachmentBindingIndex, attachmentBindingNames).
 		Build()
-	f.c = c
+	c := validated(t, raw)
+	f.c, f.raw = c, raw
 	f.r.Client = c
 	sf := &storageFixture{attachmentFixture: f, stores: &memStores{stores: map[string]*memStore{"dest-1": newMemStore("dest-1"), "dest-2": newMemStore("dest-2")}},
 		now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)}

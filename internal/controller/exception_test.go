@@ -49,7 +49,7 @@ func acceptedException(t *testing.T, rev int64, actor string, contributionRevs .
 
 func exceptionEnv(t *testing.T, objs ...client.Object) (client.Client, *ExceptionReconciler) {
 	t.Helper()
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(objs...).WithStatusSubresource(&v1alpha1.ComplianceException{}).Build()
+	c := validated(t, fake.NewClientBuilder().WithScheme(Scheme()).WithObjects(objs...).WithStatusSubresource(&v1alpha1.ComplianceException{}).Build())
 	return c, &ExceptionReconciler{Client: c, Reader: c, Namespace: DefaultSnapshotNamespace}
 }
 

@@ -484,8 +484,13 @@ func (e *runEnv) scheduledRun(name, binding, uid string, trigger v1alpha1.Trigge
 	r := &v1alpha1.AssessmentRun{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{LabelRunBinding: uid}},
 		Spec: v1alpha1.AssessmentRunSpec{BindingRef: v1alpha1.BindingReference{Name: binding}, Scope: v1alpha1.RunScopeBinding,
 			Trigger: &v1alpha1.RunTrigger{Type: trigger}}}
-	if trigger == v1alpha1.TriggerScheduled {
+	switch trigger {
+	case v1alpha1.TriggerScheduled:
 		r.Spec.Trigger.ScheduledTime = &when
+	case v1alpha1.TriggerRequest:
+		// The CRD allows a Request trigger only on a Namespace run.
+		r.Spec.Scope = v1alpha1.RunScopeNamespace
+		r.Spec.Request = &v1alpha1.RequestReference{Namespace: "prod", Name: name, UID: "uid-" + name}
 	}
 	if err := e.c.Create(context.Background(), r); err != nil {
 		e.t.Fatal(err)

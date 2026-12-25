@@ -244,6 +244,8 @@ func TestLastAssessmentFollowsTheNewestConcludedRun(t *testing.T) {
 	// A namespace request run that closes later changes nothing.
 	ns := e.concluded(base, "ns-run", time.Hour, true, func(r *v1alpha1.AssessmentRun) {
 		r.Spec.Scope = v1alpha1.RunScopeNamespace
+		r.Spec.Request = &v1alpha1.RequestReference{Namespace: "prod", Name: "q", UID: "uid-q"}
+		r.Spec.Trigger = &v1alpha1.RunTrigger{Type: v1alpha1.TriggerRequest}
 		r.Status.Summary.Outcomes.Pass = 9
 	})
 	if cur, _ = derive(); cur.Basis.Run.Name != first || cur.Outcomes.Pass != 2 {
