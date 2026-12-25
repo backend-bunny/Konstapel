@@ -2,10 +2,13 @@ package authorcmd
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,7 +16,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/backend-bunny/Konstapel/internal/bundle"
 	"github.com/backend-bunny/Konstapel/internal/bundle/importlock"
+	"github.com/backend-bunny/Konstapel/internal/bundle/importref"
 )
 
 // source is an in-process https server for the lock tests. The tests never
@@ -324,6 +329,67 @@ func TestLockRefusesURLCredentials(t *testing.T) {
 		}
 		if !sameFiles(before, snapshot(t, dir)) {
 			t.Errorf("%s: a failed lock changed the project", dir)
+		}
+	}
+	if hits, auth := s.requests(); len(hits) != 0 || len(auth) != 0 {
+		t.Errorf("requests %q, credentials %d", hits, len(auth))
+	}
+}
+
+// TestLockRefusesURLQueries: the command refuses an import URL with a
+// query, also an empty one, and a lock file with such a URL. It sends no
+// request, changes no file, gives the local-import route and does not show
+// the query.
+func TestLockRefusesURLQueries(t *testing.T) {
+	s := newSource(t)
+	s.set("/c.json", catalogJSON("ac-1"))
+	t.Chdir(t.TempDir())
+	query := s.srv.URL + "/c.json?token=query-secret"
+	var dirs []string
+	for i, href := range []string{query, s.srv.URL + "/c.json?", s.srv.URL + "/c.json?sig=query-secret#frag-secret"} {
+		dir := fmt.Sprintf("p%d", i)
+		lockProject(t, dir, href)
+		dirs = append(dirs, dir)
+	}
+	// A lock file with a query, for example from an earlier build.
+	lockProject(t, "old", query)
+	u, err := url.Parse(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := catalogJSON("ac-1")
+	sum := sha256.Sum256([]byte(body))
+	lock := `{"format":"` + bundle.LockFormatV1 + `","imports":[{"url":"` + query + `","path":"` + importref.LocalPath(u) +
+		`","model":"catalog","size":` + fmt.Sprint(len(body)) + `,"sha256":"` + hex.EncodeToString(sum[:]) + `"}]}`
+	for p, data := range map[string]string{"old/bundle.lock": lock, "old/" + importref.LocalPath(u): body} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirs = append(dirs, "old")
+	for _, dir := range dirs {
+		for _, args := range [][]string{{"lock", dir}, {"lock", "--refresh", dir}} {
+			before := snapshot(t, dir)
+			code, out, errOut := run(args...)
+			if code != 1 || out != "" || !strings.Contains(errOut, "contains a query") ||
+				!strings.Contains(errOut, "does not remove them") ||
+				!strings.Contains(errOut, "from a URL with a query") ||
+				!strings.Contains(errOut, "Download the document with your own tools") ||
+				!strings.Contains(errOut, "not changed") && !strings.Contains(errOut, "not updated") {
+				t.Errorf("%q: exit %d stdout %q stderr %q", args, code, out, errOut)
+			}
+			if strings.Contains(errOut, "secret") {
+				t.Errorf("%q: the message shows the query: %q", args, errOut)
+			}
+			if got := strings.Contains(errOut, "revoke or rotate the credential"); got != (dir == "old") {
+				t.Errorf("%q: advice for an existing lock file %t: %q", args, got, errOut)
+			}
+			if !sameFiles(before, snapshot(t, dir)) {
+				t.Errorf("%q: a failed lock changed the project", args)
+			}
 		}
 	}
 	if hits, auth := s.requests(); len(hits) != 0 || len(auth) != 0 {

@@ -108,10 +108,10 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 
 	cache := map[string]fetched{}
 	var total int64
-	// denied and urlCredential record an ErrAccessDenied or an
-	// ErrURLCredential fetch: the closure error does not keep the error
-	// chain of the fetch.
-	var denied, urlCredential bool
+	// denied, urlCredential and urlQuery record an ErrAccessDenied, an
+	// ErrURLCredential or an ErrURLQuery fetch: the closure error does not
+	// keep the error chain of the fetch.
+	var denied, urlCredential, urlQuery bool
 	fetch := func(ref string) (string, []byte, error) {
 		if f, ok := cache[ref]; ok {
 			return f.local, f.raw, nil
@@ -119,6 +119,7 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 		u, err := CheckURL(ref)
 		if err != nil {
 			urlCredential = urlCredential || errors.Is(err, ErrURLCredential)
+			urlQuery = urlQuery || errors.Is(err, ErrURLQuery)
 			return "", nil, fmt.Errorf("%w: %w", ErrInsecure, err)
 		}
 		if opts.Fetcher == nil {
@@ -131,6 +132,7 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 		if err != nil {
 			denied = denied || errors.Is(err, ErrAccessDenied)
 			urlCredential = urlCredential || errors.Is(err, ErrURLCredential)
+			urlQuery = urlQuery || errors.Is(err, ErrURLQuery)
 			return "", nil, err
 		}
 		if total += int64(len(raw)); total > limits.TotalBytes {
@@ -161,6 +163,8 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 				err = fetchError{err, []error{ErrAccessDenied, ErrStatus}}
 			case urlCredential:
 				err = fetchError{err, []error{ErrURLCredential, ErrInsecure}}
+			case urlQuery:
+				err = fetchError{err, []error{ErrURLQuery, ErrInsecure}}
 			}
 			return Report{}, err
 		}
@@ -258,8 +262,9 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 }
 
 // fetchError is a closure error after a fetch error that the closure error
-// does not keep: HTTP 401 or 403 (ErrAccessDenied and ErrStatus), or a URL
-// with user information (ErrURLCredential and ErrInsecure).
+// does not keep: HTTP 401 or 403 (ErrAccessDenied and ErrStatus), a URL
+// with user information (ErrURLCredential and ErrInsecure), or a URL with a
+// query (ErrURLQuery and ErrInsecure).
 type fetchError struct {
 	error
 	is []error

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle/importref"
@@ -82,13 +83,18 @@ func (Credential) GoString() string { return "[REDACTED]" }
 // Errors of a fetch. Each fetch error wraps one of them.
 var (
 	// ErrInsecure: a reference or a redirect is not https, or carries
-	// user information.
+	// user information or a query.
 	ErrInsecure = errors.New("insecure import reference")
 	// ErrURLCredential: a reference or a redirect target carries user
 	// information ("user@" or "user:password@"). Konstapel refuses it
 	// before a request to that URL. An error that wraps it also wraps
 	// ErrInsecure.
 	ErrURLCredential = importref.ErrURLCredential
+	// ErrURLQuery: a reference or a redirect target has a query, also an
+	// empty one. Konstapel refuses it before a request to that URL and
+	// does not remove the query. An error that wraps it also wraps
+	// ErrInsecure.
+	ErrURLQuery = importref.ErrURLQuery
 	// ErrLimit: a size, count, redirect or time limit was exceeded.
 	ErrLimit = errors.New("import limit exceeded")
 	// ErrStatus: the server did not return the document.
@@ -103,7 +109,8 @@ var (
 // only to its own origin, and only on requests that stay on the origin of
 // the reference: after a redirect leaves that origin, no request of the
 // chain carries a credential, also when it returns. It follows only https
-// redirects. It uses no cookies.
+// redirects without user information and without a query. It uses no
+// cookies.
 type Fetcher struct {
 	// Transport carries the TLS trust. Nil is a clone of
 	// http.DefaultTransport (system roots and the proxy environment). A
@@ -138,20 +145,90 @@ func (f *Fetcher) credential(o string) (Credential, bool, error) {
 	return Credential{}, false, nil
 }
 
-func (f *Fetcher) client() (*http.Client, error) {
+// proxySecrets keeps a proxy URL out of the errors of a fetch. A proxy
+// selection function can give an error that repeats the configured value
+// with its user information. The wrapper replaces such an error with a
+// fixed text. (http.ProxyFromEnvironment does not give an error for an
+// https request: it ignores a value that does not parse, and the request
+// then goes directly to the origin.) It also records the user
+// information of each selected proxy, so that a transport error that
+// repeats it is redacted. The user information goes to the proxy only,
+// in Proxy-Authorization or the SOCKS5 authentication.
+type proxySecrets struct {
+	mu      sync.Mutex
+	secrets []string
+}
+
+// errProxyConfig replaces an error of the proxy selection.
+var errProxyConfig = errors.New("the proxy selection failed (the error is not shown because it can contain a proxy credential)")
+
+func (p *proxySecrets) wrap(proxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		u, err := proxy(req)
+		if err != nil {
+			return nil, errProxyConfig
+		}
+		if u != nil && u.User != nil {
+			p.mu.Lock()
+			p.secrets = append(p.secrets, u.User.String())
+			if pw, ok := u.User.Password(); ok {
+				p.secrets = append(p.secrets, u.User.Username()+":"+pw)
+			}
+			p.mu.Unlock()
+		}
+		return u, nil
+	}
+}
+
+// redact returns err with the recorded proxy user information removed
+// from its message. The error chain stays.
+func (p *proxySecrets) redact(err error) error {
+	if p == nil || err == nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	msg := err.Error()
+	for _, s := range p.secrets {
+		if s != "" {
+			msg = strings.ReplaceAll(msg, s, "[redacted]")
+		}
+	}
+	if msg == err.Error() {
+		return err
+	}
+	return redactedError{msg: msg, err: err}
+}
+
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e redactedError) Error() string { return e.msg }
+func (e redactedError) Unwrap() error { return e.err }
+
+func (f *Fetcher) client() (*http.Client, *proxySecrets, error) {
 	t := f.Transport
 	if t == nil {
 		t = http.DefaultTransport.(*http.Transport).Clone()
 	}
 	if ht, ok := t.(*http.Transport); ok && ht.TLSClientConfig != nil && ht.TLSClientConfig.InsecureSkipVerify {
-		return nil, errors.New("the import transport skips TLS verification")
+		return nil, nil, errors.New("the import transport skips TLS verification")
+	}
+	var proxies *proxySecrets
+	if ht, ok := t.(*http.Transport); ok && ht.Proxy != nil {
+		ht = ht.Clone()
+		proxies = &proxySecrets{}
+		ht.Proxy = proxies.wrap(ht.Proxy)
+		t = ht
 	}
 	return &http.Client{
 		Transport: t,
 		// Fetch follows each redirect itself, so that it decides the
 		// credential of every request.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}, nil
+	}, proxies, nil
 }
 
 // Fetch returns the bytes of an https reference within the document limits.
@@ -159,12 +236,22 @@ func (f *Fetcher) Fetch(ctx context.Context, ref string) ([]byte, error) {
 	limits := f.Limits.withDefaults()
 	u, err := CheckURL(ref)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInsecure, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrInsecure, importref.Redact(ref), err)
 	}
-	client, err := f.client()
+	client, proxies, err := f.client()
 	if err != nil {
 		return nil, err
 	}
+	if proxies != nil {
+		// client() cloned the transport for this fetch.
+		defer client.CloseIdleConnections()
+	}
+	raw, err := f.fetch(ctx, client, u, ref, limits)
+	return raw, proxies.redact(err)
+}
+
+// fetch is Fetch after the checks of ref and of the transport.
+func (f *Fetcher) fetch(ctx context.Context, client *http.Client, u *url.URL, ref string, limits Limits) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, limits.RequestTimeout)
 	defer cancel()
 	start := origin(u)
@@ -215,6 +302,9 @@ func (f *Fetcher) Fetch(ctx context.Context, ref string) ([]byte, error) {
 			next.Fragment, next.RawFragment = "", ""
 			if next.User != nil {
 				return nil, fmt.Errorf("%w: %s redirects to %s: %w", ErrInsecure, redact(u), redact(next), ErrURLCredential)
+			}
+			if importref.HasQuery(next) {
+				return nil, fmt.Errorf("%w: %s redirects to %s: %w", ErrInsecure, redact(u), redact(next), ErrURLQuery)
 			}
 			if next.Scheme != "https" || next.Hostname() == "" {
 				return nil, fmt.Errorf("%w: %s redirects to %s: only https redirects without user information are followed", ErrInsecure, redact(u), redact(next))

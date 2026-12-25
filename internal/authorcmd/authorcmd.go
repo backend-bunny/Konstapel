@@ -86,10 +86,15 @@ With --refresh, the command downloads every remote import again and locks
 the new bytes. The report shows the old and the new SHA-256 of each change.
 Examine the changes, then commit bundle.lock and oscal/imports/ together.
 
-The command sends no credentials. It supports only public https sources.
-A source that needs authorization fails, and the command refuses a URL with
-user information. To use a document from an authenticated source, download
+The command sends no credentials to a source. It supports only public https
+sources. A source that needs authorization fails, and the command refuses a
+URL with user information or a query. It does not remove a query. To use a
+document from an authenticated source or from a URL with a query, download
 it with your own tools, put it in oscal/ and import it with a relative path.
+
+The command uses the proxy of HTTPS_PROXY or https_proxy, except for the
+hosts in NO_PROXY or no_proxy. A user and password in the proxy URL go only
+to the proxy. The proxy does not change the rules for import URLs.
 
 On an error before the writes, the command writes nothing.
 
@@ -101,14 +106,37 @@ Flags:
 `
 
 // localImportAdvice is the route for a document from an authenticated
-// source: the author downloads it and imports the local file.
-const localImportAdvice = `To use a document from an authenticated source:
+// source or from a URL with a query: the author downloads it and imports
+// the local file.
+const localImportAdvice = `To use a document from an authenticated source or from a URL with a query:
   1. Download the document with your own tools.
   2. Put the file in the oscal/ directory of the project, not in oscal/imports/.
   3. Import the file with a relative path, for example "href": "catalog.json".
 Its relative imports must also be local files or public https URLs.
 The build records the SHA-256 of the local file, as of each imported document.
 `
+
+// existingLockAdvice follows a refused URL in an existing bundle.lock, for
+// example from an earlier build.
+const existingLockAdvice = `bundle.lock contains a refused URL. Change the import in the profile. Then remove
+the entry from bundle.lock and its copy from oscal/imports/, and run the command again.
+If the URL contained a credential, revoke or rotate the credential. Removal from the
+current files is not sufficient: the history of the repository keeps the credential.
+`
+
+// printURLAdvice prints the local-import route after an error that names
+// a refused import URL or a refused download. The advice never repeats the
+// URL.
+func printURLAdvice(env usercmd.Env, err error) {
+	switch {
+	case errors.Is(err, importlock.ErrURLCredential):
+		fmt.Fprint(env.Stderr, "An import URL contains user information. The command refuses credentials in URLs.\n"+localImportAdvice)
+	case errors.Is(err, importlock.ErrURLQuery):
+		fmt.Fprint(env.Stderr, "An import URL contains a query. The command refuses queries in import URLs and does not remove them, because a query can contain a credential and can change the document that the server returns.\n"+localImportAdvice)
+	case errors.Is(err, importlock.ErrAccessDenied):
+		fmt.Fprint(env.Stderr, "The source refused the download. The command sends no credentials to a source and does not support authenticated sources.\n"+localImportAdvice)
+	}
+}
 
 // lockTransport carries the downloads of "bundle lock". Nil is the
 // default of importlock.Fetcher: the system TLS roots and the proxy
@@ -283,12 +311,21 @@ func lockCmd(ctx context.Context, env usercmd.Env, args []string) int {
 	}
 	_, locked, err := importlock.Read(dir)
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\nThe lock was not updated.\n", err)
+		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\n", err)
+		printURLAdvice(env, err)
+		if errors.Is(err, importlock.ErrURLQuery) || errors.Is(err, importlock.ErrURLCredential) {
+			fmt.Fprint(env.Stderr, existingLockAdvice)
+		}
+		fmt.Fprint(env.Stderr, "The lock was not updated.\n")
 		return 1
 	}
-	// No credentials (owner decision 2026-12-24 for 0.7.0): the command sets
-	// no Fetcher.Credentials and reads no credential from the environment,
-	// a netrc file, a Docker configuration, BUNDLE_REGISTRY_* or a helper.
+	// No source credentials (owner decision 2026-12-24 for 0.7.0): the
+	// command sets no Fetcher.Credentials and reads no source credential
+	// from the environment, a netrc file, a Docker configuration,
+	// BUNDLE_REGISTRY_* or a helper. The default transport keeps the
+	// standard proxy environment (http.ProxyFromEnvironment), including
+	// proxy user information, which net/http sends only to the proxy
+	// (owner decision 2026-12-24); importlock redacts it from errors.
 	// An authenticated source uses the local-import route
 	// (localImportAdvice).
 	rep, err := importlock.Update(ctx, dir, profiles, importlock.Options{
@@ -297,12 +334,7 @@ func lockCmd(ctx context.Context, env usercmd.Env, args []string) int {
 	})
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "konstapel bundle lock: %v\n", err)
-		switch {
-		case errors.Is(err, importlock.ErrURLCredential):
-			fmt.Fprint(env.Stderr, "An import URL contains user information. The command refuses credentials in URLs.\n"+localImportAdvice)
-		case errors.Is(err, importlock.ErrAccessDenied):
-			fmt.Fprint(env.Stderr, "The source refused the download. The command sends no credentials and does not support authenticated sources.\n"+localImportAdvice)
-		}
+		printURLAdvice(env, err)
 		if rep.Written {
 			fmt.Fprint(env.Stderr, "bundle.lock was written, but an unused copy was not removed. Run the command again.\n")
 		} else {

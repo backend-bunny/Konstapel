@@ -78,7 +78,8 @@ type Import struct {
 var hexDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // CheckURL accepts an absolute https URL with a host, without user
-// information or a fragment, of at most MaxURLBytes (importref.CheckURL).
+// information, a query or a fragment, of at most MaxURLBytes
+// (importref.CheckURL).
 func CheckURL(ref string) (*url.URL, error) { return importref.CheckURL(ref) }
 
 // LocalPath is the path of the locked copy of an https URL
@@ -140,7 +141,7 @@ func (l *Lock) Validate() error {
 		at := fmt.Sprintf("imports[%d]", i)
 		u, err := CheckURL(e.URL)
 		if err != nil {
-			fail("%s.url: %v", at, err)
+			fail("%s.url: %w", at, err)
 		} else if want := LocalPath(u); e.Path != want {
 			fail("%s.path: %q must be %q", at, e.Path, want)
 		}
