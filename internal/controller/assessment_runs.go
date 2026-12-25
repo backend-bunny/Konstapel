@@ -800,15 +800,22 @@ func (r *AssessmentRunReconciler) reconcileRun(ctx context.Context, run *v1alpha
 	if ok, why := r.Runtime.ready(); !ok {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, v1alpha1.ReasonPublicationFailed, why)
 	}
+	// nsUID is the namespace a requested run assesses: resolved here
+	// before start, and frozen in status.scope only with the complete scope.
+	nsUID := runNamespaceUID(run)
 	if run.Spec.Scope == v1alpha1.RunScopeNamespace && run.Status.Phase != v1alpha1.RunPublishing {
-		if done, err := r.checkRequestScope(ctx, run); done || err != nil {
+		resolved, done, err := r.checkRequestScope(ctx, run)
+		if done || err != nil {
 			return ctrl.Result{}, err
+		}
+		if resolved != "" {
+			nsUID = resolved
 		}
 	}
 	now := r.now()
 	switch run.Status.Phase {
 	case "", v1alpha1.RunPending:
-		return r.start(ctx, run, b, now)
+		return r.start(ctx, run, b, nsUID, now)
 	case v1alpha1.RunCollecting:
 		return r.collect(ctx, run, b, now)
 	case v1alpha1.RunPublishing:
@@ -856,7 +863,11 @@ func awaitDelivery(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, a
 	return poll
 }
 
-func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, now time.Time) (ctrl.Result, error) {
+// start freezes the run's scope and starts collection. nsUID is the
+// namespace of a requested run (empty for a binding run). Nothing is
+// written to status.scope before the scope is complete: an early failure
+// records no scope, and the CRD rejects a partial one.
+func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, nsUID string, now time.Time) (ctrl.Result, error) {
 	// A profile of content that this controller no longer assesses (no
 	// spec.baseline, or content without named baselines) ends the run
 	// before anything is frozen or published (owner decision 11).
@@ -869,27 +880,27 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 	if x := r.Assess.External; x != nil {
 		// A registered reporting-only contract collects remotely
 		// (assessment_external.go); every other binding continues below.
-		p, profile, serr, err := x.plan(ctx, r.Assess, b, runNamespaceUID(run))
+		p, profile, serr, err := x.plan(ctx, r.Assess, b, nsUID)
 		switch {
 		case err != nil:
 			return ctrl.Result{}, err
 		case serr != nil:
 			return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, ReasonProviderUnavailable, serr.Error())
 		case p != nil:
-			return r.startExternal(ctx, run, b, p, profile, now)
+			return r.startExternal(ctx, run, b, p, profile, nsUID, now)
 		}
 	}
 	// An in-tree reporting-only contract takes the shared record path
 	// (assessment_intree.go). With no in-tree reporting implementation
 	// installed (production), nothing is read and every binding continues
 	// below.
-	switch p, profile, serr, err := r.Assess.planInTree(ctx, b, runNamespaceUID(run)); {
+	switch p, profile, serr, err := r.Assess.planInTree(ctx, b, nsUID); {
 	case err != nil:
 		return ctrl.Result{}, err
 	case serr != nil:
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, ReasonProviderUnavailable, serr.Error())
 	case p != nil:
-		return r.startInTree(ctx, run, b, p, profile, now)
+		return r.startInTree(ctx, run, b, p, profile, nsUID, now)
 	}
 	c, limits, _, profile, awaiting, err := r.Assess.snapshotContent(ctx, b, now)
 	if err != nil {
@@ -914,7 +925,7 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 	}
 	c.Reports = []assessment.Object{}
 	c.Observer = r.Instance
-	if nsUID := runNamespaceUID(run); run.Spec.Scope == v1alpha1.RunScopeNamespace {
+	if run.Spec.Scope == v1alpha1.RunScopeNamespace {
 		// Recheck membership at execution and freeze only this namespace.
 		if c, err = collector.Project(c, nsUID); errors.Is(err, collector.ErrNotInScope) {
 			return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonNamespaceNotInScope, "the binding does not select the request's namespace at execution; no broader assessment is substituted")
@@ -974,7 +985,6 @@ func (r *AssessmentRunReconciler) start(ctx context.Context, run *v1alpha1.Asses
 	run.Status.Binding = &v1alpha1.ResolvedBinding{Name: b.Name, UID: string(b.UID)}
 	run.Status.BindingConfiguration = bindingConfiguration(b)
 	run.Status.EnforcementRevisions = revisions
-	nsUID := runNamespaceUID(run)
 	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: c.Cluster, NamespaceUID: nsUID, NamespaceCount: int32(len(nsUIDs)), Revision: scope.Revision, SHA256: scope.Digest()}
 	run.Status.Window = &v1alpha1.CaptureWindow{Started: metav1.NewTime(now)}
 	msg := "collecting evidence"
@@ -1520,7 +1530,9 @@ func (r *AssessmentRunReconciler) retry(ctx context.Context, run *v1alpha1.Asses
 	return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, failed, "publication did not succeed within "+r.Runtime.PublishTimeout.String()+": "+cause.Error())
 }
 
-// runNamespaceUID is the namespace a namespace run assesses.
+// runNamespaceUID is the namespace a started namespace run assesses, from
+// its frozen scope. Before the scope is frozen it is empty; start receives
+// the namespace that checkRequestScope resolved.
 func runNamespaceUID(run *v1alpha1.AssessmentRun) string {
 	if run.Spec.Scope != v1alpha1.RunScopeNamespace || run.Status.Scope == nil {
 		return ""
@@ -1532,34 +1544,32 @@ func runNamespaceUID(run *v1alpha1.AssessmentRun) string {
 // it starts: the request must still exist with its original UID, and the
 // namespace must still be the instance resolved for it. A recreated request
 // or namespace is never adopted. A started run continues if its request is
-// deleted, so its retained publication record is unaffected.
-func (r *AssessmentRunReconciler) checkRequestScope(ctx context.Context, run *v1alpha1.AssessmentRun) (bool, error) {
+// deleted, so its retained publication record is unaffected. It returns
+// the resolved namespace UID of a run that has not started; it does not
+// write it to status, where only a complete frozen scope is valid.
+func (r *AssessmentRunReconciler) checkRequestScope(ctx context.Context, run *v1alpha1.AssessmentRun) (string, bool, error) {
 	started := run.Status.Phase != "" && run.Status.Phase != v1alpha1.RunPending
 	if started {
-		return false, nil
+		return "", false, nil
 	}
 	q := run.Spec.Request
 	req := &v1alpha1.AssessmentRequest{}
 	err := r.Client.Get(ctx, client.ObjectKey{Namespace: q.Namespace, Name: q.Name}, req)
 	if apierrors.IsNotFound(err) || (err == nil && string(req.UID) != q.UID) {
-		return true, r.fail(ctx, run, v1alpha1.ConditionScoped, "RequestNotFound", "the request was deleted or recreated before the run started")
+		return "", true, r.fail(ctx, run, v1alpha1.ConditionScoped, "RequestNotFound", "the request was deleted or recreated before the run started")
 	}
 	if err != nil {
-		return true, err
+		return "", true, err
 	}
 	ns := &corev1.Namespace{}
 	err = r.Client.Get(ctx, client.ObjectKey{Name: q.Namespace}, ns)
 	if apierrors.IsNotFound(err) || (err == nil && (req.Status.NamespaceUID == "" || string(ns.UID) != req.Status.NamespaceUID)) {
-		return true, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonNamespaceNotInScope, "the request's namespace was deleted or recreated")
+		return "", true, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonNamespaceNotInScope, "the request's namespace was deleted or recreated")
 	}
 	if err != nil {
-		return true, err
+		return "", true, err
 	}
-	if run.Status.Scope == nil {
-		run.Status.Scope = &v1alpha1.FrozenScope{}
-	}
-	run.Status.Scope.NamespaceUID = string(ns.UID)
-	return false, nil
+	return string(ns.UID), false, nil
 }
 
 // requestMessages are the only team-visible failure texts; operator detail

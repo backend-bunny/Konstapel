@@ -70,7 +70,10 @@ func newAssessEnv(t *testing.T, objs ...client.Object) *assessEnv {
 				obj.SetUID(types.UID("uid-" + obj.GetName()))
 			}
 			return c.Create(ctx, obj, opts...)
-		}}).Build()
+		},
+			// The API server rejects a status write that does not match the
+			// CRD schema; the fake client alone does not.
+			SubResourceUpdate: validatedStatusUpdate(t)}).Build()
 	e := &assessEnv{t: t, c: c, now: a0}
 	e.tr = &BindingReconciler{Client: c, Content: content, Cluster: "kube-system:test",
 		Engine: func(context.Context) (bool, error) { return true, nil },

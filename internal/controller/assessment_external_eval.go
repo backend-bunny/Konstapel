@@ -80,14 +80,17 @@ type externalStage struct {
 	Projected bool               `json:"projected"`
 }
 
-// externalScope is a registered run's frozen package scope.
-func (r *AssessmentRunReconciler) externalScope(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, started time.Time) publication.Scope {
-	return r.recordScope(run, b, p.Inventory, started)
+// externalScope is a registered run's frozen package scope. nsUID is the
+// namespace of a requested run (see recordScope).
+func (r *AssessmentRunReconciler) externalScope(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, nsUID string, started time.Time) publication.Scope {
+	return r.recordScope(run, b, p.Inventory, nsUID, started)
 }
 
 // recordScope is the frozen package scope of a reporting-only run whose
-// frozen inventory is inv, registered or in-tree (externalScope).
-func (r *AssessmentRunReconciler) recordScope(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, inv external.Inventory, started time.Time) publication.Scope {
+// frozen inventory is inv, registered or in-tree (externalScope). nsUID is
+// the namespace of a requested run: the resolved namespace at start, and
+// runNamespaceUID (the frozen scope) after it.
+func (r *AssessmentRunReconciler) recordScope(run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, inv external.Inventory, nsUID string, started time.Time) publication.Scope {
 	nsUIDs := make([]string, 0, len(inv.Scope.Namespaces))
 	for _, n := range inv.Scope.Namespaces {
 		nsUIDs = append(nsUIDs, n.UID)
@@ -97,7 +100,7 @@ func (r *AssessmentRunReconciler) recordScope(run *v1alpha1.AssessmentRun, b *v1
 		Revision: "frozen-" + started.UTC().Format(time.RFC3339)}
 	if q := run.Spec.Request; run.Spec.Scope == v1alpha1.RunScopeNamespace && q != nil {
 		s.Kind = publication.ScopeNamespace
-		s.Request = &publication.RequestRef{Namespace: q.Namespace, Name: q.Name, UID: q.UID, NamespaceUID: runNamespaceUID(run)}
+		s.Request = &publication.RequestRef{Namespace: q.Namespace, Name: q.Name, UID: q.UID, NamespaceUID: nsUID}
 	}
 	return s
 }
@@ -219,7 +222,7 @@ func (r *AssessmentRunReconciler) evaluateExternal(ctx context.Context, run *v1a
 		}
 	}
 	started := run.Status.Window.Started.Time
-	scope := r.externalScope(run, b, p, started)
+	scope := r.externalScope(run, b, p, runNamespaceUID(run), started)
 	if scope.Kind == publication.ScopeNamespace {
 		items, err := external.Disclosures(p.Inventory, payload)
 		if err == nil {
@@ -449,7 +452,7 @@ func (r *AssessmentRunReconciler) publishUncaptured(ctx context.Context, run *v1
 		reason = string(c.Stop.Reason)
 	}
 	started := run.Status.Window.Started.Time
-	scope := r.externalScope(run, b, p, started)
+	scope := r.externalScope(run, b, p, runNamespaceUID(run), started)
 	view, err := p.view(run, r.Assess.Cluster, started, c.Closed, 0, c.ScanLimitation)
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the frozen scope view is invalid: "+err.Error())

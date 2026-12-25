@@ -378,7 +378,7 @@ func (r *AssessmentReconciler) reportingInventory(ctx context.Context, br target
 
 // startExternal freezes a registered provider run: destination, frozen
 // registration and inventory are staged before anything is dispatched.
-func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, profile *v1alpha1.ComplianceProfile, now time.Time) (ctrl.Result, error) {
+func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *externalPlan, profile *v1alpha1.ComplianceProfile, nsUID string, now time.Time) (ctrl.Result, error) {
 	if run.Spec.Scope == v1alpha1.RunScopeNamespace && len(p.Inventory.Scope.Namespaces) == 0 {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonNamespaceNotInScope, "the binding does not select the request's namespace at execution; no broader assessment is substituted")
 	}
@@ -422,8 +422,7 @@ func (r *AssessmentRunReconciler) startExternal(ctx context.Context, run *v1alph
 	if err := r.freezeSelection(run, profile); err != nil {
 		return ctrl.Result{}, err
 	}
-	nsUID := runNamespaceUID(run)
-	scope := r.externalScope(run, b, p, now)
+	scope := r.externalScope(run, b, p, nsUID, now)
 	run.Status.Phase = v1alpha1.RunCollecting
 	run.Status.Binding = &v1alpha1.ResolvedBinding{Name: b.Name, UID: string(b.UID)}
 	run.Status.BindingConfiguration = bindingConfiguration(b)

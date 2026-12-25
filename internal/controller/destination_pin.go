@@ -79,7 +79,7 @@ func (r *AssessmentRunReconciler) pinDestination(ctx context.Context, run *v1alp
 		}
 		run.Labels[LabelRunDestination] = ref.UID
 		// Update returns the stored status; keep this reconcile's unsaved
-		// status (such as a team run's resolved namespace UID).
+		// status.
 		status := run.Status.DeepCopy()
 		if err := r.Client.Update(ctx, run); err != nil {
 			return nil, err

@@ -398,7 +398,8 @@ func TestSigningRecoveryEligibleRequestIsAccepted(t *testing.T) {
 	e = newRecoveryEnv(t)
 	e.patchRun(func(r *v1alpha1.AssessmentRun) {
 		r.Status.Phase = v1alpha1.RunCompleted
-		r.Status.SigningRecovery = &v1alpha1.SigningRecoveryStatus{Recovered: &v1alpha1.SigningRecoveryRecord{Name: "first", UID: "uid-first", At: metav1.NewTime(e.now)}}
+		r.Status.SigningRecovery = &v1alpha1.SigningRecoveryStatus{Recovered: &v1alpha1.SigningRecoveryRecord{Name: "first", UID: "uid-first",
+			RequestedBy: v1alpha1.Requester{Username: "alice"}, At: metav1.NewTime(e.now)}}
 	})
 	e.request("late", e.name, e.uid())
 	if el, err := e.rec.eligibility(ctx, e.esr("late")); err != nil || !el.recovered {
