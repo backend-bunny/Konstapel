@@ -139,7 +139,16 @@ func namedInput(root string, set ContentSet, rules []string) (*actions.InputCont
 			return nil, nil, fmt.Errorf("baseline %s maps no control to rule %s", n.Name, r)
 		}
 	}
-	schema := filepath.Join(n.SchemaRoot, "content/schemas", "oscal-"+C2POSCALVersion+".json")
+	// The OSCAL 1.1.3 schema of the controller's trusted root, compiled as
+	// the mapping validation compiles its pinned copy (CompileC2PSchema).
+	schemaRaw, err := os.ReadFile(filepath.Join(n.SchemaRoot, "content/schemas", "oscal-"+C2POSCALVersion+".json"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("baseline %s: trusted OSCAL schema: %w", n.Name, err)
+	}
+	schema, err := CompileC2PSchema(schemaRaw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("baseline %s: trusted OSCAL schema: %w", n.Name, err)
+	}
 	var defs []indexedDefinition
 	for i, rel := range set.Definitions {
 		if byDef[rel] == nil {
@@ -153,16 +162,15 @@ func namedInput(root string, set ContentSet, rules []string) (*actions.InputCont
 		if err != nil {
 			return nil, nil, err
 		}
-		// The C2P check first: the mapping validation of format v2
-		// content applies the same check, so a document that it refuses
-		// is refused here with the same JSON pointer. The schema check
-		// follows.
+		// The C2P checks in the order of the mapping validation of format
+		// v2 content, which applies the same functions: a document that it
+		// refuses is refused here with the same JSON pointer.
 		def, err := DecodeComponentDefinition(raw)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", rel, err)
 		}
-		if err := Schema(path, schema); err != nil {
-			return nil, nil, fmt.Errorf("schema %s: %w", rel, err)
+		if err := CheckComponentDefinitionSchema(raw, schema); err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", rel, err)
 		}
 		scoped, err := scopeNamed(*def, rel, n, byDef[rel])
 		if err != nil {
@@ -210,6 +218,9 @@ func namedInput(root string, set ContentSet, rules []string) (*actions.InputCont
 // requirements and statements of the given rules. It returns nil when no
 // rule of a software component remains.
 func scopeNamed(def oscal.ComponentDefinition, rel string, n *NamedBaseline, rules map[string]bool) (*oscal.ComponentDefinition, error) {
+	if err := CheckNamedFramework(&def, n.Name, func(source string) (bool, error) { return n.Applies(rel, source) }); err != nil {
+		return nil, fmt.Errorf("%s: %w", rel, err)
+	}
 	var comps []oscal.DefinedComponent
 	kept := false
 	for _, c := range *def.Components {
@@ -246,10 +257,7 @@ func scopeNamed(def oscal.ComponentDefinition, rel string, n *NamedBaseline, rul
 				if ci.Props != nil {
 					for _, p := range *ci.Props {
 						if p.Name == extensions.FrameworkProp {
-							if p.Value != n.Name {
-								return nil, fmt.Errorf("%s: a control implementation of baseline %s states the Framework_Short_Name %q: the C2P framework of a named baseline is its name", rel, n.Name, p.Value)
-							}
-							continue
+							continue // equal to n.Name (CheckNamedFramework)
 						}
 						props = append(props, p)
 					}

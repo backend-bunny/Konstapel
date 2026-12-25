@@ -126,9 +126,13 @@ func TestNamedContentSetConvertsOneBaseline(t *testing.T) {
 
 // The C2P framework of a named baseline is its name. An authored
 // Framework_Short_Name of another value names another framework and is
-// refused; the same value is accepted. The packaged bytes stay authored.
+// refused by the mapping validation (so no frozen copy exists) and by the
+// export (TestValidationAndExportAgreeOnC2PCompatibility); the same value is
+// accepted. The packaged bytes stay authored.
 func TestNamedBaselineFramework(t *testing.T) {
-	withFramework := func(value string) bundletest.V2Options {
+	// withFramework gives control implementation i (0: custom, 1: ccm) the
+	// Framework_Short_Name values[i].
+	withFramework := func(values ...string) bundletest.V2Options {
 		return bundletest.V2Options{Version: "0.1.1", Mutate: func(files map[string][]byte, _ *bundle.Descriptor) {
 			p := "content/oscal/component-definition.json"
 			var doc map[string]any
@@ -136,8 +140,8 @@ func TestNamedBaselineFramework(t *testing.T) {
 				t.Fatal(err)
 			}
 			comps := assessment.At(doc, "component-definition", "components").([]any)
-			for _, ci := range comps[0].(map[string]any)["control-implementations"].([]any) {
-				ci.(map[string]any)["props"] = []any{map[string]any{"name": "Framework_Short_Name", "ns": "https://konstapel.dev/ns", "value": value}}
+			for i, ci := range comps[0].(map[string]any)["control-implementations"].([]any) {
+				ci.(map[string]any)["props"] = []any{map[string]any{"name": "Framework_Short_Name", "ns": "https://konstapel.dev/ns", "value": values[i]}}
 			}
 			raw, err := json.MarshalIndent(doc, "", "  ")
 			if err != nil {
@@ -146,19 +150,24 @@ func TestNamedBaselineFramework(t *testing.T) {
 			files[p] = append(raw, '\n')
 		}}
 	}
-	f, dir := frozenNamed(t, withFramework("NIST_SP-800-53"))
-	if _, _, err := assessment.InputFromSet(dir, namedSet(t, f, bundletest.V2Custom), nil); err == nil ||
-		!strings.Contains(err.Error(), `states the Framework_Short_Name "NIST_SP-800-53"`) {
-		t.Fatalf("another framework: %v", err)
+	for _, values := range [][]string{{"NIST_SP-800-53", bundletest.V2CCM}, {bundletest.V2CCM, bundletest.V2CCM}} {
+		a, err := bundletest.V2(withFramework(values...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, payload, err := bundle.Unpack(a.Layer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := bundle.ValidateContent(d, payload); err == nil || !strings.Contains(err.Error(), `a control implementation of baseline custom states the Framework_Short_Name "`+values[0]+`"`) {
+			t.Fatalf("%v: %v", values, err)
+		}
 	}
-	f, dir = frozenNamed(t, withFramework(bundletest.V2CCM))
-	// Both control implementations state ccm: the one of the custom
-	// baseline names another framework.
-	if _, _, err := assessment.InputFromSet(dir, namedSet(t, f, bundletest.V2Custom), nil); err == nil || !strings.Contains(err.Error(), `"ccm"`) {
-		t.Fatalf("the other baseline's name: %v", err)
-	}
-	if _, _, err := assessment.InputFromSet(dir, namedSet(t, f, bundletest.V2CCM), nil); err != nil {
-		t.Fatalf("the baseline's own name: %v", err)
+	f, dir := frozenNamed(t, withFramework(bundletest.V2Custom, bundletest.V2CCM))
+	for _, name := range []string{bundletest.V2Custom, bundletest.V2CCM} {
+		if _, _, err := assessment.InputFromSet(dir, namedSet(t, f, name), nil); err != nil {
+			t.Fatalf("%s: the baseline's own name: %v", name, err)
+		}
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "content/oscal/component-definition.json"))
 	if err != nil || !strings.Contains(string(raw), `"value": "ccm"`) || strings.Contains(string(raw), "compliance-trestle") {
