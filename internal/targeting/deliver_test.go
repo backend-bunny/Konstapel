@@ -343,9 +343,9 @@ func TestDelayedFormerLeaderCannotWithdrawTheNewRevision(t *testing.T) {
 		t.Fatalf("stale attempt changed policies: %v", got)
 	}
 
-	// The newer snapshot lands while the attempt runs: its replacement
-	// exists by the time owned policies are listed, so the check before
-	// deletes refuses and v2 stays.
+	// The newer snapshot lands while the attempt runs: the check before the
+	// create of the absent v1 refuses, so v1 is not resurrected and v2
+	// stays.
 	calls := 0
 	racing := func(context.Context) error {
 		calls++
@@ -357,16 +357,71 @@ func TestDelayedFormerLeaderCannotWithdrawTheNewRevision(t *testing.T) {
 	if _, err := (&Delivery{Client: c, Ready: both, Current: racing}).Sync(ctx, "b1", []*unstructured.Unstructured{v1}, nil); !errors.Is(err, ErrStaleSnapshot) {
 		t.Fatalf("racing attempt: %v", err)
 	}
-	if got := policyNames(t, c); !slices.Contains(got, v2.GetName()) {
-		t.Fatalf("racing attempt withdrew the current revision: %v", got)
+	if got := policyNames(t, c); !slices.Equal(got, []string{v2.GetName()}) {
+		t.Fatalf("racing attempt changed policies: %v", got)
 	}
-	// The current leader converges again: v1 (recreated by the racing
-	// attempt) is retired, v2 remains.
+	// The current leader converges again: v2 remains.
 	if _, err := (&Delivery{Client: c, Ready: both}).Sync(ctx, "b1", []*unstructured.Unstructured{v2}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := policyNames(t, c); !slices.Equal(got, []string{v2.GetName()}) {
 		t.Fatalf("after convergence: %v", got)
+	}
+}
+
+// collectingClient runs collect before a Get, as the garbage collector
+// would act between the Sync's first snapshot check and its read of a
+// policy.
+type collectingClient struct {
+	client.Client
+	collect func(ctx context.Context, key client.ObjectKey)
+}
+
+func (c collectingClient) Get(ctx context.Context, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+	if c.collect != nil {
+		c.collect(ctx, key)
+	}
+	return c.Client.Get(ctx, key, o, opts...)
+}
+
+// A Sync in flight when its binding is deleted: the snapshot check at its
+// start passes, then the binding is deleted and the garbage collector
+// removes the owned policy before the Sync reads it. The Sync must not
+// create the policy again for the absent binding (a walkthrough saw a
+// policy of a removed binding come back after every policy was gone).
+func TestSyncDoesNotRecreateAPolicyOfADeletedBinding(t *testing.T) {
+	inner := fakeClient()
+	ctx := context.Background()
+	v1 := desiredFor(t, "b1", pol, "sha256:r1", v1alpha1.ModeAudit)
+	ready := readyNames(v1.GetName())
+	if _, err := (&Delivery{Client: inner, Ready: ready}).Sync(ctx, "b1", []*unstructured.Unstructured{v1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	deleted := false
+	current := func(context.Context) error {
+		if deleted {
+			return ErrStaleSnapshot
+		}
+		return nil
+	}
+	c := collectingClient{Client: inner, collect: func(ctx context.Context, key client.ObjectKey) {
+		if deleted {
+			return
+		}
+		deleted = true // the binding is deleted ...
+		live := &unstructured.Unstructured{}
+		live.SetGroupVersionKind(ValidatingPolicyGVK)
+		live.SetName(key.Name)
+		if err := inner.Delete(ctx, live); err != nil { // ... and its policy collected
+			t.Fatal(err)
+		}
+	}}
+	_, err := (&Delivery{Client: c, Ready: ready, Current: current}).Sync(ctx, "b1", []*unstructured.Unstructured{v1}, nil)
+	if !errors.Is(err, ErrStaleSnapshot) {
+		t.Fatalf("sync for a deleted binding: %v", err)
+	}
+	if got := policyNames(t, inner); len(got) != 0 {
+		t.Fatalf("policies of the deleted binding were created again: %v", got)
 	}
 }
 

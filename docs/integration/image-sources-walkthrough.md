@@ -491,8 +491,11 @@ revisions, its allowlist and its results.
 
 ## 8. Remove the checks
 
-To remove the checks fully, remove the binding. The controller then removes
-its engine policies.
+To remove the checks fully, remove the binding. Kubernetes garbage collection
+then removes its engine policies. A policy can exist for some time after the
+deletion. Thus the step waits until no policy of the binding remains. Refer to
+the deletion limit in
+[Ownership, readiness and transitions](targeting-api.md#ownership-readiness-and-transitions).
 
 <!-- image-sources-walkthrough: remove -->
 ```sh

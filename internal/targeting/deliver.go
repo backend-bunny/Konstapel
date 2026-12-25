@@ -172,10 +172,13 @@ type Delivery struct {
 	Ready  ReadyFunc
 	// Current, when set, confirms against the API server that the snapshot
 	// desired was resolved from is still current. Sync calls it before its
-	// first write and again after listing owned policies, immediately
-	// before any delete; an error aborts the Sync. Leader election is not
-	// fencing: a former leader resuming a delayed attempt must not create
-	// superseded revisions or withdraw what a newer snapshot desires.
+	// first write, again immediately before each create, and again after
+	// listing owned policies, immediately before any delete; an error
+	// aborts the Sync. Leader election is not fencing: a former leader
+	// resuming a delayed attempt must not create superseded revisions or
+	// withdraw what a newer snapshot desires. The check before each create
+	// also keeps a Sync that was in flight when its binding was deleted from
+	// recreating a policy the garbage collector already removed.
 	Current func(context.Context) error
 }
 
@@ -338,6 +341,13 @@ func (d *Delivery) apply(ctx context.Context, bindingUID types.UID, want *unstru
 	current.SetGroupVersionKind(ValidatingPolicyGVK)
 	err := d.Client.Get(ctx, client.ObjectKey{Name: want.GetName()}, current)
 	if apierrors.IsNotFound(err) {
+		// The policy can be absent because the binding was deleted after
+		// the Sync's first check and the garbage collector removed it.
+		// Confirm the snapshot again, so a deleted binding's policy is not
+		// created again with an owner reference to an absent binding.
+		if err := d.current(ctx); err != nil {
+			return nil, err
+		}
 		obj := want.DeepCopy()
 		if err := d.Client.Create(ctx, obj, FieldOwner); err != nil {
 			if apierrors.IsAlreadyExists(err) {

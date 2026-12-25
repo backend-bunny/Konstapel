@@ -610,16 +610,32 @@ format v2 content.
   desired and is not held.
 - **Stale snapshots.** With `Delivery.Current` set (the controller sets it), Sync
   reads the binding and profile again from the API server. It does this before
-  the first write and again before any delete. If either has a new UID or
-  generation, the Sync stops with `ErrStaleSnapshot`, and the binding resolves
-  again. Deletes carry the UID and `resourceVersion` of the listed policy as
-  preconditions. A delayed attempt from an old snapshot, such as a former
-  leader that resumes, cannot withdraw a newer revision. See
-  [Controller availability](availability.md#delayed-former-leaders).
+  the first write, before each create and again before any delete. If either
+  changed, the Sync stops with `ErrStaleSnapshot`, and the binding resolves
+  again. A change is a new UID or generation, a deletion timestamp on the
+  binding, or a binding that does not exist. Deletes carry the UID and
+  `resourceVersion` of the listed policy as preconditions. A delayed attempt
+  from an old snapshot, such as a former leader that resumes, cannot withdraw
+  a newer revision
+  ([Controller availability](availability.md#delayed-former-leaders)).
 
 `Delivery.Withdraw(binding UID)` deletes every policy that the binding owns,
 including superseded revisions, and nothing else. Owner references also let
 Kubernetes garbage-collect them when you delete the binding.
+
+**Deletion limit in 0.7.0.** The binding has no finalizer. Kubernetes garbage
+collection removes the policies after you delete the binding. Until then, a
+policy of the binding can exist and enforce. Konstapel does not make sure that
+enforcement stops immediately after the deletion. Konstapel also does not set a
+time limit for the garbage collection.
+
+The check before each create stops a reconcile that started before the
+deletion. But a reconcile can do this check just before the deletion and then
+create a policy. The garbage collector also removes that policy. To make sure
+that no policy remains, list the policies that have the
+`compliance.erenius.io/binding-uid` label of the binding. Issue
+[#802](https://github.com/backend-bunny/Konstapel/issues/802) records a
+coordinated deletion with a finalizer as later work.
 
 ### Rollback
 
