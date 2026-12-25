@@ -337,7 +337,7 @@ func TestUnmigratedBindingFailsOncePerInterval(t *testing.T) {
 	e.assess("audit-prod")
 
 	asDeliveredBefore070(t, e.c, false)
-	clearBaseline(t, e.c, "baseline")
+	clearBaseline(t, e.raw, "baseline")
 	e.deliver("audit-prod")
 
 	failed := map[string]bool{}
