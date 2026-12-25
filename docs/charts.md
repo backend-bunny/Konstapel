@@ -124,6 +124,9 @@ helm upgrade konstapel-crds oci://ghcr.io/backend-bunny/charts/konstapel-crds \
   at the same version, and only that pair is tested together. Upgrading
   from an earlier release, together with its rollback constraints, is covered in
   [v0.3.0 readiness](release-readiness.md#upgrading-from-020).
+  The CRDs of 0.7.0 make `spec.baseline` of a ComplianceProfile necessary.
+  This change is not additive. For the upgrade to 0.7.0, do the
+  [Upgrade procedure for 0.7.0](policy-bundles.md#upgrade-procedure-for-070).
 - **Uninstall keeps the CRDs.** `helm uninstall konstapel-crds` keeps every
   CRD and all of their objects, because of the keep policy. Deleting a CRD,
   which deletes every object of that kind, is a separate administrator action
