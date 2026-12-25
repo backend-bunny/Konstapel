@@ -130,7 +130,11 @@ type SupportingEntry struct {
 	CatalogDigest string              `json:"catalogDigest"`
 	Controls      []SupportingControl `json:"controls"`
 	Association   string              `json:"association"`
-	Content       string              `json:"content"`
+	// AssociationReason is the owner's coded CamelCase reason for an
+	// association that is not valid, if any. A pending association is
+	// unresolved applicability, never an invalid attachment.
+	AssociationReason string `json:"associationReason,omitempty"`
+	Content           string `json:"content"`
 	// ContentReason is the owner's coded CamelCase reason for the content
 	// state, if any.
 	ContentReason string `json:"contentReason,omitempty"`
@@ -306,6 +310,10 @@ func (e *SupportingEntry) validate(asOf time.Time) error {
 		return errors.New("the content state is unknown")
 	case e.ContentReason != "" && !reasonCode.MatchString(e.ContentReason):
 		return errors.New("the content reason is not a code")
+	case e.AssociationReason != "" && !reasonCode.MatchString(e.AssociationReason):
+		return errors.New("the association reason is not a code")
+	case e.AssociationReason != "" && e.Association == SupportingAssociationValid:
+		return errors.New("a valid association carries a reason")
 	case e.ValidFrom.IsZero() || e.ValidUntil.IsZero() || !e.ValidFrom.Before(e.ValidUntil):
 		return errors.New("the declared validity is not a non-empty window")
 	case e.ObservedAt.IsZero():
@@ -461,6 +469,16 @@ func joinSupporting(r *Report, ctx *SupportingEvidenceContext, p projection) {
 			r.Limitations = append(r.Limitations, *notice(CodeSupportingNotAttributed, "", e.Source,
 				"supporting document %s is not attributed to a control (%s)", e.Source, rec.Attribution))
 			continue
+		}
+		if e.Association != SupportingAssociationValid {
+			// Listed for context, but never supporting evidence of its
+			// controls: the omission is a limitation, not a complete entry.
+			why := ""
+			if e.AssociationReason != "" {
+				why = " (" + e.AssociationReason + ")"
+			}
+			r.Limitations = append(r.Limitations, *notice(CodeSupportingAssociationNotValid, "", e.Source,
+				"supporting document %s is not applied to its controls: its association is %s%s, so the package includes no copy of it", e.Source, e.Association, why))
 		}
 		for _, ctl := range e.Controls {
 			row := rows[ctl.ID]

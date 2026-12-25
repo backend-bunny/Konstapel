@@ -22,8 +22,16 @@ package controller
 //     checks the association against the baseline the run froze
 //     (attachments.Observation.ForRun, runBaseline): its catalog digest,
 //     controls and statements. Otherwise the association is frozen
-//     Pending and its document is never copied. Coverage attribution
-//     checks the catalog identity again when the report is built.
+//     Pending with a coded reason (NotInRunBaseline) and its document is
+//     never copied. A run that cannot read its baseline fails closed in
+//     the same way, with RunBaselineUnavailable: unresolved applicability,
+//     not an invalid attachment (owner decision 2026-12-25). The frozen
+//     decision is the run's: later polls, closure and re-export read it
+//     and never re-resolve it, so content that becomes readable later
+//     changes only new runs. Coverage attribution checks the catalog
+//     identity again when the report is built, and reports every attributed
+//     entry whose association is not valid as a limitation
+//     (SupportingAssociationNotValid) with its frozen reason.
 //   - While collecting, a platform (Binding-scope) run copies each frozen
 //     document whose association is Valid and whose content is Available
 //     from its own pinned destination, verified against the registered size
@@ -53,6 +61,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -343,6 +352,18 @@ func associationState(s v1alpha1.AssociationState) string {
 	return coverage.SupportingAssociationPending
 }
 
+// associationReason is the frozen reason as a context code. The status
+// field is not constrained to a code, so a reason that is not a CamelCase
+// code is left out rather than breaking the context.
+func associationReason(r string) string {
+	if supportingReasonCode.MatchString(r) {
+		return r
+	}
+	return ""
+}
+
+var supportingReasonCode = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,63}$`)
+
 func contentState(s v1alpha1.ContentState) string {
 	switch s {
 	case v1alpha1.ContentAvailable:
@@ -393,6 +414,12 @@ func (r *AssessmentRunReconciler) closeSupporting(ctx context.Context, run *v1al
 		e := coverage.SupportingEntry{Source: f.UID, Revision: f.SpecDigest, ObservedAt: closed, BindingUID: f.Association.Binding.UID,
 			CatalogDigest: f.Association.CatalogDigest, Association: associationState(f.Resolution.State), Content: contentState(f.Content),
 			ContentReason: f.Reason, ValidFrom: f.Spec.Validity.ValidFrom.UTC(), ValidUntil: f.Spec.Validity.ValidUntil.UTC(), Access: coverage.AccessNotIncluded}
+		if e.Association != coverage.SupportingAssociationValid {
+			// The frozen reason, explicitly: for example a run baseline
+			// that could not be read is unresolved applicability
+			// (RunBaselineUnavailable), not an invalid attachment.
+			e.AssociationReason = associationReason(f.Resolution.Reason)
+		}
 		for _, c := range f.Association.Controls {
 			e.Controls = append(e.Controls, coverage.SupportingControl{ID: c.ID, Statements: slices.Clone(c.Statements)})
 		}

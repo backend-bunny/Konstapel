@@ -402,7 +402,7 @@ attributed.
 | Named baseline | `BaselineNotDeclared`, `BaselineNotNamed`, `BaselineUnknown`, `BaselineUnverified`, `MappingsUnverified`, `PolicyNotInBaseline` (notice) |
 | Selection | `SelectionContentMismatch`, `PolicyNotInContent`, `SelectionUnavailable` |
 | Evidence | `EvidenceInconsistent`, `EvidenceScopeMismatch`, `EvidenceCheckAmbiguous`, `DuplicateObservation` (notice), `EvidenceOtherContent` (notice), `EvidenceNotSelected` (notice), `EvidenceUnmapped` (notice), `EvidenceUnattributed` (notice), `EvidenceOtherBaseline` (notice), `EvidenceBaselineUnknown` (notice) |
-| Supporting evidence | `SupportingEvidenceUnavailable`, `SupportingContextInvalid`, `SupportingNotAttributed` (notice), `SupportingWithheld` (notice) |
+| Supporting evidence | `SupportingEvidenceUnavailable`, `SupportingContextInvalid`, `SupportingNotAttributed` (notice), `SupportingWithheld` (notice), `SupportingAssociationNotValid` (notice) |
 | Report diagnostics | `ContentUnavailable`, `BaselineNotSelected` |
 
 ## Examples: the pinned Moderate inventory
@@ -877,6 +877,7 @@ run and already limited to the binding of the report:
 | `observedAt` | When the owner observed the states of the entry. Never after the `asOf` of the report. |
 | `bindingUID`, `catalogDigest`, `controls[]` | The association: exact binding UID, catalog digest, controls and optional statements. |
 | `association` | `pending`, `valid` or `mismatched`: the resolution of the owner. |
+| `associationReason` | An optional CamelCase reason for an association that is not `valid`, for example `RunBaselineUnavailable`. It is forbidden for a `valid` association. |
 | `content`, `contentReason` | `pending`, `available` or `unavailable`, with an optional CamelCase reason. |
 | `validFrom`, `validUntil` | The declared, half-open validity. This is a platform claim, not an evaluation time. |
 | `withdrawn`, `changed` | The entry was withdrawn during the capture. Or its association or content changed during the capture. |
@@ -921,6 +922,10 @@ not change. The technical evidence, its counts and the automation counts of the
 status summary do not change either. Whatever their states, documents never add
 a check, an expected observation or an outcome. `sources` lists an included copy
 with kind `supporting-document`, so package verification checks it.
+
+For an attributed entry with an association that is not `valid`, the report
+adds a `SupportingAssociationNotValid` notice with its `associationReason`. The
+report thus shows that the document is not supporting evidence of the control.
 
 In a namespace package, the projection removes `document` and `revision`.
 It sets `access` to `restricted`, and it drops entries for other bindings. A

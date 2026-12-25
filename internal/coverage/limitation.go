@@ -80,6 +80,7 @@ const (
 	CodeSupportingContextInvalid      = "SupportingContextInvalid"      // the context breaks the contract
 	CodeSupportingNotAttributed       = "SupportingNotAttributed"       // non-blocking: not attributed
 	CodeSupportingWithheld            = "SupportingWithheld"            // non-blocking: entries not attributed to the baseline are not in a namespace projection (v1 and v2)
+	CodeSupportingAssociationNotValid = "SupportingAssociationNotValid" // non-blocking: an attributed entry whose association is not valid is not applied, and no copy is included
 )
 
 // Limitation is a coded, bounded explanation of what could not be resolved

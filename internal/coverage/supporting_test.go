@@ -248,6 +248,10 @@ func TestSupportingContextInvalidFailsClosed(t *testing.T) {
 		"association":      func(c *SupportingEvidenceContext) { c.Entries[0].Association = "approved" },
 		"content":          func(c *SupportingEvidenceContext) { c.Entries[0].Content = "verified" },
 		"content reason":   func(c *SupportingEvidenceContext) { c.Entries[0].ContentReason = "bucket gone" },
+		"association reason": func(c *SupportingEvidenceContext) {
+			c.Entries[0].Association, c.Entries[0].AssociationReason = SupportingAssociationPending, "bucket gone"
+		},
+		"reason of a valid association": func(c *SupportingEvidenceContext) { c.Entries[0].AssociationReason = "RunBaselineUnavailable" },
 		"empty validity":   func(c *SupportingEvidenceContext) { c.Entries[0].ValidUntil = c.Entries[0].ValidFrom },
 		"no observedAt":    func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = time.Time{} },
 		"observed later":   func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = evClosed.Add(time.Second) },
@@ -336,6 +340,68 @@ func TestSupportingAttribution(t *testing.T) {
 	r := Unavailable(in, CodeContentUnavailable, "", "no content")
 	if len(r.SupportingEvidence.Entries) != 2 || r.SupportingEvidence.Entries[0].Attribution != SupportingUnresolved {
 		t.Fatalf("%+v", r.SupportingEvidence)
+	}
+}
+
+// Owner decision 2026-12-25: an attributed entry whose association is not
+// valid is listed for context, with its coded reason, and the omission is
+// a non-blocking limitation, never complete supporting evidence. Pending
+// applicability (RunBaselineUnavailable) is not reported as mismatched.
+// A valid entry has no such limitation. The technical evidence does not
+// change.
+func TestSupportingAssociationNotValidIsALimitation(t *testing.T) {
+	base := supportingInput(t)
+	base.Supporting = supportingFixture(t, "current")
+	control := Build(base)
+	if hasCode(control.Limitations, CodeSupportingAssociationNotValid) {
+		t.Fatalf("valid entry: %+v", control.Limitations)
+	}
+	for _, tc := range []struct{ association, reason string }{
+		{SupportingAssociationPending, "RunBaselineUnavailable"},
+		{SupportingAssociationPending, ""},
+		{SupportingAssociationMismatched, "CatalogMismatch"},
+	} {
+		for _, kind := range []string{ProjectionPlatform, ProjectionNamespace} {
+			t.Run(tc.association+"/"+tc.reason+"/"+kind, func(t *testing.T) {
+				ctx := clone(*supportingFixture(t, "current"))
+				ctx.Entries = ctx.Entries[:1]
+				ctx.Entries[0].Association, ctx.Entries[0].AssociationReason = tc.association, tc.reason
+				in := supportingInput(t)
+				if kind == ProjectionNamespace {
+					in = namespaceInput(t)
+				}
+				in.Supporting = &ctx
+				r := Build(in)
+				if len(r.SupportingEvidence.Entries) != 1 {
+					t.Fatalf("%+v", r.SupportingEvidence)
+				}
+				en := r.SupportingEvidence.Entries[0]
+				if en.Attribution != SupportingAttributed || en.Association != tc.association || en.AssociationReason != tc.reason {
+					t.Fatalf("entry %+v", en)
+				}
+				var got *Limitation
+				for i := range r.Limitations {
+					if r.Limitations[i].Code == CodeSupportingAssociationNotValid {
+						got = &r.Limitations[i]
+					}
+				}
+				if got == nil || got.Blocking || got.Subject != en.Source || !strings.Contains(got.Message, tc.association) ||
+					(tc.reason != "" && !strings.Contains(got.Message, tc.reason)) {
+					t.Fatalf("limitation %+v in %+v", got, r.Limitations)
+				}
+				f := must(Render(r))
+				want := "association " + tc.association
+				if tc.reason != "" {
+					want += " (" + tc.reason + ")"
+				}
+				if !bytes.Contains(f.Text, []byte(want)) {
+					t.Fatalf("text does not show %q:\n%s", want, f.Text)
+				}
+				if kind == ProjectionPlatform && technical(t, r) != technical(t, control) {
+					t.Fatal("the technical evidence changed")
+				}
+			})
+		}
 	}
 }
 

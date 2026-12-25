@@ -293,11 +293,25 @@ metadata.
 
 The namespace scope is not a part of the identity of an association. A change
 to the namespace selector or to the mode of the binding does not change the
-state of an association. Each run uses the current namespace selector of the
-binding and the current labels of the namespaces. Konstapel rejects a request
-for a namespace that the binding does not select (`NamespaceNotInScope`). If
-the binding does not select the namespace when the run starts, the run fails
-with the same reason, and it freezes no record.
+state of an association. A `Valid` association agrees with the identity of the
+binding and with the baseline that the binding resolves. It does not give
+access to a namespace. It does not make a namespace eligible for a run.
+
+Konstapel checks the namespace scope separately, with the current namespace
+selector of the binding and the current labels of the namespaces:
+
+- When Konstapel handles a request, it rejects a request for a namespace that
+  the binding does not select (`NamespaceNotInScope`).
+- When a run starts, it fails with the same reason if the binding does not
+  select the namespace of the run. The selector or the namespace labels can
+  change after Konstapel accepts the request.
+
+In the two cases, Konstapel freezes no record and reads no supporting
+document. These scope checks do not replace the authorization checks of
+document downloads ([Uploading and downloading](#uploading-and-downloading)).
+`TestSupportingEvidenceFollowsTheCurrentNamespaceScope` (a namespace label
+change) and `TestBindingSelectorChangeBeforeRunStartFreezesNoSupportingDocument`
+(a selector change) check these points.
 
 ## Storage and the commit boundary
 
@@ -902,6 +916,26 @@ no document. The first check alone does not make the association `Valid` for
 the run. Coverage attribution examines the catalog identity again when it
 makes the report.
 
+The run records the reason of each association that it freezes as `Pending`
+for these checks:
+
+| Reason | When |
+| --- | --- |
+| `AssociationPending` | The status does not record the catalog digest of the association. |
+| `NotInRunBaseline` | The catalog digest, a control or a statement of the association is not in the baseline of the run. |
+| `RunBaselineUnavailable` | The run cannot read the baseline that it freezes. |
+
+`RunBaselineUnavailable` means that the applicability of the association is
+not known. It does not mean that the attachment is not valid. The run fails
+closed, and it copies no document.
+
+The run keeps this decision. Its later
+polls, its closure and a re-export read the frozen decision. They do not
+examine the association again, also when the baseline becomes readable. A
+new run includes the document when it can read its baseline.
+`TestRunKeepsItsFrozenDecisionWhenItsBaselineBecomesReadable` checks this
+sequence.
+
 While the run collects, a platform run (scope `Binding`) copies each frozen
 document whose association is `Valid` and whose content is `Available`. It
 reads the document from the record's own pinned destination and checks the
@@ -1051,6 +1085,11 @@ Read them as follows:
   a consistency check, not a protection against changes to the status. The
   report also shows an association that does not apply to the baseline of
   the run as `pending`.
+- `associationReason` is the coded reason of an association that is not
+  `valid`, for example `RunBaselineUnavailable`. Each attributed entry with
+  such an association also gets a `SupportingAssociationNotValid` notice in
+  `limitations`. The report shows the omission as a limitation. It never
+  shows the entry as complete supporting evidence.
 - `withdrawn: true` means the record was withdrawn during the capture.
   `changed: true` means its association or content state changed during
   the capture. Neither is current, unconditional evidence.
@@ -1198,3 +1237,48 @@ The live test also checks:
 - controller association states for shared, foreign-statement, wrong-catalog,
   reporting-only-edit and recreated-binding cases.
 - withdrawal.
+
+### Revoked registrar access
+
+Konstapel checks the authorization of the registrant one time, when the API
+server creates the record. It does not check this authorization again later.
+
+If you remove the registrar role from a subject, the subject cannot register
+new records. The subject also cannot withdraw records. These items do not
+change:
+
+- the records that the subject registered. They stay live until an
+  administrator withdraws them.
+- `spec.registeredBy` and `metadata.creationTimestamp` of these records. They
+  stay as the audit record of the registration.
+- historical assessment packages and their document copies.
+
+A registration does not give access to the document. The download service
+does a SubjectAccessReview against current RBAC for each download of a
+document or of a protected package. A former registrar without the
+downloader role gets `403`, also for a document that they registered. Each
+run continues to check the namespace scope and the association of each
+record before it freezes the record ([Associations](#associations)).
+
+To withdraw a record is a separate administrative action. To withdraw the
+records of a registrar who lost access, do these steps:
+
+1. List the records that the registrar registered:
+
+   ```sh
+   kubectl get evidenceattachments -o jsonpath='{range .items[?(@.spec.registeredBy.username=="<username>")]}{.metadata.name}{"\n"}{end}'
+   ```
+
+2. Examine each record with `konstapel evidence status` ([Workflow](#workflow)).
+3. As a subject with `delete` on `evidenceattachments`, for example the `konstapel-evidence-attachment-registrar` role, withdraw each record that you do not keep:
+
+   ```sh
+   kubectl delete evidenceattachment <name> --wait=false
+   ```
+
+4. If necessary, register and upload a replacement record.
+
+A withdrawal does not change the registrant or the registration time. The
+retained document stays downloadable until `expiresAt` for subjects with the
+downloader role ([Withdrawal and cleanup](#withdrawal-and-cleanup)).
+`TestAttachmentRegistrationGrantsNoContinuingAccess` checks these points.

@@ -318,7 +318,11 @@ func (w *textWriter) supporting(se SupportingEvidence) {
 		if e.ContentReason != "" {
 			reason = " (" + txt(e.ContentReason) + ")"
 		}
-		w.line(3, "Content: %s%s; association %s; access %s%s", txt(e.Content), reason, txt(e.Association), txt(e.Access), withdrawn(e.Withdrawn))
+		areason := ""
+		if e.AssociationReason != "" {
+			areason = " (" + txt(e.AssociationReason) + ")"
+		}
+		w.line(3, "Content: %s%s; association %s%s; access %s%s", txt(e.Content), reason, txt(e.Association), areason, txt(e.Access), withdrawn(e.Withdrawn))
 		if e.Changed {
 			w.line(3, "Changed during capture: yes")
 		}

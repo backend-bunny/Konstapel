@@ -160,6 +160,19 @@ The status at `main` `20a747a1`:
   package included a copy, and the coverage attribution was `otherCatalog`
   or `notInBaseline`. Existing signed packages and historical reports do not
   change ([What a run freezes](supporting-evidence.md#what-a-run-freezes)).
+- The owner answered three questions about supporting documents on
+  2026-12-25. A run that cannot read its baseline freezes a `Valid`
+  association as `Pending` with the reason `RunBaselineUnavailable`. It
+  copies no document, and it keeps this decision when the baseline becomes
+  readable. The supporting context and the coverage report have the new
+  field `associationReason`. An attributed entry with an association that
+  is not `valid` gets a `SupportingAssociationNotValid` notice. Readers of an
+  earlier version refuse a context or a report that has the new field. Existing
+  signed packages and historical reports do not change
+  ([What a run freezes](supporting-evidence.md#what-a-run-freezes)). The
+  scope checks and the registrar authority do not change. The documentation
+  now describes them ([Associations](supporting-evidence.md#associations),
+  [Revoked registrar access](supporting-evidence.md#revoked-registrar-access)).
 
 ### Acceptance of the candidate (task 7.2)
 
