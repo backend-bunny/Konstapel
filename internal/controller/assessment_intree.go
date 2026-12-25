@@ -291,7 +291,7 @@ func (r *AssessmentRunReconciler) inTreeProvider(p *inTreePlan) (impl provider.R
 
 // startInTree freezes an in-tree run: destination, plan and content are
 // staged before anything is read.
-func (r *AssessmentRunReconciler) startInTree(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *inTreePlan, profile *v1alpha1.ComplianceProfile, now time.Time) (ctrl.Result, error) {
+func (r *AssessmentRunReconciler) startInTree(ctx context.Context, run *v1alpha1.AssessmentRun, b *v1alpha1.ComplianceBinding, p *inTreePlan, profile *v1alpha1.ComplianceProfile, nsUID string, now time.Time) (ctrl.Result, error) {
 	if run.Spec.Scope == v1alpha1.RunScopeNamespace && len(p.Inventory.Scope.Namespaces) == 0 {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonNamespaceNotInScope, "the binding does not select the request's namespace at execution; no broader assessment is substituted")
 	}
@@ -332,7 +332,7 @@ func (r *AssessmentRunReconciler) startInTree(ctx context.Context, run *v1alpha1
 	if err := r.freezeSelection(run, profile); err != nil {
 		return ctrl.Result{}, err
 	}
-	scope := r.recordScope(run, b, p.Inventory, now)
+	scope := r.recordScope(run, b, p.Inventory, nsUID, now)
 	run.Status.Phase = v1alpha1.RunCollecting
 	run.Status.Binding = &v1alpha1.ResolvedBinding{Name: b.Name, UID: string(b.UID)}
 	run.Status.BindingConfiguration = bindingConfiguration(b)
@@ -346,7 +346,7 @@ func (r *AssessmentRunReconciler) startInTree(ctx context.Context, run *v1alpha1
 			r.Assess.continuity.started(string(run.UID), string(b.UID), run.Status.Applicability, now)
 		}
 	}
-	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: runNamespaceUID(run), NamespaceCount: int32(len(scope.NamespaceUIDs)),
+	run.Status.Scope = &v1alpha1.FrozenScope{ClusterID: r.Assess.Cluster, NamespaceUID: nsUID, NamespaceCount: int32(len(scope.NamespaceUIDs)),
 		Revision: scope.Revision, SHA256: scope.Digest()}
 	run.Status.Window = &v1alpha1.CaptureWindow{Started: metav1.NewTime(now)}
 	msg := fmt.Sprintf("collecting %d expected observations from in-tree provider %s", p.Inventory.Expectations(), p.Provider.Contract)
@@ -554,7 +554,7 @@ func (r *AssessmentRunReconciler) evaluateInTree(ctx context.Context, run *v1alp
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, v1alpha1.ReasonCaptureLost, "the staged capture no longer reads back: "+err.Error())
 	}
 	started := run.Status.Window.Started.Time
-	scope := r.recordScope(run, b, p.Inventory, started)
+	scope := r.recordScope(run, b, p.Inventory, runNamespaceUID(run), started)
 	payload, capture := doc.Payload, envelope
 	if scope.Kind == publication.ScopeNamespace {
 		// The namespace package's payload is the provider's extract for
@@ -621,7 +621,7 @@ func (r *AssessmentRunReconciler) publishInTreeUncaptured(ctx context.Context, r
 		reason = string(c.Stop.Reason)
 	}
 	started := run.Status.Window.Started.Time
-	scope := r.recordScope(run, b, p.Inventory, started)
+	scope := r.recordScope(run, b, p.Inventory, runNamespaceUID(run), started)
 	view, err := scopeView(run, r.Assess.Cluster, p.frozenScope(), started, c.Closed, 0, nil)
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionPublished, "ExportFailed", "the frozen scope view is invalid: "+err.Error())

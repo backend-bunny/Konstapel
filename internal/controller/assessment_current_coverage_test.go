@@ -289,9 +289,7 @@ func TestCurrentCoverageSelectsNewestCommittedBindingRun(t *testing.T) {
 		c := metav1.NewTime(closed)
 		r.Status = v1alpha1.AssessmentRunStatus{Phase: phase, Window: &v1alpha1.CaptureWindow{Started: c, Closed: &c}, Summary: s,
 			Publication: &v1alpha1.PublicationStatus{Phase: pub, Availability: "Available"}}
-		if err := e.c.Status().Update(ctx, r); err != nil {
-			t.Fatal(err)
-		}
+		e.seedStatus(r)
 	}
 	check := func(state v1alpha1.CurrentCoverageState, run, sha string) {
 		t.Helper()

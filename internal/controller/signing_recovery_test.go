@@ -82,9 +82,7 @@ func (e *recoveryEnv) patchRun(f func(*v1alpha1.AssessmentRun)) {
 	e.t.Helper()
 	r := e.run_()
 	f(r)
-	if err := e.c.Status().Update(context.Background(), r); err != nil {
-		e.t.Fatal(err)
-	}
+	e.seedStatus(r)
 }
 
 // storageWrites counts every write-capable publisher call and commit.
@@ -398,7 +396,8 @@ func TestSigningRecoveryEligibleRequestIsAccepted(t *testing.T) {
 	e = newRecoveryEnv(t)
 	e.patchRun(func(r *v1alpha1.AssessmentRun) {
 		r.Status.Phase = v1alpha1.RunCompleted
-		r.Status.SigningRecovery = &v1alpha1.SigningRecoveryStatus{Recovered: &v1alpha1.SigningRecoveryRecord{Name: "first", UID: "uid-first", At: metav1.NewTime(e.now)}}
+		r.Status.SigningRecovery = &v1alpha1.SigningRecoveryStatus{Recovered: &v1alpha1.SigningRecoveryRecord{Name: "first", UID: "uid-first",
+			RequestedBy: v1alpha1.Requester{Username: "alice"}, At: metav1.NewTime(e.now)}}
 	})
 	e.request("late", e.name, e.uid())
 	if el, err := e.rec.eligibility(ctx, e.esr("late")); err != nil || !el.recovered {

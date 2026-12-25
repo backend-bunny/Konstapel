@@ -359,7 +359,7 @@ func (r *AssessmentRunReconciler) evaluateCombined(ctx context.Context, run *v1a
 	dir := r.staging(run)
 	expires := combinedExpires(cc)
 	started := run.Status.Window.Started.Time
-	scope := r.externalScope(run, b, p, started)
+	scope := r.externalScope(run, b, p, runNamespaceUID(run), started)
 	namespace := scope.Kind == publication.ScopeNamespace
 	content := []external.ContentRef{{Bundle: p.Bundle.Name, ManifestDigest: p.Bundle.Digest}}
 	rec := external.CombinedRecord{Version: external.RecordVersionCombined, Registration: p.Frozen.Identity(), Inventory: p.Inventory, EvaluatedAt: cc.Closed,

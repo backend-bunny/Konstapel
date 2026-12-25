@@ -648,9 +648,7 @@ func TestSigningRecoveryCoverageOrderedByClosure(t *testing.T) {
 	published := metav1.NewTime(closed.Add(time.Minute))
 	newer.Status = v1alpha1.AssessmentRunStatus{Phase: v1alpha1.RunCompleted, Window: &v1alpha1.CaptureWindow{Started: e.failed.Window.Started, Closed: &closed},
 		Publication: &v1alpha1.PublicationStatus{Phase: v1alpha1.PublicationPhase(publication.PhaseCommitted), PublicationID: "pub-newer", PublishedAt: &published}}
-	if err := e.c.Status().Update(ctx, newer); err != nil {
-		t.Fatal(err)
-	}
+	e.seedStatus(newer)
 	_, fp := e.installKey("pw-b")
 	e.requestKey("holder", e.name, e.uid(), fp)
 	e.now = published.Add(time.Hour)
