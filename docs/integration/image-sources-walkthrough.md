@@ -362,8 +362,8 @@ revisions shared with the first run: 0
 ```
 
 The policy records the allowlist in the order of the profile. Konstapel
-does not sort the entries, and it does not remove duplicates. Thus a
-different order is a different configuration, and it gives new revisions.
+does not sort the entries. The schema rejects exact duplicate entries. Thus
+a different order is a different configuration, and it gives new revisions.
 The new run uses only the new revisions. The earlier runs keep
 their revisions and their allowlist. Exception acceptances of an earlier
 revision do not apply to a new revision.

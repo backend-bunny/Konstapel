@@ -12,9 +12,9 @@ package controller
 // TestLiveBundlesHostIsolationMatrix. One profile selects both checks and
 // the bundle's one named baseline (format v2); the registry check gets the
 // allowedRegistries parameter under the generic parameter contract
-// konstapel.policy.parameters/v1, written unsorted and with a duplicate.
-// Delivery records and renders exactly these effective parameters, in order
-// and with the duplicate: nothing is sorted, removed or rewritten. The
+// konstapel.policy.parameters/v1, written unsorted. Delivery records and
+// renders exactly these effective parameters, in order: nothing is sorted,
+// removed or rewritten. The schema refuses exact duplicates. The
 // profile is bound in Deny to img-deny and in Audit, with assessments, to
 // img-audit.
 //
@@ -108,17 +108,17 @@ const (
 	imgDefinition = "../../bundles/" + imgBundle + "/definition.json"
 	imgRegistry   = "restrict-image-registries"
 	imgDigest     = "require-image-digest"
-	// imgParameters is the allowlist as the profile writes it: unsorted and
-	// with a duplicate. Docker Hub is not allowed.
-	imgParameters = `{"allowedRegistries":["trusted.example","registry.example.com:5000","trusted.example"]}`
+	// imgParameters is the allowlist as the profile writes it: unsorted.
+	// Docker Hub is not allowed.
+	imgParameters = `{"allowedRegistries":["trusted.example","registry.example.com:5000"]}`
 	// imgEffective is the effective parameters that delivery records
 	// (compliance.erenius.io/parameters) and freezes: the canonical JSON of
 	// imgParameters under the schema, which has no default. The contract
-	// keeps the order and the duplicate.
+	// keeps the order.
 	imgEffective = imgParameters
 	// imgLiteral is the CEL literal of imgEffective that delivery renders
 	// as variables.params (parameters.Literal).
-	imgLiteral = `{"allowedRegistries": dyn(["trusted.example", "registry.example.com:5000", "trusted.example"])}`
+	imgLiteral = `{"allowedRegistries": dyn(["trusted.example", "registry.example.com:5000"])}`
 	// imgAllowedExpression is the source expression of the allowedRegistries
 	// variable, which delivery keeps unchanged: the docker.io alias is CEL.
 	imgAllowedExpression = `variables.params.?allowedRegistries.orValue([]).map(registry, registry == 'docker.io' ? 'index.docker.io' : registry)`
@@ -511,7 +511,7 @@ func TestLiveBundlesImageSourcesMatrix(t *testing.T) {
 	l.record("delivered", map[string]any{"deny": deny, "audit": audit})
 
 	// Generic parameters: each delivered registry policy records the
-	// effective allowlist, in the profile's order and with its duplicate,
+	// effective allowlist, in the profile's order,
 	// and renders it as the CEL literal of variables.params; the digest
 	// policies have no parameter. Both checks of a binding have their own
 	// revision. The registry check's configuration digest is the effective

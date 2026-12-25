@@ -23,8 +23,13 @@ import (
 // parameter schema accepts or refuses each entry, and the policy's own CEL
 // compares the alias docker.io with the registry index.docker.io that the
 // image reference parser reports. These tables keep the alias, case and port
-// behavior of the removed canonicalization; one difference is documented:
-// the schema bounds an entry at 259 characters, not a host at 253.
+// behavior of the removed canonicalization. Owner decision 9 (2026-12-24):
+// the schema also refuses exact duplicates (uniqueItems) and invalid DNS
+// lengths. The pattern bounds each label at 63 characters; maxLength bounds
+// an entry at 253 characters. Contract v1 has one maxLength and one RE2
+// pattern per string and no anyOf, and a pattern that also counts the host
+// name apart from a port exceeds the RE2 instruction limit, so a port counts
+// toward the 253 characters (TestEntryLengthBoundsTheHostName).
 
 // acceptedAuthorities are entries the schema accepts, with the registry
 // that the allowlist variable compares them as.
@@ -45,7 +50,17 @@ var acceptedAuthorities = map[string]string{
 	"xn--bcher-kva.example":              "xn--bcher-kva.example",
 	"a-b.c-d.example":                    "a-b.c-d.example",
 	strings.Repeat("a", 63) + ".example": strings.Repeat("a", 63) + ".example",
+	host253:                              host253,
+	"localhost:65535":                    "localhost:65535",
+	"10.0.0.1:65535":                     "10.0.0.1:65535",
 }
+
+// host253 is a DNS host name of exactly 253 characters, the DNS limit, with
+// labels of 63 characters; host254 has one character more.
+var (
+	host253 = strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
+	host254 = host253 + "d"
+)
 
 // rejectedAuthorities are entries the schema refuses: each is not an exact
 // registry authority in lowercase, or tries to inject CEL.
@@ -91,6 +106,10 @@ var rejectedAuthorities = []string{
 	"${registry}",                         // template
 	"{{ .Values.registry }}",              // template
 	strings.Repeat("a", 64) + ".example",  // label longer than 63
+	"example." + strings.Repeat("a", 64),  // last label longer than 63
+	strings.Repeat("a", 64) + ":5000",     // label longer than 63, with a port
+	host254,                               // host name longer than 253
+	host254 + ":5000",                     // host name longer than 253, with a port
 	strings.Repeat("a.", 127) + "example", // longer than the bound
 	strings.Repeat("a", 300),              // longer than the bound
 }
@@ -135,6 +154,72 @@ func TestSchemaAcceptsExactlyRegistryAuthorities(t *testing.T) {
 	}
 	if _, err := effectiveAllowlist(t, []string{}); err == nil {
 		t.Error("an empty allowlist accepted")
+	}
+}
+
+// Owner decision 9 (2026-12-24): the schema refuses exact duplicates. It
+// does not fold the alias docker.io and index.docker.io, sort or normalize
+// the entries: the list keeps its order and the policy's CEL compares the
+// alias.
+func TestSchemaRefusesExactDuplicates(t *testing.T) {
+	for _, entries := range [][]string{
+		{"ghcr.io", "ghcr.io"},
+		{"ghcr.io", "quay.io", "ghcr.io"},
+		{"docker.io", "docker.io"},
+		{"localhost:5000", "localhost:5000"},
+	} {
+		if got, err := effectiveAllowlist(t, entries); err == nil {
+			t.Errorf("%v accepted as %s", entries, got)
+		} else if !strings.Contains(err.Error(), "uniqueItems") {
+			t.Errorf("%v: %v, want the uniqueItems refusal", entries, err)
+		}
+	}
+	for _, entries := range [][]string{
+		{"docker.io", "index.docker.io"},
+		{"index.docker.io", "docker.io"},
+		{"localhost", "localhost:5000"},
+		{"registry.example.com:5000", "registry.example.com:5001", "registry.example.com"},
+	} {
+		raw, _ := json.Marshal(map[string]any{"allowedRegistries": entries})
+		if got, err := effectiveAllowlist(t, entries); err != nil || string(got) != string(raw) {
+			t.Errorf("%v: effective %s (%v), want %s", entries, got, err, raw)
+		}
+	}
+}
+
+// The DNS limits apply to the host name and its labels. A label has 1 to 63
+// characters, and the schema bounds an entry at 253 characters, the DNS
+// limit of a host name. Contract v1 cannot bound the host name apart from a
+// port (one maxLength, one RE2 pattern of at most 1024 instructions, no
+// anyOf), so a port counts toward the 253 characters: a host name of 253
+// characters is accepted without a port only. This is the documented limit
+// of owner decision 9 (docs/integration/targeting-api.md, "Registry
+// authorities"); a later contract with a separate host bound changes it.
+func TestEntryLengthBoundsTheHostName(t *testing.T) {
+	label63 := strings.Repeat("a", 63)
+	for _, in := range []string{label63 + ".example", "example." + label63, label63 + ":5000", host253} {
+		if _, err := effectiveAllowlist(t, []string{in}); err != nil {
+			t.Errorf("%d characters: %q refused: %v", len(in), in, err)
+		}
+	}
+	for _, in := range []string{label63 + "a.example", host254} {
+		if _, err := effectiveAllowlist(t, []string{in}); err == nil {
+			t.Errorf("%d characters: %q accepted", len(in), in)
+		}
+	}
+	// With a port, the entry has at most 253 characters.
+	for port, ok := range map[string]bool{":1": false, ":65535": false} {
+		if _, err := effectiveAllowlist(t, []string{host253 + port}); (err == nil) != ok {
+			t.Errorf("%q: %v", host253+port, err)
+		}
+	}
+	for in, ok := range map[string]bool{
+		host253[:248] + ":5000": true, host253[:249] + ":5000": false,
+		host253[:251] + ":1": true, host253[:252] + ":1": false,
+	} {
+		if _, err := effectiveAllowlist(t, []string{in}); (err == nil) != ok {
+			t.Errorf("%d characters with a port: %q accepted %v, want %v (%v)", len(in), in, err == nil, ok, err)
+		}
 	}
 }
 
@@ -194,7 +279,7 @@ func TestAllowlistVariableMatchesItsModel(t *testing.T) {
 	}
 	for _, entries := range [][]string{
 		allowlistWithHub, allowlistWithoutHub,
-		{"docker.io", "index.docker.io", "docker.io"},
+		{"docker.io", "index.docker.io"},
 		{"localhost:5000", "registry-1.docker.io", "10.0.0.1"},
 	} {
 		br := resolve(t, v1alpha1.ModeAudit, imageProfile("conformance", 1, v1alpha1.ProfilePolicy{Name: registryCheck, Parameters: allowlist(entries...)}))

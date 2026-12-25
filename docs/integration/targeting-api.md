@@ -390,8 +390,8 @@ makes the content unavailable or `Malformed`.
 
 The schema `content/image-sources/schemas/restrict-image-registries.json`
 requires one parameter, `allowedRegistries`. It is an array of 1 to 64
-strings. Each string has at most 259 characters, and it must agree with a
-pattern for a lowercase registry authority. The source declares the reserved
+different strings. Each string has at most 253 characters, and it must agree
+with a pattern for a lowercase registry authority. The source declares the reserved
 variable `params` with the expression `"{}"`. Render replaces that expression
 with the CEL literal of the effective parameters. A profile string never
 becomes CEL source.
@@ -420,14 +420,16 @@ release (`go-containerregistry` `pkg/name`).
 | `registry.example.com:5000` | Accepted. The port is part of the authority. The entry does not match `registry.example.com` or another port. |
 | `localhost`, `localhost:5000`, `registry:5000` | Accepted. |
 | `registry` (one label without a port) | Rejected. The parser reads `registry/app` as a Docker Hub repository, so the entry can never match. |
-| `docker.io` | Accepted. The CEL expression of the source changes it to `index.docker.io`. This is the only alias that the parser applies. |
+| `docker.io` | Accepted. This is the preferred spelling for Docker Hub. The CEL expression of the source changes it to `index.docker.io`. This is the only alias that the parser applies. |
 | `index.docker.io` | Accepted. An unqualified reference such as `nginx` or `library/nginx` has this registry. |
 | `registry-1.docker.io` | Accepted as a different authority. It is not an alias. |
 | An entry with uppercase letters | Rejected. The parser does not change case, so the check compares exactly. An image with uppercase registry letters does not match. |
 | Port `0`, a port above `65535`, a leading zero or an empty port | Rejected. |
 | An IPv6 address, such as `[fd00::1]:5000` or `fd00::1` | Rejected. Use a DNS host name of the registry. |
 | A scheme, a path, `*`, user information, a trailing dot or a space | Rejected. |
-| An entry of more than 259 characters | Rejected. |
+| A label of more than 63 characters | Rejected. |
+| An entry of more than 253 characters | Rejected. The limit is the DNS limit for a host name. A port is part of the entry, so the port counts toward the limit. |
+| An entry two times in the array | Rejected (`uniqueItems`). The schema does not remove the duplicate. `docker.io` and `index.docker.io` are different entries. |
 | More than 64 entries | Rejected. |
 
 #### Changes from typed parameters
@@ -435,14 +437,17 @@ release (`go-containerregistry` `pkg/name`).
 Earlier `main` commits used a typed parameter path. The schema
 keeps its limits, but these behaviors are different now:
 
-- Konstapel does not sort the entries and does not remove duplicate entries.
-  The entries as written, with their order and duplicates, are part of the
-  effective parameters. Therefore a different order or an added duplicate
+- Konstapel does not sort the entries. The entries as written, with their
+  order, are part of the effective parameters. Therefore a different order
   gives a new configuration digest, a new revision and a new engine policy
-  name.
-- The schema does not check the 253-character limit for a host name or the
-  63-character limit for a label. Only the 259-character limit for an entry
-  applies.
+  name. This occurs also when the check allows the same images. This is
+  acceptable for the release `0.7.0`.
+- The schema rejects exact duplicate entries. It does not remove them.
+- The pattern checks the 63-character limit for a label. The schema checks
+  the 253-character limit for a host name on the full entry. The parameter
+  contract has no separate length limit for the host name of an entry with a
+  port. Thus the schema can reject an entry with a port and a valid host name
+  of 248 to 253 characters.
 - The errors are the generic messages of the schema validation, for example
   `does not match the pattern`. The three custom messages of the owner
   decision of 2026-12-20 are not available. The three limits of that decision

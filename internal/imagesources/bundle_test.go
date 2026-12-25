@@ -231,9 +231,16 @@ func TestBundleRequiresAnAllowlist(t *testing.T) {
 		t.Errorf("a valid allowlist is rejected: %v", err)
 	}
 	// The effective parameters are the profile's, in its order and with
-	// its duplicates: nothing normalizes them outside the policy.
-	if got, err := effective(`{"allowedRegistries":["quay.io","docker.io","quay.io"]}`); err != nil || string(got) != `{"allowedRegistries":["quay.io","docker.io","quay.io"]}` {
+	// the alias as written: nothing normalizes them outside the policy. The
+	// schema refuses an exact duplicate (owner decision 9, 2026-12-24).
+	if got, err := effective(`{"allowedRegistries":["quay.io","docker.io","index.docker.io"]}`); err != nil || string(got) != `{"allowedRegistries":["quay.io","docker.io","index.docker.io"]}` {
 		t.Errorf("effective allowlist %s (%v)", got, err)
+	}
+	if got, err := effective(`{"allowedRegistries":["quay.io","docker.io","quay.io"]}`); err == nil {
+		t.Errorf("the packaged schema accepted an exact duplicate as %s", got)
+	}
+	if bundle.ValidatePolicyParameters(registryCheck, schema, []byte(`{"allowedRegistries":["quay.io","docker.io","quay.io"]}`)) == nil {
+		t.Error("the content validation accepted an exact duplicate")
 	}
 	if err := bundle.ValidatePolicyParameters(digestCheck, nil, []byte(`{"allowedRegistries":["ghcr.io"]}`)); err == nil {
 		t.Error("the digest check accepted parameters")

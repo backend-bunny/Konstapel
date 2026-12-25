@@ -4047,6 +4047,19 @@ depend on the source commit and its time. Nobody tagged, signed or published
 the packages. The release checklist of each bundle freezes the content again
 on the release commit.
 
+**Image-sources allowlist schema (2026-12-24).** An owner decision changed
+the parameter schema of `konstapel-image-sources` `0.1.0`. The schema rejects
+exact duplicate entries and entries of more than 253 characters. This change
+also changed the content digest to
+`sha256:0d6bed73b66eabb1f33a2c5b490724ac3b7b8288873927ee649a333cc25bfc47`.
+Thus the freeze above is not evidence for the current image-sources content.
+Steps 5 to 7 of the
+[release candidate checklist](#image-sources-release-candidate-010) freeze it
+on the release commit.
+
+The policy files did not change, so the Kyverno permission matrix inputs did
+not change.
+
 ### First bundle: `konstapel-privileged-containers`
 
 The repository keeps the released 0.1.0 definition at
@@ -5216,9 +5229,12 @@ partial OSCAL mappings and the parameter use.
 The [release rehearsal](#release-rehearsal-konstapel-image-sources-010)
 runs the release steps for 0.1.0 with disposable items only. This page pins
 the content:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:0d6bed73b66eabb1f33a2c5b490724ac3b7b8288873927ee649a333cc25bfc47`.
 The superseded content digest of the candidate with the typed parameter is
 `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
+The superseded content digest of the candidate before the allowlist schema
+change of 2026-12-24 is
+`sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201`.
 The minimum controller is `0.7.0`
 ([Release preparation](integration/image-sources.md#release-preparation)).
 The [walkthrough](integration/image-sources-walkthrough.md) uses the digest
@@ -5311,6 +5327,10 @@ content:
   on 2026-12-22
   ([Official definitions in format v2](#official-definitions-in-format-v2)).
   Steps 5 to 7 of the checklist freeze it again on the release commit.
+- On 2026-12-24 the allowlist schema changed. It rejects exact duplicate
+  entries and entries of more than 253 characters. Thus the freeze of
+  2026-12-22 is not evidence for the current content. Nobody froze the
+  current content.
 
 **Why the minimum controller is `0.7.0`.** The bundle is format v2 content,
 and the registry check needs the parameter `allowedRegistries` under the
@@ -5434,9 +5454,10 @@ the owner must cover them.
 - **Windows nodes.** The checks apply to Windows workloads. The tests
   evaluate Windows Pod manifests with passing and failing cases. They do not
   validate a Windows node at runtime.
-- **Registry entries.** Konstapel does not sort the allowlist and does not
-  remove duplicate entries. The schema does not check the 253-character host
-  limit or the 63-character label limit. Refer to
+- **Registry entries.** Konstapel does not sort the allowlist. The schema
+  rejects exact duplicate entries, a label of more than 63 characters and an
+  entry of more than 253 characters. A port counts toward the 253 characters.
+  Refer to
   [Changes from typed parameters](integration/targeting-api.md#changes-from-typed-parameters).
 - **Released controllers.** No released controller reads format v2 content or
   renders the parameter. Capture readers before the parameter change reject a
