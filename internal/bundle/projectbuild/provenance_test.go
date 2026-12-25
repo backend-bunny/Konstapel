@@ -8,13 +8,17 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/backend-bunny/Konstapel/internal/bundle"
+	"github.com/backend-bunny/Konstapel/internal/bundle/baselinecheck"
 	"github.com/backend-bunny/Konstapel/internal/bundle/buildrecord"
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest/projecttest"
+	"github.com/backend-bunny/Konstapel/internal/bundle/fixtures"
+	"github.com/backend-bunny/Konstapel/internal/bundle/importlock"
 	"github.com/backend-bunny/Konstapel/internal/bundle/verify"
 )
 
@@ -291,5 +295,187 @@ func TestLocalImportIsPartOfTheSourceCommit(t *testing.T) {
 	}
 	if _, err := verify.CheckClaims(rule, v.Descriptor, v.Payload, firstV.Provenance); !errors.Is(err, verify.ErrProvenanceSource) && !errors.Is(err, verify.ErrProvenanceMaterial) {
 		t.Errorf("the provenance of the earlier build for the new payload: %v", err)
+	}
+}
+
+// TestOSCALChangeKeepsFixtureResult: fixture results cover policy
+// behavior, and a fresh build covers the OSCAL documents (owner decision
+// 2026-12-25). No OSCAL document is an input of the fixture result
+// (fixtures.TestResultIndependentOfOSCAL), so a committed change of the
+// profile, of a locked copy with its lock entry, or of a mapping builds
+// with the same test-result.json, and no fixture runs again. Each build
+// resolves and validates the import closure again from the commit. Its
+// resolution record gives the size and the SHA-256 of the new bytes, the
+// build record check (buildrecord.Check) binds them to the payload, and
+// the provenance names the new content digest, which covers the new
+// bytes. The test materials of the provenance stay the same. A locked copy
+// with other bytes than its lock entry stops the build.
+func TestOSCALChangeKeepsFixtureResult(t *testing.T) {
+	repo, project := newRepo(t)
+	const remote = "https://oscal.example.com/catalogs/remote.json"
+	u, err := importlock.CheckURL(remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyPath := importlock.LocalPath(u)
+	lockCopy := func(doc string) {
+		t.Helper()
+		l := importlock.Lock{Format: bundle.LockFormatV1, Imports: []importlock.Import{{
+			URL: remote, Path: copyPath, Model: "catalog", Size: int64(len(doc)), SHA256: sum([]byte(doc))}}}
+		enc, err := l.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(project, importlock.File), string(enc))
+		write(t, filepath.Join(project, filepath.FromSlash(copyPath)), doc)
+	}
+	remoteDoc := func(title string) string {
+		return `{"catalog": {"uuid": "6b0c1f3e-1d2a-4f6b-9c3d-2e4f5a6b7c8d", "metadata": {"title": "` + title +
+			`", "last-modified": "2026-12-21T00:00:00Z", "version": "1.0.0", "oscal-version": "1.1.3"}, "controls": [{"id": "remote-1", "title": "Remote control"}]}}` + "\n"
+	}
+	profile := filepath.Join(project, "oscal", "profile.json")
+	editFile := func(p, old, new string) {
+		t.Helper()
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), old) {
+			t.Fatalf("%s does not contain %q", p, old)
+		}
+		write(t, p, strings.Replace(string(raw), old, new, 1))
+	}
+	lockCopy(remoteDoc("Remote controls"))
+	editFile(profile, `"href": "catalog.json"`, `"href": "`+remote+`", "include-all": {}}, {"href": "catalog.json"`)
+	commitAll(t, repo, "import a locked remote catalog")
+	result, err := os.ReadFile(filepath.Join(project, fixtures.ResultFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type state struct {
+		sources  map[string]string // closure path -> size and SHA-256
+		files    map[string]string // inventory path -> SHA-256
+		content  string
+		tests    []string
+		manifest string
+	}
+	observe := func(t *testing.T) state {
+		t.Helper()
+		b := mustBuild(t, project)
+		v, err := Write(filepath.Join(t.TempDir(), "layout"), b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := state{sources: map[string]string{}, files: map[string]string{}, manifest: v.ManifestDigest}
+		got, err := fs.ReadFile(v.Payload, ResultPath)
+		if err != nil || !bytes.Equal(got, result) {
+			t.Fatalf("the bundle does not contain the committed fixture result: %v", err)
+		}
+		for _, f := range v.Descriptor.Files {
+			s.files[f.Path] = f.SHA256
+		}
+		for _, b := range v.Descriptor.Baselines {
+			raw, err := fs.ReadFile(v.Payload, b.Resolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := baselinecheck.ParseRecord(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, src := range r.Sources {
+				data, err := fs.ReadFile(v.Payload, ContentDir+src.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if src.SHA256 != sum(data) || src.Size != int64(len(data)) {
+					t.Errorf("source %s: recorded %d bytes %s, the bundle has %d bytes %s", src.Path, src.Size, src.SHA256, len(data), sum(data))
+				}
+				s.sources[src.Path] = src.SHA256
+			}
+		}
+		var pred struct {
+			BuildDefinition struct {
+				ResolvedDependencies []struct {
+					Name   string            `json:"name"`
+					URI    string            `json:"uri"`
+					Digest map[string]string `json:"digest"`
+				} `json:"resolvedDependencies"`
+			} `json:"buildDefinition"`
+		}
+		if err := json.Unmarshal(v.Provenance, &pred); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range pred.BuildDefinition.ResolvedDependencies {
+			switch d.Name {
+			case verify.MaterialContent:
+				s.content = d.Digest["sha256"]
+			case verify.MaterialTest:
+				s.tests = append(s.tests, d.URI+"@"+d.Digest["sha256"])
+			}
+		}
+		if "sha256:"+s.content != v.Descriptor.ContentDigest() {
+			t.Errorf("the provenance names the content digest %s, the descriptor has %s", s.content, v.Descriptor.ContentDigest())
+		}
+		return s
+	}
+	prev := observe(t)
+	if _, ok := prev.sources[copyPath]; !ok {
+		t.Fatalf("the resolution record does not name the locked copy %s: %v", copyPath, prev.sources)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		change func()
+		source string // the closure document with new bytes, or ""
+		file   string // the inventory file with new bytes
+	}{
+		{"profile", func() {
+			editFile(profile, `"title": "acme baseline custom"`, `"title": "acme baseline custom, revision 2"`)
+		}, "oscal/profile.json", ContentDir + "oscal/profile.json"},
+		{"refreshed locked copy", func() { lockCopy(remoteDoc("Remote controls, revision 2")) }, copyPath, ContentDir + copyPath},
+		{"mapping", func() {
+			editDefinition(t, project, func(cd map[string]any) {
+				comp := cd["components"].([]any)[0].(map[string]any)
+				comp["description"] = "The labels of the workloads of the acme teams."
+			})
+		}, "", ContentDir + "oscal/component-definition.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.change()
+			commitAll(t, repo, tc.name)
+			next := observe(t)
+			for p, d := range next.sources {
+				if (d != prev.sources[p]) != (p == tc.source) {
+					t.Errorf("source %s: %s, before %s", p, d, prev.sources[p])
+				}
+			}
+			if next.files[tc.file] == prev.files[tc.file] {
+				t.Errorf("%s has the same SHA-256 in the inventory", tc.file)
+			}
+			if next.content == prev.content || next.manifest == prev.manifest {
+				t.Error("the bundle identity did not change")
+			}
+			if !slices.Equal(next.tests, prev.tests) {
+				t.Errorf("test materials %v, before %v", next.tests, prev.tests)
+			}
+			prev = next
+		})
+	}
+
+	// Fresh validation: a locked copy that does not have the locked bytes
+	// stops the build, although the fixture result is still current.
+	raw, err := os.ReadFile(filepath.Join(project, filepath.FromSlash(copyPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(project, filepath.FromSlash(copyPath)), strings.Replace(string(raw), "remote-1", "remote-2", 1))
+	commitAll(t, repo, "edit the locked copy")
+	if _, err := fixtures.CheckResult(t.Context(), project); err != nil {
+		t.Fatalf("the fixture result: %v", err)
+	}
+	if _, err := build(t, project); err == nil || !strings.Contains(err.Error(), copyPath) {
+		t.Fatalf("an edited locked copy: %v", err)
 	}
 }
