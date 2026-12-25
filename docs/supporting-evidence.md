@@ -929,10 +929,10 @@ for these checks:
 not known. It does not mean that the attachment is not valid. The run fails
 closed, and it copies no document.
 
-The run keeps this decision. Its later
-polls, its closure and a re-export read the frozen decision. They do not
-examine the association again, also when the baseline becomes readable. A
-new run includes the document when it can read its baseline.
+The run keeps this decision. Its later polls, its closure and a re-export
+read the frozen decision. They do not examine the association again, also
+when the baseline becomes readable. A new run includes the document when it
+can read its baseline.
 `TestRunKeepsItsFrozenDecisionWhenItsBaselineBecomesReadable` checks this
 sequence.
 
