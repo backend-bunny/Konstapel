@@ -245,18 +245,18 @@ func TestSupportingContextInvalidFailsClosed(t *testing.T) {
 		"repeated statement": func(c *SupportingEvidenceContext) {
 			c.Entries[0].Controls[0].Statements = []string{"pe-3_smt.a", "pe-3_smt.a"}
 		},
-		"association":      func(c *SupportingEvidenceContext) { c.Entries[0].Association = "approved" },
-		"content":          func(c *SupportingEvidenceContext) { c.Entries[0].Content = "verified" },
-		"content reason":   func(c *SupportingEvidenceContext) { c.Entries[0].ContentReason = "bucket gone" },
+		"association":    func(c *SupportingEvidenceContext) { c.Entries[0].Association = "approved" },
+		"content":        func(c *SupportingEvidenceContext) { c.Entries[0].Content = "verified" },
+		"content reason": func(c *SupportingEvidenceContext) { c.Entries[0].ContentReason = "bucket gone" },
 		"association reason": func(c *SupportingEvidenceContext) {
 			c.Entries[0].Association, c.Entries[0].AssociationReason = SupportingAssociationPending, "bucket gone"
 		},
 		"reason of a valid association": func(c *SupportingEvidenceContext) { c.Entries[0].AssociationReason = "RunBaselineUnavailable" },
-		"empty validity":   func(c *SupportingEvidenceContext) { c.Entries[0].ValidUntil = c.Entries[0].ValidFrom },
-		"no observedAt":    func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = time.Time{} },
-		"observed later":   func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = evClosed.Add(time.Second) },
-		"access":           func(c *SupportingEvidenceContext) { c.Entries[0].Access = "public" },
-		"included no copy": func(c *SupportingEvidenceContext) { c.Entries[0].Access = AccessIncluded },
+		"empty validity":                func(c *SupportingEvidenceContext) { c.Entries[0].ValidUntil = c.Entries[0].ValidFrom },
+		"no observedAt":                 func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = time.Time{} },
+		"observed later":                func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = evClosed.Add(time.Second) },
+		"access":                        func(c *SupportingEvidenceContext) { c.Entries[0].Access = "public" },
+		"included no copy":              func(c *SupportingEvidenceContext) { c.Entries[0].Access = AccessIncluded },
 		"copy not included": func(c *SupportingEvidenceContext) {
 			c.Entries[0].Document.Copy = SupportingCopyDir + "audit.pdf"
 		},
