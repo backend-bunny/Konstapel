@@ -48,7 +48,8 @@ matches only images from that port. It does not match `registry.example.com` or
 
 **Docker Hub.** An image without a registry has the registry `index.docker.io`.
 Examples are `nginx`, `nginx:1.27`, `library/nginx` and `team/app:1`. To allow
-these images, put `docker.io` or `index.docker.io` in the allowlist. A CEL
+these images, put `docker.io` in the allowlist. `docker.io` is the preferred
+spelling. The entry `index.docker.io` also allows these images. A CEL
 expression of the policy changes the entry `docker.io` to `index.docker.io`.
 The entry `registry-1.docker.io` is a different registry.
 
@@ -72,11 +73,20 @@ The source policy has the reserved variable `params` with the expression
 effective parameters of the profile into `params`. The content has no default
 registry and no example registry.
 
-Konstapel does not sort the entries and does not remove duplicate entries.
-The entries as written are part of the configuration identity. Thus a
-different order or an added duplicate gives a new configuration digest and a
-new revision. Refer to
+Konstapel does not sort the entries. The entries as written are part of the
+configuration identity. Thus a different order gives a new configuration
+digest and a new revision, also when the check allows the same images. This
+is acceptable for the release `0.7.0`. The schema rejects exact duplicate
+entries. It does not remove them. The entries `docker.io` and
+`index.docker.io` are not duplicates. Refer to
 [Changes from typed parameters](targeting-api.md#changes-from-typed-parameters).
+
+**Length limit.** An entry has at most 253 characters, with the port
+included. Each label of the host name has at most 63 characters. The
+253-character limit is a limitation of the Konstapel image-sources check on
+the full registry authority. It is not the DNS limit for a host name. Thus
+the schema can reject a valid host name with a port. For example, it rejects
+a host name of 250 characters with `:5000`.
 
 A change of the allowlist gives a new configuration digest and a new
 revision of the registry check. The configuration digest of the digest check
@@ -273,12 +283,15 @@ the shared fixture of the host-isolation rehearsal. See
 
 The manifest digest depends on the release commit. Thus the release input
 is the content digest:
-`konstapel-image-sources` 0.1.0 release input: content digest `sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201`.
+`konstapel-image-sources` 0.1.0 release input: content digest `sha256:85793df5ef5b41d8b20f0f2bc0a607fb999e9e0b793b7b7c07015f0476f9fa5d`.
 The real release must report this content digest. Change it only together
 with a reviewed change to the files that the bundle ships.
 
 The superseded content digest of the candidate with the typed parameter is
 `sha256:3e870ecac49e29b25c9e4deea4ebb5084a8280d73bc93ad732e6cf1ceface951`.
+The superseded content digest of the candidate before the allowlist schema
+change of 2026-12-24 is
+`sha256:0bb2d14ac2877a5fa996d89454c5ae33bf4569bd628683a3c32b70e6d7eca201`.
 
 The [release candidate](../policy-bundles.md#image-sources-release-candidate-010) gives the release
 manifest, the freeze results, the checklist and the verification commands.

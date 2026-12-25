@@ -3,6 +3,7 @@ package imagesources
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,8 +24,12 @@ import (
 // parameter schema accepts or refuses each entry, and the policy's own CEL
 // compares the alias docker.io with the registry index.docker.io that the
 // image reference parser reports. These tables keep the alias, case and port
-// behavior of the removed canonicalization; one difference is documented:
-// the schema bounds an entry at 259 characters, not a host at 253.
+// behavior of the removed canonicalization. Owner decision 9 (2026-12-24,
+// revised 2026-12-25): the schema also refuses exact duplicates
+// (uniqueItems), the pattern bounds each label at 63 characters, and
+// maxLength bounds the whole registry authority, its port included, at 253
+// characters. That bound is a Konstapel image-sources limitation, not the
+// DNS limit of a host name (TestEntryLengthIncludesThePort).
 
 // acceptedAuthorities are entries the schema accepts, with the registry
 // that the allowlist variable compares them as.
@@ -45,7 +50,17 @@ var acceptedAuthorities = map[string]string{
 	"xn--bcher-kva.example":              "xn--bcher-kva.example",
 	"a-b.c-d.example":                    "a-b.c-d.example",
 	strings.Repeat("a", 63) + ".example": strings.Repeat("a", 63) + ".example",
+	host253:                              host253,
+	"localhost:65535":                    "localhost:65535",
+	"10.0.0.1:65535":                     "10.0.0.1:65535",
 }
+
+// host253 is a host name of exactly 253 characters with labels of 63
+// characters; host254 has one character more.
+var (
+	host253 = strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
+	host254 = host253 + "d"
+)
 
 // rejectedAuthorities are entries the schema refuses: each is not an exact
 // registry authority in lowercase, or tries to inject CEL.
@@ -91,6 +106,11 @@ var rejectedAuthorities = []string{
 	"${registry}",                         // template
 	"{{ .Values.registry }}",              // template
 	strings.Repeat("a", 64) + ".example",  // label longer than 63
+	"example." + strings.Repeat("a", 64),  // last label longer than 63
+	strings.Repeat("a", 64) + ":5000",     // label longer than 63, with a port
+	host254,                               // entry longer than 253
+	host254 + ":5000",                     // entry longer than 253, with a port
+	host253[:250] + ":5000",               // valid host name, but the entry with its port is longer than 253
 	strings.Repeat("a.", 127) + "example", // longer than the bound
 	strings.Repeat("a", 300),              // longer than the bound
 }
@@ -135,6 +155,96 @@ func TestSchemaAcceptsExactlyRegistryAuthorities(t *testing.T) {
 	}
 	if _, err := effectiveAllowlist(t, []string{}); err == nil {
 		t.Error("an empty allowlist accepted")
+	}
+}
+
+// Owner decision 9 (2026-12-24): the schema refuses exact duplicates. It
+// does not fold the alias docker.io and index.docker.io, sort or normalize
+// the entries: the list keeps its order and the policy's CEL compares the
+// alias.
+func TestSchemaRefusesExactDuplicates(t *testing.T) {
+	for _, entries := range [][]string{
+		{"ghcr.io", "ghcr.io"},
+		{"ghcr.io", "quay.io", "ghcr.io"},
+		{"docker.io", "docker.io"},
+		{"localhost:5000", "localhost:5000"},
+	} {
+		if got, err := effectiveAllowlist(t, entries); err == nil {
+			t.Errorf("%v accepted as %s", entries, got)
+		} else if !strings.Contains(err.Error(), "uniqueItems") {
+			t.Errorf("%v: %v, want the uniqueItems refusal", entries, err)
+		}
+	}
+	for _, entries := range [][]string{
+		{"docker.io", "index.docker.io"},
+		{"index.docker.io", "docker.io"},
+		{"localhost", "localhost:5000"},
+		{"registry.example.com:5000", "registry.example.com:5001", "registry.example.com"},
+	} {
+		raw, _ := json.Marshal(map[string]any{"allowedRegistries": entries})
+		if got, err := effectiveAllowlist(t, entries); err != nil || string(got) != string(raw) {
+			t.Errorf("%v: effective %s (%v), want %s", entries, got, err, raw)
+		}
+	}
+}
+
+// A label has 1 to 63 characters. The schema bounds the whole registry
+// authority, its port included, at 253 characters (owner decision of
+// 2026-12-25, which revised decision 9). The bound is a Konstapel
+// image-sources limitation, not the DNS limit of a host name: an otherwise
+// valid host name with a port can be rejected.
+func TestEntryLengthIncludesThePort(t *testing.T) {
+	label63 := strings.Repeat("a", 63)
+	for _, in := range []string{label63 + ".example", "example." + label63, label63 + ":5000"} {
+		if _, err := effectiveAllowlist(t, []string{in}); err != nil {
+			t.Errorf("%q refused: %v", in, err)
+		}
+	}
+	if _, err := effectiveAllowlist(t, []string{label63 + "a.example"}); err == nil {
+		t.Error("a label of 64 characters accepted")
+	}
+	// The pattern of the schema: it checks the form, not the length.
+	var schema struct {
+		Properties struct {
+			AllowedRegistries struct {
+				Items struct {
+					Pattern string `json:"pattern"`
+				} `json:"items"`
+			} `json:"allowedRegistries"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(readFile(t, registrySchema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	form := regexp.MustCompile(schema.Properties.AllowedRegistries.Items.Pattern)
+	for _, c := range []struct {
+		label string
+		in    string
+		n     int
+		ok    bool
+	}{
+		{"253 characters without a port", host253, 253, true},
+		{"254 characters without a port", host254, 254, false},
+		{"253 characters with a port", host253[:248] + ":5000", 253, true},
+		{"254 characters with a port", host253[:249] + ":5000", 254, false},
+		{"253 characters with a one-digit port", host253[:251] + ":1", 253, true},
+		{"254 characters with a one-digit port", host253[:252] + ":1", 254, false},
+		// An otherwise valid host name of 250 characters: the port makes
+		// the entry longer than 253 characters.
+		{"a host name of 250 characters with the port 5000", host253[:250] + ":5000", 255, false},
+		{"a host name of 253 characters with a port", host253 + ":5000", 258, false},
+	} {
+		if len(c.in) != c.n {
+			t.Fatalf("%s: the case has %d characters, want %d", c.label, len(c.in), c.n)
+		}
+		// Only the length refuses an entry: its form is valid.
+		if !form.MatchString(c.in) {
+			t.Fatalf("%s: the pattern refuses the form", c.label)
+		}
+		_, err := effectiveAllowlist(t, []string{c.in})
+		if (err == nil) != c.ok {
+			t.Errorf("%s: accepted %v, want %v (%v)", c.label, err == nil, c.ok, err)
+		}
 	}
 }
 
@@ -194,7 +304,7 @@ func TestAllowlistVariableMatchesItsModel(t *testing.T) {
 	}
 	for _, entries := range [][]string{
 		allowlistWithHub, allowlistWithoutHub,
-		{"docker.io", "index.docker.io", "docker.io"},
+		{"docker.io", "index.docker.io"},
 		{"localhost:5000", "registry-1.docker.io", "10.0.0.1"},
 	} {
 		br := resolve(t, v1alpha1.ModeAudit, imageProfile("conformance", 1, v1alpha1.ProfilePolicy{Name: registryCheck, Parameters: allowlist(entries...)}))

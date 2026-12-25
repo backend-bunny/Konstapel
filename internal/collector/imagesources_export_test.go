@@ -40,10 +40,10 @@ const (
 	imageDigest     = "require-image-digest"
 	imageBaseline   = "nist-800-53-rev5-moderate"
 	// imageProfileParameters is the allowlist as a profile writes it:
-	// unsorted and with a duplicate. Delivery renders its effective
-	// parameters, which keep the profile order and the duplicate (no
-	// hidden normalizer).
-	imageProfileParameters   = `{"allowedRegistries":["trusted.example","registry.example.com:5000","trusted.example"]}`
+	// unsorted. Delivery renders its effective parameters, which keep the
+	// profile order (no hidden normalizer). The schema refuses exact
+	// duplicates.
+	imageProfileParameters   = `{"allowedRegistries":["trusted.example","registry.example.com:5000"]}`
 	imageEffectiveParameters = imageProfileParameters
 )
 
@@ -51,7 +51,7 @@ const (
 // delivery renders.
 func imageParamsLiteral(t *testing.T) string {
 	t.Helper()
-	lit, err := parameters.Literal(map[string]any{"allowedRegistries": []any{"trusted.example", "registry.example.com:5000", "trusted.example"}})
+	lit, err := parameters.Literal(map[string]any{"allowedRegistries": []any{"trusted.example", "registry.example.com:5000"}})
 	if err != nil {
 		t.Fatal(err)
 	}

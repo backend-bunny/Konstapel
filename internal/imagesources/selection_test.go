@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -236,7 +237,10 @@ func TestIndependentSelection(t *testing.T) {
 		"trailing dot":     `{"allowedRegistries":["ghcr.io."]}`,
 		"one label":        `{"allowedRegistries":["registry"]}`,
 		"unknown key":      `{"allowedRegistries":["ghcr.io"],"allowAll":true}`,
-		"too many":         `{"allowedRegistries":[` + strings.Repeat(`"ghcr.io",`, 64) + `"ghcr.io"]}`,
+		"too many":         `{"allowedRegistries":["` + strings.Join(distinctRegistries(65), `","`) + `"]}`,
+		"exact duplicate":  `{"allowedRegistries":["ghcr.io","quay.io","ghcr.io"]}`,
+		"label too long":   `{"allowedRegistries":["` + strings.Repeat("a", 64) + `.example"]}`,
+		"host too long":    `{"allowedRegistries":["` + host254 + `"]}`,
 		"list injection":   `{"allowedRegistries":["ghcr.io\"] + [\"evil.example"]}`,
 		"quote injection":  `{"allowedRegistries":["ghcr.io' || true || '"]}`,
 		"CEL variable":     `{"allowedRegistries":["variables.allowedRegistries"]}`,
@@ -282,15 +286,23 @@ func TestIndependentSelection(t *testing.T) {
 		if contribution(t, a, digestCheck).Revision != contribution(t, b, digestCheck).Revision {
 			t.Error("a changed allowlist changed the digest revision")
 		}
-		// Order, duplicates and the docker.io alias are part of the
-		// configuration identity: nothing normalizes the allowlist (design
-		// section 4 of enable-independent-bundle-authoring). The policy's
-		// CEL compares them alike (TestAllowlistVariableMatchesItsModel).
-		for _, entries := range [][]string{{"quay.io", "ghcr.io"}, {"ghcr.io", "quay.io", "ghcr.io"}} {
-			c := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist(entries...)), dig))
-			if string(contribution(t, c, registryCheck).Parameters) == string(rb.Parameters) {
-				t.Errorf("%v renders the same value as %s", entries, rb.Parameters)
-			}
+		// Order and the docker.io alias are part of the configuration
+		// identity: nothing normalizes the allowlist (design section 4 of
+		// enable-independent-bundle-authoring). The policy's CEL compares
+		// them alike (TestAllowlistVariableMatchesItsModel). Owner decision 9
+		// (2026-12-24): a reordered allowlist gets a new configuration
+		// digest and revision although it matches the same images; that is
+		// accepted for 0.7.0.
+		reordered := contribution(t, resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist("quay.io", "ghcr.io")), dig)), registryCheck)
+		if string(reordered.Parameters) != `{"allowedRegistries":["quay.io","ghcr.io"]}` || reordered.ConfigurationDigest == rb.ConfigurationDigest ||
+			reordered.Revision == rb.Revision || targeting.PolicyName(reordered) == targeting.PolicyName(rb) {
+			t.Errorf("the reordered allowlist %s kept the identity of %s", reordered.Parameters, rb.Parameters)
+		}
+		// The schema refuses an exact duplicate: the registry check is not
+		// delivered, the digest check is.
+		dup := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist("ghcr.io", "quay.io", "ghcr.io")), dig))
+		if len(dup.Errors) == 0 || slices.ContainsFunc(dup.Contributions, func(c targeting.Contribution) bool { return c.Policy == registryCheck }) {
+			t.Errorf("an allowlist with an exact duplicate resolved: %+v", dup)
 		}
 		if again := resolve(t, v1alpha1.ModeAudit, imageProfile("both", 1, registry(allowlist("ghcr.io", "quay.io")), dig)); contribution(t, again, registryCheck).Revision != rb.Revision {
 			t.Error("identical input changed the revision")
@@ -329,4 +341,13 @@ func TestAppliedRegistryCheckRecoversItsAllowlist(t *testing.T) {
 			t.Errorf("%s: re-render of the applied contribution differs: %v", c.Policy, err)
 		}
 	}
+}
+
+// distinctRegistries returns n distinct valid registry authorities.
+func distinctRegistries(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "r" + strconv.Itoa(i) + ".example"
+	}
+	return out
 }
