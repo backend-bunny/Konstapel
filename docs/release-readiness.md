@@ -72,12 +72,14 @@ not clearly allow a changed copy or its distribution. 0.7.0 does not claim
 verified CCM v4.1 support. A test with real CCM content is a follow-up
 (issue #818) that needs permission. It does not block 0.7.0.
 
-The status at `main` `ba24f66`:
+Tasks 7.1 and 7.2 are complete for `main` at `20a747a1`. Refer to
+[Acceptance of the candidate (task 7.2)](#acceptance-of-the-candidate-task-72).
+
+The status at `main` `20a747a1`:
 
 - Task 1.1 allocates the new bundle, authoring and evidence format versions
-  ([Format versions](policy-bundles.md#format-versions)). The strict parsers
-  of descriptor format v2 and of the source definition `bundle.yaml` exist.
-  The runtime refuses a format v2 descriptor. All other tasks are open.
+  ([Format versions](policy-bundles.md#format-versions)). All tasks of the
+  change are complete. The runtime reads format v2 content.
 - 0.7.0 will contain the readers and the writers of the new formats. The
   owner allows this one time, for this transition only. 0.6.0 and earlier
   cannot read the new packages and bundles. A rollback to 0.6.0 is not
@@ -93,9 +95,9 @@ The status at `main` `ba24f66`:
   required profile migration and the limits of an older reader and of a
   rollback
   ([Profile migration for 0.7.0](policy-bundles.md#profile-migration-for-070)).
-  #559 stays blocked until the acceptance checks of this change are
-  complete. The reading and the replay of historical packages are a
-  separate subject.
+  The acceptance checks of this change are complete. The merge of #559
+  needs the separate authorization of the owner. The reading and the replay
+  of historical packages are a separate subject.
 - `main` at `ba24f66` writes the typed image-source parameters of #695 into
   Kyverno capture payload 3. After #733, `main` writes them into payload 4
   and never into payload 3. Task 4.3 sets the final shape of payload 4 and
@@ -158,6 +160,135 @@ The status at `main` `ba24f66`:
   package included a copy, and the coverage attribution was `otherCatalog`
   or `notInBaseline`. Existing signed packages and historical reports do not
   change ([What a run freezes](supporting-evidence.md#what-a-run-freezes)).
+
+### Acceptance of the candidate (task 7.2)
+
+Tasks 7.1 and 7.2 are complete. The acceptance gates of the
+`enable-independent-bundle-authoring` change passed for the commit below.
+This record does not authorize the merge of #559. It also does not
+authorize publication, production signing or tags. The owner must authorize
+each of these steps separately.
+
+**Tested commit.** The checks ran on `main` at
+`20a747a1c4a0f3031ed5b0ae4aef292326d0621c` (#823) on 2026-12-25. This page
+does not describe a commit that merges after `20a747a1`. A maintainer must
+examine each such commit before the release.
+
+**Open PR #824.** PR #824 records the reason when a run does not apply a
+supporting association. The tested commit does not contain #824. If #824
+merges before the release, do a targeted check again:
+
+1. Run `task check` on the new `main`.
+2. Run the live groups `admission`, `assessments`, `storage`, `recovery`,
+   `chart-integrations` and `assessment-faults`.
+3. Make sure that 0.6.0 refuses a new package with the field
+   `associationReason`.
+
+**The 0.7.0 test build.** `main` reports the version 0.6.0, and a 0.6.0
+controller refuses content with `compatibility.konstapel: 0.7.0`. Thus the
+transition checks used a local test build. This build is `20a747a1` with
+only the version change of #559. The change sets `VERSION`, `melange.yaml`
+and the two `Chart.yaml` files to 0.7.0. Nobody committed or pushed this
+change. The image `sha256:980ff20b…c13d` and the archives stayed on the test
+host.
+
+| Check | Result |
+| --- | --- |
+| `task check` | Passed on the test host. This includes the lint, all Go tests, the Python tests of `scripts/ci` and the policy tests. |
+| Live groups `admission`, `assessments`, `bundles` and `charts` | Passed on the test host, each on a disposable kind cluster. The first run of `admission` and the first two runs of `bundles` failed. In these runs, etcd did not answer requests in time, and the Kyverno controllers restarted. The host had a high IO load at that time. CI passed the same tests on `20a747a1`. |
+| All 16 live groups and `checks` on the push of `20a747a1` | Passed in CI (`test` run 51834461224). |
+| `task image:build`, `task image:test` and `task image:publish-dry-run` | Passed on the test host for the 0.7.0 test build. For `20a747a1`, the `charts` group ran the same build script (`scripts/image/build.sh`). Then `task image:test` and `task image:publish-dry-run` passed. The dry runs published nothing. |
+| Native archives, `scripts/native-smoke.sh check` with the authoring workflow, and `scripts/ci/test_cli_release.py` | Passed on the test host (linux/amd64, with OpenJDK 21 for the OSCAL CLI). |
+| Native smoke checks on linux/arm64, darwin/amd64 and darwin/arm64 | Not run on the test host. The `native-smoke` workflow passed on the four runners (run 51834461376). |
+| Nix package and its authoring workflow (x86_64 Linux) | Passed on the test host and in CI (`nix` run 51834461289). |
+| Upgrade from the released 0.6.0 to the 0.7.0 test build | Passed on the test host. |
+| Readers of 0.6.0 and the new formats | Passed on the test host. Each reader refused the new formats as documented. |
+| Change of the parameters and of the baseline of a binding | Passed on the test host. |
+
+**Upgrade from 0.6.0.** The test installed the released 0.6.0 charts and
+image on a disposable kind cluster. The SHA-256 of each chart archive agreed
+with the `publication.json` of v0.6.0. Then the test did the steps of the
+[Upgrade procedure for 0.7.0](policy-bundles.md#upgrade-procedure-for-070)
+with the test build. These are the results:
+
+- Before the upgrade, a Deny binding of the vendored content and an Audit
+  binding of the released `konstapel-privileged-containers` 0.1.0 were
+  ready. A run of 0.6.0 published a package with payload 3 and coverage
+  report v1.
+- 0.6.0 refused a profile of a format v2 bundle with `ContentUnavailable`
+  (`unexpected OCI content`). The code of `v0.6.0` refuses the manifest of
+  that bundle by its artifact type.
+- After the upgrade, each object showed the documented reason and message.
+  The vendored profile showed `ContentUnavailable`, and the profile of the
+  format v1 bundle showed `InvalidConfiguration`. Each old binding showed
+  `EngineReady=False` with `StaleRevision`.
+- The kept engine policies did not change. The kept Deny policy continued to
+  deny a privileged Pod. A run of an old binding ended `Failed` with
+  `UnsupportedContent`, and it had no summary.
+- The API server refused a profile without `spec.baseline`. A profile of a
+  format v1 bundle with a baseline gave `InvalidConfiguration`.
+- The new profile of the vendored content
+  (`sha256:7fa297e74fad6a49ea4f638ea4be7437c2d6984cd0184b8985fcce6f354fd245`,
+  baseline `nist-800-53-rev5-moderate`) became ready. After the removal of
+  the old binding, the garbage collector removed its policies.
+- A format v2 bundle from a new repository became ready in Deny mode. The
+  bundle `acme-labels` has the baselines `custom` and `nist`. Each check
+  denied a bad Pod, and the API server admitted a good Pod. Its run wrote
+  payload 4, `frozenVersion` 2 and coverage report v2.
+
+**Change of a parameter and of a baseline.** Task 7.1 did not do this check
+of the release gate. The test changed the parameters in the profile of a
+Deny binding. Then it changed the baseline of the profile from `custom` to
+`nist`. These are the results:
+
+- Each change gave new revisions on the same binding. The engine policies
+  used the new values, and admission followed them.
+- The run after each change recorded the new parameters or the new baseline
+  in payload 4 and in coverage report v2. The `nist` report shows the
+  controls `cm-2`, `cm-6`, `cm-8` and `pe-3`.
+- An unknown baseline gave `InvalidConfiguration`. The delivered policies
+  did not change.
+- A return to the first values gave the first configuration digest and new
+  revisions. A revision includes the generation of the profile, so new
+  revisions are the designed result.
+- The packages of the earlier runs did not change. The test build replayed
+  each of the five packages offline with `Recomputed` and `equivalent: true`.
+
+**Readers of 0.6.0.** The `replay` command of the released 0.6.0 image read
+the package of 0.6.0. It refused each new package with `IncompatibleVersion`.
+The four readers of `v0.6.0` in
+[The 0.7.0 exception and rollback](policy-bundles.md#the-070-exception-and-rollback)
+gave the documented messages for a package of format v2 content.
+
+**Checks that did not run.** These checks did not run for the tested commit:
+
+- The other 12 live groups did not run on the test host. CI ran them on the
+  push of `20a747a1`.
+- The native smoke checks of linux/arm64, darwin/amd64 and darwin/arm64 did
+  not run on the test host. CI ran them.
+- A scheduled run of an old binding after the upgrade did not run. The
+  interval of the test was 24 hours. Unit tests cover this behavior.
+- The publication-time gates did not run. They run only after the owner
+  merges #559.
+- No test used real CCM content (issue #818).
+
+**Open limitations.** These limitations are not part of the blocker.
+They stay open in 0.7.0:
+
+- Konstapel does not claim verified CCM v4.1 support (issue #818).
+- Konstapel has no control that suspends scheduled or requested runs (issue
+  #820).
+- An old binding gets one failed scheduled run in each interval until you
+  migrate it (issue #821).
+- After the deletion of a binding, its policies can stay until garbage
+  collection removes them (issue #802).
+- The native smoke check uses Azul Zulu 25 for now (issue #804). A darwin
+  job can stop with "not acquired by Runner". This is a problem of runner
+  capacity, not a test result.
+- The limit of 253 characters for an image-sources registry entry includes
+  the port.
+- The message of a stale fixture result has an incorrect line about the
+  path order. This problem is cosmetic.
 
 ## What changed since 0.5.0
 

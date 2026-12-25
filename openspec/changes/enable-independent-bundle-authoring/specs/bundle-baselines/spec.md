@@ -8,12 +8,18 @@ Support administrator-selected OSCAL baselines across frameworks with explicit m
 
 ### Requirement: Named framework-neutral baselines
 
-A bundle SHALL declare one or more named baselines, each identifying its OSCAL profile, resolved catalog and applicable check mappings. Administrators SHALL be able to use CCM v4, NIST or custom catalogs and profiles without Go changes or NIST-specific filenames or identifiers. Exactly one baseline SHALL be selected per ComplianceProfile.
+A bundle SHALL declare one or more named baselines, each identifying its OSCAL profile, resolved catalog and applicable check mappings. Administrators SHALL be able to use catalogs and profiles of any framework, for example NIST SP 800-53, CCM v4 or custom catalogs, without Go changes or NIST-specific filenames or identifiers. Exactly one baseline SHALL be selected per ComplianceProfile.
 
 #### Scenario: Reuse policies across frameworks
 
-- **WHEN** a bundle declares NIST and CCM baselines with explicit mappings for a shared policy
+- **WHEN** a bundle declares baselines of two frameworks (for example NIST and a custom catalog) with explicit mappings for a shared policy
 - **THEN** separate ComplianceProfiles can select either baseline and retain distinct baseline and mapping identities
+
+#### Scenario: No verified CCM claim
+
+- **WHEN** documentation describes the frameworks that 0.7.0 release acceptance verified
+- **THEN** it names the real NIST catalog and the custom catalog that acceptance used
+- **AND** it claims no verified CCM support until real CCM content is validated (follow-up #818)
 
 ### Requirement: Pinned offline import closure
 
@@ -30,7 +36,7 @@ The authoring toolchain SHALL resolve profiles deterministically at build time, 
 
 #### Scenario: Mixed source catalogs
 
-- **WHEN** an organization profile selects CCM controls and custom controls with distinct identities and sets an OSCAL parameter
+- **WHEN** an organization profile selects controls of a framework catalog (for example NIST or CCM) and custom controls with distinct identities and sets an OSCAL parameter
 - **THEN** its resolved catalog preserves that selection and tailoring together with traceable source references
 
 #### Scenario: Conflicting control identifiers

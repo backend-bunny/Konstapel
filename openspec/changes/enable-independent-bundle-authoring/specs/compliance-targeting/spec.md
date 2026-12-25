@@ -25,3 +25,9 @@ access to these centrally administered resources.
 
 - **WHEN** a profile selects a policy check with no mapping in its chosen baseline
 - **THEN** resolution rejects that selection rather than silently changing the baseline or dropping the check
+
+#### Scenario: Content without named baselines
+
+- **WHEN** a profile pins bundle content that declares no named baselines, such as a released format v1 bundle
+- **THEN** resolution reports InvalidConfiguration for the profile and its bindings without choosing an implicit baseline
+- **AND** the bindings deliver no new engine policy
