@@ -77,3 +77,14 @@ func validatedStatusUpdate(t testing.TB) func(context.Context, client.Client, st
 		return c.SubResource(sub).Update(ctx, obj, opts...)
 	}
 }
+
+// seedStatus writes obj's status as stored state for a test fixture,
+// without CRD validation: a fixture may hold a reduced or historical
+// status that the controller never writes. Writes of the code under test
+// go through e.c and are validated.
+func (e *assessEnv) seedStatus(obj client.Object) {
+	e.t.Helper()
+	if err := e.raw.Status().Update(context.Background(), obj); err != nil {
+		e.t.Fatal(err)
+	}
+}

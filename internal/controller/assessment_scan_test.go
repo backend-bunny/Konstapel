@@ -1202,9 +1202,7 @@ func TestScanReservationRaceBetweenReplicas(t *testing.T) {
 		t.Fatal(err)
 	}
 	peer.Status = v1alpha1.AssessmentRunStatus{Phase: v1alpha1.RunCollecting, Scan: &v1alpha1.RunScanStatus{Authorization: v1alpha1.RunScanAuthorized, State: v1alpha1.RunScanPending}}
-	if err := e.c.Status().Update(context.Background(), peer); err != nil {
-		t.Fatal(err)
-	}
+	e.seedStatus(peer)
 	var once sync.Once
 	other := metav1.NewTime(e.now)
 	// The other replica's run reserves first, between this replica's read

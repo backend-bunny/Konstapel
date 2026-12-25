@@ -26,8 +26,11 @@ import (
 var a0 = time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 
 type assessEnv struct {
-	t   *testing.T
-	c   client.Client
+	t *testing.T
+	c client.Client
+	// raw is the same store as c without CRD validation of status writes.
+	// Only test fixtures use it, through seedStatus.
+	raw client.Client
 	tr  *BindingReconciler
 	ar  *AssessmentReconciler
 	now time.Time
@@ -58,7 +61,7 @@ func newAssessEnv(t *testing.T, objs ...client.Object) *assessEnv {
 		{Group: "apps", Version: "v1", Kind: "ReplicaSet"}, {Group: "batch", Version: "v1", Kind: "Job"}, {Group: "batch", Version: "v1", Kind: "CronJob"}} {
 		mapper.Add(gvk, meta.RESTScopeNamespace)
 	}
-	c := fake.NewClientBuilder().WithScheme(Scheme()).WithRESTMapper(mapper).WithObjects(objs...).
+	raw := fake.NewClientBuilder().WithScheme(Scheme()).WithRESTMapper(mapper).WithObjects(objs...).
 		// The trigger mappers list a profile's bindings through this index.
 		WithIndex(&v1alpha1.ComplianceBinding{}, ProfileRefIndex, func(o client.Object) []string {
 			return []string{o.(*v1alpha1.ComplianceBinding).Spec.ProfileRef.Name}
@@ -70,11 +73,11 @@ func newAssessEnv(t *testing.T, objs ...client.Object) *assessEnv {
 				obj.SetUID(types.UID("uid-" + obj.GetName()))
 			}
 			return c.Create(ctx, obj, opts...)
-		},
-			// The API server rejects a status write that does not match the
-			// CRD schema; the fake client alone does not.
-			SubResourceUpdate: validatedStatusUpdate(t)}).Build()
-	e := &assessEnv{t: t, c: c, now: a0}
+		}}).Build()
+	// The API server rejects a status write that does not match the CRD
+	// schema; the fake client alone does not.
+	c := interceptor.NewClient(raw, interceptor.Funcs{SubResourceUpdate: validatedStatusUpdate(t)})
+	e := &assessEnv{t: t, c: c, raw: raw, now: a0}
 	e.tr = &BindingReconciler{Client: c, Content: content, Cluster: "kube-system:test",
 		Engine: func(context.Context) (bool, error) { return true, nil },
 		Ready:  func(*unstructured.Unstructured) bool { return true }}

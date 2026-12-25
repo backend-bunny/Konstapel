@@ -629,9 +629,7 @@ func TestLastAssessmentExpiryIsNeverRefreshed(t *testing.T) {
 	r := e.run(run.Name)
 	r.Status.Phase = v1alpha1.RunCompleted
 	r.Status.Publication.Phase = "Published"
-	if err := e.c.Status().Update(context.Background(), r); err != nil {
-		t.Fatal(err)
-	}
+	e.seedStatus(r)
 	check("published")
 
 	// The status is applied again as it is, by another writer.

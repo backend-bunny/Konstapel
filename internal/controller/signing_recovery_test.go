@@ -82,9 +82,7 @@ func (e *recoveryEnv) patchRun(f func(*v1alpha1.AssessmentRun)) {
 	e.t.Helper()
 	r := e.run_()
 	f(r)
-	if err := e.c.Status().Update(context.Background(), r); err != nil {
-		e.t.Fatal(err)
-	}
+	e.seedStatus(r)
 }
 
 // storageWrites counts every write-capable publisher call and commit.
