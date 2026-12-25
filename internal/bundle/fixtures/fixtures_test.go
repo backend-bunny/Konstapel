@@ -249,7 +249,12 @@ func TestPrepareRefusals(t *testing.T) {
 		}, "is a symbolic link"},
 		{"duplicate resource", func(t *testing.T, dir string) {
 			edit(t, dir, "tests/require-labels/fail.yaml", "name: unlabelled", "name: labelled")
-		}, "Pod default/labelled is in tests/require-labels/pass.yaml#0 and in tests/require-labels/fail.yaml#0"},
+		}, "Pod default/labelled is in tests/require-labels/fail.yaml#0 and Pod default/labelled is in tests/require-labels/pass.yaml#0"},
+		// kyverno test matches a result by namespace and name and ignores
+		// the kind: two kinds with one name double the results.
+		{"same name of another kind", func(t *testing.T, dir string) {
+			edit(t, dir, "tests/require-labels/fail.yaml", "kind: Pod\nmetadata:\n  name: unlabelled", "kind: ReplicationController\nmetadata:\n  name: labelled")
+		}, "ReplicationController default/labelled is in tests/require-labels/fail.yaml#0 and Pod default/labelled is in tests/require-labels/pass.yaml#0"},
 		{"resource without name", func(t *testing.T, dir string) {
 			edit(t, dir, "tests/require-labels/pass.yaml", "  name: labelled\n", "")
 		}, "a resource needs apiVersion, kind and metadata.name"},

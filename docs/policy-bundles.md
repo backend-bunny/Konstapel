@@ -1103,8 +1103,9 @@ These rules apply:
   resource with `apiVersion`, `kind` and `metadata.name`. A list kind is
   not allowed. Kyverno uses the namespace `default` for a resource without
   a namespace, and Konstapel does the same.
-- In one configuration, each resource has a different kind, namespace and
-  name.
+- In one configuration, each resource has a different namespace or name.
+  This rule also applies to two resources of different kinds. The Kyverno
+  CLI does not use the kind to find the result of a resource.
 
 | Limit | Value |
 | --- | --- |

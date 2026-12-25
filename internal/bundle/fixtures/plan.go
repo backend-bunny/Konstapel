@@ -399,13 +399,16 @@ func preparePolicy(def *bundle.ProjectDefinition, pol bundle.ProjectPolicy, file
 		if len(cp.Cases) > MaxResources {
 			r.fail("%s: %d resources is more than the limit of %d", at, len(cp.Cases), MaxResources)
 		}
+		// kyverno test matches a result by namespace and name and ignores
+		// the kind, so two kinds with one name would double the results.
 		ids := map[string]string{}
 		for _, k := range cp.Cases {
-			id := k.Kind + " " + k.Namespace + "/" + k.Name
+			id := k.Namespace + "/" + k.Name
+			this := fmt.Sprintf("%s %s is in %s#%d", k.Kind, id, k.File, k.Document)
 			if prev, dup := ids[id]; dup {
-				r.fail("%s: %s is in %s and in %s#%d; give each resource of a configuration its own kind, namespace and name", at, id, prev, k.File, k.Document)
+				r.fail("%s: %s and %s; give each resource of a configuration its own namespace and name, also for different kinds", at, this, prev)
 			}
-			ids[id] = fmt.Sprintf("%s#%d", k.File, k.Document)
+			ids[id] = this
 			if k.Expected == Pass {
 				passes++
 			} else {
