@@ -2749,9 +2749,28 @@ connection to `localhost` or to a loopback address does not use the proxy.
 The command reads the variables one time in each run.
 
 The proxy URL can use the scheme `http`, `https`, `socks5` or `socks5h`. A
-value without a scheme uses `http`. If the value does not parse, the
-command ignores it. The command then connects to the source without the
-proxy.
+value without a scheme uses `http`, for example `proxy.example.com:3128` or
+`user:password@proxy.example.com:3128`.
+
+Before each request, the command examines the variable that applies to the
+URL of the request. This includes each redirect target. If the value is not
+a valid proxy URL, the command stops before it connects. It does not
+connect to the source without the proxy. The command also stops when
+`NO_PROXY` excludes the host of the request.
+
+The error message gives the name of the variable. It does not show the
+value, because the value can contain a credential.
+
+A value is not valid if it does not parse as a URL, if it has no host or if
+it uses a different scheme. The command does not add `http://` to a value
+that contains `://`. If this error occurs, change the value or remove the
+variable.
+
+This check has a limit. It makes sure that a proxy value that is not valid
+does not cause a direct connection without an error. It does not make a
+proxy necessary. If the variables have no value, the command connects
+directly. The command also connects directly to a host that `NO_PROXY`
+excludes and to `localhost` and loopback addresses.
 
 The proxy URL can contain a user and a password, for example
 `http://user:password@proxy.example.com:3128`. Konstapel sends them only to
@@ -3060,6 +3079,16 @@ They do not use the internet. The tests check these items:
   lock file, the copies and the errors do not contain the proxy credential.
   This includes a refused proxy credential, a proxy that is not available
   and an error of the proxy selection.
+- The proxy values without a scheme. They give the same proxy URL as the
+  Go standard library.
+- Proxy values that are not valid. These include a value that does not
+  parse, a value without a host and a value with a different scheme. Konstapel sends no request to the proxy or to the source. This
+  is also true when `NO_PROXY` excludes the host. The error gives the name
+  of the variable and does not show the value.
+- The priority of the uppercase variables, the `NO_PROXY` exclusions and
+  the loopback hosts.
+- The proxy selection for each redirect target. A target that `NO_PROXY`
+  excludes gets a direct connection. The other targets use the proxy.
 - A local profile with a relative local import and a public https import.
   The closure records the SHA-256 of each document.
 
@@ -3084,7 +3113,10 @@ https test server. They check these items:
   does not use `HTTP_PROXY`. The messages, `bundle.lock`, the copies and the
   built bundle with its resolution record do not contain the proxy
   credential. A refused proxy credential and a proxy that is not available
-  also do not show it.
+  also do not show it. A proxy value without a scheme uses `http`.
+- An `HTTPS_PROXY` value that is not valid. The command stops before a
+  request to the proxy or to the source, and the message does not show the
+  value.
 - The command sends no `Authorization` value. This is also true when
   registry credentials, a `.netrc` file and a Docker configuration for the
   source host are present. It is also true after an HTTP 401 response with

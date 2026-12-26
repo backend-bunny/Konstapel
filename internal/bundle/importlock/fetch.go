@@ -114,7 +114,10 @@ var (
 type Fetcher struct {
 	// Transport carries the TLS trust. Nil is a clone of
 	// http.DefaultTransport (system roots and the proxy environment). A
-	// transport that skips TLS verification is refused.
+	// transport that skips TLS verification is refused. In an
+	// *http.Transport, Fetch replaces http.ProxyFromEnvironment with a
+	// selection from the same variables that refuses a request when the
+	// variable that applies to it is not a valid proxy URL (ErrProxyConfig).
 	Transport http.RoundTripper
 	// Credentials maps an origin, "https://host" or "https://host:port",
 	// to its credential.
@@ -148,9 +151,11 @@ func (f *Fetcher) credential(o string) (Credential, bool, error) {
 // proxySecrets keeps a proxy URL out of the errors of a fetch. A proxy
 // selection function can give an error that repeats the configured value
 // with its user information. The wrapper replaces such an error with a
-// fixed text. (http.ProxyFromEnvironment does not give an error for an
-// https request: it ignores a value that does not parse, and the request
-// then goes directly to the origin.) It also records the user
+// fixed text, except an error of the environment proxy (ErrProxyConfig),
+// which names only the variable. (http.ProxyFromEnvironment does not give
+// an error for an https request: it ignores a value that does not parse,
+// and the request then goes directly to the origin. Thus the fetcher uses
+// proxyEnv in its place.) It also records the user
 // information of each selected proxy, so that a transport error that
 // repeats it is redacted. The user information goes to the proxy only,
 // in Proxy-Authorization or the SOCKS5 authentication.
@@ -166,6 +171,9 @@ func (p *proxySecrets) wrap(proxy func(*http.Request) (*url.URL, error)) func(*h
 	return func(req *http.Request) (*url.URL, error) {
 		u, err := proxy(req)
 		if err != nil {
+			if errors.Is(err, ErrProxyConfig) {
+				return nil, err
+			}
 			return nil, errProxyConfig
 		}
 		if u != nil && u.User != nil {
@@ -220,7 +228,13 @@ func (f *Fetcher) client() (*http.Client, *proxySecrets, error) {
 	if ht, ok := t.(*http.Transport); ok && ht.Proxy != nil {
 		ht = ht.Clone()
 		proxies = &proxySecrets{}
-		ht.Proxy = proxies.wrap(ht.Proxy)
+		proxy := ht.Proxy
+		if isProxyFromEnvironment(proxy) {
+			// The same variables, but a value that is not valid stops
+			// the request instead of a direct connection.
+			proxy = environmentProxy()
+		}
+		ht.Proxy = proxies.wrap(proxy)
 		t = ht
 	}
 	return &http.Client{
