@@ -165,8 +165,9 @@ func keySource(name, fingerprint string) bundle.BundleSource {
 	}
 }
 
-// keylessSource is a keyless rule. A GitHub Actions issuer's rule needs a
-// GitHub Actions workflow builder: the identity, as on official rules.
+// keylessSource is a keyless rule. For the GitHub Actions issuer the builder
+// is the identity, the workflow form of official rules. A test of a project
+// build signed in an author's own workflow sets the project builder.
 func keylessSource(issuer, identity string, rootRef *bundle.ObjectRef) bundle.BundleSource {
 	prov := testProvenance
 	if issuer == bundle.GitHubActionsIssuer {

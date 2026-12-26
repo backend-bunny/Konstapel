@@ -343,6 +343,61 @@ func TestConfigurationIsAtomic(t *testing.T) {
 	}
 }
 
+// A revision may mix the official workflow rule, a GitHub Actions author
+// rule with the project builder (the author's own workflow signs a bundle
+// that "konstapel bundle build" made) and a public key. One invalid author
+// rule (an identity that names no workflow) makes the whole revision
+// unavailable: no source of it is served. Fixing it serves all again.
+func TestGitHubActionsProjectRuleIsAtomic(t *testing.T) {
+	f := newFixture(t)
+	official := keylessSource("official", nil)
+	author := keylessSource("author", nil)
+	author.Publisher.Identity = "https://github.com/acme/policies/.github/workflows/bundle.yml@refs/heads/main"
+	author.Publisher.Provenance = bundle.ProvenanceRule{SourceRepository: "https://github.com/acme/policies", Builder: bundle.ProjectBuilder}
+	bad := author
+	bad.Name, bad.Repository = "bad", "registry.example.test/bundles/bad"
+	bad.Publisher.Identity = "https://github.com/acme/policies"
+	key := pkSource("a", "key-a", f.keyA.fp)
+	names := []string{"official", "author", "a"}
+
+	for i, step := range []struct {
+		srcs      []bundle.BundleSource
+		available bool
+	}{
+		{[]bundle.BundleSource{official, author, key}, true},
+		{[]bundle.BundleSource{official, author, bad, key}, false},
+		{[]bundle.BundleSource{official, author, key}, true},
+	} {
+		f.set(step.srcs...)
+		f.sync()
+		st := f.w.State()
+		if st.Available != step.available {
+			t.Fatalf("step %d: state %+v", i, st)
+		}
+		if !step.available && !strings.Contains(st.Reason, `"bad"`) {
+			t.Fatalf("step %d: reason %q does not name the invalid entry", i, st.Reason)
+		}
+		for _, n := range names {
+			src, err := f.w.Source(n)
+			if !step.available {
+				if !errors.Is(err, ErrUnavailable) {
+					t.Fatalf("step %d: %s is served from an invalid revision: %v", i, n, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatalf("step %d: %s: %v", i, n, err)
+			}
+			if _, err := f.w.Trust(src); err != nil {
+				t.Fatalf("step %d: trust of %s: %v", i, n, err)
+			}
+		}
+	}
+	if src, _ := f.w.Source("author"); src.Publisher.Issuer != bundle.GitHubActionsIssuer || src.Publisher.Provenance.Builder != bundle.ProjectBuilder {
+		t.Fatalf("author rule %+v", src.Publisher)
+	}
+}
+
 // Becoming unavailable drops every acceptance and fails verifications in
 // flight; recovering does too.
 func TestUnavailabilityInvalidatesEverything(t *testing.T) {

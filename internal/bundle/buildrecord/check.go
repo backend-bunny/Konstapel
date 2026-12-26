@@ -32,11 +32,10 @@ const (
 const (
 	// Builder is runDetails.builder.id in the provenance that
 	// "konstapel bundle build" writes. It identifies the build
-	// implementation, the build command itself: not a person, a pipeline,
-	// a publisher, a trusted signer or the official release workflow. Every
-	// author who uses the command writes the same value. Trust comes from
-	// the signer that the cluster rule names, never from this identifier.
-	Builder = "https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle"
+	// implementation, not a publisher or a trusted signer. The value lives
+	// in package bundle (bundle.ProjectBuilder) because the publisher rule
+	// validation needs it, and this package imports bundle.
+	Builder = bundle.ProjectBuilder
 	// DefinitionFormat is the source definition format of a project build
 	// (bundle.yaml), which externalParameters.definition.format names.
 	DefinitionFormat = bundle.ProjectFormatV1

@@ -264,6 +264,118 @@ func TestSourcesRejections(t *testing.T) {
 	}
 }
 
+// projectDoc is a GitHub Actions publisher rule for a bundle that
+// "konstapel bundle build" made: the author's own workflow signs it, so the
+// identity names the workflow and the builder is ProjectBuilder.
+func projectDoc() string {
+	return strings.Replace(baseDoc(), "builder: https://github.com/o/r/.github/workflows/w.yml@refs/heads/main", "builder: "+ProjectBuilder, 1)
+}
+
+func TestGitHubActionsProjectPublisher(t *testing.T) {
+	c, err := ParseSources([]byte(projectDoc()))
+	if err != nil {
+		t.Fatalf("a GitHub Actions rule with the project builder: %v", err)
+	}
+	if p := c.Sources[0].Publisher; p.Issuer != GitHubActionsIssuer || p.Identity != "https://github.com/o/r/.github/workflows/w.yml@refs/heads/main" ||
+		p.Provenance.Builder != ProjectBuilder {
+		t.Fatalf("rule %+v", p)
+	}
+	const identity = "identity: https://github.com/o/r/.github/workflows/w.yml@refs/heads/main"
+	for name, tc := range map[string]struct{ doc, want string }{
+		// The identity must pin one exact workflow; nothing is implied.
+		"no identity":            {strings.Replace(projectDoc(), "      "+identity+"\n", "", 1), "exact value"},
+		"empty identity":         {strings.Replace(projectDoc(), identity, `identity: ""`, 1), "exact value"},
+		"wildcard identity":      {strings.Replace(projectDoc(), identity, `identity: "https://github.com/o/r/.github/workflows/*"`, 1), "exact value"},
+		"regex identity":         {strings.Replace(projectDoc(), identity, `identity: "^https://github.com/o/.+$"`, 1), "exact value"},
+		"repository identity":    {strings.Replace(projectDoc(), identity, "identity: https://github.com/o/r", 1), "exact identity of a GitHub Actions workflow"},
+		"identity without a ref": {strings.Replace(projectDoc(), identity, "identity: https://github.com/o/r/.github/workflows/w.yml", 1), "exact identity of a GitHub Actions workflow"},
+		"identity outside .github/workflows": {strings.Replace(projectDoc(), identity, "identity: https://github.com/o/r/ci/w.yml@refs/heads/main", 1),
+			"exact identity of a GitHub Actions workflow"},
+		"identity on another host": {strings.Replace(projectDoc(), identity, "identity: https://github.com.evil.example/o/r/.github/workflows/w.yml@refs/heads/main", 1),
+			"exact identity of a GitHub Actions workflow"},
+		"e-mail identity": {strings.Replace(projectDoc(), identity, "identity: bundles@acme.example", 1), "exact identity of a GitHub Actions workflow"},
+		// Only the exact project builder is the alternative to a workflow builder.
+		"project builder with a suffix": {strings.Replace(projectDoc(), "builder: "+ProjectBuilder, "builder: "+ProjectBuilder+"x", 1), "GitHub Actions workflow builder"},
+		"project builder of another fragment": {strings.Replace(projectDoc(), "builder: "+ProjectBuilder, "builder: https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#bundle-provenance-v1", 1),
+			"GitHub Actions workflow builder"},
+		"project builder of a fork": {strings.Replace(projectDoc(), "builder: "+ProjectBuilder, "builder: https://github.com/attacker/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle", 1),
+			"GitHub Actions workflow builder"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseSources([]byte(tc.doc))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want an error containing %q", err, tc.want)
+			}
+		})
+	}
+	// Another issuer is not held to the workflow form: the identity of the
+	// rule is any exact value.
+	other := strings.Replace(strings.Replace(projectDoc(), "issuer: "+GitHubActionsIssuer, "issuer: https://gitlab.example.test", 1), identity, "identity: bundles@acme.example", 1)
+	if _, err := ParseSources([]byte(other)); err != nil {
+		t.Fatalf("another issuer with the project builder: %v", err)
+	}
+}
+
+// TestMixedPublisherRulesAreAtomic: a revision may mix the official
+// workflow rule, a GitHub Actions author rule with the project builder,
+// another issuer and a public key. One invalid entry rejects the revision.
+func TestMixedPublisherRulesAreAtomic(t *testing.T) {
+	entry := func(name, publisher string) string {
+		return "  - name: " + name + "\n    repository: registry.example.test/bundles/" + name + "\n    publisher:\n" + publisher
+	}
+	official := entry("official", `      type: keyless
+      issuer: https://token.actions.githubusercontent.com
+      identity: https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
+      provenance:
+        sourceRepository: https://github.com/backend-bunny/Konstapel
+        builder: https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main
+`)
+	author := entry("author", `      type: keyless
+      issuer: https://token.actions.githubusercontent.com
+      identity: https://github.com/acme/policies/.github/workflows/bundle.yml@refs/heads/main
+      provenance:
+        sourceRepository: https://github.com/acme/policies
+        builder: `+ProjectBuilder+"\n")
+	gitlab := entry("gitlab", `      type: keyless
+      issuer: https://gitlab.example.test
+      identity: https://gitlab.example.test/acme/policies//.gitlab-ci.yml@refs/heads/main
+      provenance:
+        sourceRepository: https://gitlab.example.test/acme/policies
+        builder: `+ProjectBuilder+"\n")
+	key := entry("key", `      type: public-key
+      publicKey: {kind: Secret, name: author-key}
+      keyFingerprint: `+strings.Repeat("a", 64)+`
+      provenance:
+        sourceRepository: https://github.com/acme/policies
+        builder: `+ProjectBuilder+"\n")
+	bad := entry("bad", `      type: keyless
+      issuer: https://token.actions.githubusercontent.com
+      identity: https://github.com/acme
+      provenance:
+        sourceRepository: https://github.com/acme/policies
+        builder: `+ProjectBuilder+"\n")
+
+	c, err := ParseSources([]byte("version: 1\nsources:\n" + official + author + gitlab + key))
+	if err != nil {
+		t.Fatalf("mixed rules: %v", err)
+	}
+	if len(c.Sources) != 4 {
+		t.Fatalf("sources %+v", c.Sources)
+	}
+	for _, s := range []string{"author", "gitlab", "key"} {
+		if src, err := c.Select(s); err != nil || src.Publisher.Provenance.Builder != ProjectBuilder {
+			t.Fatalf("%s: %+v %v", s, src, err)
+		}
+	}
+	if src, _ := c.Select("official"); src.Publisher.Provenance.Builder == ProjectBuilder {
+		t.Fatal("the official rule changed")
+	}
+	c, err = ParseSources([]byte("version: 1\nsources:\n" + official + author + bad + gitlab + key))
+	if err == nil || !strings.Contains(err.Error(), `source "bad"`) || len(c.Sources) != 0 {
+		t.Fatalf("one invalid entry must reject the revision: %+v %v", c, err)
+	}
+}
+
 func TestGitHubWorkflowBuilder(t *testing.T) {
 	gh, ok := GitHubWorkflowBuilder("https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main")
 	if !ok || gh != (GitHubWorkflow{Repository: "https://github.com/backend-bunny/Konstapel", Path: ".github/workflows/bundle-release.yml", Ref: "refs/heads/main"}) {
