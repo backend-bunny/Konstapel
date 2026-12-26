@@ -142,11 +142,13 @@ func (n *node) scalarProblem(v any) string {
 		if !ok {
 			return mismatch(TypeString, v)
 		}
+		// Before every message that quotes s: a message about invalid
+		// UTF-8 gives the byte offset, not the value.
+		if at := invalidUTF8(s); at >= 0 {
+			return fmt.Sprintf("the string is not valid UTF-8 at byte offset %d (the value is not shown)", at)
+		}
 		if len(s) > MaxStringBytes {
 			return fmt.Sprintf("%s is %d bytes, more than the limit of %d", quote(s), len(s), MaxStringBytes)
-		}
-		if !utf8.ValidString(s) {
-			return fmt.Sprintf("%s is not valid UTF-8", quote(s))
 		}
 		if c := utf8.RuneCountInString(s); c < n.minLength {
 			return fmt.Sprintf("%s has %d characters, fewer than minLength %d", quote(s), c, n.minLength)

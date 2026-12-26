@@ -2240,6 +2240,10 @@ text. These rules apply:
   ASCII.
 - An integer becomes a CEL `int`. `true` and `false` stay the same.
 
+Konstapel does not render a string or a member name that is not valid UTF-8.
+The error gives the parameter path and the byte offset of the first byte
+sequence that is not valid. It does not show the value.
+
 The first example in [Defaults](#defaults) gives this literal:
 
 ```cel

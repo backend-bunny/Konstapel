@@ -94,6 +94,21 @@ func pointer(base, token string) string {
 	return base + "/" + token
 }
 
+// invalidUTF8 returns the byte offset of the first invalid UTF-8 sequence
+// of s, or -1 when s is valid UTF-8. A message about invalid UTF-8 gives
+// this offset and the path, never the string: the value can be a secret,
+// and its bytes are not text.
+func invalidUTF8(s string) int {
+	for i, r := range s {
+		if r == utf8.RuneError {
+			if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 // maxQuoted bounds the bytes of a value that a message repeats.
 const maxQuoted = 64
 

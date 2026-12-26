@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // Rendering of effective parameters into a policy (task 2.3): the
@@ -115,7 +114,9 @@ func AtPolicy(err error, policy string) error {
 //     wrapped.
 //   - A string is a double-quoted CEL string literal in ASCII: '"' and '\'
 //     are escaped, printable ASCII is written as is, and every other code
-//     point is a \u or \U escape. Invalid UTF-8 is an error.
+//     point is a \u or \U escape. Invalid UTF-8 is an error that gives
+//     the path and the byte offset of the first invalid sequence, not the
+//     value.
 //   - An integer is a decimal int literal, a boolean is true or false.
 //
 // Items and members are separated by ", " and a member name by ": ". The
@@ -207,7 +208,7 @@ func (w *literalWriter) value(v any, path string, depth int) error {
 			if i > 0 {
 				w.writeString(", ")
 			}
-			if err := w.str(k, path); err != nil {
+			if err := w.str(k, path, true); err != nil {
 				return err
 			}
 			w.writeString(": dyn(")
@@ -232,7 +233,7 @@ func (w *literalWriter) value(v any, path string, depth int) error {
 		}
 		w.writeByte(']')
 	case string:
-		return w.str(x, path)
+		return w.str(x, path, false)
 	case int64:
 		w.writeString(strconv.FormatInt(x, 10))
 	case bool:
@@ -243,10 +244,14 @@ func (w *literalWriter) value(v any, path string, depth int) error {
 	return nil
 }
 
-// str writes s as a CEL string literal of printable ASCII.
-func (w *literalWriter) str(s, path string) error {
-	if !utf8.ValidString(s) {
-		return single(SourceParameters, path, "cannot render %s: it is not valid UTF-8", quote(s))
+// str writes s as a CEL string literal of printable ASCII. name is true for
+// a member name; path is then the path of the object.
+func (w *literalWriter) str(s, path string, name bool) error {
+	if at := invalidUTF8(s); at >= 0 {
+		if name {
+			return single(SourceParameters, path, "cannot render a member name of the object: the name is not valid UTF-8 at byte offset %d (the name is not shown)", at)
+		}
+		return single(SourceParameters, path, "cannot render the string: it is not valid UTF-8 at byte offset %d (the value is not shown)", at)
 	}
 	w.writeByte('"')
 	for _, r := range s {

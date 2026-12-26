@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"slices"
 	"strconv"
-	"unicode/utf8"
 )
 
 // Canonical returns the canonical JSON encoding of a value of the value model
@@ -24,7 +23,8 @@ import (
 //   - true and false.
 //
 // It refuses a value outside the value model, and a string or member name
-// that is not valid UTF-8.
+// that is not valid UTF-8. That error gives the path and the byte offset of
+// the first invalid sequence, not the string.
 func Canonical(v any) ([]byte, error) {
 	var b bytes.Buffer
 	if err := writeCanonical(&b, v, ""); err != nil {
@@ -46,7 +46,7 @@ func writeCanonical(b *bytes.Buffer, v any, path string) error {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			if err := writeString(b, k, path); err != nil {
+			if err := writeString(b, k, path, true); err != nil {
 				return err
 			}
 			b.WriteByte(':')
@@ -67,7 +67,7 @@ func writeCanonical(b *bytes.Buffer, v any, path string) error {
 		}
 		b.WriteByte(']')
 	case string:
-		return writeString(b, x, path)
+		return writeString(b, x, path, false)
 	case int64:
 		b.WriteString(strconv.FormatInt(x, 10))
 	case bool:
@@ -80,9 +80,14 @@ func writeCanonical(b *bytes.Buffer, v any, path string) error {
 
 const hexDigits = "0123456789abcdef"
 
-func writeString(b *bytes.Buffer, s, path string) error {
-	if !utf8.ValidString(s) {
-		return single(SourceParameters, path, "cannot encode %s: it is not valid UTF-8", quote(s))
+// writeString writes s as a canonical JSON string. name is true for a
+// member name; path is then the path of the object.
+func writeString(b *bytes.Buffer, s, path string, name bool) error {
+	if at := invalidUTF8(s); at >= 0 {
+		if name {
+			return single(SourceParameters, path, "cannot encode a member name of the object: the name is not valid UTF-8 at byte offset %d (the name is not shown)", at)
+		}
+		return single(SourceParameters, path, "cannot encode the string: it is not valid UTF-8 at byte offset %d (the value is not shown)", at)
 	}
 	b.WriteByte('"')
 	for i := 0; i < len(s); i++ {
