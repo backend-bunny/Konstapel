@@ -293,8 +293,8 @@ func TestCanonical(t *testing.T) {
 		{map[string]any{"a": nil}, `parameters /a: cannot encode a null: konstapel.policy.parameters/v1 has no such value`},
 		{[]any{1.5}, `parameters /0: cannot encode an unsupported Go type float64`},
 		{map[string]any{"a": 1}, `parameters /a: cannot encode an unsupported Go type int`},
-		{map[string]any{"\xff": true}, `parameters (root): cannot encode "\xff": it is not valid UTF-8`},
-		{"\xff", `parameters (root): cannot encode "\xff": it is not valid UTF-8`},
+		{map[string]any{"\xff": true}, `parameters (root): cannot encode a member name of the object: the name is not valid UTF-8 at byte offset 0 (the name is not shown)`},
+		{"\xff", `parameters (root): cannot encode the string: it is not valid UTF-8 at byte offset 0 (the value is not shown)`},
 	} {
 		_, err := Canonical(tc.v)
 		wantErr(t, err, tc.want)

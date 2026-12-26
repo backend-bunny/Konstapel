@@ -420,7 +420,7 @@ func TestSizeLimits(t *testing.T) {
 	// Validate checks the limit too, for values that were not decoded here.
 	wantErr(t, s.Validate(map[string]any{"l": make([]any, MaxItems+1)}), `the array has 257 items, more than the limit of 256`)
 	wantErr(t, s.Validate(map[string]any{"s": strings.Repeat("a", MaxStringBytes+1)}), `is 4097 bytes, more than the limit of 4096`)
-	wantErr(t, s.Validate(map[string]any{"s": "\xff"}), `is not valid UTF-8`)
+	wantErr(t, s.Validate(map[string]any{"s": "\xff"}), `parameters /s: the string is not valid UTF-8 at byte offset 0 (the value is not shown)`)
 
 	// Objects: 128 members accepted, 129 refused.
 	members := func(n int) string {
