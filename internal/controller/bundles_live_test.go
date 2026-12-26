@@ -92,7 +92,9 @@ func (l *live) startBundleManager(ns, cacheDir string) (stop func()) {
 }
 
 // startBundleManagerAt is startBundleManager with an explicit controller
-// version for the compatibility check.
+// version for the compatibility check. The version is only the value of
+// stack.Options.ControllerVersion: it selects no release, image or binary.
+// The manager is always the one compiled from this checkout.
 func (l *live) startBundleManagerAt(ns, cacheDir, version string) (stop func()) {
 	l.t.Helper()
 	mgr, err := NewManager(l.cfg, Options{Content: content, LocalBundle: content.Name, MetricsAddr: "0", ProbeAddr: "0",

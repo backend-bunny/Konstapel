@@ -3,6 +3,7 @@ package projectbuild
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"regexp"
@@ -22,10 +23,18 @@ import (
 const ProvenanceFile = "provenance.json"
 
 // ProvenanceBuilder is runDetails.builder.id of the provenance that a build
-// writes (buildrecord.Builder). A cluster rule for a project bundle names
-// it in publisher.provenance.builder. Trust comes from the signer that the
-// rule names, not from this identifier.
+// writes (buildrecord.Builder). It identifies the build implementation,
+// "konstapel bundle build", and every author who builds with it writes the
+// same value: it does not identify a publisher or a trusted signer. A
+// cluster rule for a project bundle names it in
+// publisher.provenance.builder. Trust comes from the signer that the rule
+// names, not from this identifier.
 const ProvenanceBuilder = buildrecord.Builder
+
+// ErrTooManyMaterials: the provenance of the build would state more
+// materials than the provenance contract allows (verify.MaxMaterials). The
+// build fails; it does not omit a material.
+var ErrTooManyMaterials = errors.New("too many provenance materials")
 
 // printableURI is a material URI: printable ASCII without space.
 var printableURI = regexp.MustCompile(`^[\x21-\x7e]+$`)
@@ -78,6 +87,13 @@ func Provenance(d *bundle.Descriptor, payload fs.FS) ([]byte, error) {
 	}
 	for _, uri := range rec.ToolURIs() {
 		deps = append(deps, dep{Name: verify.MaterialTool, URI: uri})
+	}
+	// The contract allows at most verify.MaxMaterials materials. The
+	// predicate states every test file that the fixtures read, so a build
+	// with more fails here; it never omits a material to fit.
+	if len(deps) > verify.MaxMaterials {
+		return nil, fmt.Errorf("%w: the build has %d materials (%d of them test files), more than the %d that the provenance contract allows; the build omits none, so use fewer fixture files",
+			ErrTooManyMaterials, len(deps), len(res.TestFiles()), verify.MaxMaterials)
 	}
 	for _, x := range deps {
 		if len(x.URI) > verify.MaxProvenanceString || !printableURI.MatchString(x.URI) {

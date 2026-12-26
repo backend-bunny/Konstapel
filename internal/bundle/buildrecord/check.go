@@ -31,8 +31,10 @@ const (
 // provenance v1", the project form).
 const (
 	// Builder is runDetails.builder.id in the provenance that
-	// "konstapel bundle build" writes: the build command itself, not a
-	// person, a pipeline or the official release workflow. Trust comes from
+	// "konstapel bundle build" writes. It identifies the build
+	// implementation, the build command itself: not a person, a pipeline,
+	// a publisher, a trusted signer or the official release workflow. Every
+	// author who uses the command writes the same value. Trust comes from
 	// the signer that the cluster rule names, never from this identifier.
 	Builder = "https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle"
 	// DefinitionFormat is the source definition format of a project build

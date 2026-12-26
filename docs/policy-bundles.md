@@ -631,12 +631,14 @@ For a registry with a private CA, add `ca` to the source. Also add the
 ConfigMap of the CA to `bundles.referencedConfigMaps` (refer to
 [Private registry setup](#private-registry-setup)).
 
-`builder` is the builder ID that `konstapel bundle build` writes. Your key
-gives the trust, not the builder ID. The cluster refuses the bundle when the
-signature or the attestation is not from your key. It also refuses the
-bundle when the attestation names another digest, another source or another
-`bundle.yaml`. Then the profile reports `ContentUnavailable`, and the
-binding gets no policy.
+`builder` is the builder ID that `konstapel bundle build` writes. The
+builder ID identifies the build program. It does not identify you as the
+publisher, and it does not give trust. Your key gives the trust.
+
+The cluster refuses the bundle when the signature or the attestation is
+not from your key. It also refuses the bundle when the attestation names
+another digest, another source or another `bundle.yaml`. Then the profile
+reports `ContentUnavailable`, and the binding gets no policy.
 
 ### Change a bundle later
 
@@ -1283,7 +1285,9 @@ examines it. It does not use the resolution of an earlier build. The
 resolution record of each baseline gives the size and the SHA-256 of each
 document of the closure. The build record check binds these values to the
 bundle. The provenance names the content digest of the bundle, and this
-digest includes these values.
+digest includes these values. Thus the provenance binds the closure
+transitively (refer to
+[Transitive binding of the OSCAL closure](#transitive-binding-of-the-oscal-closure)).
 
 A build can use a fixture result again after a change of an OSCAL
 document. That fixture result does not test the changed OSCAL content. A
@@ -1374,6 +1378,13 @@ The build reads only these files of the commit: `bundle.yaml`,
 `bundle.lock`, `LICENSE`, `NOTICE` and the files below `policies/`,
 `schemas/`, `oscal/`, `tests/` and `licenses/`. A symbolic link or a
 submodule in these files stops the build.
+
+The path of the project directory in the repository can contain only
+letters, digits, `.`, `_`, `-` and `/`. The provenance names this path in a
+URI without escapes. This rule does not replace the other path checks. The
+build also refuses a path that is not clean, a symbolic link and a
+submodule. The verifier also refuses a definition path with a `..` or `.`
+element and an absolute definition path.
 
 ### Gate of a build
 
@@ -1728,9 +1739,27 @@ The cluster requires the two proofs from the same key or the same identity.
 Do not use the identity of the official release workflow or its
 credentials.
 
-Keyless signing in GitHub Actions is not available for a project bundle. A
-rule for the GitHub Actions issuer requires a workflow record in the
-provenance. `konstapel bundle build` does not write this record.
+Konstapel does not sign a project bundle. You can sign it keyless with
+your own OIDC identity. The cluster rule then names your issuer and your
+identity. These limits apply:
+
+- The cluster accepts keyless proofs of an issuer other than GitHub
+  Actions. A unit test examines them (`TestProjectProvenanceKeyless`). No
+  test examines them with the Cosign CLI or in a live cluster.
+- The cluster refuses keyless proofs from your own GitHub Actions workflow
+  at this time. This is a refusal, not only a gap in the tests. A keyless
+  rule with the issuer `https://token.actions.githubusercontent.com` must
+  name a GitHub Actions workflow builder. Thus the source configuration
+  refuses a rule with the builder ID of `konstapel bundle build`. The
+  validation is atomic, so the complete revision of the configuration
+  becomes invalid.
+- A rule that names your workflow as the builder is valid. But the
+  provenance of the build names the builder ID of the build and has no
+  workflow record. Thus the verifier refuses the attestation with
+  `ErrProvenanceBuilder`. The test
+  `TestProjectProvenanceGitHubActionsKeyless` shows this limit.
+- A rule for a project bundle never needs the identity of the official
+  release workflow.
 
 ### Provenance of a format v2 bundle
 
@@ -1745,12 +1774,21 @@ from the verified payload:
 - The test materials are the fixture result and each fixture file that the
   test run read. They do not state a test of the OSCAL documents.
 - The content material covers each OSCAL document of the bundle and each
-  resolution record. Thus it covers the SHA-256 of each document of the
-  import closure.
+  resolution record. The predicate does not name the documents of the
+  import closure as materials. It binds them transitively (refer to
+  [Transitive binding of the OSCAL closure](#transitive-binding-of-the-oscal-closure)).
 - The tool materials are the `konstapel` program, the Kyverno CLI and the
-  OSCAL CLI with the versions of the build record.
+  OSCAL CLI with the versions of the build record. Cosign is not a tool
+  material, because the signature is a separate step after the build.
 - The builder ID is
   `https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle`.
+  This ID identifies the build program `konstapel bundle build`. It does
+  not identify a publisher or a trusted signer. Each author who uses the
+  command writes the same builder ID.
+
+The contract allows at most 1024 materials. A build that needs more
+materials fails with `too many provenance materials`, and it writes no
+layout. The build does not omit a material. Use fewer fixture files.
 
 The command refuses the build when the build record or the fixture result
 does not agree with the payload. For example, it refuses another commit,
@@ -1764,6 +1802,62 @@ it for the pushed digest with `cosign attest` (refer to
 [Sign a pushed bundle](#sign-a-pushed-bundle)). The predicate contains no
 time, host or person. Thus the same payload gives the same file.
 
+The predicate does not name a subject. `cosign attest` binds it to the
+digest of the reference. The cluster requires that this subject is the
+pinned digest. It also requires that the content digest of the predicate
+is the content digest of the payload. Thus the cluster refuses a predicate
+that you attest for another bundle.
+
+### Transitive binding of the OSCAL closure
+
+The provenance does not list each document of the OSCAL import closure as
+a material. It binds the closure transitively. Each link of this chain
+binds the next link:
+
+1. The resolution record of each baseline gives the path, the size and the
+   SHA-256 of each document of the closure. The closure contains the
+   profile, each local import and each locked copy.
+2. The inventory of the descriptor gives the size and the SHA-256 of each
+   payload file. The closure documents and the resolution records are
+   payload files.
+3. The content digest is the SHA-256 of the canonical inventory. The
+   `bundle-content` material of the provenance names this digest.
+4. The layer contains the payload. The manifest names the layer by its
+   digest. The manifest digest is the digest of the pushed artifact.
+5. The signature and the attestation name the manifest digest as their
+   subject.
+
+`konstapel bundle build` makes the chain and examines it:
+
+- The resolver reads each closure document from the private export of the
+  commit. The resolution record gives the SHA-256 of the bytes that the
+  resolver read.
+- The build reads each closure document again and compares it with the
+  resolution record. The payload gets these bytes. A document that changed
+  after the resolver read it stops the build.
+- The build examines the payload with the build record check. Before it
+  writes `provenance.json`, it examines the predicate with the verifier of
+  the cluster.
+
+The cluster examines the same chain before it accepts the bundle. It
+refuses each change that does not also change the next link:
+
+| Changed | Not changed | Refusal |
+| --- | --- | --- |
+| A closure document | Its resolution record | `ErrProvenanceMaterial`: the source "does not match its resolution record" |
+| A closure document or a resolution record in the layer | The inventory | `ErrContent`: the file "does not match inventory" |
+| A closure document and its resolution record | The content digest of the provenance | `ErrProvenanceMaterial`: the "attested content digest" is not the content digest of the payload |
+| The layer, after the build | The manifest | `ErrContent`: the "layer is not" the layer of the manifest |
+| The content, after the build | The proofs for the digest of the build | `ErrNoValidProof` and `ErrSubject` |
+| The content and the proofs, after the build | The predicate of the build | `ErrProvenanceMaterial`: the "attested content digest" is not the content digest of the payload |
+| The subject of the attestation | The pinned manifest digest | `ErrNoValidProof` and `ErrSubject` |
+
+`TestProjectTransitiveBinding` in `internal/bundle/verify` examines each
+link. `TestBuildBindsTheResolvedBytes` in `internal/bundle/projectbuild`
+examines the comparison of the build. The owner accepted this transitive
+binding for 0.7.0 on 2026-12-26. The format of the provenance did not
+change for it.
+
 ### Trust a pushed bundle in a cluster
 
 A platform administrator configures the cluster. `konstapel bundle push`
@@ -1776,7 +1870,8 @@ does not change the cluster. Use the steps of
   credential.
 - `ca` holds the private CA of the registry, if necessary.
 - `publisher` names your public key and its fingerprint, or your keyless
-  issuer and identity.
+  issuer and identity. The GitHub Actions issuer does not work at this time
+  (refer to [Sign a pushed bundle](#sign-a-pushed-bundle)).
 - `publisher.provenance.sourceRepository` is `source.repository` of
   `bundle.yaml`.
 - `publisher.provenance.builder` is the builder ID of
@@ -1785,7 +1880,8 @@ does not change the cluster. Use the steps of
 
 The cluster accepts the bundle only when the signature and the attestation
 name the pinned digest and come from the key or the identity of
-`publisher`. The builder ID does not give trust. The rule of an official
+`publisher`. The builder ID identifies the build program, not a publisher
+or a signer. It does not give trust. The rule of an official
 bundle does not accept a project bundle. A project rule does not accept the
 identity of the official release workflow.
 
@@ -7128,15 +7224,21 @@ to the rules of the official form:
 | Field | Rule of the project form |
 | --- | --- |
 | `externalParameters.definition` | Required, with exactly `format` and `path`. `format` is `konstapel.policy.bundle.project/v1`. The verifier refuses another format by its name. An official payload refuses this field. |
-| `externalParameters.definition.path` | The path of `bundle.yaml` in the source repository: `<source.path>/bundle.yaml` of the build record, or `bundle.yaml` for a project at the top. A clean relative path of letters, digits, `.`, `_`, `-` and `/`. No `..`, no `.` element and no absolute path. |
+| `externalParameters.definition.path` | The path of `bundle.yaml` in the source repository: `<source.path>/bundle.yaml` of the build record, or `bundle.yaml` for a project at the top. A clean relative path of letters, digits, `.`, `_`, `-` and `/`. No `..`, no `.` element and no absolute path. The character rule is in addition to the checks of paths, symbolic links and submodules of the build (refer to [Source of a build](#source-of-a-build)). |
 | `resolvedDependencies` `bundle-definition` | `git+<repository>@<commit>#<definition path>`. The digest is `source.definition` of the build record. |
 | `resolvedDependencies` `test` | Exactly the fixture result `content/test-result.json` and each file below `content/tests/` that the fixture result names as an input, with the SHA-256 of the payload file. |
 | `resolvedDependencies` `tool` | Exactly `pkg:generic/konstapel@<tools.konstapel>`, `pkg:github/kyverno/kyverno@<tools.kyverno>` and `pkg:generic/<resolver name>@<resolver version>?library=<resolver library>` of the build record, without a digest. |
 | `internalParameters` | The builder record. `konstapel bundle build` writes `tools.konstapel` of the build record as `revision`. |
-| `runDetails.builder.id` | Equal to `publisher.provenance.builder` of the rule, as in the official form. `konstapel bundle build` writes `https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle`. |
+| `runDetails.builder.id` | Equal to `publisher.provenance.builder` of the rule, as in the official form. `konstapel bundle build` writes `https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle`. This ID identifies the build program, not a publisher or a signer. |
 
 The builder ID does not give trust. The key or the identity of the rule
 gives the trust.
+
+The receipt of an accepted project bundle does not contain the definition
+path. The attestation records the path, and the recheck material keeps the
+attestation. The project form names no closure document as a material
+(refer to
+[Transitive binding of the OSCAL closure](#transitive-binding-of-the-oscal-closure)).
 
 ### What is checked
 
@@ -9563,8 +9665,11 @@ The command does these steps in order:
      function of `konstapel bundle push`. The pinned Cosign CLI signs the
      digest and attests `provenance.json` with throwaway keys. The rule
      names the key of the author, the project repository and the builder ID
-     of `konstapel bundle build`. The controller runs at
-     the minimum release of the project, `0.7.0`.
+     of `konstapel bundle build`. The controller is the in-process build of
+     the checkout under test, not a release. It gives the minimum release
+     of the project, `0.7.0`, to the compatibility check. This version does
+     not select a release, an image or another build. The evidence records
+     the commit of the checkout.
    - The hardening migration `TestLiveBundlesHardeningMigration`
      (`internal/controller/bundles_migration_live_test.go`).
    - The split outcome matrix `TestLiveBundlesHardeningSplitMatrix`

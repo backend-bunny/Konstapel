@@ -140,6 +140,19 @@ The status at `main` `20a747a1`:
   evidence. The migration is the remedy. Issue
   [#821](https://github.com/backend-bunny/Konstapel/issues/821) records the
   suppression of these scheduled runs as later work.
+- The owner decided on 2026-12-26 on the provenance of a project bundle
+  (#822 and #796). The provenance binds the OSCAL import closure
+  transitively, through the resolution records and the content digest. The
+  format of the provenance does not change
+  ([Transitive binding of the OSCAL closure](policy-bundles.md#transitive-binding-of-the-oscal-closure)).
+  A build with more than 1024 provenance materials fails. The live test of
+  an external project uses the in-process build of the checkout, and the
+  label 0.7.0 selects no release.
+- At this time the cluster refuses keyless proofs from the own GitHub
+  Actions workflow of an author
+  ([Sign a pushed bundle](policy-bundles.md#sign-a-pushed-bundle)). The
+  owner requires on 2026-12-26 that authors can use these proofs. The
+  change of the rule is open and needs a decision of the owner.
 - The owner decided on 2026-12-24 to change the output of a new namespace
   coverage report v1. Such a report does not show supporting entries that
   are not attributed to its baseline. One `SupportingWithheld` notice tells

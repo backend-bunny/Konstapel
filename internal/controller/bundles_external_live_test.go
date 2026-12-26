@@ -25,9 +25,16 @@ package controller
 //     bundle resolves, the Deny binding is EngineReady and the delivered
 //     policy denies a Pod without the required label.
 //
-// The project declares the minimum controller release of format v2
-// (scaffold.MinimumKonstapel), so the controller runs at that version, as
-// TestLiveBundlesHardening does for its declared minimum.
+// The controller under test is the exact candidate: the manager compiled
+// into this test binary from the checkout under test (startBundleManagerAt),
+// not a released image, binary or other build. The authoring commands also
+// run in process from the checkout. The project declares the minimum
+// controller release of format v2 (scaffold.MinimumKonstapel, 0.7.0). The
+// in-process manager reports that version only to the compatibility check
+// (stack.Options.ControllerVersion), as TestLiveBundlesHardening does for its
+// declared minimum, and the build records it as the konstapel version. The
+// version is a label: it selects no release, image or build. The evidence
+// records the commit of the checkout (epCandidate).
 
 import (
 	"bytes"
@@ -188,6 +195,26 @@ func epCosign(t *testing.T, reg obRegistry, dir, name string) (*sign.Cosign, []b
 	}
 	return &sign.Cosign{Path: bin, Mode: sign.Key, Key: filepath.Join(dir, name+".key"), RegistryCA: caFile, RegistryHost: reg.host,
 		Credential: registry.Credential{Username: "reader-a", Password: reg.users["reader-a"]}, Environ: env, Timeout: 2 * time.Minute}, pub, "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// epCandidate identifies the controller under test: the in-process build of
+// the checkout at its HEAD commit, and whether tracked files differ from
+// that commit. Git runs in the package directory and examines the whole
+// work tree. The compatibility version is only the label that the manager
+// reports.
+func epCandidate(t *testing.T) map[string]any {
+	t.Helper()
+	head, err := exec.Command("git", "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("git rev-parse HEAD: %v", err)
+	}
+	status, err := exec.Command("git", "status", "--porcelain", "--untracked-files=no").Output()
+	if err != nil {
+		t.Fatalf("git status: %v", err)
+	}
+	return map[string]any{"artifact": "in-process build of the checkout under test (no image, release or other binary)",
+		"revision": strings.TrimSpace(string(head)), "uncommittedChanges": len(bytes.TrimSpace(status)) > 0,
+		"compatibilityVersion": scaffold.MinimumKonstapel}
 }
 
 // epProbe is a server-side dry-run of a Pod in ns with labels; it returns
@@ -380,5 +407,5 @@ func TestLiveBundlesExternalProject(t *testing.T) {
 		t.Fatalf("a Pod with the team label was denied: %v", err)
 	}
 	l.record("external-delivered", map[string]any{"digest": digest, "binding": "ep-deny", "policy": applied[0],
-		"withoutLabel": deniedMsg, "withLabel": "admitted", "builder": projectbuild.ProvenanceBuilder, "controller": scaffold.MinimumKonstapel})
+		"withoutLabel": deniedMsg, "withLabel": "admitted", "builder": projectbuild.ProvenanceBuilder, "controller": epCandidate(t)})
 }
