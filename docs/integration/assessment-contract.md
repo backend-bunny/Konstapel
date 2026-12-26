@@ -1061,7 +1061,8 @@ Failure reasons:
 - `CaptureLost`: the staged capture or package disappeared, for example after
   a restart without durable staging. The run is never reconstructed from the
   changed cluster, and a later run assesses current state.
-- `BindingNotFound`: the binding is missing or was replaced.
+- `BindingNotFound`: the binding is missing or was replaced. A run that did not
+  start when the deletion of its binding starts also fails with this reason.
 - `NamespaceNotInScope`: the binding no longer selects the request's
   namespace when the run starts, or the namespace was recreated.
 - `RequestNotFound`: the request was deleted or recreated before the run
