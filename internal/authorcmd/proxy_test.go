@@ -60,12 +60,14 @@ func secretIn(s string) string {
 // Authorization and no Proxy-Authorization value. HTTP_PROXY is not used,
 // because the command downloads only https URLs. The outputs, bundle.lock,
 // the copies and the built bundle with its resolution record contain no
-// form of a proxy credential. A refused proxy credential and an
-// unreachable proxy fail without the credential in the message and change
-// no file. (net/http ignores an HTTPS_PROXY value that does not parse and
-// connects directly; the test does not cover it, because a direct
-// connection to example.com would use the internet. TestProxyCredentialBoundaries
-// in importlock covers an error of the proxy selection.)
+// form of a proxy credential. The short form without a scheme
+// ("user:password@host:port") means http. A refused proxy credential, an
+// unreachable proxy and an HTTPS_PROXY value that is not valid fail
+// without the credential in the message and change no file. For the value
+// that is not valid, no request goes to the proxy or to the origin:
+// net/http alone ignores such a value and connects directly
+// (TestProxyEnvRedirects in importlock covers the other forms, NO_PROXY
+// and redirects).
 func TestLockThroughProxyEnvironment(t *testing.T) {
 	if os.Getenv(proxyChildEnv) != "" {
 		proxyChild(t)
@@ -114,6 +116,8 @@ func TestLockThroughProxyEnvironment(t *testing.T) {
 		{"uppercase", []string{"HTTPS_PROXY=" + withUser(proxyAddr, "proxy-user", "proxy-secret"), "HTTP_PROXY=" + trapURL}, true, ""},
 		{"lowercase refused credential", []string{"https_proxy=" + withUser(proxyAddr, "proxy-user", "wrong-secret"), "http_proxy=" + trapURL}, false, "Proxy Authentication Required"},
 		{"unreachable proxy", []string{"HTTPS_PROXY=" + withUser(closedAddr, "proxy-user", "proxy-secret")}, false, "proxyconnect"},
+		{"short form", []string{"https_proxy=proxy-user:proxy-secret@" + proxyAddr, "HTTP_PROXY=" + trapURL}, true, ""},
+		{"invalid value", []string{"HTTPS_PROXY=http://proxy-user:proxy-secret%zz@" + proxyAddr, "HTTP_PROXY=" + trapURL}, false, "invalid proxy setting: the value of HTTPS_PROXY is not a valid URL"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			work := t.TempDir()
@@ -168,11 +172,14 @@ func TestLockThroughProxyEnvironment(t *testing.T) {
 			if !strings.Contains(string(stderr), tc.want) {
 				t.Errorf("lock stderr %q lacks %q", stderr, tc.want)
 			}
+			if tc.name == "invalid value" && !strings.Contains(string(stderr), "The command does not connect without the proxy.") {
+				t.Errorf("lock stderr %q lacks the proxy advice", stderr)
+			}
 			if got := trap.Requests(); len(got) != trapBefore {
 				t.Errorf("HTTP_PROXY was used: %+v", got)
 			}
 			reqs := proxy.Requests()[proxyBefore:]
-			if tc.name == "uppercase" || tc.name == "lowercase refused credential" {
+			if tc.ok || tc.name == "lowercase refused credential" {
 				if len(reqs) == 0 {
 					t.Fatal("the proxy got no request")
 				}
@@ -188,8 +195,8 @@ func TestLockThroughProxyEnvironment(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(originAuth) != 1 || originAuth[0] != "" {
-		t.Errorf("origin requests with Authorization or Proxy-Authorization values %q, want one request without them", originAuth)
+	if len(originAuth) != 2 || originAuth[0] != "" || originAuth[1] != "" {
+		t.Errorf("origin requests with Authorization or Proxy-Authorization values %q, want two requests (the two cases that succeed) without them", originAuth)
 	}
 }
 

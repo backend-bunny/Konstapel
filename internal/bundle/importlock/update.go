@@ -108,10 +108,11 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 
 	cache := map[string]fetched{}
 	var total int64
-	// denied, urlCredential and urlQuery record an ErrAccessDenied, an
-	// ErrURLCredential or an ErrURLQuery fetch: the closure error does not
-	// keep the error chain of the fetch.
-	var denied, urlCredential, urlQuery bool
+	// denied, urlCredential, urlQuery and proxyConfig record an
+	// ErrAccessDenied, an ErrURLCredential, an ErrURLQuery or an
+	// ErrProxyConfig fetch: the closure error does not keep the error
+	// chain of the fetch.
+	var denied, urlCredential, urlQuery, proxyConfig bool
 	fetch := func(ref string) (string, []byte, error) {
 		if f, ok := cache[ref]; ok {
 			return f.local, f.raw, nil
@@ -133,6 +134,7 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 			denied = denied || errors.Is(err, ErrAccessDenied)
 			urlCredential = urlCredential || errors.Is(err, ErrURLCredential)
 			urlQuery = urlQuery || errors.Is(err, ErrURLQuery)
+			proxyConfig = proxyConfig || errors.Is(err, ErrProxyConfig)
 			return "", nil, err
 		}
 		if total += int64(len(raw)); total > limits.TotalBytes {
@@ -165,6 +167,8 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 				err = fetchError{err, []error{ErrURLCredential, ErrInsecure}}
 			case urlQuery:
 				err = fetchError{err, []error{ErrURLQuery, ErrInsecure}}
+			case proxyConfig:
+				err = fetchError{err, []error{ErrProxyConfig}}
 			}
 			return Report{}, err
 		}
@@ -263,8 +267,9 @@ func Update(ctx context.Context, dir string, profiles []string, opts Options) (R
 
 // fetchError is a closure error after a fetch error that the closure error
 // does not keep: HTTP 401 or 403 (ErrAccessDenied and ErrStatus), a URL
-// with user information (ErrURLCredential and ErrInsecure), or a URL with a
-// query (ErrURLQuery and ErrInsecure).
+// with user information (ErrURLCredential and ErrInsecure), a URL with a
+// query (ErrURLQuery and ErrInsecure), or a proxy value that is not valid
+// (ErrProxyConfig).
 type fetchError struct {
 	error
 	is []error

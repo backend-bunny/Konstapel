@@ -94,7 +94,9 @@ it with your own tools, put it in oscal/ and import it with a relative path.
 
 The command uses the proxy of HTTPS_PROXY or https_proxy, except for the
 hosts in NO_PROXY or no_proxy. A user and password in the proxy URL go only
-to the proxy. The proxy does not change the rules for import URLs.
+to the proxy. The proxy does not change the rules for import URLs. If the
+proxy value is not a valid proxy URL, the command stops before it connects.
+It does not connect without the proxy in that case.
 
 On an error before the writes, the command writes nothing.
 
@@ -135,6 +137,8 @@ func printURLAdvice(env usercmd.Env, err error) {
 		fmt.Fprint(env.Stderr, "An import URL contains a query. The command refuses queries in import URLs and does not remove them, because a query can contain a credential and can change the document that the server returns.\n"+localImportAdvice)
 	case errors.Is(err, importlock.ErrAccessDenied):
 		fmt.Fprint(env.Stderr, "The source refused the download. The command sends no credentials to a source and does not support authenticated sources.\n"+localImportAdvice)
+	case errors.Is(err, importlock.ErrProxyConfig):
+		fmt.Fprint(env.Stderr, "The proxy variable that applies to the download is not a valid proxy URL. The command does not connect without the proxy. Correct the variable, or remove it to connect without a proxy.\n")
 	}
 }
 
@@ -323,9 +327,12 @@ func lockCmd(ctx context.Context, env usercmd.Env, args []string) int {
 	// command sets no Fetcher.Credentials and reads no source credential
 	// from the environment, a netrc file, a Docker configuration,
 	// BUNDLE_REGISTRY_* or a helper. The default transport keeps the
-	// standard proxy environment (http.ProxyFromEnvironment), including
-	// proxy user information, which net/http sends only to the proxy
-	// (owner decision 2026-12-24); importlock redacts it from errors.
+	// standard proxy environment (the variables of
+	// http.ProxyFromEnvironment), including proxy user information, which
+	// net/http sends only to the proxy (owner decision 2026-12-24);
+	// importlock redacts it from errors. A proxy value that is not valid
+	// stops the download instead of a direct connection (owner decision
+	// 2026-12-26).
 	// An authenticated source uses the local-import route
 	// (localImportAdvice).
 	rep, err := importlock.Update(ctx, dir, profiles, importlock.Options{
