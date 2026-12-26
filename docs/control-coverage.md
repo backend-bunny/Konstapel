@@ -729,7 +729,7 @@ until `validUntil`:
   },
   "summary": {
     "asOf": "2026-11-05T12:01:30Z",
-    "sha256": "2a4a50801866e06e659fc9ca805b4f2f78933eea2baee66577fc8765a06cebd5",
+    "sha256": "e6ff1fff96376e88dcf7a42e360a77f00ebce800efdcc85a41eb810c9448188b",
     "inputsSha256": "9a016a298aa8fc441b16e87b11344339fc05d4c11e418292b2fab1ee99498f82",
     "bundle": {
       "name": "konstapel-vendored",
