@@ -44,6 +44,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -184,10 +185,14 @@ func TestLiveHelmSupportingEvidence(t *testing.T) {
 		_ = l.c.Get(l.ctx, client.ObjectKeyFromObject(ed), got)
 		return meta.IsStatusConditionTrue(got.Status.Conditions, v1alpha1.ConditionDestinationReady), toJSON(got.Status)
 	})
-	got := l.binding(b.Name)
-	got.Spec.Assessment = &v1alpha1.BindingAssessment{Interval: "24h", CollectionTimeout: "20s",
-		DestinationRef: &v1alpha1.DestinationReference{Name: ed.Name, UID: string(ed.UID)}}
-	if err := l.c.Update(l.ctx, got); err != nil {
+	// The controller writes the binding too (status), so the update reads
+	// the latest version again after a conflict.
+	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		got := l.binding(b.Name)
+		got.Spec.Assessment = &v1alpha1.BindingAssessment{Interval: "24h", CollectionTimeout: "20s",
+			DestinationRef: &v1alpha1.DestinationReference{Name: ed.Name, UID: string(ed.UID)}}
+		return l.c.Update(l.ctx, got)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	run := func(name string) *v1alpha1.AssessmentRun {
