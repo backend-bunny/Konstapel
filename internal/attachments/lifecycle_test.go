@@ -156,31 +156,34 @@ func TestValidResolutionAppliesOnlyToTheRunBaseline(t *testing.T) {
 		mutate func(a *v1alpha1.EvidenceAttachment)
 		run    func() *Baseline
 		want   v1alpha1.AssociationState
+		// reason is the coded reason of a Pending resolution.
+		reason string
 	}{
-		"applies to the run baseline": {func(*v1alpha1.EvidenceAttachment) {}, runBaseline, v1alpha1.AssociationValid},
+		"applies to the run baseline": {func(*v1alpha1.EvidenceAttachment) {}, runBaseline, v1alpha1.AssociationValid, ""},
 		"statement of the run baseline": {func(a *v1alpha1.EvidenceAttachment) {
 			a.Spec.Associations[0].Controls[0].Statements = []string{"pe-3_smt.a"}
-		}, runBaseline, v1alpha1.AssociationValid},
+		}, runBaseline, v1alpha1.AssociationValid, ""},
 		// Self-consistent: the association and its resolution both name
 		// another catalog than the run froze.
 		"another catalog than the run": {func(a *v1alpha1.EvidenceAttachment) {
 			a.Spec.Associations[0].CatalogDigest, a.Status.Associations[0].ObservedCatalogDigest = otherCatalog, otherCatalog
-		}, runBaseline, v1alpha1.AssociationPending},
+		}, runBaseline, v1alpha1.AssociationPending, ReasonNotInRunBaseline},
 		"a control the run baseline does not select": {func(a *v1alpha1.EvidenceAttachment) {
 			a.Spec.Associations[0].Controls = []v1alpha1.AttachmentControl{{ID: "pe-2"}}
-		}, runBaseline, v1alpha1.AssociationPending},
+		}, runBaseline, v1alpha1.AssociationPending, ReasonNotInRunBaseline},
 		"a statement outside its control": {func(a *v1alpha1.EvidenceAttachment) {
 			a.Spec.Associations[0].Controls[0].Statements = []string{"pe-2_smt.a"}
-		}, runBaseline, v1alpha1.AssociationPending},
-		"run baseline unknown": {func(*v1alpha1.EvidenceAttachment) {}, func() *Baseline { return nil }, v1alpha1.AssociationPending},
+		}, runBaseline, v1alpha1.AssociationPending, ReasonNotInRunBaseline},
+		// Fail closed: unresolved applicability, not an invalid attachment.
+		"run baseline unknown": {func(*v1alpha1.EvidenceAttachment) {}, func() *Baseline { return nil }, v1alpha1.AssociationPending, ReasonRunBaselineUnavailable},
 		"inconsistent resolution": {func(a *v1alpha1.EvidenceAttachment) { a.Status.Associations[0].ObservedCatalogDigest = "" },
-			runBaseline, v1alpha1.AssociationPending},
+			runBaseline, v1alpha1.AssociationPending, v1alpha1.ReasonAssociationPending},
 		"mismatched": {func(a *v1alpha1.EvidenceAttachment) {
 			a.Status.Associations[0].State = v1alpha1.AssociationMismatched
-		}, runBaseline, v1alpha1.AssociationMismatched},
+		}, runBaseline, v1alpha1.AssociationMismatched, ""},
 		"mismatched, run baseline unknown": {func(a *v1alpha1.EvidenceAttachment) {
 			a.Status.Associations[0].State = v1alpha1.AssociationMismatched
-		}, func() *Baseline { return nil }, v1alpha1.AssociationMismatched},
+		}, func() *Baseline { return nil }, v1alpha1.AssociationMismatched, ""},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -194,8 +197,8 @@ func TestValidResolutionAppliesOnlyToTheRunBaseline(t *testing.T) {
 			if got.AssociationStatus.State != tc.want || got.AssociationStatus.Binding != a.Spec.Associations[0].Binding {
 				t.Fatalf("%+v, want %s", got.AssociationStatus, tc.want)
 			}
-			if tc.want == v1alpha1.AssociationPending && got.AssociationStatus.Message == "" {
-				t.Fatal("a withheld resolution does not say why")
+			if tc.want == v1alpha1.AssociationPending && (got.AssociationStatus.Message == "" || got.AssociationStatus.Reason != tc.reason) {
+				t.Fatalf("a withheld resolution does not say why: %+v, want reason %s", got.AssociationStatus, tc.reason)
 			}
 			// Every other axis is unchanged.
 			if got.Temporal != o.Temporal || got.Content != o.Content || got.ContentReason != o.ContentReason || got.SpecDigest != o.SpecDigest {

@@ -686,6 +686,68 @@ func TestAttachmentDownloadServesTheRecordedCommitmentPassively(t *testing.T) {
 	e.tempEmpty()
 }
 
+// Owner decision 2026-12-25 (registrar RBAC): authorization is checked at
+// registration only. A registration never grants continuing access to its
+// document: every download is a SubjectAccessReview of the caller against
+// current RBAC. A registrar who could download, and then loses that
+// access, is refused although the record names them as registrant. The
+// revocation does not withdraw the record or change its registrant or
+// registration time, and other authorized readers keep their access.
+// Withdrawal is a separate administrative action (a delete by any subject
+// who may delete records); afterwards the registrant is still recorded and
+// the retained document is served, marked withdrawn, to authorized readers.
+func TestAttachmentRegistrationGrantsNoContinuingAccess(t *testing.T) {
+	e := newAttEnv(t)
+	body := e.bodies["dc-north"]
+	if r := e.upload("att-north", "up", body); r.code != http.StatusOK {
+		t.Fatal(r.code)
+	}
+	e.record("dc-north")
+	reg := e.get("dc-north")
+	if reg.Spec.RegisteredBy == nil || reg.Spec.RegisteredBy.Username != "registrar" {
+		t.Fatalf("registrant %+v", reg.Spec.RegisteredBy)
+	}
+	// The registrar also holds the document-read grant for a while.
+	e.grant("registrar", "get", "download", "dc-north")
+	if r := e.download("att-north", "reg"); r.code != http.StatusOK || !bytes.Equal(r.body, body) {
+		t.Fatalf("registrar with document read: %d", r.code)
+	}
+	// The registrar loses access.
+	e.revoke("registrar", "get", "download", "dc-north")
+	e.revoke("registrar", "get", "", "dc-north")
+	e.rev.asked = nil
+	if r := e.download("att-north", "reg"); r.code != http.StatusForbidden || bytes.Contains(r.body, body) {
+		t.Fatalf("former registrar: %d %s", r.code, r.body)
+	}
+	if want := []string{"registrar get /evidenceattachments/download/dc-north"}; !slices.Equal(e.asked(), want) {
+		t.Fatalf("reviews: %v, want %v", e.asked(), want)
+	}
+	// The record is neither withdrawn nor rewritten by the revocation.
+	after := e.get("dc-north")
+	if attachments.Withdrawn(after) || !after.CreationTimestamp.Equal(&reg.CreationTimestamp) ||
+		attachments.SpecDigest(after.Spec) != attachments.SpecDigest(reg.Spec) || *after.Spec.RegisteredBy != *reg.Spec.RegisteredBy {
+		t.Fatalf("the revocation changed the record: %+v", after)
+	}
+	if r := e.download("att-north", "down"); r.code != http.StatusOK || r.header.Get("X-Konstapel-Withdrawn") != "" {
+		t.Fatalf("authorized reader after the revocation: %d %v", r.code, r.header)
+	}
+	// An administrator withdraws the record as a separate action.
+	if err := e.c.Delete(context.Background(), after); err != nil {
+		t.Fatal(err)
+	}
+	withdrawn := e.get("dc-north")
+	if !attachments.Withdrawn(withdrawn) || *withdrawn.Spec.RegisteredBy != *reg.Spec.RegisteredBy || !withdrawn.CreationTimestamp.Equal(&reg.CreationTimestamp) {
+		t.Fatalf("withdrawn record %+v", withdrawn)
+	}
+	if r := e.download("att-north", "down"); r.code != http.StatusOK || r.header.Get("X-Konstapel-Withdrawn") != "true" {
+		t.Fatalf("authorized reader after withdrawal: %d %v", r.code, r.header)
+	}
+	if r := e.download("att-north", "reg"); r.code != http.StatusForbidden {
+		t.Fatalf("former registrar after withdrawal: %d", r.code)
+	}
+	e.tempEmpty()
+}
+
 func TestAttachmentDownloadRefusesUnconfirmedOrExpiredDocuments(t *testing.T) {
 	e := newAttEnv(t)
 	for _, n := range []string{"dc-north", "dc-south"} {

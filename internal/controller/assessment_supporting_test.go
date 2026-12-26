@@ -32,6 +32,7 @@ import (
 	attfake "github.com/backend-bunny/Konstapel/internal/attachments/fake"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 	"github.com/backend-bunny/Konstapel/internal/publication"
+	"github.com/backend-bunny/Konstapel/internal/s3store"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -971,5 +972,332 @@ func TestClosedRunKeepsReadersUnverifiedAfterRollout(t *testing.T) {
 	rc.Close()
 	if !bytes.Equal(archive, again) {
 		t.Fatal("closed run's package changed when a later run closed")
+	}
+}
+
+// opens returns the document reads made from the test destination so far.
+func (e *supportEnv) opens() []string {
+	return slices.DeleteFunc(e.store.Calls(), func(c string) bool { return !strings.HasPrefix(c, "Open ") })
+}
+
+// Owner decision 2026-12-25 (selector split): a Valid association matches
+// the binding identity and the resolved baseline. It does not authorize
+// access to a namespace and does not make a namespace eligible for a run.
+// The request handling and the run start check the binding's current
+// namespace selector. Here the binding's selector changes after a request
+// for dev was accepted and before its run starts: the run fails with
+// NamespaceNotInScope, freezes no supporting document and reads none, and
+// a new request for dev is rejected with the same reason. The association
+// stays Valid throughout. TestSupportingEvidenceFollowsTheCurrentNamespaceScope
+// covers the same split for a namespace label change.
+func TestBindingSelectorChangeBeforeRunStartFreezesNoSupportingDocument(t *testing.T) {
+	e := newSupportEnv(t, newTeamEnv(t))
+	a := e.attach("dc-audit", "audit-all", []byte("%PDF scoped audit"))
+	ctx := context.Background()
+	e.request("dev", "raced")
+	e.assess("audit-all")
+	st := e.requestStatus("dev", "raced")
+	if st.Phase != v1alpha1.RequestRunning || st.Run == nil {
+		t.Fatalf("request not accepted: %+v", st)
+	}
+	runName := st.Run.Name
+
+	// dev keeps its labels; the binding no longer selects it.
+	b := &v1alpha1.ComplianceBinding{}
+	if err := e.c.Get(ctx, client.ObjectKey{Name: "audit-all"}, b); err != nil {
+		t.Fatal(err)
+	}
+	b.Spec.NamespaceSelector = &v1alpha1.NamespaceSelector{MatchLabels: map[string]v1alpha1.LabelValue{"environment": "production"}}
+	b.Spec.EnforcementEpoch++ // as admission does for a selector change
+	if err := e.c.Update(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	e.deliver("audit-all")
+
+	before := len(e.opens())
+	e.step(runName)
+	run := e.run(runName)
+	if c := meta.FindStatusCondition(run.Status.Conditions, v1alpha1.ConditionScoped); run.Status.Phase != v1alpha1.RunFailed || c == nil ||
+		c.Reason != v1alpha1.ReasonNamespaceNotInScope {
+		t.Fatalf("out of scope at run start: phase %s %+v", run.Status.Phase, run.Status.Conditions)
+	}
+	if _, err := os.Stat(filepath.Join(e.rr.staging(run), runSupportingFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an out-of-scope run froze supporting evidence: %v", err)
+	}
+	if n := len(e.opens()); n != before || run.Status.Publication != nil {
+		t.Fatalf("an out-of-scope run read %d documents or published %+v", n-before, run.Status.Publication)
+	}
+
+	// A new request for dev is rejected and reads nothing.
+	e.request("dev", "after")
+	e.assess("audit-all")
+	st = e.requestStatus("dev", "after")
+	if c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionScoped); st.Phase != v1alpha1.RequestRejected || c == nil ||
+		c.Reason != v1alpha1.ReasonNamespaceNotInScope || st.Run != nil {
+		t.Fatalf("out of scope at request: %+v", st)
+	}
+	if n := len(e.opens()); n != before {
+		t.Fatalf("an out-of-scope request read %d documents", n-before)
+	}
+	got := &v1alpha1.EvidenceAttachment{}
+	if err := e.c.Get(ctx, client.ObjectKeyFromObject(a), got); err != nil {
+		t.Fatal(err)
+	}
+	if s := got.Status.Associations[0]; s.State != v1alpha1.AssociationValid || s.ObservedCatalogDigest != a.Spec.Associations[0].CatalogDigest {
+		t.Fatalf("association %+v", s)
+	}
+}
+
+// Owner decision 2026-12-25 (fail closed): a run that cannot read the
+// baseline it froze freezes a Valid association as Pending, with the
+// explicit reason RunBaselineUnavailable, and copies no document. The
+// content then becomes readable again. The same run keeps its frozen
+// decision through its polls, closure and later reconciles: no copy, no
+// "changed" mark, the reason in the context and the report, and a
+// SupportingAssociationNotValid limitation, never complete supporting
+// evidence. A new run includes the document.
+func TestRunKeepsItsFrozenDecisionWhenItsBaselineBecomesReadable(t *testing.T) {
+	e := newSupportEnv(t, newRunEnv(t, shortTimeout(epochBinding("audit-prod", map[string]v1alpha1.LabelValue{"environment": "production"}))))
+	e.deliver("audit-prod")
+	e.assess("audit-prod")
+	a := e.attach("dc-audit", "audit-prod", []byte("%PDF datacenter audit"))
+
+	// The vendored baseline cannot be read at run start. The content
+	// digest (content/SHA256SUMS) still identifies the vendored content,
+	// so only the association check is affected.
+	good := e.rr.Runtime.ContentRoot
+	broken := t.TempDir()
+	sums, err := os.ReadFile(filepath.Join(good, "content", "SHA256SUMS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(broken, "content"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, "content", "SHA256SUMS"), sums, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.rr.Runtime.ContentRoot = broken
+	name := e.schedule("audit-prod").ActiveRun.Name
+	e.step(name)
+	run := e.run(name)
+	if run.Status.Phase != v1alpha1.RunCollecting {
+		t.Fatalf("start: phase %s %+v", run.Status.Phase, run.Status.Conditions)
+	}
+	frozenPath := filepath.Join(e.rr.staging(run), runSupportingFile)
+	frozen, err := os.ReadFile(frozenPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := e.rr.readSupporting(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Entries) != 1 || rec.Entries[0].Resolution.State != v1alpha1.AssociationPending ||
+		rec.Entries[0].Resolution.Reason != attachments.ReasonRunBaselineUnavailable || rec.Entries[0].Resolution.Message == "" || !rec.Entries[0].NotRunBaseline {
+		t.Fatalf("frozen at start: %+v", rec.Entries)
+	}
+
+	// The content recovers while the run collects.
+	e.rr.Runtime.ContentRoot = good
+	e.now = a0.Add(30 * time.Second)
+	e.step(name)
+	if got, err := os.ReadFile(frozenPath); err != nil || !bytes.Equal(got, frozen) {
+		t.Fatalf("a poll after the recovery changed the frozen association set (%v):\n%s\n%s", err, frozen, got)
+	}
+	e.report("prod", "pod-1", e.enginePolicy(), "fail", a0.Add(time.Minute))
+	e.now = a0.Add(90 * time.Second)
+	e.step(name)
+	run = e.run(name)
+	if run.Status.Phase != v1alpha1.RunCompleted {
+		t.Fatalf("phase %s %+v", run.Status.Phase, run.Status.Conditions)
+	}
+	// Closure may remove the staging directory; while it exists, the
+	// frozen set is the one written at start.
+	if got, err := os.ReadFile(frozenPath); err == nil && !bytes.Equal(got, frozen) {
+		t.Fatalf("closure changed the frozen association set:\n%s\n%s", frozen, got)
+	}
+	if n := len(e.opens()); n != 0 {
+		t.Fatalf("the run read a document it froze Pending: %v", e.opens())
+	}
+	rc, _, err := e.pub.Open(context.Background(), e.ref(run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, _ := io.ReadAll(rc)
+	rc.Close()
+	dir := unpackFake(t, archive)
+	rep, _ := packagedCoverage(t, dir)
+	en := entryBySource(t, rep, a.UID)
+	if en == nil || en.Association != coverage.SupportingAssociationPending || en.AssociationReason != attachments.ReasonRunBaselineUnavailable ||
+		en.Access != coverage.AccessNotIncluded || en.Attribution != coverage.SupportingAttributed || en.Changed || en.Withdrawn ||
+		en.Document == nil || en.Document.Copy != "" {
+		t.Fatalf("entry %+v", en)
+	}
+	if strings.Contains(string(archive), "%PDF datacenter audit") {
+		t.Fatal("the package carries a copy of a document frozen Pending")
+	}
+	limited := false
+	for _, l := range rep.Limitations {
+		if l.Code == coverage.CodeSupportingAssociationNotValid && l.Subject == string(a.UID) && !l.Blocking &&
+			strings.Contains(l.Message, attachments.ReasonRunBaselineUnavailable) {
+			limited = true
+		}
+	}
+	if !limited {
+		t.Fatalf("the omission is not a limitation: %+v", rep.Limitations)
+	}
+	text, err := os.ReadFile(filepath.Join(dir, coverage.TextFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), "association pending ("+attachments.ReasonRunBaselineUnavailable+")") {
+		t.Fatalf("coverage.txt does not show the reason:\n%s", text)
+	}
+	ctxRaw, err := os.ReadFile(filepath.Join(dir, publication.SupportingContextFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup, err := coverage.ParseSupportingContext(ctxRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sup.Version != coverage.SupportingContextVersion || len(sup.Entries) != 1 ||
+		sup.Entries[0].AssociationReason != attachments.ReasonRunBaselineUnavailable || sup.Entries[0].Access != coverage.AccessNotIncluded {
+		t.Fatalf("exported context %+v", sup.Entries)
+	}
+
+	// Later reconciles of the closed run change nothing.
+	for range 3 {
+		e.now = e.now.Add(time.Minute)
+		e.step(name)
+	}
+	rc, _, err = e.pub.Open(context.Background(), e.ref(e.run(name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := io.ReadAll(rc)
+	rc.Close()
+	if !bytes.Equal(archive, again) {
+		t.Fatal("the closed run's package changed after the content recovered")
+	}
+
+	// A new run reads the recovered baseline and includes the document.
+	e.assess("audit-prod")
+	e.now = a0.Add(24*time.Hour + time.Minute)
+	e.assess("audit-prod")
+	next := e.schedule("audit-prod").ActiveRun
+	if next == nil || next.Name == name {
+		t.Fatalf("no new run: %+v", next)
+	}
+	e.step(next.Name)
+	e.rereport("prod", "pod-1", e.enginePolicy(), "fail", e.now.Add(time.Minute))
+	e.now = e.now.Add(90 * time.Second)
+	e.step(next.Name)
+	later := e.run(next.Name)
+	if later.Status.Phase != v1alpha1.RunCompleted {
+		t.Fatalf("new run %s %+v", later.Status.Phase, later.Status.Conditions)
+	}
+	lrc, _, err := e.pub.Open(context.Background(), e.ref(later))
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterArchive, _ := io.ReadAll(lrc)
+	lrc.Close()
+	lrep, _ := packagedCoverage(t, unpackFake(t, laterArchive))
+	if en := entryBySource(t, lrep, a.UID); en == nil || en.Association != coverage.SupportingAssociationValid || en.AssociationReason != "" ||
+		en.Access != coverage.AccessIncluded {
+		t.Fatalf("new run entry %+v", en)
+	}
+	for _, l := range lrep.Limitations {
+		if l.Code == coverage.CodeSupportingAssociationNotValid {
+			t.Fatalf("new run limitation %+v", l)
+		}
+	}
+	if !slices.Contains(e.opens(), "Open "+string(a.UID)) {
+		t.Fatalf("the new run did not read the document: %v", e.store.Calls())
+	}
+}
+
+// Owner decision 2026-12-26: this build writes supporting-evidence-context
+// v2 and reads v1 and v2. A whole package with a v2 context reads, replays
+// its capture and verifies (s3store.ValidatePackage, then the coverage
+// files). The same package with a v1 context, as 0.6.0 wrote it, still
+// verifies. A v1 context that carries associationReason does not.
+func TestWholePackagesWithV1AndV2SupportingContexts(t *testing.T) {
+	e := newSupportEnv(t, newRunEnv(t, shortTimeout(epochBinding("audit-prod", map[string]v1alpha1.LabelValue{"environment": "production"}))))
+	e.deliver("audit-prod")
+	e.assess("audit-prod")
+	a := e.attach("current", "audit-prod", []byte("%PDF current audit"))
+	_, dir, _ := e.publish("audit-prod", nil)
+	rep, d := packagedCoverage(t, dir)
+	ctxPath := filepath.Join(dir, filepath.FromSlash(publication.SupportingContextFile))
+	raw, err := os.ReadFile(ctxPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup, err := coverage.ParseSupportingContext(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sup.Version != coverage.SupportingContextVersion || rep.SupportingEvidence.ContextVersion != coverage.SupportingContextVersion ||
+		!d.Protected() {
+		t.Fatalf("written context %s, report %s", sup.Version, rep.SupportingEvidence.ContextVersion)
+	}
+	if en := entryBySource(t, rep, a.UID); en == nil || en.Access != coverage.AccessIncluded {
+		t.Fatalf("entry %+v", en)
+	}
+
+	// rewrite replaces a packaged file and its inventory entry.
+	rewrite := func(rel string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(b)
+		for i := range d.Files {
+			if d.Files[i].Path == rel {
+				d.Files[i].SHA256, d.Files[i].Size = hex.EncodeToString(sum[:]), int64(len(b))
+				return
+			}
+		}
+		t.Fatalf("%s is not inventoried", rel)
+	}
+	asV1 := func(c coverage.SupportingEvidenceContext) {
+		t.Helper()
+		c.Version = coverage.SupportingContextVersionV1
+		b, err := json.MarshalIndent(c, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rewrite(publication.SupportingContextFile, append(b, '\n'))
+		r := *rep
+		r.SupportingEvidence.ContextVersion = coverage.SupportingContextVersionV1
+		f, err := coverage.Render(&r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rewrite(publication.CoverageFile, f.JSON)
+		rewrite(publication.CoverageTextFile, f.Text)
+		if err := assessment.Write(filepath.Join(dir, publication.DescriptorFile), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The package as 0.6.0 wrote it: a v1 context.
+	asV1(*sup)
+	old, _ := packagedCoverage(t, dir)
+	raw, _ = os.ReadFile(ctxPath)
+	if c, err := coverage.ParseSupportingContext(raw); err != nil || c.Version != coverage.SupportingContextVersionV1 ||
+		old.SupportingEvidence.ContextVersion != coverage.SupportingContextVersionV1 {
+		t.Fatalf("v1 package context %v %s", err, old.SupportingEvidence.ContextVersion)
+	}
+	// A v1 context never carries the v2 field.
+	bad := *sup
+	bad.Entries = slices.Clone(sup.Entries)
+	bad.Entries[0].AssociationReason = attachments.ReasonRunBaselineUnavailable
+	bad.Entries[0].Association = coverage.SupportingAssociationPending
+	asV1(bad)
+	if _, err := s3store.ValidatePackage(dir); err == nil || !strings.Contains(err.Error(), "associationReason") {
+		t.Fatalf("a v1 context with associationReason verified: %v", err)
 	}
 }

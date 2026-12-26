@@ -96,6 +96,21 @@ func Observe(a *v1alpha1.EvidenceAttachment, bindingUID string, asOf time.Time) 
 	return Observation{}, false
 }
 
+// Coded reasons of an association that a run freezes Pending although its
+// record's resolution is Valid. Both are unresolved applicability for that
+// run, not an invalid attachment: the record's own resolution is unchanged.
+const (
+	// ReasonRunBaselineUnavailable: the run could not read the baseline it
+	// froze, so it cannot tell whether the association applies to it
+	// (owner decision 2026-12-25: fail closed). The run keeps this
+	// decision; a later run includes the document once its baseline is
+	// readable.
+	ReasonRunBaselineUnavailable = "RunBaselineUnavailable"
+	// ReasonNotInRunBaseline: the catalog digest, a control or a statement
+	// of the association is not in the baseline the run froze.
+	ReasonNotInRunBaseline = "NotInRunBaseline"
+)
+
 // ForRun returns the observation as a run assesses it against the baseline
 // it froze: the catalog identity, controls and statements of the content
 // its profile selected at start (nil when the run could not read it). A
@@ -103,24 +118,25 @@ func Observe(a *v1alpha1.EvidenceAttachment, bindingUID string, asOf time.Time) 
 // controller last reconciled, which can be other content than the run
 // froze, for example while the binding re-resolves a profile edit. It
 // applies to the run only when the association also applies to the run's
-// baseline (Baseline.Check); otherwise it is reported Pending, so the run
-// counts it as no valid association and copies no document. Pending and
-// Mismatched resolutions are reported as recorded. Only the association
-// axis changes.
+// baseline (Baseline.Check); otherwise it is reported Pending with a coded
+// reason (ReasonNotInRunBaseline, or ReasonRunBaselineUnavailable when run
+// is nil), so the run counts it as no valid association and copies no
+// document. Pending and Mismatched resolutions are reported as recorded.
+// Only the association axis changes.
 func (o Observation) ForRun(run *Baseline) Observation {
 	if o.AssociationStatus.State != v1alpha1.AssociationValid {
 		return o
 	}
-	msg := "the baseline the run assesses could not be read, so the association cannot be applied to it"
+	reason, msg := ReasonRunBaselineUnavailable, "the baseline the run assesses could not be read, so whether the association applies to it is unresolved"
 	if run != nil {
 		m := run.Check(o.Association)
 		if m == nil {
 			return o
 		}
-		msg = "the association does not apply to the baseline the run assesses: " + m.Message
+		reason, msg = ReasonNotInRunBaseline, "the association does not apply to the baseline the run assesses: "+m.Message
 	}
 	o.AssociationStatus = v1alpha1.AttachmentAssociationStatus{Binding: o.Association.Binding, State: v1alpha1.AssociationPending,
-		Reason: v1alpha1.ReasonAssociationPending, Message: msg}
+		Reason: reason, Message: msg}
 	return o
 }
 

@@ -3,6 +3,8 @@ package coverage
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/backend-bunny/Konstapel/internal/assessment"
+	"github.com/backend-bunny/Konstapel/internal/bundle/bundletest"
 	"github.com/backend-bunny/Konstapel/internal/collector"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
@@ -216,7 +219,7 @@ func TestParseSupportingContextIsStrict(t *testing.T) {
 		"outcome":  edit(`"access": "notIncluded"`, `"access": "notIncluded", "outcome": "pass"`),
 		"verdict":  edit(`"integration": "available"`, `"integration": "available", "verdict": "satisfied"`),
 		"trailing": append(slices.Clone(raw), []byte("{}")...),
-		"version":  edit(SupportingContextVersion, "konstapel.io/supporting-evidence-context/v2"),
+		"version":  edit(SupportingContextVersionV1, "konstapel.io/supporting-evidence-context/v3"),
 	} {
 		if _, err := ParseSupportingContext(b); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -245,9 +248,19 @@ func TestSupportingContextInvalidFailsClosed(t *testing.T) {
 		"repeated statement": func(c *SupportingEvidenceContext) {
 			c.Entries[0].Controls[0].Statements = []string{"pe-3_smt.a", "pe-3_smt.a"}
 		},
-		"association":      func(c *SupportingEvidenceContext) { c.Entries[0].Association = "approved" },
-		"content":          func(c *SupportingEvidenceContext) { c.Entries[0].Content = "verified" },
-		"content reason":   func(c *SupportingEvidenceContext) { c.Entries[0].ContentReason = "bucket gone" },
+		"association":    func(c *SupportingEvidenceContext) { c.Entries[0].Association = "approved" },
+		"content":        func(c *SupportingEvidenceContext) { c.Entries[0].Content = "verified" },
+		"content reason": func(c *SupportingEvidenceContext) { c.Entries[0].ContentReason = "bucket gone" },
+		"association reason": func(c *SupportingEvidenceContext) {
+			c.Version = SupportingContextVersion
+			c.Entries[0].Association, c.Entries[0].AssociationReason = SupportingAssociationPending, "bucket gone"
+		},
+		"reason of a valid association": func(c *SupportingEvidenceContext) {
+			c.Version, c.Entries[0].AssociationReason = SupportingContextVersion, "RunBaselineUnavailable"
+		},
+		"v2 field in a v1 context": func(c *SupportingEvidenceContext) {
+			c.Entries[0].Association, c.Entries[0].AssociationReason = SupportingAssociationPending, "RunBaselineUnavailable"
+		},
 		"empty validity":   func(c *SupportingEvidenceContext) { c.Entries[0].ValidUntil = c.Entries[0].ValidFrom },
 		"no observedAt":    func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = time.Time{} },
 		"observed later":   func(c *SupportingEvidenceContext) { c.Entries[0].ObservedAt = evClosed.Add(time.Second) },
@@ -336,6 +349,239 @@ func TestSupportingAttribution(t *testing.T) {
 	r := Unavailable(in, CodeContentUnavailable, "", "no content")
 	if len(r.SupportingEvidence.Entries) != 2 || r.SupportingEvidence.Entries[0].Attribution != SupportingUnresolved {
 		t.Fatalf("%+v", r.SupportingEvidence)
+	}
+}
+
+// Owner decisions 2026-12-25 and 2026-12-26: an attributed entry whose
+// association is not valid is listed for context, and the omission is a
+// non-blocking limitation, never complete supporting evidence. Pending
+// applicability (RunBaselineUnavailable) is not reported as mismatched.
+// The coded reason is the v2 context's associationReason. A coverage v2
+// report (unreleased before 0.7.0) carries it; a coverage v1 report
+// (released in 0.6.0) never does, and its notice names the reason. A valid
+// entry has no such limitation, and the technical evidence does not
+// change.
+func TestSupportingAssociationNotValidIsALimitation(t *testing.T) {
+	base := supportingInput(t)
+	base.Supporting = supportingFixture(t, "current")
+	control := Build(base)
+	if control.SchemaVersion != SchemaVersion || hasCode(control.Limitations, CodeSupportingAssociationNotValid) {
+		t.Fatalf("valid entry in a %s report: %+v", control.SchemaVersion, control.Limitations)
+	}
+	v2c, files := v2Content(t, bundletest.V2Options{})
+	v2Catalog := fileDigest(files[pathOf(v2Resolved, bundletest.V2Custom)])
+	v2Input := func(t *testing.T, kind string, e SupportingEntry) Input {
+		in := Input{AsOf: evClosed, Content: v2c, Selection: named(v2c, bundletest.V2Custom, bundletest.V2TeamPolicy), Options: opts(t), Supporting: namedContext(e)}
+		in.Scope = Scope{Kind: "Binding", Binding: &ObjectRef{Name: "bind-a", UID: "bind-a"}}
+		if kind == ProjectionNamespace {
+			in.Scope = Scope{Kind: "Namespace", Binding: &ObjectRef{Name: "bind-a", UID: "bind-a"}, Namespaces: []NamespaceRef{{Name: evNS, UID: evNSUID}}}
+		}
+		return in
+	}
+	for _, tc := range []struct{ association, reason string }{
+		{SupportingAssociationPending, "RunBaselineUnavailable"},
+		{SupportingAssociationPending, ""},
+		{SupportingAssociationMismatched, "CatalogMismatch"},
+	} {
+		for _, report := range []string{SchemaVersion, SchemaVersionV2} {
+			for _, kind := range []string{ProjectionPlatform, ProjectionNamespace} {
+				t.Run(tc.association+"/"+tc.reason+"/"+report+"/"+kind, func(t *testing.T) {
+					var in Input
+					if report == SchemaVersion {
+						ctx := clone(*supportingFixture(t, "current"))
+						ctx.Version = SupportingContextVersion
+						ctx.Entries = ctx.Entries[:1]
+						ctx.Entries[0].Association, ctx.Entries[0].AssociationReason = tc.association, tc.reason
+						in = supportingInput(t)
+						if kind == ProjectionNamespace {
+							in = namespaceInput(t)
+						}
+						in.Supporting = &ctx
+					} else {
+						e := supportingEntry("doc-own", "bind-a", v2Catalog, "lab-1")
+						e.Association, e.AssociationReason = tc.association, tc.reason
+						in = v2Input(t, kind, e)
+					}
+					r := Build(in)
+					if r.SchemaVersion != report || len(r.SupportingEvidence.Entries) != 1 {
+						t.Fatalf("%s report %+v", r.SchemaVersion, r.SupportingEvidence)
+					}
+					en := r.SupportingEvidence.Entries[0]
+					wantReason := tc.reason
+					if report == SchemaVersion {
+						wantReason = "" // never in a released v1 report
+					}
+					if en.Attribution != SupportingAttributed || en.Association != tc.association || en.AssociationReason != wantReason {
+						t.Fatalf("entry %+v", en)
+					}
+					var got *Limitation
+					for i := range r.Limitations {
+						if r.Limitations[i].Code == CodeSupportingAssociationNotValid {
+							got = &r.Limitations[i]
+						}
+					}
+					if got == nil || got.Blocking || got.Subject != en.Source || !strings.Contains(got.Message, tc.association) ||
+						(tc.reason != "" && !strings.Contains(got.Message, tc.reason)) {
+						t.Fatalf("limitation %+v in %+v", got, r.Limitations)
+					}
+					f := must(Render(r))
+					if report == SchemaVersion && bytes.Contains(f.JSON, []byte(`"associationReason"`)) {
+						t.Fatal("a v1 report renders associationReason")
+					}
+					if err := VerifyFiles(f); err != nil {
+						t.Fatal(err)
+					}
+					want := "association " + tc.association
+					if wantReason != "" {
+						want += " (" + wantReason + ")"
+					}
+					if !bytes.Contains(f.Text, []byte(want+"; access")) {
+						t.Fatalf("text does not show %q:\n%s", want, f.Text)
+					}
+					if report == SchemaVersion && kind == ProjectionPlatform && technical(t, r) != technical(t, control) {
+						t.Fatal("the technical evidence changed")
+					}
+				})
+			}
+		}
+	}
+	// A v1 report never carries the field: the strict reader and the
+	// renderer refuse it.
+	ctx := clone(*supportingFixture(t, "current"))
+	ctx.Version = SupportingContextVersion
+	ctx.Entries[0].Association, ctx.Entries[0].AssociationReason = SupportingAssociationPending, "RunBaselineUnavailable"
+	in := supportingInput(t)
+	in.Supporting = &ctx
+	r := Build(in)
+	r.SupportingEvidence.Entries[0].AssociationReason = "RunBaselineUnavailable"
+	if _, err := RenderJSON(r); err == nil {
+		t.Fatal("rendered a v1 report with associationReason")
+	}
+	b, _ := json.MarshalIndent(r, "", "  ")
+	if _, err := Parse(append(b, '\n')); err == nil || !strings.Contains(err.Error(), "associationReason") {
+		t.Fatalf("parsed a v1 report with associationReason: %v", err)
+	}
+}
+
+// v060Context mirrors the 0.6.0 context types (v0.6.0
+// internal/coverage/supporting.go): v1 has no associationReason.
+type v060Context struct {
+	Version     string      `json:"version"`
+	Integration string      `json:"integration"`
+	Reason      string      `json:"reason,omitempty"`
+	Entries     []v060Entry `json:"entries"`
+}
+
+type v060Entry struct {
+	Source        string              `json:"source"`
+	Revision      string              `json:"revision,omitempty"`
+	ObservedAt    time.Time           `json:"observedAt"`
+	BindingUID    string              `json:"bindingUID"`
+	CatalogDigest string              `json:"catalogDigest"`
+	Controls      []SupportingControl `json:"controls"`
+	Association   string              `json:"association"`
+	Content       string              `json:"content"`
+	ContentReason string              `json:"contentReason,omitempty"`
+	ValidFrom     time.Time           `json:"validFrom"`
+	ValidUntil    time.Time           `json:"validUntil"`
+	Withdrawn     bool                `json:"withdrawn,omitempty"`
+	Changed       bool                `json:"changed,omitempty"`
+	Access        string              `json:"access"`
+	Document      *SupportingDocument `json:"document,omitempty"`
+}
+
+// parseV060 is the 0.6.0 ParseSupportingContext: strict, v1 only.
+func parseV060(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var c v060Context
+	if err := dec.Decode(&c); err != nil {
+		return err
+	}
+	if dec.More() {
+		return errors.New("trailing data")
+	}
+	if c.Version != SupportingContextVersionV1 {
+		return fmt.Errorf("unsupported version %q", c.Version)
+	}
+	return nil
+}
+
+// Owner decision 2026-12-26: the changed context is
+// supporting-evidence-context/v2. This build writes v2 and reads v1 and
+// v2. A v1 context with a v2 field, and an unknown version, are refused
+// with a clear error. The 0.6.0 reader refuses every v2 context by its
+// version, and every v1 fixture reads in both.
+func TestSupportingContextVersions(t *testing.T) {
+	if SupportingContextVersion != "konstapel.io/supporting-evidence-context/v2" || SupportingContextVersionV1 != "konstapel.io/supporting-evidence-context/v1" {
+		t.Fatalf("versions %s %s", SupportingContextVersionV1, SupportingContextVersion)
+	}
+	withReason := func(version string) []byte {
+		c := clone(*supportingFixture(t, "current"))
+		c.Version = version
+		c.Entries[0].Association, c.Entries[0].AssociationReason = SupportingAssociationPending, "RunBaselineUnavailable"
+		return []byte(mustJSON(t, c))
+	}
+	// (a) A v2 context with associationReason round-trips.
+	raw := withReason(SupportingContextVersion)
+	c, err := ParseSupportingContext(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Version != SupportingContextVersion || c.Entries[0].AssociationReason != "RunBaselineUnavailable" || c.Validate(evClosed) != nil {
+		t.Fatalf("v2 context %+v", c.Entries[0])
+	}
+	if again := mustJSON(t, c); again != string(raw) {
+		t.Fatalf("v2 context does not round-trip:\n%s\n%s", raw, again)
+	}
+	// (b) A v1 context with associationReason is refused, by the parser
+	// and by a report (ContextInvalid).
+	if _, err := ParseSupportingContext(withReason(SupportingContextVersionV1)); err == nil ||
+		!strings.Contains(err.Error(), "associationReason") || !strings.Contains(err.Error(), SupportingContextVersionV1) {
+		t.Fatalf("v1 context with associationReason: %v", err)
+	}
+	v1 := clone(*supportingFixture(t, "current"))
+	v1.Entries[0].Association, v1.Entries[0].AssociationReason = SupportingAssociationPending, "RunBaselineUnavailable"
+	in := supportingInput(t)
+	in.Supporting = &v1
+	if r := Build(in); r.SupportingEvidence.Reason != "ContextInvalid" || !hasBlocking(r.Limitations, CodeSupportingContextInvalid) {
+		t.Fatalf("v1 context with associationReason was reported: %+v", r.SupportingEvidence)
+	}
+	// (c) An unknown version is refused with a clear error.
+	for _, v := range []string{"konstapel.io/supporting-evidence-context/v3", "", "v2"} {
+		c := clone(*supportingFixture(t, "current"))
+		c.Version = v
+		_, err := ParseSupportingContext([]byte(mustJSON(t, c)))
+		if err == nil || !strings.Contains(err.Error(), "unsupported version") || !strings.Contains(err.Error(), SupportingContextVersion) {
+			t.Fatalf("version %q: %v", v, err)
+		}
+	}
+	// The 0.6.0 reader refuses v2: by its version, or first by the field
+	// it does not know. It reads every v1 fixture, as this build does.
+	plain := clone(*supportingFixture(t, "current"))
+	plain.Version = SupportingContextVersion
+	for name, tc := range map[string]struct {
+		raw  []byte
+		want string
+	}{
+		"v2 with reason": {withReason(SupportingContextVersion), `unknown field "associationReason"`},
+		"v2":             {[]byte(mustJSON(t, plain)), "unsupported version"},
+	} {
+		if err := parseV060(tc.raw); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("0.6.0 reader, %s: %v, want %q", name, err, tc.want)
+		}
+	}
+	for _, name := range supportingFixtures {
+		raw, err := os.ReadFile(filepath.Join(supportingDir, name+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := parseV060(raw); err != nil {
+			t.Fatalf("0.6.0 reader, v1 fixture %s: %v", name, err)
+		}
+		if c, err := ParseSupportingContext(raw); err != nil || c.Version != SupportingContextVersionV1 {
+			t.Fatalf("v1 fixture %s: %v", name, err)
+		}
 	}
 }
 

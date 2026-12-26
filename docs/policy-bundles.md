@@ -239,11 +239,17 @@ released version.
 | OSCAL profile selection semantics | coverage baseline `semantics` | `konstapel.io/oscal-profile-selection/v1` | `konstapel.io/oscal-profile-selection/v2` | 4.2 |
 | Preview report | preview `schemaVersion` | 1 | 2 | 3.3 |
 
+The supporting evidence context changes to
+`konstapel.io/supporting-evidence-context/v2` (owner decision of
+2026-12-26). Version 2 adds `associationReason` to an entry
+([The consumer contract](control-coverage.md#the-consumer-contract)). 0.7.0
+writes version 2 and reads versions 1 and 2. 0.6.0 refuses version 2.
+
 ### The 0.7.0 exception and rollback
 
 The owner allows one exception for 0.7.0. The readers and the writers of
-Kyverno capture payload 4, `frozenVersion` 2 and coverage report v2 are in
-the same release. Usually a reader is in a release before its writer. The
+Kyverno capture payload 4, `frozenVersion` 2, coverage report v2 and the
+supporting evidence context v2 are in the same release. Usually a reader is in a release before its writer. The
 exception removes only that intermediate release. Each format keeps its
 version, and each reader keeps its validation.
 

@@ -20,7 +20,9 @@ const SchemaVersion = "konstapel.io/coverage/v1"
 // content, enable-independent-bundle-authoring task 4.2): v1 with the
 // selected baseline (inputs.selection.baseline, inventory.baseline), the
 // source catalog of each control, the inventory semantics SemanticsV2 and
-// the attribution of evidence by baseline. A report is v2 exactly when its
+// the attribution of evidence by baseline. Before its first release, v2 also
+// carries the associationReason of a supporting entry (owner decision
+// 2026-12-26); a v1 report, released in 0.6.0, never does. A report is v2 exactly when its
 // content declares named baselines or its selection or options name one.
 const SchemaVersionV2 = "konstapel.io/coverage/v2"
 
