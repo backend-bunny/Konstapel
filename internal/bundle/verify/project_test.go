@@ -465,3 +465,44 @@ func TestProjectProvenanceKeyless(t *testing.T) {
 	_, err = newVerifier(t, r, nil).Accept(ctx, src, sign(author, bad))
 	wantErr(t, err, ErrProvenanceMaterial)
 }
+
+// TestProjectProvenanceGitHubActionsKeyless records a current limit, not a
+// policy (docs/policy-bundles.md, "Sign a pushed bundle"): keyless proofs
+// that an external author makes in the author's own GitHub Actions
+// workflow are refused for the provenance that "konstapel bundle build"
+// writes. They are not only untested. A keyless rule of the GitHub Actions
+// issuer must name a GitHub Actions workflow builder (Publisher.Validate),
+// so the source configuration refuses it with the builder ID of the build.
+// A rule that names the workflow of the author as the builder is valid,
+// but the build writes its own builder ID and a builder record, not a
+// workflow record, so the verifier refuses the attestation. Keyless proofs
+// of another issuer verify (TestProjectProvenanceKeyless).
+func TestProjectProvenanceGitHubActionsKeyless(t *testing.T) {
+	f := newProjectFixture(t, projecttest.ProjectOptions{})
+	ctx := context.Background()
+	const workflow = "https://github.com/acme/policies/.github/workflows/bundle.yml@refs/heads/main"
+
+	rule := keylessSource(bundle.GitHubActionsIssuer, workflow, rootRef)
+	rule.Name, rule.Repository = f.src.Name, f.src.Repository
+	rule.Publisher.Provenance = bundle.ProvenanceRule{SourceRepository: f.d.Source.Repository, Builder: buildrecord.Builder}
+	if err := rule.Validate(); err == nil || !strings.Contains(err.Error(), "needs a GitHub Actions workflow builder") {
+		t.Fatalf("a GitHub Actions keyless rule with the builder ID of the build: %v", err)
+	}
+
+	rule.Publisher.Provenance.Builder = workflow
+	if err := rule.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	vs := newVirtualSigstore(t)
+	r := rootReader(partsOf(t, vs, false).json(t))
+	subject := f.a.ManifestDigest
+	sig, _ := keylessBundle(t, vs, keylessOpts{identity: workflow, issuer: bundle.GitHubActionsIssuer, statement: statementFor(subject, registry.CosignSignPredicateType)})
+	prov, _ := keylessBundle(t, vs, keylessOpts{identity: workflow, issuer: bundle.GitHubActionsIssuer, statement: provenanceStatement(t, subject, f.pred)})
+	res := f.result(t, f.priv, subject, f.pred)
+	res.Proofs = []registry.Proof{referrerProof(t, registry.ProofSignature, subject, sig), referrerProof(t, registry.ProofProvenance, subject, prov)}
+	_, err := newVerifier(t, r, nil).Accept(ctx, rule, res)
+	wantErr(t, err, ErrProvenanceBuilder)
+	if !strings.Contains(err.Error(), "is not the configured") {
+		t.Fatalf("error %v", err)
+	}
+}
