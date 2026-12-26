@@ -782,6 +782,15 @@ func (r *AssessmentRunReconciler) reconcileRun(ctx context.Context, run *v1alpha
 	if gone {
 		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonBindingNotFound, "binding was replaced after the run started; the new binding is never adopted")
 	}
+	if !b.DeletionTimestamp.IsZero() && (run.Status.Phase == "" || run.Status.Phase == v1alpha1.RunPending) {
+		// A binding that is being deleted starts no new assessment, also
+		// for a run admitted or a request accepted before the deletion:
+		// nothing is captured, frozen or read, supporting documents
+		// included (owner decision 2026-12-26). A Valid association does
+		// not make the binding active. A run that started before the
+		// deletion is not changed here; that is a separate lifecycle rule.
+		return ctrl.Result{}, r.fail(ctx, run, v1alpha1.ConditionScoped, v1alpha1.ReasonBindingNotFound, "the binding is being deleted; a new assessment never starts")
+	}
 	admitted := b.Status.Assessment != nil && b.Status.Assessment.Schedule != nil && b.Status.Assessment.Schedule.ActiveRun != nil &&
 		b.Status.Assessment.Schedule.ActiveRun.Name == run.Name
 	logger := log.FromContext(ctx).WithValues("run", run.Name, "phase", run.Status.Phase)

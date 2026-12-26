@@ -270,6 +270,12 @@ never comes back. A catalog or baseline mismatch lasts until the binding
 again resolves exactly the registered catalog and controls. To correct an
 association, register a new record.
 
+An association stays `Valid` while the identity and the baseline of its
+binding agree with it. A `Valid` association does not mean that the binding
+is active or eligible for a run. A binding that is being deleted starts no
+new run, and it freezes and reads no supporting document. Packages of earlier
+runs do not change.
+
 The binding's resolved profile revision is the content it enforces, so the
 controller validates against it. These edits keep an association `Valid`
 the whole time, including while the binding re-resolves:
