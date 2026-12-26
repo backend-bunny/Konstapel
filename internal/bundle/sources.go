@@ -88,9 +88,22 @@ type ProvenanceRule struct {
 }
 
 // GitHubActionsIssuer is the OIDC issuer of GitHub Actions tokens. A keyless
-// rule with this issuer is a GitHub publisher: its builder must be a GitHub
-// Actions workflow builder, so its provenance carries the workflow record.
+// rule with this issuer is a GitHub publisher. Its builder is either a GitHub
+// Actions workflow builder, whose provenance carries the workflow record, or
+// ProjectBuilder, whose provenance carries the builder record and whose
+// identity must then be the exact identity of a GitHub Actions workflow
+// (Publisher.Validate).
 const GitHubActionsIssuer = "https://token.actions.githubusercontent.com"
+
+// ProjectBuilder is runDetails.builder.id in the provenance that
+// "konstapel bundle build" writes (buildrecord.Builder is this value). It
+// identifies the build implementation, the build command itself: not a
+// person, a pipeline, a publisher, a trusted signer or the official release
+// workflow. Every author who uses the command writes the same value. Trust
+// comes from the signer that the publisher rule names (its exact issuer and
+// identity, or its key), never from this identifier. It is not a GitHub
+// Actions workflow builder, so its provenance carries the builder record.
+const ProjectBuilder = "https://github.com/backend-bunny/Konstapel/blob/main/docs/policy-bundles.md#build-a-bundle"
 
 // GitHubWorkflow is a GitHub Actions workflow named by a builder ID.
 type GitHubWorkflow struct {
@@ -305,10 +318,25 @@ func (p Publisher) Validate() error {
 		if err := noWildcards("publisher.identity", p.Identity); err != nil {
 			errs = append(errs, err)
 		}
-		// A GitHub publisher's provenance must carry the workflow record, so
-		// its builder must be a GitHub Actions workflow.
-		if _, ok := GitHubWorkflowBuilder(p.Provenance.Builder); p.Issuer == GitHubActionsIssuer && !ok {
-			fail("publisher.provenance.builder %q: a keyless rule with issuer %s needs a GitHub Actions workflow builder (https://github.com/<owner>/<repo>/.github/workflows/<file>@<ref>)", p.Provenance.Builder, GitHubActionsIssuer)
+		// A GitHub publisher signs in a GitHub Actions workflow. Its rule
+		// names that workflow as the builder, and the provenance carries the
+		// workflow record of exactly that workflow. Or the rule names
+		// ProjectBuilder: an author signs the provenance that "konstapel
+		// bundle build" wrote (builder record) in the author's own workflow.
+		// Then only the identity pins the workflow, so it must be the exact
+		// keyless identity of one GitHub Actions workflow. No other builder
+		// is accepted with this issuer, and no identity is implied.
+		if p.Issuer == GitHubActionsIssuer {
+			_, workflowBuilder := GitHubWorkflowBuilder(p.Provenance.Builder)
+			switch {
+			case workflowBuilder:
+			case p.Provenance.Builder == ProjectBuilder:
+				if _, ok := GitHubWorkflowBuilder(p.Identity); !ok {
+					fail("publisher.identity %q: a keyless rule with issuer %s and the project builder needs the exact identity of a GitHub Actions workflow (https://github.com/<owner>/<repo>/.github/workflows/<file>@<ref>)", p.Identity, GitHubActionsIssuer)
+				}
+			default:
+				fail("publisher.provenance.builder %q: a keyless rule with issuer %s needs a GitHub Actions workflow builder (https://github.com/<owner>/<repo>/.github/workflows/<file>@<ref>) or the project builder %s", p.Provenance.Builder, GitHubActionsIssuer, ProjectBuilder)
+			}
 		}
 		if p.PublicKey != nil || p.KeyFingerprint != "" {
 			fail("a keyless publisher must not set publicKey or keyFingerprint")

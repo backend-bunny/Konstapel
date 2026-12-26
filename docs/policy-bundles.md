@@ -1747,25 +1747,40 @@ credentials.
 
 Konstapel does not sign a project bundle. You can sign it keyless with
 your own OIDC identity. The cluster rule then names your issuer and your
-identity. These limits apply:
+identity. You can also sign keyless in your own GitHub Actions workflow.
+The job needs the `id-token: write` permission. For this workflow, write
+the rule with these values:
 
-- The cluster accepts keyless proofs of an issuer other than GitHub
+- `issuer` is `https://token.actions.githubusercontent.com`.
+- `identity` is the exact identity of your workflow, for example
+  `https://github.com/<owner>/<repo>/.github/workflows/bundle.yml@refs/heads/main`.
+  It is the subject alternative name of the signing certificate. For a
+  reusable workflow, it is the identity of the reusable workflow.
+- `provenance.builder` is the builder ID of `konstapel bundle build`. The
+  provenance of the build does not change.
+
+These conditions apply:
+
+- The cluster accepts the proofs only from this issuer, this workflow file,
+  this repository and this ref. A pattern or a wildcard is not possible.
+  The rule has no default identity.
+- The source configuration refuses a rule with this issuer and the builder
+  ID of the build if the identity names no GitHub Actions workflow. It also
+  refuses a rule with this issuer and another builder that is not a
+  workflow. The validation is atomic, so the complete revision of the
+  configuration becomes invalid.
+- A rule for a project bundle never needs the identity of the official
+  release workflow. A rule of the official release workflow names that
+  workflow as the builder. Thus it refuses the provenance of
+  `konstapel bundle build`.
+- Unit tests examine these rules with a virtual Sigstore instance
+  (`TestProjectProvenanceGitHubActionsKeyless`,
+  `TestProjectProvenanceMixedRules`, `TestGitHubActionsProjectPublisher`).
+  No test examines them with a real GitHub Actions run, the Cosign CLI or a
+  live cluster.
+- The cluster also accepts keyless proofs of an issuer other than GitHub
   Actions. A unit test examines them (`TestProjectProvenanceKeyless`). No
   test examines them with the Cosign CLI or in a live cluster.
-- The cluster refuses keyless proofs from your own GitHub Actions workflow
-  at this time. This is a refusal, not only a gap in the tests. A keyless
-  rule with the issuer `https://token.actions.githubusercontent.com` must
-  name a GitHub Actions workflow builder. Thus the source configuration
-  refuses a rule with the builder ID of `konstapel bundle build`. The
-  validation is atomic, so the complete revision of the configuration
-  becomes invalid.
-- A rule that names your workflow as the builder is valid. But the
-  provenance of the build names the builder ID of the build and has no
-  workflow record. Thus the verifier refuses the attestation with
-  `ErrProvenanceBuilder`. The test
-  `TestProjectProvenanceGitHubActionsKeyless` shows this limit.
-- A rule for a project bundle never needs the identity of the official
-  release workflow.
 
 ### Provenance of a format v2 bundle
 
@@ -1876,8 +1891,9 @@ does not change the cluster. Use the steps of
   credential.
 - `ca` holds the private CA of the registry, if necessary.
 - `publisher` names your public key and its fingerprint, or your keyless
-  issuer and identity. The GitHub Actions issuer does not work at this time
-  (refer to [Sign a pushed bundle](#sign-a-pushed-bundle)).
+  issuer and identity. For the GitHub Actions issuer, the identity is the
+  exact identity of your workflow (refer to
+  [Sign a pushed bundle](#sign-a-pushed-bundle)).
 - `publisher.provenance.sourceRepository` is `source.repository` of
   `bundle.yaml`.
 - `publisher.provenance.builder` is the builder ID of
@@ -5995,7 +6011,10 @@ sources:
     [Bundle provenance v1](#bundle-provenance-v1)).
   - The issuer and identity of a keyless rule are required, non-empty exact
     values. A keyless rule with the GitHub Actions issuer must name a GitHub
-    Actions workflow builder.
+    Actions workflow builder or the builder ID of `konstapel bundle build`.
+    With the builder ID of the build, the identity must be the exact
+    identity of a GitHub Actions workflow. The build record of the
+    provenance is then the builder record.
   - No wildcards or patterns are accepted (and there is no pattern field).
     Nothing that the bundle itself carries can change the rule.
 - **Strict and atomic.** Unknown fields, repeated keys, unsupported versions and
@@ -6984,7 +7003,8 @@ HTTP request fails the run):
   - Rules whose identity is empty, `*`, `.*`, a regular expression or a prefix
     glob.
   - Rules whose issuer is empty or a wildcard.
-  - A GitHub rule with an empty or non-workflow builder.
+  - A GitHub rule with an empty builder, or with a builder that is not a
+    workflow and not the builder ID of `konstapel bundle build`.
 - The first official bundle release (`konstapel-privileged-containers` 0.1.0,
   `sha256:1a2ca25a…`). The bundle release workflow signed it keylessly. Its real
   proofs are kept in `internal/bundle/release/testdata/official`. They verify
@@ -7060,7 +7080,9 @@ apart from the source commit. These are the two forms:
   its key, requires the **builder record** `internalParameters.builder`, with
   the own `revision` of the builder. It refuses a workflow record, because the
   verifier could not check that record against the builder. No GitHub workflow
-  is needed.
+  is needed. The builder ID of `konstapel bundle build` is such a builder,
+  also when an author signs in a GitHub Actions workflow. The exact identity
+  of the rule then identifies the workflow.
 
 The bundle release workflow produces the workflow form
 (`publish.BuildProvenance`, see [Release a bundle](#release-a-bundle)). An

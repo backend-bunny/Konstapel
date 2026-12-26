@@ -466,43 +466,185 @@ func TestProjectProvenanceKeyless(t *testing.T) {
 	wantErr(t, err, ErrProvenanceMaterial)
 }
 
-// TestProjectProvenanceGitHubActionsKeyless records a current limit, not a
-// policy (docs/policy-bundles.md, "Sign a pushed bundle"): keyless proofs
-// that an external author makes in the author's own GitHub Actions
-// workflow are refused for the provenance that "konstapel bundle build"
-// writes. They are not only untested. A keyless rule of the GitHub Actions
-// issuer must name a GitHub Actions workflow builder (Publisher.Validate),
-// so the source configuration refuses it with the builder ID of the build.
-// A rule that names the workflow of the author as the builder is valid,
-// but the build writes its own builder ID and a builder record, not a
-// workflow record, so the verifier refuses the attestation. Keyless proofs
-// of another issuer verify (TestProjectProvenanceKeyless).
+// TestProjectProvenanceGitHubActionsKeyless: an external author signs the
+// provenance that "konstapel bundle build" wrote, keyless, in the author's
+// own GitHub Actions workflow (docs/policy-bundles.md, "Sign a pushed
+// bundle"). The rule names the GitHub Actions issuer, the exact identity of
+// that workflow and the project builder; the predicate keeps its builder
+// record. The signer is pinned only by the exact issuer and identity: no
+// other workflow, ref, repository or issuer, and not the official release
+// identity, is accepted, and the official release identity is not needed.
+// The virtual Sigstore stands in for Fulcio and Rekor; no real Cosign
+// keyless run is part of this test.
 func TestProjectProvenanceGitHubActionsKeyless(t *testing.T) {
 	f := newProjectFixture(t, projecttest.ProjectOptions{})
 	ctx := context.Background()
-	const workflow = "https://github.com/acme/policies/.github/workflows/bundle.yml@refs/heads/main"
-
-	rule := keylessSource(bundle.GitHubActionsIssuer, workflow, rootRef)
-	rule.Name, rule.Repository = f.src.Name, f.src.Repository
-	rule.Publisher.Provenance = bundle.ProvenanceRule{SourceRepository: f.d.Source.Repository, Builder: buildrecord.Builder}
-	if err := rule.Validate(); err == nil || !strings.Contains(err.Error(), "needs a GitHub Actions workflow builder") {
-		t.Fatalf("a GitHub Actions keyless rule with the builder ID of the build: %v", err)
-	}
-
-	rule.Publisher.Provenance.Builder = workflow
-	if err := rule.Validate(); err != nil {
-		t.Fatal(err)
-	}
+	const (
+		workflow = "https://github.com/acme/policies/.github/workflows/bundle.yml@refs/heads/main"
+		official = "https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main"
+	)
 	vs := newVirtualSigstore(t)
 	r := rootReader(partsOf(t, vs, false).json(t))
 	subject := f.a.ManifestDigest
-	sig, _ := keylessBundle(t, vs, keylessOpts{identity: workflow, issuer: bundle.GitHubActionsIssuer, statement: statementFor(subject, registry.CosignSignPredicateType)})
-	prov, _ := keylessBundle(t, vs, keylessOpts{identity: workflow, issuer: bundle.GitHubActionsIssuer, statement: provenanceStatement(t, subject, f.pred)})
-	res := f.result(t, f.priv, subject, f.pred)
-	res.Proofs = []registry.Proof{referrerProof(t, registry.ProofSignature, subject, sig), referrerProof(t, registry.ProofProvenance, subject, prov)}
-	_, err := newVerifier(t, r, nil).Accept(ctx, rule, res)
+	// sign returns the retrieval with a signature by (sigID, issuer) and a
+	// provenance attestation of pred by (provID, issuer).
+	sign := func(sigID, provID, issuer string, pred []byte) *registry.Result {
+		sig, _ := keylessBundle(t, vs, keylessOpts{identity: sigID, issuer: issuer, statement: statementFor(subject, registry.CosignSignPredicateType)})
+		prov, _ := keylessBundle(t, vs, keylessOpts{identity: provID, issuer: issuer, statement: provenanceStatement(t, subject, pred)})
+		res := f.result(t, f.priv, subject, f.pred)
+		res.Proofs = []registry.Proof{referrerProof(t, registry.ProofSignature, subject, sig), referrerProof(t, registry.ProofProvenance, subject, prov)}
+		return res
+	}
+	rule := keylessSource(bundle.GitHubActionsIssuer, workflow, rootRef)
+	rule.Name, rule.Repository = f.src.Name, f.src.Repository
+	rule.Publisher.Provenance = bundle.ProvenanceRule{SourceRepository: f.d.Source.Repository, Builder: buildrecord.Builder}
+	if err := rule.Validate(); err != nil {
+		t.Fatalf("a GitHub Actions keyless rule with the project builder: %v", err)
+	}
+
+	acc, err := newVerifier(t, r, nil).Accept(ctx, rule, sign(workflow, workflow, bundle.GitHubActionsIssuer, f.pred))
+	wantErr(t, err)
+	if s := acc.Receipt.Signer; s.Kind != bundle.SignerKeyless || s.Issuer != bundle.GitHubActionsIssuer || s.Identity != workflow {
+		t.Fatalf("receipt signer %+v", s)
+	}
+	if p := acc.Provenance; p.Builder != buildrecord.Builder || p.BuilderRevision != projecttest.ProjectKonstapel ||
+		p.DefinitionFormat != bundle.ProjectFormatV1 || p.Subject != subject {
+		t.Fatalf("provenance %+v", p)
+	}
+
+	for name, tc := range map[string]struct {
+		sigID, provID, issuer string
+		pred                  []byte
+		want                  []error
+	}{
+		// The right issuer with another workflow identity.
+		"another workflow file":          {sigID: "https://github.com/acme/policies/.github/workflows/other.yml@refs/heads/main", want: []error{ErrNoValidProof, ErrSigner}},
+		"the workflow on another ref":    {sigID: "https://github.com/acme/policies/.github/workflows/bundle.yml@refs/heads/dev", want: []error{ErrNoValidProof, ErrSigner}},
+		"the workflow on a pull request": {sigID: "https://github.com/acme/policies/.github/workflows/bundle.yml@refs/pull/1/merge", want: []error{ErrNoValidProof, ErrSigner}},
+		"the workflow of a fork":         {sigID: "https://github.com/attacker/policies/.github/workflows/bundle.yml@refs/heads/main", want: []error{ErrNoValidProof, ErrSigner}},
+		"an identity with a suffix":      {sigID: workflow + "x", want: []error{ErrNoValidProof, ErrSigner}},
+		"the official release identity":  {sigID: official, want: []error{ErrNoValidProof, ErrSigner}},
+		"the repository, not a workflow": {sigID: "https://github.com/acme/policies", want: []error{ErrNoValidProof, ErrSigner}},
+		"provenance by another workflow": {provID: "https://github.com/acme/policies/.github/workflows/other.yml@refs/heads/main", want: []error{ErrNoValidProof, ErrSigner}},
+		// The right identity under another issuer.
+		"another issuer":                  {issuer: testIssuer, want: []error{ErrNoValidProof, ErrSigner}},
+		"an issuer with a trailing slash": {issuer: bundle.GitHubActionsIssuer + "/", want: []error{ErrNoValidProof, ErrSigner}},
+		"an issuer on a longer host":      {issuer: "https://token.actions.githubusercontent.com.example.test", want: []error{ErrNoValidProof, ErrSigner}},
+		// The right signer with a predicate that is not the build's.
+		"a workflow record in place of the builder record": {pred: editPredicate(t, f.pred, func(p map[string]any) {
+			pBD(p)["internalParameters"] = map[string]any{"workflow": map[string]any{
+				"repository": "https://github.com/acme/policies", "path": ".github/workflows/bundle.yml", "ref": "refs/heads/main", "commit": strings.Repeat("e", 40)}}
+		}), want: []error{ErrProvenanceBuilder}},
+		"the workflow named as the builder": {pred: editPredicate(t, f.pred, func(p map[string]any) {
+			p["runDetails"].(map[string]any)["builder"].(map[string]any)["id"] = workflow
+			pBD(p)["internalParameters"] = map[string]any{"workflow": map[string]any{
+				"repository": "https://github.com/acme/policies", "path": ".github/workflows/bundle.yml", "ref": "refs/heads/main", "commit": strings.Repeat("e", 40)}}
+		}), want: []error{ErrProvenanceBuilder}},
+		"another content digest": {pred: editPredicate(t, f.pred, func(p map[string]any) {
+			pDep(t, p, "bundle-content")["digest"] = map[string]any{"sha256": strings.Repeat("c", 64)}
+		}), want: []error{ErrProvenanceMaterial}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sigID, provID, issuer, pred := workflow, workflow, bundle.GitHubActionsIssuer, f.pred
+			if tc.sigID != "" {
+				sigID, provID = tc.sigID, tc.sigID
+			}
+			if tc.provID != "" {
+				provID = tc.provID
+			}
+			if tc.issuer != "" {
+				issuer = tc.issuer
+			}
+			if tc.pred != nil {
+				pred = tc.pred
+			}
+			_, err := newVerifier(t, r, nil).Accept(ctx, rule, sign(sigID, provID, issuer, pred))
+			wantErr(t, err, tc.want...)
+		})
+	}
+
+	// The rule of the official release workflow is unchanged: it names the
+	// workflow as the builder, so it refuses the predicate of the project
+	// build (builder ID and builder record) even from its own identity, and
+	// the author's identity is not its signer.
+	officialRule := keylessSource(bundle.GitHubActionsIssuer, official, rootRef)
+	officialRule.Name, officialRule.Repository = f.src.Name, f.src.Repository
+	officialRule.Publisher.Provenance.SourceRepository = f.d.Source.Repository
+	if err := officialRule.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = newVerifier(t, r, nil).Accept(ctx, officialRule, sign(official, official, bundle.GitHubActionsIssuer, f.pred))
 	wantErr(t, err, ErrProvenanceBuilder)
 	if !strings.Contains(err.Error(), "is not the configured") {
 		t.Fatalf("error %v", err)
+	}
+	_, err = newVerifier(t, r, nil).Accept(ctx, officialRule, sign(workflow, workflow, bundle.GitHubActionsIssuer, f.pred))
+	wantErr(t, err, ErrNoValidProof, ErrSigner)
+}
+
+// TestProjectProvenanceMixedRules judges the same project build, signed in
+// four ways, under four rules of different kinds: a GitHub Actions author
+// workflow with the project builder, the official release workflow, another
+// issuer with the project builder and a public key. A rule accepts only the
+// proofs of its own signer, and the official workflow rule accepts none,
+// because its builder is not the project builder.
+func TestProjectProvenanceMixedRules(t *testing.T) {
+	f := newProjectFixture(t, projecttest.ProjectOptions{})
+	ctx := context.Background()
+	const (
+		workflow = "https://github.com/acme/policies/.github/workflows/bundle.yml@refs/heads/main"
+		official = "https://github.com/backend-bunny/Konstapel/.github/workflows/bundle-release.yml@refs/heads/main"
+		author   = "mailto:bundles@acme.example.test"
+	)
+	vs := newVirtualSigstore(t)
+	r := rootReader(partsOf(t, vs, false).json(t))
+	key, err := f.reader.Get(ctx, bundle.KindSecret, "author")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Put(bundle.KindSecret, "author", key)
+	subject := f.a.ManifestDigest
+	keyless := func(identity, issuer string) *registry.Result {
+		sig, _ := keylessBundle(t, vs, keylessOpts{identity: identity, issuer: issuer, statement: statementFor(subject, registry.CosignSignPredicateType)})
+		prov, _ := keylessBundle(t, vs, keylessOpts{identity: identity, issuer: issuer, statement: provenanceStatement(t, subject, f.pred)})
+		res := f.result(t, f.priv, subject, f.pred)
+		res.Proofs = []registry.Proof{referrerProof(t, registry.ProofSignature, subject, sig), referrerProof(t, registry.ProofProvenance, subject, prov)}
+		return res
+	}
+	rule := func(issuer, identity, builder string) bundle.BundleSource {
+		s := keylessSource(issuer, identity, rootRef)
+		s.Name, s.Repository = f.src.Name, f.src.Repository
+		s.Publisher.Provenance = bundle.ProvenanceRule{SourceRepository: f.d.Source.Repository, Builder: builder}
+		return s
+	}
+	rules := map[string]bundle.BundleSource{
+		"author workflow": rule(bundle.GitHubActionsIssuer, workflow, buildrecord.Builder),
+		"official":        rule(bundle.GitHubActionsIssuer, official, official),
+		"other issuer":    rule(testIssuer, author, buildrecord.Builder),
+		"public key":      f.src,
+	}
+	proofs := map[string]*registry.Result{
+		"author workflow": keyless(workflow, bundle.GitHubActionsIssuer),
+		"official":        keyless(official, bundle.GitHubActionsIssuer),
+		"other issuer":    keyless(author, testIssuer),
+		"public key":      f.result(t, f.priv, subject, f.pred),
+	}
+	for rn, src := range rules {
+		if err := src.Validate(); err != nil {
+			t.Fatalf("rule %s: %v", rn, err)
+		}
+		for pn, res := range proofs {
+			t.Run(rn+"/"+pn, func(t *testing.T) {
+				_, err := newVerifier(t, r, nil).Accept(ctx, src, res)
+				switch {
+				case rn == "official" && pn == "official":
+					wantErr(t, err, ErrProvenanceBuilder)
+				case rn == pn:
+					wantErr(t, err)
+				default:
+					wantErr(t, err, ErrNoValidProof)
+				}
+			})
+		}
 	}
 }

@@ -148,11 +148,13 @@ The status at `main` `20a747a1`:
   A build with more than 1024 provenance materials fails. The live test of
   an external project uses the in-process build of the checkout, and the
   label 0.7.0 selects no release.
-- At this time the cluster refuses keyless proofs from the own GitHub
-  Actions workflow of an author
-  ([Sign a pushed bundle](policy-bundles.md#sign-a-pushed-bundle)). The
-  owner requires on 2026-12-26 that authors can use these proofs. The
-  change of the rule is open and needs a decision of the owner.
+- The cluster accepts keyless proofs from the own GitHub Actions workflow
+  of an author with an explicit rule. This follows the owner decision of
+  2026-12-26. The rule names the GitHub Actions issuer, the exact identity
+  of the workflow and the builder ID of `konstapel bundle build`
+  ([Sign a pushed bundle](policy-bundles.md#sign-a-pushed-bundle)). Unit
+  tests with a virtual Sigstore instance examine the rule. No real Cosign
+  keyless run and no live test examine it.
 - The owner decided on 2026-12-24 to change the output of a new namespace
   coverage report v1. Such a report does not show supporting entries that
   are not attributed to its baseline. One `SupportingWithheld` notice tells
