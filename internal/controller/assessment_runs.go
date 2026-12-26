@@ -1574,6 +1574,11 @@ func (r *AssessmentRunReconciler) checkRequestScope(ctx context.Context, run *v1
 
 // requestMessages are the only team-visible failure texts; operator detail
 // stays on the platform-scoped run.
+//
+// DestinationUnavailable does not name the destination: the requester role (konstapel-assessment-requester) reads
+// only AssessmentRequests, and the request status has no destination
+// field, so the name is not visible within the requester's scope. The run
+// keeps the detail (owner decision 2026-12-26).
 var requestMessages = map[string]string{
 	v1alpha1.ReasonNamespaceNotInScope: "the binding does not select this namespace at execution",
 	v1alpha1.ReasonPublicationFailed:   "the evidence package could not be published",
@@ -1585,6 +1590,7 @@ var requestMessages = map[string]string{
 	ReasonEvaluationUnavailable:        "the registered provider's evidence was collected, but its evaluator is unavailable or incompatible; nothing was published",
 	ReasonProviderUnavailable:          "the registered provider of the binding's content is not available",
 	ReasonUnsupportedContent:           "the binding's content is not supported by this controller version; nothing was assessed or published",
+	ReasonDestinationUnavailable:       "the evidence destination is unavailable",
 }
 
 // finishRequest copies a namespace run's sanitized outcome to its request.

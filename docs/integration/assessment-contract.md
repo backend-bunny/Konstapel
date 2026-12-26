@@ -1066,6 +1066,10 @@ Failure reasons:
   namespace when the run starts, or the namespace was recreated.
 - `RequestNotFound`: the request was deleted or recreated before the run
   started.
+- `DestinationUnavailable`: the evidence destination of the binding was not
+  available when the run started. For example, it did not exist, it was
+  replaced, it was retiring or it was not ready. The run made no storage
+  writes.
 
 **Recovery and frozen snapshots.** A run's staging directory holds:
 
@@ -1123,6 +1127,12 @@ state.
    the run reference, and `artifactRef` (the opaque publication ID). Condition
    messages are fixed, team-safe texts. Operator detail such as storage
    errors stays on the platform-scoped run.
+
+A request whose run fails with `DestinationUnavailable` gets the same
+reason and the fixed message `the evidence destination is unavailable`. The
+message does not name the destination, because the requester role cannot
+read destinations or bindings. It does not show an endpoint, a credential or
+a storage error. The request keeps its run reference.
 
 Deleting a request does not cancel a run that started. The controller retains
 its publication record. A recreated request or namespace is never adopted.
