@@ -111,6 +111,13 @@ kubectl -n team-a get assessmentrequest nightly-check -o jsonpath='{.status.phas
 `Rejected` (binding missing or the namespace not selected) and `Failed` give
 the reason in the status conditions.
 
+If the evidence destination of the binding is not available, the request
+ends `Failed`. The `Published` condition has the reason
+`DestinationUnavailable` and the message
+`the evidence destination is unavailable`. The message does not name the
+destination or show a storage error. The request keeps the reference to its
+run. Ask the platform team to examine the run.
+
 A run of content that the controller does not assess ends `Failed` with the
 reason `UnsupportedContent`. Examples are a profile without `spec.baseline`
 and content without named baselines. Nothing is frozen or published, and the
