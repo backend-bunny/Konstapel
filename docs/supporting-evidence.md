@@ -878,7 +878,7 @@ an attachment or its document.
 
 Supporting documents reach assessments through the coverage owner's
 `SupportingEvidenceContext` contract
-(`konstapel.io/supporting-evidence-context/v1`, see
+(`konstapel.io/supporting-evidence-context/v2`, see
 [control coverage](control-coverage.md#supporting-evidence)). A document is
 supporting material. It never adds a check, an expected observation, a
 finding, an outcome or an automation state. It changes no evidence
@@ -1089,7 +1089,9 @@ Read them as follows:
   `valid`, for example `RunBaselineUnavailable`. Each attributed entry with
   such an association also gets a `SupportingAssociationNotValid` notice in
   `limitations`. The report shows the omission as a limitation. It never
-  shows the entry as complete supporting evidence.
+  shows the entry as complete supporting evidence. Only coverage report v2
+  shows `associationReason` in the entry. In coverage report v1, the notice
+  gives the reason.
 - `withdrawn: true` means the record was withdrawn during the capture.
   `changed: true` means its association or content state changed during
   the capture. Neither is current, unconditional evidence.

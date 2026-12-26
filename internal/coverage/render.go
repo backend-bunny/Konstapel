@@ -99,6 +99,11 @@ func checkVersion(r *Report) error {
 		if named {
 			return fmt.Errorf("coverage: a %s report carries named-baseline fields of %s", SchemaVersion, SchemaVersionV2)
 		}
+		for _, e := range r.SupportingEvidence.Entries {
+			if e.AssociationReason != "" {
+				return fmt.Errorf("coverage: a %s report carries associationReason, a field of %s", SchemaVersion, SchemaVersionV2)
+			}
+		}
 	case SchemaVersionV2:
 		if r.Inputs.Semantics != SemanticsV2 {
 			return fmt.Errorf("coverage: a %s report has semantics %q, not %q", SchemaVersionV2, r.Inputs.Semantics, SemanticsV2)

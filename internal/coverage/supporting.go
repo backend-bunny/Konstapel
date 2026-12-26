@@ -27,8 +27,18 @@ import (
 	"time"
 )
 
-// SupportingContextVersion versions the SupportingEvidenceContext contract.
-const SupportingContextVersion = "konstapel.io/supporting-evidence-context/v1"
+// Versions of the SupportingEvidenceContext contract. This build writes
+// SupportingContextVersion and reads both.
+const (
+	// SupportingContextVersionV1 is the contract of 0.6.0. Its entries
+	// have no associationReason; a v1 context that carries one is
+	// refused, so a v1 reader and this one agree on every v1 context.
+	SupportingContextVersionV1 = "konstapel.io/supporting-evidence-context/v1"
+	// SupportingContextVersion (v2) adds the optional associationReason
+	// of an entry (owner decision 2026-12-26). A reader of v1 only (0.6.0)
+	// refuses it by its version.
+	SupportingContextVersion = "konstapel.io/supporting-evidence-context/v2"
+)
 
 // Integration states of a context.
 const (
@@ -215,8 +225,9 @@ const SupportingCopyDir = "supporting-evidence/"
 // SourceSupportingDocument is the source kind of an included document copy.
 const SourceSupportingDocument = "supporting-document"
 
-// ParseSupportingContext decodes a context strictly: an unknown field, a
-// trailing value or another version fails.
+// ParseSupportingContext decodes a v1 or v2 context strictly: an unknown
+// field, a trailing value, another version or a field of v2 in a v1
+// context fails.
 func ParseSupportingContext(raw []byte) (*SupportingEvidenceContext, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -227,10 +238,28 @@ func ParseSupportingContext(raw []byte) (*SupportingEvidenceContext, error) {
 	if dec.More() {
 		return nil, errors.New("supporting-evidence context: trailing data")
 	}
-	if c.Version != SupportingContextVersion {
-		return nil, fmt.Errorf("supporting-evidence context: unsupported version %q", c.Version)
+	if err := c.checkVersion(); err != nil {
+		return nil, fmt.Errorf("supporting-evidence context: %w", err)
 	}
 	return &c, nil
+}
+
+// checkVersion checks that the context is a version this build reads and
+// that its fields belong to that version. Its errors never name a value
+// other than the version.
+func (c *SupportingEvidenceContext) checkVersion() error {
+	switch c.Version {
+	case SupportingContextVersion:
+	case SupportingContextVersionV1:
+		for i := range c.Entries {
+			if c.Entries[i].AssociationReason != "" {
+				return fmt.Errorf("entry %d: a %s context carries associationReason, a field of %s", i, SupportingContextVersionV1, SupportingContextVersion)
+			}
+		}
+	default:
+		return fmt.Errorf("unsupported version %q: this build reads %s and %s", c.Version, SupportingContextVersionV1, SupportingContextVersion)
+	}
+	return nil
 }
 
 var (
@@ -257,8 +286,8 @@ func (c *SupportingEvidenceContext) Validate(asOf time.Time) error { return c.va
 // entry index and the rule broken, never a value: an invalid value may be
 // private metadata.
 func (c *SupportingEvidenceContext) validate(asOf time.Time) error {
-	if c.Version != SupportingContextVersion {
-		return errors.New("the context version is not supported")
+	if err := c.checkVersion(); err != nil {
+		return errors.New("the context version is not supported, or a field does not belong to it")
 	}
 	switch c.Integration {
 	case IntegrationDisabled, IntegrationAvailable:
@@ -447,6 +476,13 @@ func joinSupporting(r *Report, ctx *SupportingEvidenceContext, p projection) {
 			slices.SortFunc(e.Controls[i].Statements, compareIDs)
 		}
 		slices.SortFunc(e.Controls, func(a, b SupportingControl) int { return compareIDs(a.ID, b.ID) })
+		reason := e.AssociationReason
+		if r.SchemaVersion == SchemaVersion {
+			// Coverage v1 is released without associationReason; a v1
+			// report never carries it (checkVersion refuses it). The
+			// limitation below still names the reason in its message.
+			e.AssociationReason = ""
+		}
 		rec := SupportingRecord{SupportingEntry: e, Temporal: temporal(e, r.AsOf)}
 		switch {
 		case binding != "" && e.BindingUID != binding:
@@ -474,8 +510,8 @@ func joinSupporting(r *Report, ctx *SupportingEvidenceContext, p projection) {
 			// Listed for context, but never supporting evidence of its
 			// controls: the omission is a limitation, not a complete entry.
 			why := ""
-			if e.AssociationReason != "" {
-				why = " (" + e.AssociationReason + ")"
+			if reason != "" {
+				why = " (" + reason + ")"
 			}
 			r.Limitations = append(r.Limitations, *notice(CodeSupportingAssociationNotValid, "", e.Source,
 				"supporting document %s is not applied to its controls: its association is %s%s, so the package includes no copy of it", e.Source, e.Association, why))

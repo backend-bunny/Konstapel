@@ -844,8 +844,9 @@ Supporting documents are context for a control. They are never evidence of its
 technical checks. The `supportingEvidence` section of the report and the
 `supportingEvidence` references of each row come from a separately versioned
 input, `SupportingEvidenceContext`
-(`konstapel.io/supporting-evidence-context/v1`,
-`internal/coverage/supporting.go`). Coverage owns this contract.
+(`konstapel.io/supporting-evidence-context/v2`,
+`internal/coverage/supporting.go`). Coverage owns this contract. This version
+writes version 2 and reads versions 1 and 2.
 The attachments of [Supporting evidence](supporting-evidence.md) own everything
 behind it: registration, attribution, storage, validity, association and
 document copies.
@@ -865,7 +866,7 @@ run and already limited to the binding of the report:
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `konstapel.io/supporting-evidence-context/v1`. Any other version, or an unknown field, fails (`ParseSupportingContext`). |
+| `version` | `konstapel.io/supporting-evidence-context/v2`. The reader also accepts `konstapel.io/supporting-evidence-context/v1` of 0.6.0, which has no `associationReason`. Any other version, an unknown field, or `associationReason` in a version 1 context fails (`ParseSupportingContext`). 0.6.0 refuses a version 2 context. |
 | `integration` | `disabled` means no integration. Coverage does not consider documents, and this is not "no documents". `available` means that the integration supplied its context. An empty `entries` list then means that no document is associated. `unavailable` means that the integration could not supply its context. |
 | `reason` | A CamelCase code. It is required for `unavailable` and forbidden otherwise. It is never free text. |
 | `entries[]` | One entry for each document and binding, with the fields below. |
@@ -877,7 +878,7 @@ run and already limited to the binding of the report:
 | `observedAt` | When the owner observed the states of the entry. Never after the `asOf` of the report. |
 | `bindingUID`, `catalogDigest`, `controls[]` | The association: exact binding UID, catalog digest, controls and optional statements. |
 | `association` | `pending`, `valid` or `mismatched`: the resolution of the owner. |
-| `associationReason` | An optional CamelCase reason for an association that is not `valid`, for example `RunBaselineUnavailable`. It is forbidden for a `valid` association. |
+| `associationReason` | Version 2 only. An optional CamelCase reason for an association that is not `valid`, for example `RunBaselineUnavailable`. It is forbidden for a `valid` association. |
 | `content`, `contentReason` | `pending`, `available` or `unavailable`, with an optional CamelCase reason. |
 | `validFrom`, `validUntil` | The declared, half-open validity. This is a platform claim, not an evaluation time. |
 | `withdrawn`, `changed` | The entry was withdrawn during the capture. Or its association or content changed during the capture. |
@@ -926,6 +927,10 @@ with kind `supporting-document`, so package verification checks it.
 For an attributed entry with an association that is not `valid`, the report
 adds a `SupportingAssociationNotValid` notice with its `associationReason`. The
 report thus shows that the document is not supporting evidence of the control.
+Coverage report v2 shows `associationReason` in the entry. Coverage report v1
+is released in 0.6.0 without this field, so its entries do not show it. The
+notice gives the reason in its message. The reader refuses a coverage report
+v1 with `associationReason`.
 
 In a namespace package, the projection removes `document` and `revision`.
 It sets `access` to `restricted`, and it drops entries for other bindings. A

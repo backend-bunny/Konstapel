@@ -32,6 +32,7 @@ import (
 	attfake "github.com/backend-bunny/Konstapel/internal/attachments/fake"
 	"github.com/backend-bunny/Konstapel/internal/coverage"
 	"github.com/backend-bunny/Konstapel/internal/publication"
+	"github.com/backend-bunny/Konstapel/internal/s3store"
 	"github.com/backend-bunny/Konstapel/internal/targeting"
 )
 
@@ -1161,7 +1162,8 @@ func TestRunKeepsItsFrozenDecisionWhenItsBaselineBecomesReadable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sup.Entries) != 1 || sup.Entries[0].AssociationReason != attachments.ReasonRunBaselineUnavailable || sup.Entries[0].Access != coverage.AccessNotIncluded {
+	if sup.Version != coverage.SupportingContextVersion || len(sup.Entries) != 1 ||
+		sup.Entries[0].AssociationReason != attachments.ReasonRunBaselineUnavailable || sup.Entries[0].Access != coverage.AccessNotIncluded {
 		t.Fatalf("exported context %+v", sup.Entries)
 	}
 
@@ -1214,5 +1216,88 @@ func TestRunKeepsItsFrozenDecisionWhenItsBaselineBecomesReadable(t *testing.T) {
 	}
 	if !slices.Contains(e.opens(), "Open "+string(a.UID)) {
 		t.Fatalf("the new run did not read the document: %v", e.store.Calls())
+	}
+}
+
+// Owner decision 2026-12-26: this build writes supporting-evidence-context
+// v2 and reads v1 and v2. A whole package with a v2 context reads, replays
+// its capture and verifies (s3store.ValidatePackage, then the coverage
+// files). The same package with a v1 context, as 0.6.0 wrote it, still
+// verifies. A v1 context that carries associationReason does not.
+func TestWholePackagesWithV1AndV2SupportingContexts(t *testing.T) {
+	e := newSupportEnv(t, newRunEnv(t, shortTimeout(epochBinding("audit-prod", map[string]v1alpha1.LabelValue{"environment": "production"}))))
+	e.deliver("audit-prod")
+	e.assess("audit-prod")
+	a := e.attach("current", "audit-prod", []byte("%PDF current audit"))
+	_, dir, _ := e.publish("audit-prod", nil)
+	rep, d := packagedCoverage(t, dir)
+	ctxPath := filepath.Join(dir, filepath.FromSlash(publication.SupportingContextFile))
+	raw, err := os.ReadFile(ctxPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup, err := coverage.ParseSupportingContext(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sup.Version != coverage.SupportingContextVersion || rep.SupportingEvidence.ContextVersion != coverage.SupportingContextVersion ||
+		!d.Protected() {
+		t.Fatalf("written context %s, report %s", sup.Version, rep.SupportingEvidence.ContextVersion)
+	}
+	if en := entryBySource(t, rep, a.UID); en == nil || en.Access != coverage.AccessIncluded {
+		t.Fatalf("entry %+v", en)
+	}
+
+	// rewrite replaces a packaged file and its inventory entry.
+	rewrite := func(rel string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(b)
+		for i := range d.Files {
+			if d.Files[i].Path == rel {
+				d.Files[i].SHA256, d.Files[i].Size = hex.EncodeToString(sum[:]), int64(len(b))
+				return
+			}
+		}
+		t.Fatalf("%s is not inventoried", rel)
+	}
+	asV1 := func(c coverage.SupportingEvidenceContext) {
+		t.Helper()
+		c.Version = coverage.SupportingContextVersionV1
+		b, err := json.MarshalIndent(c, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rewrite(publication.SupportingContextFile, append(b, '\n'))
+		r := *rep
+		r.SupportingEvidence.ContextVersion = coverage.SupportingContextVersionV1
+		f, err := coverage.Render(&r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rewrite(publication.CoverageFile, f.JSON)
+		rewrite(publication.CoverageTextFile, f.Text)
+		if err := assessment.Write(filepath.Join(dir, publication.DescriptorFile), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The package as 0.6.0 wrote it: a v1 context.
+	asV1(*sup)
+	old, _ := packagedCoverage(t, dir)
+	raw, _ = os.ReadFile(ctxPath)
+	if c, err := coverage.ParseSupportingContext(raw); err != nil || c.Version != coverage.SupportingContextVersionV1 ||
+		old.SupportingEvidence.ContextVersion != coverage.SupportingContextVersionV1 {
+		t.Fatalf("v1 package context %v %s", err, old.SupportingEvidence.ContextVersion)
+	}
+	// A v1 context never carries the v2 field.
+	bad := *sup
+	bad.Entries = slices.Clone(sup.Entries)
+	bad.Entries[0].AssociationReason = attachments.ReasonRunBaselineUnavailable
+	bad.Entries[0].Association = coverage.SupportingAssociationPending
+	asV1(bad)
+	if _, err := s3store.ValidatePackage(dir); err == nil || !strings.Contains(err.Error(), "associationReason") {
+		t.Fatalf("a v1 context with associationReason verified: %v", err)
 	}
 }

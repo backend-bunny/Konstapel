@@ -164,11 +164,13 @@ The status at `main` `20a747a1`:
   2026-12-25. A run that cannot read its baseline freezes a `Valid`
   association as `Pending` with the reason `RunBaselineUnavailable`. It
   copies no document, and it keeps this decision when the baseline becomes
-  readable. The supporting context and the coverage report have the new
-  field `associationReason`. An attributed entry with an association that
-  is not `valid` gets a `SupportingAssociationNotValid` notice. Readers of an
-  earlier version refuse a context or a report that has the new field. Existing
-  signed packages and historical reports do not change
+  readable. The supporting context changes to
+  `konstapel.io/supporting-evidence-context/v2` with the new field
+  `associationReason` (owner decision of 2026-12-26). 0.7.0 reads versions 1
+  and 2, and 0.6.0 refuses version 2. Coverage report v2 has the field.
+  Coverage report v1 does not have it. An attributed entry with an
+  association that is not `valid` gets a `SupportingAssociationNotValid`
+  notice. Existing signed packages and historical reports do not change
   ([What a run freezes](supporting-evidence.md#what-a-run-freezes)). The
   scope checks and the registrar authority do not change. The documentation
   now describes them ([Associations](supporting-evidence.md#associations),
@@ -188,14 +190,15 @@ does not describe a commit that merges after `20a747a1`. A maintainer must
 examine each such commit before the release.
 
 **Open PR #824.** PR #824 records the reason when a run does not apply a
-supporting association. The tested commit does not contain #824. If #824
-merges before the release, do a targeted check again:
+supporting association. It writes the supporting context as
+`konstapel.io/supporting-evidence-context/v2`. The tested commit does not
+contain #824. If #824 merges before the release, do a targeted check again:
 
 1. Run `task check` on the new `main`.
 2. Run the live groups `admission`, `assessments`, `storage`, `recovery`,
    `chart-integrations` and `assessment-faults`.
-3. Make sure that 0.6.0 refuses a new package with the field
-   `associationReason`.
+3. Make sure that 0.6.0 refuses a new package with a version 2 supporting
+   context.
 
 **The 0.7.0 test build.** `main` reports the version 0.6.0, and a 0.6.0
 controller refuses content with `compatibility.konstapel: 0.7.0`. Thus the

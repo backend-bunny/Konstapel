@@ -4,7 +4,7 @@ package controller
 // attachments 5.1, 5.2).
 //
 // The attachment owner maps its records onto the coverage owner's
-// SupportingEvidenceContext (konstapel.io/supporting-evidence-context/v1)
+// SupportingEvidenceContext (konstapel.io/supporting-evidence-context/v2)
 // and the package owner places the platform package's protected files:
 //
 //   - At run start the run freezes, for its binding's exact UID, every

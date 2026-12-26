@@ -47,8 +47,17 @@ func encode(t *testing.T, c *SupportingEvidenceContext) []byte {
 
 func TestPackagedSupportingContextVerifies(t *testing.T) {
 	c, d := packaged(t)
+	// The shared fixture is v1, as 0.6.0 wrote it; this build writes v2.
+	if c.Version != SupportingContextVersionV1 {
+		t.Fatalf("fixture version %s", c.Version)
+	}
 	if err := VerifySupportingContext(encode(t, c), d); err != nil {
 		t.Fatal(err)
+	}
+	v2 := clone(*c)
+	v2.Version = SupportingContextVersion
+	if err := VerifySupportingContext(encode(t, &v2), d); err != nil {
+		t.Fatalf("v2: %v", err)
 	}
 	// Another binding's entry (as in the unfiltered fixture) is never in
 	// this package, even without a copy.
